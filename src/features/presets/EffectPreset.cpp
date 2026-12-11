@@ -16,7 +16,10 @@ namespace
 constexpr std::string_view header = "CyfrinEffect 1";
 constexpr std::array<std::string_view, effectCount> effectIds {
     "gate", "compressor", "drive", "amp", "cabinet", "equalizer", "delay", "reverb", "chorus", "flanger", "phaser",
-    "tremolo", "harmonic_tremolo", "vibrato", "rotary", "vibe", "auto_pan", "bucket_brigade", "tape_echo", "ping_pong"
+    "tremolo", "harmonic_tremolo", "vibrato", "rotary", "vibe", "auto_pan", "bucket_brigade", "tape_echo", "ping_pong",
+    "reverse_delay", "multi_tap", "ducking_delay", "modulated_delay", "shimmer_delay", "room_reverb", "plate_reverb", "spring_reverb",
+    "chamber_reverb", "cathedral_reverb", "ambient_reverb", "shimmer_reverb", "reverse_reverb", "convolution_reverb",
+    "graphic_eq", "ten_band_eq", "high_pass", "low_pass", "wah", "auto_wah", "envelope_filter", "resonant_filter", "acoustic_simulator"
 };
 
 struct ParameterList
@@ -60,7 +63,9 @@ std::string_view takeLine(std::string_view& text) noexcept
 bool validValue(Param id, float value) noexcept
 {
     const auto& parameter = parameters[index(id)];
-    const auto discrete = isDelayDivision(id) || id == Param::vibeMode || id == Param::pingPongStart;
+    const auto discrete = isDelayDivision(id) || id == Param::vibeMode || id == Param::pingPongStart
+        || id == Param::highPassSlope || id == Param::lowPassSlope || id == Param::envelopeFilterMode || id == Param::resonantFilterMode
+        || id == Param::acousticSimulatorVoice;
     return std::isfinite(value) && value >= parameter.minimum && value <= parameter.maximum
         && (!parameter.toggle || value == 0.0f || value == 1.0f)
         && (!discrete || value == std::trunc(value));

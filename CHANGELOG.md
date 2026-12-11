@@ -36,4 +36,30 @@
 - Added Driftwood bucket-brigade-style delay with darker repeats, stereo modulation and crossfaded time changes. Both delay pedals now expose tempo sync, beat divisions and standalone tap tempo.
 - Added Windlass stereo tape echo with independent Wow and Flutter, tape Drive, and tempo sync.
 - Added Crosswind ping-pong delay with a selectable starting side, alternating repeats, and tempo sync.
+- Added spillover to the delay pedals. Bypassing a pedal lets its repeats decay, and removing it clears its delay history during the routing fade.
+- Added Undertow stereo reverse delay with overlapping playback windows, feedback tone, tempo sync, and spillover.
+- Added Waypoint multi-tap delay with a four-echo rhythm, adjustable stereo spread, tempo sync, and spillover.
+- Added Breakwater ducking delay with linked stereo attenuation, adjustable release, tempo sync, and spillover.
+- Added Moonwake modulated delay with adjustable rate and depth, opposite stereo sweeps, tempo sync, and spillover.
+- Added Starfall shimmer delay with an adjustable octave-up layer, tempo sync, and spillover.
+- Added Stillroom room reverb with adjustable early reflections, diffusion and modulation, stereo width, wet filters, and spillover.
+- Added Silverline plate reverb with cross-coupled tanks, adjustable diffusion and damping, and spillover.
+- Added Twangline spring reverb with dual dispersive tanks, stereo pickups, adjustable decay, and spillover.
+- Added Glasshouse chamber reverb with modeled wall reflections, a diffused stereo tail, and spillover.
+- Added Highvault cathedral reverb with wider modeled reflections, decay up to nine seconds, and spillover.
+- Added Nightbloom ambient reverb with a progressive stereo buildup, decay up to fourteen seconds, and spillover.
+- Added Prismveil shimmer reverb with a separate octave feedback loop, adjustable shimmer, and spillover. Expanded rack serialization to support 64 slots in either branch.
+- Added Backwash stereo reverse reverb with adjustable playback windows, an undelayed dry path, and spillover. Expanded rack serialization to support 66 slots in either branch and import existing rigs.
+- Fixed the drag sensitivity of Aureole's Mode and Crosswind's Start side so both switch with a short drag.
+- Added Stonefield convolution reverb with a factory chamber response and per-slot mono or stereo WAV loading. Presets and projects store custom IR paths and support 68 rack slots.
+- Added Terrace five-band graphic EQ with draggable faders, a live response plot, and independent automation for two instances. Rigs can store up to 70 slots.
+- Added Ridgeline ten-band graphic EQ with octave-spaced faders, sample-rate-aware processing and independent automation for two instances. Rigs can store up to 72 slots.
+- Added Vector's live parametric EQ response plot with a centre marker and Frequency, Gain and Q readout.
+- Added Airlock high-pass filter with an adjustable cutoff, selectable 12 and 24 dB/octave slopes, and a live response plot. Rigs can store up to 74 slots.
+- Added Dusk low-pass filter with an adjustable cutoff, selectable 12 and 24 dB/octave slopes, and a live response plot. Rigs can store up to 76 slots.
+- Added Cinder wah with a draggable treadle, live resonance plot, and independent host automation for two instances. Rigs can store up to 78 slots.
+- Added Glint auto-wah with level-sensitive sweep, adjustable sensitivity, range, attack and release, and a live response plot. Rigs can store up to 80 slots.
+- Added Kestrel envelope filter with low-pass, band-pass, and high-pass modes, signed sweep depth, and a live cutoff plot. Rigs can store up to 82 slots.
+- Added Aperture resonant filter with low-pass, band-pass, high-pass, and notch modes plus dry/wet mix. Rigs can store up to 84 slots.
+- Added Larkspur acoustic simulator with Concert and Jumbo body voicings, Body and Air controls, and dry/wet mix. Rigs can store up to 86 slots.
 - Added a recorded DI-derived fixture, processed reference WAVs, automated checks and native build definitions.

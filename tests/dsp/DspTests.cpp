@@ -187,8 +187,8 @@ void bucketBrigadeRack()
            "The bucket-brigade delay copies could not occupy separate branches");
     const auto chain = routing.audioChain();
     const auto supported = slotMaskFor(bucketBrigadeSlotCount);
-    expect(SignalRouting::decodeMembership(std::to_string(chain.included), supported) == chain.included
-           && !SignalRouting::decodeMembership(std::to_string(chain.included), slotMaskFor(autoPanSlotCount))
+    expect(SignalRouting::decodeMembership(SignalRouting::encodeMembership(chain.included), supported) == chain.included
+           && !SignalRouting::decodeMembership(SignalRouting::encodeMembership(chain.included), slotMaskFor(autoPanSlotCount))
            && SignalRouting::decodeMembership("68719476735", supported) == supported
            && !SignalRouting::decodeMembership("68719476736", supported), "The rack membership lost the delay slots");
 
@@ -327,7 +327,7 @@ void tapeEchoRack()
            && routing.splitBefore(Slot::tapeEcho) && routing.moveToSection(Slot::tapeEcho2, ChainSection::branchB),
            "Both tape echoes could not occupy separate branches");
     const auto chain = routing.audioChain();
-    const auto membership = std::to_string(chain.included);
+    const auto membership = SignalRouting::encodeMembership(chain.included);
     const auto supported = slotMaskFor(tapeEchoSlotCount);
     expect(SignalRouting::decodeMembership(membership, supported) == chain.included
            && !SignalRouting::decodeMembership(membership, slotMaskFor(bucketBrigadeSlotCount))
@@ -434,11 +434,12 @@ void pingPongRack()
            && routing.splitBefore(Slot::pingPong) && routing.moveToSection(Slot::pingPong2, ChainSection::branchB),
            "Both ping-pong pedals could not occupy separate branches");
     const auto chain = routing.audioChain();
-    const auto membership = std::to_string(chain.included);
-    expect(SignalRouting::decodeMembership(membership, allSlots) == chain.included
+    const auto membership = SignalRouting::encodeMembership(chain.included);
+    const auto supported = slotMaskFor(pingPongSlotCount);
+    expect(SignalRouting::decodeMembership(membership, supported) == chain.included
            && !SignalRouting::decodeMembership(membership, slotMaskFor(tapeEchoSlotCount))
-           && SignalRouting::decodeMembership("1099511627775", allSlots) == allSlots
-           && !SignalRouting::decodeMembership("1099511627776", allSlots), "The rack membership lost a ping-pong slot");
+           && SignalRouting::decodeMembership("1099511627775", supported) == supported
+           && !SignalRouting::decodeMembership("1099511627776", supported), "The rack membership lost a ping-pong slot");
 
     auto main = defaults();
     main[index(Param::output)] = 0;
@@ -465,6 +466,2005 @@ void pingPongRack()
                && std::abs(first[onset] - 0.2f) < 1.0e-6f && other[onset] == 0,
                "The two ping-pong slots did not retain separate times and starting sides");
     }
+}
+
+void reverseDelayDsp()
+{
+    using namespace cyfrin;
+    constexpr int half = 2400;
+    ReverseDelay delay;
+    auto values = defaults();
+    values[index(Param::reverseTime)] = 100;
+    values[index(Param::reverseFeedback)] = 0;
+    values[index(Param::reverseMix)] = 100;
+    delay.prepare(48000);
+    delay.configure(values, 120, true);
+    const auto ramp = [](int frame) { return 0.10f + 0.20f * static_cast<float>(frame) / static_cast<float>(half); };
+    for (int frame = 0; frame < 2 * half; ++frame)
+    {
+        const auto source = frame < half ? Stereo { ramp(frame), -0.5f * ramp(frame) } : Stereo {};
+        const auto result = delay.process(source);
+        if (frame < half)
+        {
+            expect(result == Stereo {}, "Reverse delay played an incomplete window");
+            continue;
+        }
+        const auto phase = frame - half;
+        const auto x = static_cast<float>(phase) / static_cast<float>(half);
+        const auto reversed = ramp(half - 1 - phase) * (x * x * (3.0f - 2.0f * x));
+        expect(std::abs(result[0] - reversed) < 1.0e-6f && std::abs(result[1] + 0.5f * reversed) < 1.0e-6f,
+               "Reverse delay did not play the captured window backward in stereo");
+    }
+
+    delay.reset();
+    constexpr Stereo constant { 0.2f, -0.12f };
+    for (int frame = 0; frame < 6 * half; ++frame)
+    {
+        const auto result = delay.process(constant);
+        if (frame >= 3 * half)
+            expect(result == constant, "Reverse windows did not maintain unity level through their overlap");
+    }
+
+    delay.prepare(48000);
+    values[index(Param::reverseSync)] = 1;
+    values[index(Param::reverseDivision)] = 2;
+    delay.configure(values, 120, true);
+    for (int frame = 0; frame <= 18000; ++frame)
+    {
+        const auto result = delay.process({ frame == 0 ? 0.25f : 0.0f, 0.0f });
+        expect(result[1] == 0 && (frame == 17999 ? result[0] > 0.249f : result[0] == 0),
+               "The reverse window did not follow the dotted-eighth subdivision");
+    }
+
+    for (const auto rate : { 22050.0, 48000.0, 192000.0 })
+    {
+        delay.prepare(rate);
+        values[index(Param::reverseSync)] = 0;
+        values[index(Param::reverseTime)] = 60;
+        values[index(Param::reverseFeedback)] = 74;
+        delay.configure(values, 120, true);
+        Stereo previous {};
+        const auto block = static_cast<int>(rate / 10);
+        for (int frame = 0; frame < 6 * block; ++frame)
+        {
+            if (frame == block || frame == block + block / 5 || frame == 3 * block)
+            {
+                values[index(Param::reverseTime)] = frame == block ? 1200 : frame == 3 * block ? 60 : 175;
+                delay.configure(values, 120, false);
+            }
+            const auto tone = static_cast<float>(0.18 * std::sin(2 * std::numbers::pi * 370 * frame / rate));
+            const auto output = delay.process({ tone, -tone });
+            expect(std::isfinite(output[0]) && output[1] == -output[0] && std::abs(output[0]) < 0.8f
+                   && std::abs(output[0] - previous[0]) < 0.10f,
+                   "Changing a reverse window caused a discontinuity or unstable feedback");
+            previous = output;
+        }
+    }
+}
+
+void reverseDelayRack()
+{
+    using namespace cyfrin;
+    SignalRouting routing;
+    routing.restore({ defaultRackOrder, 0 });
+    expect(routing.insert(Slot::reverseDelay) && routing.insert(Slot::reverseDelay2, Slot::reverseDelay)
+           && routing.splitBefore(Slot::reverseDelay) && routing.moveToSection(Slot::reverseDelay2, ChainSection::branchB),
+           "Reverse delay copies could not occupy separate branches");
+    const auto playback = routing.audioPlayback();
+    const auto membership = SignalRouting::encodeMembership(playback.chain.included);
+    expect(SignalRouting::decodeMembership(membership, allSlots) == playback.chain.included
+           && !SignalRouting::decodeMembership(membership, slotMaskFor(pingPongSlotCount))
+           && SignalRouting::decodeMembership("4398046511103", slotMaskFor(reverseDelaySlotCount))
+               == slotMaskFor(reverseDelaySlotCount)
+           && !SignalRouting::decodeMembership("4398046511104", slotMaskFor(reverseDelaySlotCount)),
+           "The rack membership lost a reverse delay slot");
+
+    auto main = defaults();
+    main[index(Param::output)] = 0;
+    main[index(Param::reverseOn)] = 1;
+    main[index(Param::reverseTime)] = 80;
+    main[index(Param::reverseMix)] = 50;
+    main[index(Param::reverseFeedback)] = 0;
+    auto copy = main;
+    copy[index(Param::reverseSync)] = 1;
+    copy[index(Param::reverseDivision)] = 1;
+    for (const auto blend : { 0.0f, 100.0f })
+    {
+        Engine engine;
+        engine.prepare(48000);
+        main[index(Param::branchBlend)] = blend;
+        std::array<float, 12400> signal {};
+        signal[0] = 0.25f;
+        engine.processRack(signal.data(), nullptr, signal.size(), main, copy, playback, 120, false);
+        expect(signal[Engine::latency] == 0.125f, "The reverse slot changed dry latency");
+        const auto firstEcho = std::find_if(signal.begin() + Engine::latency + 1, signal.end(),
+                                            [](float sample) { return std::abs(sample) > 0.05f; });
+        const auto windowLength = blend == 0 ? 3840 : 12000;
+        expect(firstEcho != signal.end() &&
+               std::abs((firstEcho - signal.begin()) - windowLength) <= static_cast<int>(Engine::latency) + 1,
+               "The two reverse slots did not retain independent window lengths");
+    }
+}
+
+void multiTapDelayDsp()
+{
+    using namespace cyfrin;
+    constexpr double rate = 48000;
+    MultiTapDelay delay;
+    delay.prepare(rate);
+    auto values = defaults();
+    values[index(Param::multiTapTime)] = 400;
+    values[index(Param::multiTapFeedback)] = 0;
+    values[index(Param::multiTapMix)] = 100;
+    constexpr std::array gain { 0.40f, 0.30f, 0.18f, 0.12f };
+
+    for (const auto width : { 0.0f, 100.0f })
+    {
+        delay.reset();
+        values[index(Param::multiTapSpread)] = width;
+        delay.configure(values, 120, true);
+        constexpr std::array positions { 7200, 9600, 14400, 19200 };
+        constexpr std::array fullLeft { 1.0f, 0.0f, 1.0f, 0.35f };
+        constexpr std::array fullRight { 0.0f, 1.0f, 0.35f, 1.0f };
+        std::size_t tap = 0;
+        for (int frame = 0; frame <= positions.back() + 32; ++frame)
+        {
+            const auto result = delay.process(frame == 0 ? Stereo { 0.5f, -0.25f } : Stereo {});
+            Stereo expected {};
+            if (tap < positions.size() && frame == positions[tap])
+            {
+                expected = { 0.5f * gain[tap] * (width > 0.0f ? fullLeft[tap] : 1.0f),
+                             -0.25f * gain[tap] * (width > 0.0f ? fullRight[tap] : 1.0f) };
+                ++tap;
+            }
+            expect(std::abs(result[0] - expected[0]) < 1.0e-6f && std::abs(result[1] - expected[1]) < 1.0e-6f,
+                   "The multi-tap delay timing, stereo isolation or spread was incorrect");
+        }
+    }
+
+    constexpr std::array syncedLastTaps { 24000, 12000, 18000, 8000 };
+    values[index(Param::multiTapSync)] = 1;
+    values[index(Param::multiTapSpread)] = 0;
+    values[index(Param::multiTapFeedback)] = 75;
+    for (std::size_t division = 0; division < syncedLastTaps.size(); ++division)
+    {
+        delay.reset();
+        values[index(Param::multiTapDivision)] = static_cast<float>(division);
+        delay.configure(values, 120, true);
+        const auto finalTap = syncedLastTaps[division];
+        const auto firstRegeneratedTap = finalTap + 3 * finalTap / 8;
+        for (int frame = 0; frame <= firstRegeneratedTap; ++frame)
+        {
+            const auto result = delay.process(frame == 0 ? Stereo { 0.5f, 0 } : Stereo {});
+            expect(result[1] == 0, "The multi-tap feedback leaked into the other channel");
+            if (frame == finalTap)
+                expect(std::abs(result[0] - 0.5f * gain.back()) < 1.0e-5f,
+                       "The final tap did not follow the synced beat division");
+            if (frame > finalTap + 2 && frame < firstRegeneratedTap - 2)
+                expect(std::abs(result[0]) < 1.0e-6f, "An earlier tap regenerated before the end of the pattern");
+            if (frame == firstRegeneratedTap)
+                expect(result[0] > 0.05f && result[0] < 0.15f, "The final tap did not regenerate the pattern");
+        }
+    }
+
+    for (const auto sampleRate : { 22050.0, rate, 192000.0 })
+    {
+        delay.prepare(sampleRate);
+        values[index(Param::multiTapSync)] = 0;
+        values[index(Param::multiTapTime)] = 50;
+        delay.configure(values, 120, true);
+        Stereo previous {};
+        const auto frames = static_cast<int>(sampleRate * 0.4);
+        for (int frame = 0; frame < frames; ++frame)
+        {
+            if (frame == frames / 2 || frame == frames / 2 + 32)
+            {
+                values[index(Param::multiTapTime)] = frame == frames / 2 ? 1500.0f : 73.0f;
+                delay.configure(values, 120, false);
+            }
+            const auto signal = static_cast<float>(0.1 * std::sin(2 * std::numbers::pi * 170 * frame / sampleRate));
+            const auto result = delay.process({ signal, -signal });
+            expect(std::isfinite(result[0]) && std::abs(result[0]) < 0.41f
+                   && std::abs(result[0] - previous[0]) < 0.025f && std::abs(result[0] + result[1]) < 1.0e-6f,
+                   "A live multi-tap time change was unstable or discontinuous");
+            previous = result;
+        }
+    }
+}
+
+void duckingDelayDsp()
+{
+    using namespace cyfrin;
+    constexpr double rate = 48000;
+    std::array<DuckingDelay, 3> delays;
+    auto values = defaults();
+    values[index(Param::duckingTime)] = 400;
+    values[index(Param::duckingFeedback)] = 75;
+    values[index(Param::duckingMix)] = 50;
+    constexpr std::array amounts { 0.0f, 100.0f, 100.0f };
+    constexpr std::array releases { 60.0f, 60.0f, 800.0f };
+    for (std::size_t i = 0; i < delays.size(); ++i)
+    {
+        delays[i].prepare(rate);
+        values[index(Param::duckingAmount)] = amounts[i];
+        values[index(Param::duckingRelease)] = releases[i];
+        delays[i].configure(values, 120, true);
+    }
+
+    constexpr Stereo note { 0.25f, -0.125f };
+    constexpr int noteEnd = 24000;
+    constexpr int recoveryCheck = noteEnd + 9600;
+    constexpr int restoreReturn = 50000;
+    for (int frame = 0; frame < 60000; ++frame)
+    {
+        if (frame == restoreReturn)
+        {
+            values[index(Param::duckingAmount)] = 0;
+            for (auto& delay : delays)
+                delay.configure(values, 120, true);
+        }
+
+        const auto input = frame < noteEnd ? note : Stereo {};
+        const auto open = delays[0].process(input);
+        const auto fast = delays[1].process(input);
+        const auto slow = delays[2].process(input);
+        if (frame == 1000)
+            expect(fast == Stereo { 0.125f, -0.0625f } && fast == open && slow == open,
+                   "Ducking changed the dry signal before an echo could arrive");
+        if (frame == 21000)
+        {
+            const auto wetLeft = fast[0] - 0.5f * note[0];
+            const auto wetRight = fast[1] - 0.5f * note[1];
+            expect(wetLeft > 0 && wetLeft < 0.25f * (open[0] - 0.5f * note[0])
+                   && std::abs(wetLeft + 2.0f * wetRight) < 1.0e-6f && fast == slow,
+                   "The delay did not duck both echoes together while the guitar was playing");
+        }
+        if (frame == recoveryCheck)
+            expect(open[0] > 0.1f && fast[0] > 0.75f * open[0] && slow[0] < 0.4f * open[0],
+                   "Release did not control how quickly the echoes returned after the note");
+        if (frame >= restoreReturn)
+            expect(fast == open && slow == open, "Ducking changed the captured feedback history");
+    }
+
+    auto& synced = delays.front();
+    synced.reset();
+    values[index(Param::duckingSync)] = 1;
+    values[index(Param::duckingFeedback)] = 0;
+    values[index(Param::duckingMix)] = 100;
+    synced.configure(values, 30, true);
+    for (int frame = 0; frame <= 96000; ++frame)
+    {
+        const auto result = synced.process(frame == 0 ? Stereo { 0.25f, 0 } : Stereo {});
+        expect(result == (frame == 96000 ? Stereo { 0.25f, 0 } : Stereo {}),
+               "Ducking Delay did not follow the two-second sync tap or lost stereo separation");
+    }
+}
+
+void modulatedDelayDsp()
+{
+    using namespace cyfrin;
+    constexpr double rate = 48000;
+    const auto source = [](double seconds, std::size_t channel)
+    {
+        const auto frequency = channel == 0 ? 117.0 : 173.0;
+        return static_cast<float>(0.2 * std::sin(2.0 * std::numbers::pi * frequency * seconds));
+    };
+
+    ModulatedDelay delay;
+    auto values = defaults();
+    values[index(Param::modDelaySync)] = 1;
+    values[index(Param::modDelayDivision)] = 1;
+    values[index(Param::modDelayMix)] = 100;
+    values[index(Param::modDelayFeedback)] = 0;
+    for (const auto [speed, depth] : { std::pair { 1.0f, 0.0f }, std::pair { 1.0f, 100.0f }, std::pair { 2.5f, 100.0f } })
+    {
+        delay.prepare(rate);
+        values[index(Param::modDelayRate)] = speed;
+        values[index(Param::modDelayDepth)] = depth;
+        delay.configure(values, 120, true);
+        for (int frame = 0; frame < 50000; ++frame)
+        {
+            const auto time = frame / rate;
+            const auto actual = delay.process({ source(time, 0), source(time, 1) });
+            if (frame >= 12500 && frame % 499 == 0)
+            {
+                const auto excursion = 0.006 * (depth / 100.0) * std::cos(2.0 * std::numbers::pi * speed * time);
+                expect(std::abs(actual[0] - source(time - 0.25 + excursion, 0)) < 0.0004f
+                       && std::abs(actual[1] - source(time - 0.25 - excursion, 1)) < 0.0004f,
+                       "The stereo sweep did not follow the selected rate, depth and synced delay");
+            }
+        }
+    }
+
+    delay.prepare(rate);
+    values[index(Param::modDelayRate)] = 0.5f;
+    values[index(Param::modDelayDivision)] = 0;
+    delay.configure(values, 30, true);
+    for (int frame = 0; frame <= 96288; ++frame)
+    {
+        const auto actual = delay.process(frame == 0 ? Stereo { 0.25f, -0.125f } : Stereo {});
+        // The impulse reaches each tap slightly off its exact sweep extremum.
+        if (frame == 95712)
+            expect(actual[0] > 0.245f && actual[1] == 0.0f, "The left delay did not reach the short end of its sweep");
+        if (frame == 96288)
+            expect(actual[0] == 0.0f && actual[1] < -0.122f, "The right delay did not reach the long end of its sweep");
+    }
+
+    values[index(Param::modDelaySync)] = 0;
+    values[index(Param::modDelayFeedback)] = 75;
+    for (const auto sampleRate : { 22050.0, rate, 192000.0 })
+    {
+        delay.prepare(sampleRate);
+        values[index(Param::modDelayTime)] = 35;
+        values[index(Param::modDelayDepth)] = 0;
+        values[index(Param::modDelayRate)] = 0.1f;
+        delay.configure(values, 120, true);
+        Stereo previous {};
+        const auto frames = static_cast<int>(0.4 * sampleRate);
+        for (int frame = 0; frame < frames; ++frame)
+        {
+            if (frame == frames / 2 || frame == frames / 2 + 32)
+            {
+                values[index(Param::modDelayTime)] = frame == frames / 2 ? 1400.0f : 80.0f;
+                values[index(Param::modDelayRate)] = 3;
+                values[index(Param::modDelayDepth)] = 100;
+                delay.configure(values, 120, false);
+            }
+            const auto actual = delay.process({ 0.5f * source(frame / sampleRate, 0), 0.0f });
+            expect(std::isfinite(actual[0]) && std::abs(actual[0]) < 0.41f
+                   && std::abs(actual[0] - previous[0]) < 0.03f && actual[1] == 0.0f,
+                   "Live modulation changes were unstable, discontinuous or leaked into the other channel");
+            previous = actual;
+        }
+    }
+}
+
+void shimmerDelayDsp()
+{
+    using namespace cyfrin;
+    auto values = defaults();
+    values[index(Param::shimmerTime)] = 60;
+    values[index(Param::shimmerFeedback)] = 0;
+    values[index(Param::shimmerMix)] = 100;
+    ShimmerDelay delay;
+    constexpr std::array frequencies { 125.0, 187.5 };
+    for (const auto rate : { 22050.0, 48000.0, 192000.0 })
+    {
+        for (const auto amount : { 50.0f, 100.0f })
+        {
+            delay.prepare(rate);
+            values[index(Param::shimmerAmount)] = amount;
+            delay.configure(values, 120, true);
+            std::array<std::complex<double>, 2> original {}, octave {}, crossed {};
+            const auto frames = static_cast<int>(rate * 0.8);
+            const auto warmup = static_cast<int>(rate * 0.2);
+            for (int frame = 0; frame < warmup + frames; ++frame)
+            {
+                const auto angle = 2.0 * std::numbers::pi * frame / rate;
+                const auto left = angle * frequencies[0];
+                const auto right = angle * frequencies[1];
+                const auto output = delay.process({ static_cast<float>(0.2 * std::sin(left)),
+                                                    static_cast<float>(0.2 * std::sin(right)) });
+                if (frame >= warmup)
+                    for (std::size_t channel = 0; channel < output.size(); ++channel)
+                    {
+                        const auto sample = static_cast<double>(output[channel]);
+                        original[channel] += sample * std::polar(1.0, -angle * frequencies[channel]);
+                        octave[channel] += sample * std::polar(1.0, -2.0 * angle * frequencies[channel]);
+                        crossed[channel] += sample * std::polar(1.0, -2.0 * angle * frequencies[1 - channel]);
+                    }
+            }
+            for (std::size_t channel = 0; channel < octave.size(); ++channel)
+            {
+                const auto originalGain = 2.0 * std::abs(original[channel]) / frames;
+                const auto expectedGain = 0.2 * (1.0 - 0.01 * amount);
+                expect(std::abs(originalGain - expectedGain) < 0.005
+                       && 2.0 * std::abs(octave[channel]) / frames > 0.0016 * amount
+                       && 2.0 * std::abs(crossed[channel]) / frames < 0.005,
+                       "Shimmer did not blend the octave-up voice independently for each stereo channel");
+            }
+        }
+
+        delay.prepare(rate);
+        values[index(Param::shimmerAmount)] = 100;
+        values[index(Param::shimmerFeedback)] = 75;
+        values[index(Param::shimmerTime)] = 60;
+        delay.configure(values, 120, true);
+        float previous = 0;
+        const auto frames = static_cast<int>(rate * 0.4);
+        for (int frame = 0; frame < frames; ++frame)
+        {
+            if (frame == frames / 2 || frame == frames / 2 + 32)
+            {
+                values[index(Param::shimmerTime)] = frame == frames / 2 ? 1500.0f : 90.0f;
+                values[index(Param::shimmerAmount)] = frame == frames / 2 ? 50.0f : 100.0f;
+                delay.configure(values, 120, false);
+            }
+            const auto input = static_cast<float>(0.10 * std::sin(2.0 * std::numbers::pi * 125.0 * frame / rate));
+            const auto actual = delay.process({ input, 0.0f });
+            expect(std::isfinite(actual[0]) && std::abs(actual[0]) < 0.41f && actual[1] == 0.0f
+                   && std::abs(actual[0] - previous) < 0.032f, "Shimmer automation interrupted or destabilized the echoes");
+            previous = actual[0];
+        }
+        values[index(Param::shimmerFeedback)] = 0;
+        values[index(Param::shimmerTime)] = 60;
+    }
+
+    delay.prepare(48000);
+    values[index(Param::shimmerAmount)] = 0;
+    values[index(Param::shimmerSync)] = 1;
+    delay.configure(values, 30, true);
+    for (int frame = 0; frame <= 96000; ++frame)
+    {
+        const auto actual = delay.process(frame == 0 ? Stereo { 0.25f, 0.0f } : Stereo {});
+        expect(actual == (frame == 96000 ? Stereo { 0.25f, 0.0f } : Stereo {}),
+               "Zero shimmer did not preserve the unshifted, synced echo");
+    }
+}
+
+template <typename Reverb>
+std::vector<cyfrin::Stereo> reverbImpulseResponse(Reverb& reverb, const cyfrin::Values& values, int rate, std::size_t frames)
+{
+    reverb.prepare(rate);
+    reverb.configure(values, true);
+    std::vector<cyfrin::Stereo> response(frames);
+    response.front() = reverb.process({ 0.5f, 0.0f });
+    for (std::size_t i = 1; i < response.size(); ++i)
+        response[i] = reverb.process({});
+    return response;
+}
+
+double reverbEnergy(const std::vector<cyfrin::Stereo>& response, int start, int end)
+{
+    double sum = 0;
+    for (int i = start; i < end; ++i)
+        sum += response[i][0] * response[i][0] + response[i][1] * response[i][1];
+    return sum;
+}
+
+void roomReverbDsp()
+{
+    using namespace cyfrin;
+    constexpr int rate = 48000;
+    Room room;
+    auto values = defaults();
+    values[index(Param::roomMix)] = 100;
+    values[index(Param::roomWidth)] = 100;
+    values[index(Param::roomModulation)] = 0;
+    const auto impulseResponse = [&] { return reverbImpulseResponse(room, values, rate, rate); };
+
+    for (const auto size : { 50.0f, 150.0f })
+        for (const auto preDelay : { 0.0f, 45.0f })
+        {
+            values[index(Param::roomSize)] = size;
+            values[index(Param::roomPreDelay)] = preDelay;
+            const auto response = impulseResponse();
+            const auto first = std::find_if(response.begin(), response.end(), [](const auto& frame) { return frame[0] > 0.005f; });
+            const auto expected = (preDelay + 0.031f * size) * 48.0f;
+            expect(first != response.end() && std::abs(static_cast<float>(first - response.begin()) - expected) <= 1.0f,
+                   "Room Size or Pre-delay did not move the first reflection");
+        }
+
+    values[index(Param::roomSize)] = 100;
+    values[index(Param::roomPreDelay)] = 0;
+    values[index(Param::roomDecay)] = 0.16f;
+    const auto shortRoom = impulseResponse();
+    values[index(Param::roomDecay)] = 1.5f;
+    const auto longRoom = impulseResponse();
+    expect(reverbEnergy(longRoom, 14400, 24000) > 10 * reverbEnergy(shortRoom, 14400, 24000)
+           && reverbEnergy(longRoom, 38400, 48000) < 0.2 * reverbEnergy(longRoom, 9600, 19200),
+           "Room Decay did not control the tail or the longest tail did not decay");
+    expect(std::any_of(longRoom.begin(), longRoom.end(), [](const auto& frame) { return std::abs(frame[0] - frame[1]) > 0.01f; }),
+           "The room reflections did not create a stereo image");
+
+    values[index(Param::roomWidth)] = 0;
+    const auto mono = impulseResponse();
+    expect(std::all_of(mono.begin(), mono.end(), [](const auto& frame) { return frame[0] == frame[1]; }),
+           "Zero room Width did not center the wet signal");
+
+    values[index(Param::roomLowCut)] = 600;
+    values[index(Param::roomHighCut)] = 1500;
+    const auto filtered = impulseResponse();
+    const auto amplitude = [](const auto& response, double hz)
+    {
+        std::complex<double> sum {};
+        const auto angle = 2.0 * std::numbers::pi * hz / rate;
+        for (std::size_t i = 0; i < response.size(); ++i)
+            sum += static_cast<double>(response[i][0]) * std::polar(1.0, -angle * i);
+        return std::abs(sum);
+    };
+    expect(amplitude(filtered, 140) < 0.5 * amplitude(mono, 140) && amplitude(filtered, 5000) < 0.5 * amplitude(mono, 5000),
+           "The room output cuts did not attenuate low and high frequencies");
+
+    values = defaults();
+    values[index(Param::roomDecay)] = 1.50f;
+    values[index(Param::roomModulation)] = 100;
+    values[index(Param::roomMix)] = 100;
+    for (const auto sampleRate : { 22050.0, 48000.0, 192000.0 })
+    {
+        room.prepare(sampleRate);
+        values[index(Param::roomSize)] = 50;
+        values[index(Param::roomPreDelay)] = 0;
+        values[index(Param::roomDiffusion)] = 100;
+        room.configure(values, true);
+        Stereo previous {};
+        const auto frames = static_cast<int>(0.5 * sampleRate);
+        for (int frame = 0; frame < frames; ++frame)
+        {
+            if (frame == frames / 3 || frame == 2 * frames / 3)
+            {
+                const auto larger = frame == frames / 3;
+                values[index(Param::roomSize)] = larger ? 150.0f : 50.0f;
+                values[index(Param::roomPreDelay)] = larger ? 80.0f : 0.0f;
+                values[index(Param::roomDiffusion)] = larger ? 0.0f : 100.0f;
+                room.configure(values, false);
+            }
+            const auto input = static_cast<float>(0.12 * std::sin(2.0 * std::numbers::pi * 230.0 * frame / sampleRate));
+            const auto actual = room.process({ input, -0.5f * input });
+            for (std::size_t channel = 0; channel < actual.size(); ++channel)
+                expect(std::isfinite(actual[channel]) && std::abs(actual[channel]) < 0.6f
+                       && std::abs(actual[channel] - previous[channel]) < 0.065f,
+                       "Room automation destabilized or interrupted the reflections");
+            previous = actual;
+        }
+    }
+}
+
+void plateReverbDsp()
+{
+    using namespace cyfrin;
+    constexpr int rate = 48000;
+    Plate plate;
+    auto values = defaults();
+    values[index(Param::plateMix)] = 100;
+    values[index(Param::plateWidth)] = 100;
+    values[index(Param::plateModulation)] = 0;
+    const auto impulseResponse = [&] { return reverbImpulseResponse(plate, values, rate, 3 * rate); };
+    for (const auto size : { 50.0f, 150.0f })
+        for (const auto preDelay : { 0.0f, 100.0f })
+        {
+            values[index(Param::plateSize)] = size;
+            values[index(Param::platePreDelay)] = preDelay;
+            const auto response = reverbImpulseResponse(plate, values, rate, rate / 4);
+            const auto first = std::find_if(response.begin(), response.end(), [](const auto& frame) { return frame[0] > 0.0002f; });
+            const auto expected = (preDelay + 0.091f * size) * 48.0f;
+            expect(first != response.end() && std::abs(static_cast<float>(first - response.begin()) - expected) <= 1.0f,
+                   "Plate Size or Pre-delay did not move the start of the wet signal");
+        }
+
+    values[index(Param::platePreDelay)] = 12;
+    values[index(Param::plateSize)] = 100;
+    values[index(Param::plateDecay)] = 0.40f;
+    values[index(Param::plateDamping)] = 14500;
+    const auto shortPlate = impulseResponse();
+    values[index(Param::plateDecay)] = 5.0f;
+    const auto bright = impulseResponse();
+    expect(reverbEnergy(bright, 36000, 48000) > 100 * reverbEnergy(shortPlate, 36000, 48000)
+           && reverbEnergy(bright, 120000, 144000) < 0.1 * reverbEnergy(bright, 12000, 36000),
+           "Plate Decay did not lengthen the tail or the longest tail did not fade");
+    double stereoDifference = 0;
+    for (const auto& frame : bright)
+        stereoDifference += (frame[0] - frame[1]) * (frame[0] - frame[1]);
+    expect(stereoDifference > 0.2 * reverbEnergy(bright, 0, 3 * rate), "The plate taps did not create a stereo image");
+
+    values[index(Param::plateDamping)] = 1600;
+    const auto dark = impulseResponse();
+    const auto trebleEnergy = [](const auto& response)
+    {
+        double energy = 0;
+        for (int i = 9600; i < 48000; ++i)
+            for (std::size_t channel = 0; channel < 2; ++channel)
+            {
+                const auto difference = response[i][channel] - response[i - 1][channel];
+                energy += difference * difference;
+            }
+        return energy;
+    };
+    expect(trebleEnergy(dark) < 0.3 * trebleEnergy(bright), "Plate Damping did not darken the feedback tail");
+
+    values[index(Param::plateWidth)] = 0;
+    const auto centered = reverbImpulseResponse(plate, values, rate, rate / 2);
+    expect(std::all_of(centered.begin(), centered.end(), [](const Stereo& frame) { return frame[0] == frame[1]; }),
+           "Zero plate Width did not center the wet signal");
+
+    values[index(Param::plateWidth)] = 100;
+    values[index(Param::plateModulation)] = 100;
+    values[index(Param::plateDamping)] = 14500;
+    for (const auto sampleRate : { 22050.0, 48000.0, 192000.0 })
+    {
+        plate.prepare(sampleRate);
+        values[index(Param::plateSize)] = 50;
+        values[index(Param::platePreDelay)] = 0;
+        values[index(Param::plateDiffusion)] = 100;
+        plate.configure(values, true);
+        Stereo previous {};
+        const auto frames = static_cast<int>(0.6 * sampleRate);
+        for (int frame = 0; frame < frames; ++frame)
+        {
+            if (frame == frames / 3 || frame == 2 * frames / 3)
+            {
+                const auto larger = frame == frames / 3;
+                values[index(Param::plateSize)] = larger ? 150.0f : 50.0f;
+                values[index(Param::platePreDelay)] = larger ? 100.0f : 0.0f;
+                values[index(Param::plateDiffusion)] = larger ? 0.0f : 100.0f;
+                plate.configure(values, false);
+            }
+            const auto input = static_cast<float>(0.12 * std::sin(2.0 * std::numbers::pi * 230.0 * frame / sampleRate));
+            const auto actual = plate.process({ input, -0.5f * input });
+            for (std::size_t channel = 0; channel < actual.size(); ++channel)
+                expect(std::isfinite(actual[channel]) && std::abs(actual[channel]) < 0.6f
+                       && std::abs(actual[channel] - previous[channel]) < 0.065f,
+                       "Plate automation destabilized or interrupted the tail");
+            previous = actual;
+        }
+    }
+}
+
+void springReverbDsp()
+{
+    using namespace cyfrin;
+    constexpr int rate = 48000;
+    Spring spring;
+    auto values = defaults();
+    values[index(Param::springMix)] = 100;
+    values[index(Param::springWidth)] = 100;
+    values[index(Param::springModulation)] = 0;
+    for (const auto size : { 50.0f, 150.0f })
+        for (const auto preDelay : { 0.0f, 80.0f })
+        {
+            values[index(Param::springSize)] = size;
+            values[index(Param::springPreDelay)] = preDelay;
+            const auto response = reverbImpulseResponse(spring, values, rate, rate / 4);
+            const auto first = std::find_if(response.begin(), response.end(), [](const auto& frame) { return frame[0] > 0.003f; });
+            const auto expected = (preDelay + 0.18738f * size) * 48.0f;
+            expect(first != response.end() && std::abs(static_cast<float>(first - response.begin()) - expected) <= 1.0f,
+                   "Spring Size or Pre-delay did not move the first pickup");
+        }
+
+    values[index(Param::springSize)] = 100;
+    values[index(Param::springPreDelay)] = 0;
+    values[index(Param::springDecay)] = 0.30f;
+    values[index(Param::springDiffusion)] = 0;
+    const auto clean = reverbImpulseResponse(spring, values, rate, rate);
+    values[index(Param::springDiffusion)] = 100;
+    const auto shortSpring = reverbImpulseResponse(spring, values, rate, rate);
+    expect(reverbEnergy(shortSpring, 925, 1100) > 2.0 * reverbEnergy(clean, 925, 1100),
+           "The dispersive filters did not spread the first pickup response");
+
+    values[index(Param::springDecay)] = 3.50f;
+    const auto longSpring = reverbImpulseResponse(spring, values, rate, 2 * rate);
+    expect(reverbEnergy(longSpring, 24000, 48000) > 20 * reverbEnergy(shortSpring, 24000, 48000)
+           && reverbEnergy(longSpring, 72000, 96000) < 0.1 * reverbEnergy(longSpring, 9600, 33600),
+           "Spring Decay did not lengthen the tail or the longest tail did not fade");
+    expect(std::any_of(longSpring.begin(), longSpring.end(), [](const Stereo& frame) { return std::abs(frame[0] - frame[1]) > 0.01f; }),
+           "Independent spring pickups did not create a stereo image");
+
+    values[index(Param::springWidth)] = 0;
+    const auto centered = reverbImpulseResponse(spring, values, rate, rate / 2);
+    expect(std::all_of(centered.begin(), centered.end(), [](const Stereo& frame) { return frame[0] == frame[1]; }),
+           "Zero spring Width did not center the wet signal");
+
+    values[index(Param::springWidth)] = 100;
+    values[index(Param::springModulation)] = 100;
+    values[index(Param::springDamping)] = 10500;
+    for (const auto sampleRate : { 22050.0, 48000.0, 192000.0 })
+    {
+        spring.prepare(sampleRate);
+        values[index(Param::springSize)] = 50;
+        values[index(Param::springPreDelay)] = 0;
+        values[index(Param::springDiffusion)] = 100;
+        spring.configure(values, true);
+        Stereo previous {};
+        const auto frames = static_cast<int>(0.6 * sampleRate);
+        for (int frame = 0; frame < frames; ++frame)
+        {
+            if (frame == frames / 3 || frame == 2 * frames / 3)
+            {
+                const auto larger = frame == frames / 3;
+                values[index(Param::springSize)] = larger ? 150.0f : 50.0f;
+                values[index(Param::springPreDelay)] = larger ? 80.0f : 0.0f;
+                values[index(Param::springDiffusion)] = larger ? 0.0f : 100.0f;
+                spring.configure(values, false);
+            }
+            const auto input = static_cast<float>(0.12 * std::sin(2.0 * std::numbers::pi * 420.0 * frame / sampleRate));
+            const auto actual = spring.process({ input, -0.5f * input });
+            for (std::size_t channel = 0; channel < actual.size(); ++channel)
+                expect(std::isfinite(actual[channel]) && std::abs(actual[channel]) < 0.6f
+                       && std::abs(actual[channel] - previous[channel]) < 0.095f,
+                       "Spring automation destabilized or interrupted the tail");
+            previous = actual;
+        }
+    }
+}
+
+void chamberReverbDsp()
+{
+    using namespace cyfrin;
+    constexpr int rate = 48000;
+    Chamber chamber;
+    auto values = defaults();
+    values[index(Param::chamberMix)] = 100;
+    values[index(Param::chamberWidth)] = 100;
+    values[index(Param::chamberModulation)] = 0;
+    constexpr Stereo firstReflection { 3.099f, 3.910f };
+    for (const auto size : { 50.0f, 150.0f })
+        for (const auto preDelay : { 0.0f, 120.0f })
+        {
+            values[index(Param::chamberSize)] = size;
+            values[index(Param::chamberPreDelay)] = preDelay;
+            const auto response = reverbImpulseResponse(chamber, values, rate, rate / 4);
+            for (std::size_t mic = 0; mic < firstReflection.size(); ++mic)
+            {
+                const auto first = std::find_if(response.begin(), response.end(), [mic](const auto& frame) { return frame[mic] > 0.001f; });
+                const auto expected = (preDelay + firstReflection[mic] * 0.01f * size) * 48.0f;
+                expect(first != response.end() && std::abs(static_cast<float>(first - response.begin()) - expected) <= 1.0f,
+                       "The chamber microphone did not receive its expected first reflection");
+            }
+        }
+
+    values[index(Param::chamberSize)] = 100;
+    values[index(Param::chamberPreDelay)] = 0;
+    values[index(Param::chamberDecay)] = 0.35f;
+    const auto shortChamber = reverbImpulseResponse(chamber, values, rate, 3 * rate);
+    values[index(Param::chamberDecay)] = 4.50f;
+    const auto longChamber = reverbImpulseResponse(chamber, values, rate, 3 * rate);
+    expect(reverbEnergy(longChamber, 24000, 48000) > 20 * reverbEnergy(shortChamber, 24000, 48000)
+           && reverbEnergy(longChamber, 120000, 144000) < 0.1 * reverbEnergy(longChamber, 9600, 33600),
+           "Chamber Decay did not lengthen the tail or the longest tail did not fade");
+
+    values[index(Param::chamberWidth)] = 0;
+    const auto centered = reverbImpulseResponse(chamber, values, rate, rate / 2);
+    expect(std::all_of(centered.begin(), centered.end(), [](const Stereo& frame) { return frame[0] == frame[1]; }),
+           "Zero chamber Width did not center the wet signal");
+
+    values[index(Param::chamberWidth)] = 100;
+    values[index(Param::chamberModulation)] = 100;
+    for (const auto sampleRate : { 22050.0, 48000.0, 192000.0 })
+    {
+        chamber.prepare(sampleRate);
+        values[index(Param::chamberSize)] = 50;
+        values[index(Param::chamberPreDelay)] = 0;
+        values[index(Param::chamberDiffusion)] = 100;
+        chamber.configure(values, true);
+        Stereo previous {};
+        const auto frames = static_cast<int>(0.6 * sampleRate);
+        for (int frame = 0; frame < frames; ++frame)
+        {
+            if (frame == frames / 3 || frame == 2 * frames / 3)
+            {
+                const auto larger = frame == frames / 3;
+                values[index(Param::chamberSize)] = larger ? 150.0f : 50.0f;
+                values[index(Param::chamberPreDelay)] = larger ? 120.0f : 0.0f;
+                values[index(Param::chamberDiffusion)] = larger ? 0.0f : 100.0f;
+                chamber.configure(values, false);
+            }
+            const auto input = static_cast<float>(0.12 * std::sin(2.0 * std::numbers::pi * 330.0 * frame / sampleRate));
+            const auto actual = chamber.process({ input, -0.5f * input });
+            for (std::size_t channel = 0; channel < actual.size(); ++channel)
+                expect(std::isfinite(actual[channel]) && std::abs(actual[channel]) < 0.6f
+                       && std::abs(actual[channel] - previous[channel]) < 0.065f,
+                       "Chamber automation destabilized or interrupted the tail");
+            previous = actual;
+        }
+    }
+}
+
+void cathedralReverbDsp()
+{
+    using namespace cyfrin;
+    constexpr int rate = 48000;
+    Cathedral cathedral;
+    auto values = defaults();
+    values[index(Param::cathedralMix)] = 100;
+    values[index(Param::cathedralWidth)] = 100;
+    values[index(Param::cathedralModulation)] = 0;
+    constexpr Stereo firstReflection { 9.767f, 12.492f };
+    for (const auto size : { 50.0f, 150.0f })
+        for (const auto preDelay : { 0.0f, 180.0f })
+        {
+            values[index(Param::cathedralSize)] = size;
+            values[index(Param::cathedralPreDelay)] = preDelay;
+            const auto response = reverbImpulseResponse(cathedral, values, rate, rate / 4);
+            for (std::size_t mic = 0; mic < firstReflection.size(); ++mic)
+            {
+                const auto first = std::find_if(response.begin(), response.end(), [mic](const auto& frame) { return frame[mic] > 0.0003f; });
+                const auto expected = (preDelay + firstReflection[mic] * 0.01f * size) * 48.0f;
+                expect(first != response.end() && std::abs(static_cast<float>(first - response.begin()) - expected) <= 1.0f,
+                       "The cathedral microphone did not receive its expected first reflection");
+            }
+        }
+
+    values[index(Param::cathedralSize)] = 100;
+    values[index(Param::cathedralPreDelay)] = 0;
+    values[index(Param::cathedralDecay)] = 0.60f;
+    const auto shortTail = reverbImpulseResponse(cathedral, values, rate, 2 * rate);
+    values[index(Param::cathedralDecay)] = 9.0f;
+    const auto longTail = reverbImpulseResponse(cathedral, values, rate, 6 * rate);
+    const auto sustainedEnergy = reverbEnergy(longTail, rate, 2 * rate);
+    expect(sustainedEnergy > 1.0e-8 && sustainedEnergy > 100 * reverbEnergy(shortTail, rate, 2 * rate)
+           && reverbEnergy(longTail, 5 * rate, 6 * rate) < 0.1 * sustainedEnergy,
+           "Cathedral Decay did not lengthen the tail or the longest tail did not fade");
+
+    values[index(Param::cathedralWidth)] = 0;
+    const auto centered = reverbImpulseResponse(cathedral, values, rate, rate / 2);
+    expect(std::all_of(centered.begin(), centered.end(), [](const Stereo& frame) { return frame[0] == frame[1]; }),
+           "Zero cathedral Width did not center the wet signal");
+
+    values[index(Param::cathedralWidth)] = 100;
+    values[index(Param::cathedralModulation)] = 100;
+    for (const auto sampleRate : { 22050.0, 48000.0, 192000.0 })
+    {
+        cathedral.prepare(sampleRate);
+        values[index(Param::cathedralSize)] = 50;
+        values[index(Param::cathedralPreDelay)] = 0;
+        values[index(Param::cathedralDiffusion)] = 100;
+        cathedral.configure(values, true);
+        Stereo previous {};
+        const auto frames = static_cast<int>(0.8 * sampleRate);
+        for (int frame = 0; frame < frames; ++frame)
+        {
+            if (frame == frames / 3 || frame == 2 * frames / 3)
+            {
+                const auto larger = frame == frames / 3;
+                values[index(Param::cathedralSize)] = larger ? 150.0f : 50.0f;
+                values[index(Param::cathedralPreDelay)] = larger ? 180.0f : 0.0f;
+                values[index(Param::cathedralDiffusion)] = larger ? 0.0f : 100.0f;
+                cathedral.configure(values, false);
+            }
+            const auto input = static_cast<float>(0.12 * std::sin(2.0 * std::numbers::pi * 330.0 * frame / sampleRate));
+            const auto actual = cathedral.process({ input, -0.5f * input });
+            for (std::size_t channel = 0; channel < actual.size(); ++channel)
+                expect(std::isfinite(actual[channel]) && std::abs(actual[channel]) < 0.6f
+                       && std::abs(actual[channel] - previous[channel]) < 0.065f,
+                       "Cathedral automation destabilized or interrupted the tail");
+            previous = actual;
+        }
+    }
+}
+
+void ambientReverbDsp()
+{
+    using namespace cyfrin;
+    constexpr int rate = 48000;
+    Ambient ambient;
+    auto values = defaults();
+    values[index(Param::ambientMix)] = 100;
+    values[index(Param::ambientWidth)] = 100;
+    values[index(Param::ambientModulation)] = 0;
+    constexpr float firstArrival = 56.4f;
+    for (const auto size : { 50.0f, 150.0f })
+        for (const auto preDelay : { 0.0f, 200.0f })
+        {
+            values[index(Param::ambientSize)] = size;
+            values[index(Param::ambientPreDelay)] = preDelay;
+            const auto response = reverbImpulseResponse(ambient, values, rate, rate / 3);
+            const auto first = std::find_if(response.begin(), response.end(), [](const auto& frame) { return frame[0] > 0.00001f; });
+            const auto expected = (preDelay + firstArrival * 0.01f * size) * 48.0f;
+            expect(first != response.end() && std::abs(static_cast<float>(first - response.begin()) - expected) <= 1.0f,
+                   "Ambient Size or Pre-delay did not move the start of the wet signal");
+        }
+
+    values[index(Param::ambientSize)] = 100;
+    values[index(Param::ambientPreDelay)] = 0;
+    values[index(Param::ambientDecay)] = 0.90f;
+    const auto shortTail = reverbImpulseResponse(ambient, values, rate, 2 * rate);
+    values[index(Param::ambientDecay)] = 14.0f;
+    const auto longTail = reverbImpulseResponse(ambient, values, rate, 9 * rate);
+    expect(reverbEnergy(longTail, 11760, 14640) > 20 * reverbEnergy(longTail, 2640, 5520),
+           "The ambient response did not build gradually");
+    const auto sustainedEnergy = reverbEnergy(longTail, rate, 2 * rate);
+    expect(sustainedEnergy > 1.0e-8 && sustainedEnergy > 20 * reverbEnergy(shortTail, rate, 2 * rate)
+           && reverbEnergy(longTail, 8 * rate, 9 * rate) < 0.1 * sustainedEnergy,
+           "Ambient Decay did not lengthen the tail or the longest tail did not fade");
+    expect(std::any_of(longTail.begin(), longTail.end(), [](const Stereo& frame) { return std::abs(frame[0] - frame[1]) > 0.0005f; }),
+           "The ambient tail did not have a stereo spread");
+
+    values[index(Param::ambientWidth)] = 0;
+    const auto centered = reverbImpulseResponse(ambient, values, rate, rate / 2);
+    expect(std::all_of(centered.begin(), centered.end(), [](const Stereo& frame) { return frame[0] == frame[1]; }),
+           "Zero ambient Width did not center the wet signal");
+
+    values[index(Param::ambientWidth)] = 100;
+    values[index(Param::ambientModulation)] = 100;
+    for (const auto sampleRate : { 22050.0, 48000.0, 192000.0 })
+    {
+        ambient.prepare(sampleRate);
+        values[index(Param::ambientSize)] = 150;
+        values[index(Param::ambientPreDelay)] = 200;
+        ambient.configure(values, true);
+        Stereo previous {};
+        const auto frames = static_cast<int>(0.9 * sampleRate);
+        for (int frame = 0; frame < frames; ++frame)
+        {
+            if (frame == frames / 2)
+            {
+                values[index(Param::ambientSize)] = 50;
+                values[index(Param::ambientPreDelay)] = 0;
+                ambient.configure(values, false);
+            }
+            const auto input = static_cast<float>(0.12 * std::sin(2.0 * std::numbers::pi * 170.0 * frame / sampleRate));
+            const auto actual = ambient.process({ input, -0.5f * input });
+            for (std::size_t channel = 0; channel < actual.size(); ++channel)
+                expect(std::isfinite(actual[channel]) && std::abs(actual[channel]) < 0.6f
+                       && std::abs(actual[channel] - previous[channel]) < 0.065f,
+                       "Ambient automation destabilized or interrupted the tail");
+            previous = actual;
+        }
+    }
+}
+
+void shimmerReverbDsp()
+{
+    using namespace cyfrin;
+    constexpr int rate = 48000;
+    ShimmerReverb reverb;
+    auto values = defaults();
+    values[index(Param::shimmerReverbMix)] = 100;
+    values[index(Param::shimmerReverbWidth)] = 100;
+    values[index(Param::shimmerReverbPreDelay)] = 0;
+    values[index(Param::shimmerReverbModulation)] = 0;
+    values[index(Param::shimmerReverbDecay)] = 1.5f;
+
+    const auto spectrum = [&](float shimmer)
+    {
+        constexpr int warmup = rate * 2 / 5;
+        constexpr int frames = rate * 4 / 5;
+        constexpr std::array octaves { 125.0, 250.0, 500.0 };
+        std::array<std::complex<double>, octaves.size()> sums {};
+        reverb.prepare(rate);
+        values[index(Param::shimmerReverbAmount)] = shimmer;
+        reverb.configure(values, true);
+        for (int frame = 0; frame < warmup + frames; ++frame)
+        {
+            const auto angle = 2.0 * std::numbers::pi * frame / rate;
+            const auto source = static_cast<float>(0.2 * std::sin(angle * octaves.front()));
+            const auto wet = reverb.process({ source, 0.8f * source });
+            if (frame >= warmup)
+                for (std::size_t i = 0; i < sums.size(); ++i)
+                    sums[i] += static_cast<double>(wet[0]) * std::polar(1.0, -angle * octaves[i]);
+        }
+        std::array<double, octaves.size()> amplitudes;
+        for (std::size_t i = 0; i < sums.size(); ++i)
+            amplitudes[i] = 2.0 * std::abs(sums[i]) / frames;
+        return amplitudes;
+    };
+
+    const auto clean = spectrum(0);
+    const auto shimmer = spectrum(100);
+    expect(clean[0] > 0.003 && shimmer[0] > 0.5 * clean[0],
+           "The original pitch was lost from the shimmer reverb tail");
+    expect(shimmer[1] > 0.003 && shimmer[1] > 10 * clean[1]
+           && shimmer[2] > 0.0005 && shimmer[2] > 10 * clean[2],
+           "The shimmer loop did not add the first and second octaves");
+
+    values[index(Param::shimmerReverbDecay)] = 12;
+    values[index(Param::shimmerReverbModulation)] = 100;
+    for (const auto sampleRate : { 22050.0, 48000.0, 192000.0 })
+    {
+        reverb.prepare(sampleRate);
+        values[index(Param::shimmerReverbSize)] = 150;
+        values[index(Param::shimmerReverbPreDelay)] = 160;
+        values[index(Param::shimmerReverbAmount)] = 100;
+        reverb.configure(values, true);
+        Stereo previous {};
+        const auto frames = static_cast<int>(0.75 * sampleRate);
+        for (int frame = 0; frame < frames; ++frame)
+        {
+            if (frame == frames / 3 || frame == 2 * frames / 3)
+            {
+                const auto smaller = frame == frames / 3;
+                values[index(Param::shimmerReverbSize)] = smaller ? 50.0f : 150.0f;
+                values[index(Param::shimmerReverbPreDelay)] = smaller ? 0.0f : 160.0f;
+                values[index(Param::shimmerReverbAmount)] = smaller ? 0.0f : 100.0f;
+                reverb.configure(values, false);
+            }
+            const auto source = static_cast<float>(0.13 * std::sin(2.0 * std::numbers::pi * 125.0 * frame / sampleRate));
+            const auto wet = reverb.process({ source, -0.3f * source });
+            for (std::size_t channel = 0; channel < wet.size(); ++channel)
+                expect(std::isfinite(wet[channel]) && std::abs(wet[channel]) < 0.6f
+                       && std::abs(wet[channel] - previous[channel]) < 0.065f,
+                       "Shimmer automation destabilized or interrupted the tail");
+            previous = wet;
+        }
+    }
+}
+
+void reverseReverbDsp()
+{
+    using namespace cyfrin;
+    constexpr int rate = 48000;
+    ReverseReverb reverb;
+    auto values = defaults();
+    values[index(Param::reverseReverbMix)] = 100;
+    values[index(Param::reverseReverbPreDelay)] = 0;
+    values[index(Param::reverseReverbDecay)] = 0.60f;
+    values[index(Param::reverseReverbModulation)] = 0;
+    for (const auto milliseconds : { 400, 720, 1000 })
+    {
+        values[index(Param::reverseReverbLength)] = static_cast<float>(milliseconds);
+        const auto halfWindow = milliseconds * rate / 2000;
+        const auto response = reverbImpulseResponse(reverb, values, rate, 2 * halfWindow);
+        expect(std::all_of(response.begin(), response.begin() + halfWindow, [](const Stereo& frame) { return frame == Stereo {}; }),
+               "The reverse reverb leaked its forward response before the capture filled");
+        const auto early = reverbEnergy(response, halfWindow, 3 * halfWindow / 2);
+        const auto late = reverbEnergy(response, 3 * halfWindow / 2, 2 * halfWindow);
+        expect(late > 1.0e-6 && late > 10 * early, "The reversed tail did not build toward its end");
+        expect(std::any_of(response.begin(), response.end(), [](const Stereo& frame) { return std::abs(frame[0] - frame[1]) > 0.001f; }),
+               "The reverse tail did not retain stereo separation");
+    }
+    values[index(Param::reverseReverbWidth)] = 0;
+    const auto centered = reverbImpulseResponse(reverb, values, rate, rate);
+    expect(std::all_of(centered.begin(), centered.end(), [](const Stereo& frame) { return frame[0] == frame[1]; }),
+           "Zero reverse Width did not center the wet signal");
+
+    values[index(Param::reverseReverbWidth)] = 100;
+    values[index(Param::reverseReverbModulation)] = 100;
+    values[index(Param::reverseReverbDecay)] = 4;
+    for (const auto sampleRate : { 22050.0, 48000.0, 192000.0 })
+    {
+        reverb.prepare(sampleRate);
+        values[index(Param::reverseReverbLength)] = 120;
+        values[index(Param::reverseReverbPreDelay)] = 0;
+        values[index(Param::reverseReverbSize)] = 50;
+        reverb.configure(values, true);
+        Stereo previous {};
+        const auto frames = static_cast<int>(0.9 * sampleRate);
+        for (int frame = 0; frame < frames; ++frame)
+        {
+            if (frame == frames / 4 || frame == frames / 2)
+            {
+                const auto larger = frame == frames / 4;
+                values[index(Param::reverseReverbLength)] = larger ? 1600.0f : 290.0f;
+                values[index(Param::reverseReverbPreDelay)] = larger ? 120.0f : 0.0f;
+                values[index(Param::reverseReverbSize)] = larger ? 150.0f : 50.0f;
+                reverb.configure(values, false);
+            }
+            const auto source = static_cast<float>(0.12 * std::sin(2.0 * std::numbers::pi * 190.0 * frame / sampleRate));
+            const auto wet = reverb.process({ source, -0.3f * source });
+            for (std::size_t channel = 0; channel < wet.size(); ++channel)
+                expect(std::isfinite(wet[channel]) && std::abs(wet[channel]) < 0.6f
+                       && std::abs(wet[channel] - previous[channel]) < 0.065f,
+                       "Live reverse reverb changes interrupted or destabilized the tail");
+            previous = wet;
+        }
+    }
+}
+
+void convolutionReverbDsp()
+{
+    using namespace cyfrin;
+    const auto firstLate = ConvolutionReverb::earlySamples;
+    auto settings = defaults();
+    settings[index(Param::convolutionReverbMix)] = 100;
+    settings[index(Param::convolutionReverbPreDelay)] = 0;
+    settings[index(Param::convolutionReverbDiffusion)] = 0;
+    for (const auto rate : { 22050u, 48000u, 192000u })
+    {
+        Wave impulse { rate, std::vector<float>(firstLate + 1), std::vector<float>(firstLate + 1) };
+        impulse.left[firstLate - 1] = 0.75f;
+        impulse.right[firstLate] = -0.5f;
+        ConvolutionReverb reverb;
+        reverb.prepare(rate, impulse);
+        reverb.staggerPartitions(1, 2);
+        reverb.configure(settings, true);
+        const auto onset = firstLate + ConvolutionReverb::latency;
+        for (std::size_t frame = 0; frame <= onset; ++frame)
+        {
+            const auto sample = frame == 0 ? 1.0f : 0.0f;
+            const auto output = reverb.process({ sample, sample }, 1.0f);
+            expect((frame < onset - 1 ? std::abs(output[0]) < 1.0e-6f : frame != onset - 1 || output[0] > 0.03f)
+                   && (frame < onset ? std::abs(output[1]) < 1.0e-6f : output[1] < -0.02f),
+                   "Convolution shifted a partition boundary or mixed the stereo IR channels");
+        }
+        reverb.reset();
+        for (std::size_t frame = 0; frame < 2 * onset; ++frame)
+            expect(reverb.process({}, 1.0f) == Stereo {}, "Convolution reset revived old spectral history");
+    }
+
+    constexpr unsigned rate = 48000;
+    Wave spaced { rate, std::vector<float>(rate / 2), {} };
+    spaced.left[0] = 0.5f;
+    spaced.left[18000] = 0.5f;
+    const auto response = [&](float decay, float preDelay)
+    {
+        settings[index(Param::convolutionReverbDecay)] = decay;
+        settings[index(Param::convolutionReverbPreDelay)] = preDelay;
+        ConvolutionReverb reverb;
+        reverb.prepare(rate, spaced);
+        reverb.configure(settings, true);
+        std::vector<Stereo> result(rate / 2);
+        for (std::size_t frame = 0; frame < result.size(); ++frame)
+        {
+            const auto pulse = frame == 0 ? 1.0f : 0.0f;
+            result[frame] = reverb.process({ pulse, -pulse }, 1.0f);
+        }
+        return result;
+    };
+    const auto original = response(100, 0);
+    const auto shorter = response(25, 0);
+    const auto shifted = response(100, 50);
+    const auto onset = ConvolutionReverb::latency;
+    expect(original[onset][0] == shorter[onset][0] && original[onset][0] == -original[onset][1]
+           && std::abs(original[onset][0] - shifted[onset + 2400][0]) < 1.0e-6f
+           && reverbEnergy(shorter, 18000, 19000) * 500 < reverbEnergy(original, 18000, 19000),
+           "Convolution Decay or Pre-delay changed the dry timing or initial reflection");
+
+    const Wave stereo { 44100, { 0.0f, 1.0f, 0.0f }, { 0.0f, -0.5f, 0.0f } };
+    const auto resampled = prepareStereoImpulse(stereo, rate, rate * 2);
+    expect(resampled.rate == rate && resampled.left.size() == 4
+           && resampled.right.size() == resampled.left.size(),
+           "Reverb IR resampling changed the duration or channel count");
+    for (std::size_t i = 0; i < resampled.left.size(); ++i)
+        expect(resampled.left[i] == -2.0f * resampled.right[i], "Reverb IR resampling changed stereo balance");
+    bool overLimit = false;
+    try { (void) prepareStereoImpulse(stereo, rate, 3); }
+    catch (const std::runtime_error&) { overLimit = true; }
+    expect(overLimit, "Reverb IR resampling exceeded the response length limit");
+}
+
+void parametricEqResponse()
+{
+    using namespace cyfrin;
+    struct Settings { float frequency, gain, q; };
+    constexpr std::array settings { Settings { 60.0f, 18.0f, 6.0f }, Settings { 1200.0f, -12.0f, 0.8f },
+                                   Settings { 10000.0f, 10.0f, 0.3f } };
+    for (const auto rate : { 22050u, 48000u, 192000u })
+    {
+        for (const auto [frequency, gain, q] : settings)
+        {
+            Equalizer equalizer;
+            equalizer.prepare(rate);
+            auto values = defaults();
+            values[index(Param::eqFrequency)] = frequency;
+            values[index(Param::eqGain)] = gain;
+            values[index(Param::eqQ)] = q;
+            equalizer.configure(values, true);
+            const auto coefficients = PeakingFilter::design(rate, frequency, q, gain);
+            const std::array probes { 0.75 * frequency, static_cast<double>(frequency),
+                                      std::min(1.3 * frequency, 0.48 * rate) };
+            std::array<std::complex<double>, probes.size()> turns {}, response {}, rotation {};
+            rotation.fill(1.0);
+            for (std::size_t i = 0; i < probes.size(); ++i)
+                turns[i] = std::polar(1.0, -2.0 * std::numbers::pi * probes[i] / rate);
+            for (unsigned frame = 0; frame < rate; ++frame)
+            {
+                const auto sample = equalizer.process({ frame == 0 ? 1.0f : 0.0f, 0.0f });
+                for (std::size_t i = 0; i < probes.size(); ++i)
+                {
+                    response[i] += rotation[i] * static_cast<double>(sample[0]);
+                    rotation[i] *= turns[i];
+                }
+            }
+            for (std::size_t i = 0; i < probes.size(); ++i)
+            {
+                const auto plotted = coefficients.magnitudeDb(rate, probes[i]);
+                const auto measured = 20.0 * std::log10(std::abs(response[i]));
+                expect(std::isfinite(plotted) && std::abs(plotted - measured) < 0.15,
+                       "Vector's frequency response disagreed with its rendered audio");
+            }
+        }
+    }
+    constexpr double rate = 48000.0;
+    constexpr float centre = 1200.0f, gain = 12.0f;
+    const auto wide = PeakingFilter::design(rate, centre, 0.3f, gain);
+    const auto narrow = PeakingFilter::design(rate, centre, 6.0f, gain);
+    expect(std::abs(wide.magnitudeDb(rate, centre) - narrow.magnitudeDb(rate, centre)) < 0.02
+           && wide.magnitudeDb(rate, 1800.0) > narrow.magnitudeDb(rate, 1800.0) + 6.0,
+           "Vector's graph did not narrow its response as Q increased");
+}
+
+template<class Equalizer>
+void graphicEqualizerDsp()
+{
+    using namespace cyfrin;
+    Equalizer equalizer;
+    for (const auto rate : { 22050u, 48000u, 192000u })
+    {
+        auto values = defaults();
+        equalizer.prepare(rate);
+        equalizer.configure(values, true);
+        const Stereo input { 0.23f, -0.13f };
+        for (int frame = 0; frame < 256; ++frame)
+            expect(equalizer.process(input) == input, "The flat graphic EQ changed the signal");
+
+        for (const auto band : Equalizer::bands)
+        {
+            if (!PeakingStage::supports(rate, band.frequency))
+            {
+                equalizer.prepare(rate);
+                values[index(band.parameter)] = 12.0f;
+                equalizer.configure(values, true);
+                for (int frame = 0; frame < 256; ++frame)
+                    expect(equalizer.process(input) == input, "An out-of-range graphic EQ band changed the signal");
+                values[index(band.parameter)] = 0.0f;
+                continue;
+            }
+            const auto turn = std::polar(1.0, -2.0 * std::numbers::pi * band.frequency / rate);
+            const auto warpedFrequency = prewarpFrequency(rate, band.frequency);
+            for (const auto gain : { -12.0f, 12.0f })
+            {
+                equalizer.prepare(rate);
+                values[index(band.parameter)] = gain;
+                equalizer.configure(values, true);
+                auto rotation = std::complex<double> { 1.0 };
+                std::complex<double> response {};
+                const auto length = band.frequency < 100.0f ? rate / 3 : rate / 8;
+                for (unsigned frame = 0; frame < length; ++frame)
+                {
+                    const auto sample = equalizer.process({ frame == 0 ? 1.0f : 0.0f, 0.0f });
+                    expect(sample[1] == 0.0f, "A graphic EQ band leaked into the opposite channel");
+                    response += rotation * static_cast<double>(sample[0]);
+                    rotation *= turn;
+                }
+                const auto measured = 20.0 * std::log10(std::abs(response));
+                const auto plotted = PeakingStage::response(rate, band.frequency, Equalizer::q, gain).magnitudeDb(warpedFrequency);
+                expect(std::abs(measured - gain) < 0.08 && std::abs(measured - plotted) < 0.02,
+                       "Graphic EQ centre gain or plotted response differs from its measured response");
+            }
+            values[index(band.parameter)] = 0.0f;
+        }
+
+        equalizer.prepare(rate);
+        equalizer.configure(values, true);
+        float previous = 0.0f;
+        for (unsigned frame = 0; frame < rate / 4; ++frame)
+        {
+            if (frame == rate / 16 || frame == rate / 8)
+            {
+                for (const auto band : Equalizer::bands)
+                    values[index(band.parameter)] = frame == rate / 16 ? 12.0f : -12.0f;
+                equalizer.configure(values, false);
+            }
+            const auto sample = 0.04f * std::sin(static_cast<float>(2.0 * std::numbers::pi * 93.0 * frame / rate));
+            const auto output = equalizer.process({ sample, -sample });
+            expect(std::isfinite(output[0]) && std::abs(output[0]) < 0.8f
+                   && std::abs(output[0] - previous) < 0.04f && output[0] == -output[1],
+                   "Graphic EQ gain changes broke stereo symmetry or produced a discontinuity");
+            previous = output[0];
+        }
+    }
+}
+
+void tenBandSampleRateChange()
+{
+    using namespace cyfrin;
+    auto controls = defaults();
+    controls[index(Param::tenBandEq16k)] = 12.0f;
+    TenBandEqualizer equalizer;
+    equalizer.prepare(32000.0);
+    equalizer.configure(controls, true);
+    const Stereo input { 1.0f, -0.5f };
+    expect(equalizer.process(input) == input, "Ridgeline processed the 16 kHz band at Nyquist");
+    equalizer.prepare(44100.0);
+    equalizer.configure(controls, true);
+    const auto output = equalizer.process(input);
+    expect(output[0] > 1.2f && output[1] == -0.5f * output[0],
+           "Ridgeline did not reapply the saved 16 kHz gain after a sample-rate change");
+}
+
+template<cyfrin::PassBand Pass, class Filter>
+void passFilterDsp(cyfrin::Param cutoffParam, cyfrin::Param slopeParam)
+{
+    using namespace cyfrin;
+    Filter filter;
+    constexpr bool high = Pass == PassBand::high;
+    const auto cutoffs = high ? std::array { 20.0f, 160.0f, 2000.0f } : std::array { 120.0f, 800.0f, 10000.0f };
+    const std::array ratios = high ? std::array { 0.25, 0.5, 1.0, 4.0 } : std::array { 4.0, 2.0, 1.0, 0.25 };
+    for (const auto rate : { 22050u, 48000u, 192000u })
+    {
+        auto values = defaults();
+        for (const auto cutoff : cutoffs)
+        {
+            values[index(cutoffParam)] = cutoff;
+            // Probe octaves on the prewarped axis so the stopband remains below Nyquist.
+            std::array<double, ratios.size()> probes {};
+            for (std::size_t i = 0; i < probes.size(); ++i)
+                probes[i] = std::atan(ratios[i] * prewarpFrequency(rate, cutoff)) * rate / std::numbers::pi;
+            std::array<std::complex<double>, probes.size()> turns {};
+            for (std::size_t i = 0; i < probes.size(); ++i)
+                turns[i] = std::polar(1.0, -2.0 * std::numbers::pi * probes[i] / rate);
+            for (const auto steep : { false, true })
+            {
+                filter.prepare(rate);
+                values[index(slopeParam)] = steep ? 1.0f : 0.0f;
+                filter.configure(values, true);
+                const auto plot = ButterworthResponse::design(rate, cutoff, steep, Pass);
+                std::array<std::complex<double>, probes.size()> rotation {}, sums {};
+                rotation.fill(1.0);
+                for (unsigned frame = 0; frame < rate / 3; ++frame)
+                {
+                    const auto output = filter.process({ frame == 0 ? 1.0f : 0.0f, 0.0f });
+                    expect(output[1] == 0.0f, "The pass filter leaked into the opposite channel");
+                    for (std::size_t i = 0; i < probes.size(); ++i)
+                    {
+                        sums[i] += rotation[i] * static_cast<double>(output[0]);
+                        rotation[i] *= turns[i];
+                    }
+                }
+                std::array<double, probes.size()> measured {};
+                for (std::size_t i = 0; i < probes.size(); ++i)
+                {
+                    measured[i] = 20.0 * std::log10(std::abs(sums[i]));
+                    const auto plotted = plot.magnitudeDb(prewarpFrequency(rate, probes[i]));
+                    expect(std::abs(plotted - measured[i]) < 0.08, "The filter's plotted response differed from its impulse");
+                }
+                expect(std::abs(measured[2] + 3.0103) < 0.02 && std::abs(measured[3]) < 0.03,
+                       "The filter did not reach its specified cutoff or unity passband");
+                expect(std::abs((measured[1] - measured[0]) - ButterworthResponse::slopeDbPerOctave(steep)) < 0.32,
+                       "The filter's measured stopband slope differed from its setting");
+            }
+        }
+
+        values[index(cutoffParam)] = cutoffs.front();
+        values[index(slopeParam)] = 0;
+        filter.prepare(rate);
+        filter.configure(values, true);
+        Stereo previous {};
+        for (unsigned frame = 0; frame < rate / 2; ++frame)
+        {
+            if (frame == rate / 8 || frame == rate / 4)
+            {
+                values[index(cutoffParam)] = frame == rate / 8 ? cutoffs.back() : cutoffs.front();
+                values[index(slopeParam)] = frame == rate / 8 ? 1.0f : 0.0f;
+                filter.configure(values, false);
+            }
+            const auto sample = 0.13f * std::sin(static_cast<float>(2.0 * std::numbers::pi * 190.0 * frame / rate));
+            const auto output = filter.process({ sample, -sample });
+            expect(std::abs(output[0]) < 0.35f && std::abs(output[0] - previous[0]) < 0.03f
+                   && output[0] == -output[1], "A filter cutoff or slope change was unstable or discontinuous");
+            previous = output;
+        }
+        Stereo dc {};
+        for (unsigned frame = 0; frame < rate / 3; ++frame)
+            dc = filter.process({ 0.3f, -0.15f });
+        const Stereo expected = high ? Stereo {} : Stereo { 0.3f, -0.15f };
+        expect(std::abs(dc[0] - expected[0]) < 1.0e-6f && std::abs(dc[1] - expected[1]) < 1.0e-6f,
+               "The filter's DC response differed from its passband");
+    }
+}
+
+void wahDsp()
+{
+    using namespace cyfrin;
+    Wah pedal;
+    auto settings = defaults();
+    for (const auto rate : { 22050u, 48000u, 192000u })
+    {
+        for (const auto position : { 0.0f, 50.0f, 100.0f })
+        {
+            pedal.prepare(rate);
+            settings[index(Param::wahPosition)] = position;
+            pedal.configure(settings, true);
+            const auto response = WahResponse::design(rate, position);
+            const auto expectedCentre = std::array { 350.0, std::sqrt(350.0 * 2200.0), 2200.0 }
+                [static_cast<std::size_t>(position / 50.0f)];
+            expect(std::abs(response.centreHz - expectedCentre) < 0.01, "Cinder's sweep endpoints or midpoint shifted");
+            const std::array probes { expectedCentre * 0.5, expectedCentre, expectedCentre * 2.0 };
+            std::array<std::complex<double>, probes.size()> turns {}, rotation {}, sums {};
+            rotation.fill(1.0);
+            for (std::size_t i = 0; i < probes.size(); ++i)
+                turns[i] = std::polar(1.0, -2.0 * std::numbers::pi * probes[i] / rate);
+            for (unsigned frame = 0; frame < rate / 8; ++frame)
+            {
+                const auto sample = pedal.process({ 0.0f, frame == 0 ? 1.0f : 0.0f });
+                expect(sample[0] == 0.0f, "Cinder leaked into the opposite channel");
+                for (std::size_t i = 0; i < probes.size(); ++i)
+                {
+                    sums[i] += rotation[i] * static_cast<double>(sample[1]);
+                    rotation[i] *= turns[i];
+                }
+            }
+            for (std::size_t i = 0; i < probes.size(); ++i)
+            {
+                const auto gain = 20.0 * std::log10(std::abs(sums[i]));
+                expect(std::abs(gain - response.magnitudeDb(rate, probes[i])) < 0.03,
+                       "Cinder's plotted response differed from its measured impulse response");
+            }
+            expect(std::abs(std::abs(sums[1]) - 1.25) < 0.001 && std::abs(sums[0]) < 0.26 && std::abs(sums[2]) < 0.26,
+                   "Cinder's resonance or out-of-band rejection changed");
+        }
+
+        pedal.prepare(rate);
+        Stereo previous {};
+        for (unsigned frame = 0; frame < rate / 2; ++frame)
+        {
+            if (frame % (rate / 40) == 0)
+            {
+                settings[index(Param::wahPosition)] = 100.0f - settings[index(Param::wahPosition)];
+                pedal.configure(settings, false);
+            }
+            const auto sample = 0.1f * std::sin(static_cast<float>(2.0 * std::numbers::pi * 800.0 * frame / rate));
+            const auto output = pedal.process({ sample, -sample });
+            expect(std::abs(output[0]) < 0.22f && std::abs(output[0] - previous[0]) < 0.035f && output[0] == -output[1],
+                   "Cinder's fast automation produced a discontinuity or unstable response");
+            previous = output;
+        }
+        for (unsigned frame = 0; frame < rate / 8; ++frame)
+            previous = pedal.process({ 0.3f, -0.15f });
+        expect(std::abs(previous[0]) < 1.0e-6f && std::abs(previous[1]) < 1.0e-6f, "Cinder passed DC");
+    }
+}
+
+void autoWahDsp()
+{
+    using namespace cyfrin;
+    AutoWah pedal;
+    AutoWah slower;
+    for (const auto rate : { 22050u, 48000u, 192000u })
+    {
+        auto settings = defaults();
+        pedal.prepare(rate);
+        const auto hold = [rate](AutoWah& effect, Stereo input, unsigned milliseconds)
+        {
+            Stereo output {};
+            for (unsigned frame = 0; frame < rate * milliseconds / 1000; ++frame)
+                output = effect.process(input);
+            return output;
+        };
+        hold(pedal, {}, 50);
+        expect(pedal.position() == 0.0f, "Glint opened in silence");
+        hold(pedal, { 0.02f, 0.0f }, 300);
+        const auto quiet = pedal.position();
+        expect(quiet > 28.0f && quiet < 35.0f, "Glint sensitivity did not reflect a quiet pick");
+        hold(pedal, { 0.3f, 0.0f }, 100);
+        expect(pedal.position() > 99.0f, "Glint did not open for a strong pick");
+        hold(pedal, {}, 1200);
+        expect(pedal.position() < 0.2f, "Glint did not return to its heel after a note");
+
+        pedal.prepare(rate);
+        slower.prepare(rate);
+        settings[index(Param::autoWahSensitivity)] = 50.0f;
+        settings[index(Param::autoWahRange)] = 60.0f;
+        settings[index(Param::autoWahAttack)] = 2.0f;
+        settings[index(Param::autoWahRelease)] = 45.0f;
+        pedal.configure(settings, true);
+        settings[index(Param::autoWahAttack)] = 45.0f;
+        settings[index(Param::autoWahRelease)] = 550.0f;
+        slower.configure(settings, true);
+        hold(pedal, { 0.1f, 0.0f }, 12);
+        hold(slower, { 0.0f, 0.1f }, 12);
+        expect(pedal.position() > slower.position() + 20.0f, "Glint attack did not change how fast the sweep opened");
+        hold(pedal, { 0.1f, 0.0f }, 350);
+        hold(slower, { 0.0f, 0.1f }, 350);
+        expect(std::abs(pedal.position() - 60.0f) < 0.01f && std::abs(slower.position() - 60.0f) < 0.01f,
+               "Glint exceeded Range or detected the left and right channels differently");
+        hold(pedal, {}, 220);
+        hold(slower, {}, 220);
+        expect(pedal.position() < 3.0f && slower.position() > 50.0f,
+               "Glint release did not change how fast the sweep closed");
+
+        pedal.prepare(rate);
+        slower.prepare(rate);
+        settings = defaults();
+        settings[index(Param::autoWahSensitivity)] = 0.0f;
+        pedal.configure(settings, true);
+        settings[index(Param::autoWahSensitivity)] = 100.0f;
+        slower.configure(settings, true);
+        hold(pedal, { 0.02f, 0.0f }, 300);
+        hold(slower, { 0.02f, 0.0f }, 300);
+        expect(pedal.position() < 5.0f && slower.position() > 99.0f, "Glint sensitivity did not change its opening level");
+
+        pedal.prepare(rate);
+        settings = defaults();
+        settings[index(Param::autoWahRange)] = 50.0f;
+        pedal.configure(settings, true);
+        hold(pedal, { 0.3f, 0.0f }, 250);
+        const auto response = WahResponse::design(rate, pedal.position());
+        expect(std::abs(pedal.position() - 50.0f) < 0.01f, "Glint did not report the resonator position");
+        double inSquare = 0.0, outSquare = 0.0;
+        for (unsigned frame = 0; frame < rate / 4; ++frame)
+        {
+            const auto tone = 0.004f * static_cast<float>(std::sin(2.0 * std::numbers::pi * response.centreHz * frame / rate));
+            const auto output = pedal.process({ 0.3f, tone });
+            if (frame >= rate / 8)
+            {
+                inSquare += tone * tone;
+                outSquare += output[1] * output[1];
+            }
+            expect(std::abs(output[0]) < 1.0e-6f, "Glint leaked audio between channels");
+        }
+        const auto gain = 10.0 * std::log10(outSquare / inSquare);
+        expect(std::abs(gain - response.magnitudeDb(rate, response.centreHz)) < 0.03,
+               "Glint filtered at a different frequency from its plot");
+
+        Stereo previous {};
+        for (unsigned frame = 0; frame < rate / 4; ++frame)
+        {
+            if (frame == rate / 8)
+            {
+                settings[index(Param::autoWahRange)] = 100.0f;
+                settings[index(Param::autoWahAttack)] = 2.0f;
+                pedal.configure(settings, false);
+            }
+            const auto tone = 0.08f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 600.0 * frame / rate));
+            const auto output = pedal.process({ tone, -tone });
+            if (frame > rate / 16)
+                expect(std::abs(output[0] - previous[0]) < 0.03f && output[0] == -output[1],
+                       "Glint automation introduced a discontinuity or changed stereo balance");
+            previous = output;
+        }
+    }
+}
+
+void envelopeFilterDsp()
+{
+    using namespace cyfrin;
+    EnvelopeFilter filter;
+    for (const auto rate : { 22050u, 48000u, 192000u })
+    {
+        auto settings = defaults();
+        settings[index(Param::envelopeFilterDepth)] = 0.0f;
+        settings[index(Param::envelopeFilterCutoff)] = 1000.0f;
+        settings[index(Param::envelopeFilterResonance)] = 2.0f;
+        constexpr std::array probes { 90.0, 1000.0, 8000.0 };
+        std::array<std::complex<double>, probes.size()> turns {};
+        for (std::size_t i = 0; i < probes.size(); ++i)
+            turns[i] = std::polar(1.0, -2.0 * std::numbers::pi * probes[i] / rate);
+        for (const auto mode : { ResonantMode::lowPass, ResonantMode::bandPass, ResonantMode::highPass })
+        {
+            filter.prepare(rate);
+            settings[index(Param::envelopeFilterMode)] = static_cast<float>(index(mode));
+            filter.configure(settings, true);
+            const auto plot = ResonantResponse::design(rate, 1000.0f, 2.0f, mode);
+            std::array<std::complex<double>, probes.size()> rotation {}, sums {};
+            rotation.fill(1.0);
+            for (unsigned frame = 0; frame < rate / 8; ++frame)
+            {
+                const auto output = filter.process({ frame == 0 ? 1.0f : 0.0f, 0.0f });
+                expect(output[1] == 0.0f, "Kestrel leaked into the opposite channel");
+                for (std::size_t i = 0; i < probes.size(); ++i)
+                {
+                    sums[i] += rotation[i] * static_cast<double>(output[0]);
+                    rotation[i] *= turns[i];
+                }
+            }
+            for (std::size_t i = 0; i < probes.size(); ++i)
+                expect(std::abs(20.0 * std::log10(std::abs(sums[i])) - plot.magnitudeDb(rate, probes[i])) < 0.04,
+                       "Kestrel's plotted response differed from its measured impulse response");
+            const auto passesBass = std::abs(sums.front()) > 0.98;
+            const auto passesTreble = std::abs(sums.back()) > 0.98;
+            expect(passesBass == (mode == ResonantMode::lowPass)
+                   && passesTreble == (mode == ResonantMode::highPass),
+                   "Kestrel passed the wrong frequency range");
+            const auto peak = mode == ResonantMode::bandPass ? 1.0 : 2.0;
+            expect(std::abs(std::abs(sums[1]) - peak) < 0.005, "Kestrel lost its expected gain at cutoff");
+        }
+
+        const auto hold = [rate, &filter](Stereo inputs, unsigned milliseconds)
+        {
+            for (unsigned frame = 0; frame < rate * milliseconds / 1000; ++frame)
+                filter.process(inputs);
+        };
+        settings = defaults();
+        settings[index(Param::envelopeFilterCutoff)] = 400.0f;
+        for (const auto depth : { -100.0f, 100.0f })
+        {
+            filter.prepare(rate);
+            settings[index(Param::envelopeFilterDepth)] = depth;
+            filter.configure(settings, true);
+            hold({}, 30);
+            expect(std::abs(filter.cutoff() - 400.0f) < 0.01f, "Kestrel swept in silence");
+            hold({ 0.0f, 0.35f }, 300);
+            const auto endpoint = depth > 0 ? 3200.0f : 50.0f;
+            expect(std::abs(filter.cutoff() / endpoint - 1.0f) < 0.0002f,
+                   "Kestrel did not reach its signed sweep endpoint");
+            hold({}, 1800);
+            expect(std::abs(filter.cutoff() - 400.0f) < 0.35f, "Kestrel did not release to its base cutoff");
+        }
+
+        settings[index(Param::envelopeFilterCutoff)] = 4000.0f;
+        filter.configure(settings, true);
+        hold({ 0.35f, 0.0f }, 300);
+        expect(std::abs(filter.cutoff() - 8000.0f) < 0.1f, "Kestrel exceeded its upper cutoff limit");
+        settings[index(Param::envelopeFilterCutoff)] = 80.0f;
+        settings[index(Param::envelopeFilterDepth)] = -100.0f;
+        filter.configure(settings, true);
+        hold({ 0.35f, 0.0f }, 300);
+        expect(std::abs(filter.cutoff() - 31.25f) < 0.01f, "Kestrel exceeded its lower cutoff limit");
+
+        filter.prepare(rate);
+        settings[index(Param::envelopeFilterMode)] = 0.0f;
+        settings[index(Param::envelopeFilterDepth)] = 0.0f;
+        settings[index(Param::envelopeFilterCutoff)] = 480.0f;
+        settings[index(Param::envelopeFilterResonance)] = 4.0f;
+        filter.configure(settings, true);
+        Stereo previous {};
+        for (unsigned frame = 0; frame < rate / 3; ++frame)
+        {
+            if (frame == rate / 12 || frame == rate / 6)
+            {
+                settings[index(Param::envelopeFilterMode)] = frame == rate / 12 ? 2.0f : 1.0f;
+                settings[index(Param::envelopeFilterResonance)] = 1.4f;
+                filter.configure(settings, false);
+            }
+            const auto tone = 0.08f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 440.0 * frame / rate));
+            const auto output = filter.process({ tone, -tone });
+            expect(std::abs(output[0]) < 0.4f && std::abs(output[0] - previous[0]) < 0.06f && output[0] == -output[1],
+                   "Kestrel mode or resonance automation produced an unstable or discontinuous response");
+            previous = output;
+        }
+    }
+}
+
+void resonantFilterDsp()
+{
+    using namespace cyfrin;
+    ResonantFilter filter;
+    for (const auto rate : { 22050u, 48000u, 192000u })
+    {
+        auto settings = defaults();
+        settings[index(Param::resonantFilterFrequency)] = 1000.0f;
+        settings[index(Param::resonantFilterResonance)] = 3.0f;
+        constexpr std::array probes { 80.0, 1000.0, 7000.0 };
+        std::array<std::complex<double>, probes.size()> turns {};
+        for (std::size_t i = 0; i < probes.size(); ++i)
+            turns[i] = std::polar(1.0, -2.0 * std::numbers::pi * probes[i] / rate);
+        for (const auto mode : { ResonantMode::lowPass, ResonantMode::bandPass, ResonantMode::highPass, ResonantMode::notch })
+        {
+            settings[index(Param::resonantFilterMode)] = static_cast<float>(index(mode));
+            for (const auto mix : { 0.0f, 50.0f, 100.0f })
+            {
+                filter.prepare(rate);
+                settings[index(Param::resonantFilterMix)] = mix;
+                filter.configure(settings, true);
+                const auto plot = ResonantResponse::design(rate, 1000.0f, 3.0f, mode, mix);
+                std::array<std::complex<double>, probes.size()> rotation {}, sums {};
+                rotation.fill(1.0);
+                for (unsigned frame = 0; frame < rate / 8; ++frame)
+                {
+                    const auto impulse = frame == 0 ? 1.0f : 0.0f;
+                    const auto output = filter.process({ 0.0f, impulse });
+                    expect(output[0] == 0.0f, "Aperture leaked across channels");
+                    if (mix == 0.0f)
+                        expect(output[1] == impulse, "Aperture's dry blend altered the input");
+                    for (std::size_t i = 0; i < probes.size(); ++i)
+                    {
+                        sums[i] += rotation[i] * static_cast<double>(output[1]);
+                        rotation[i] *= turns[i];
+                    }
+                }
+                for (std::size_t i = 0; i < probes.size(); ++i)
+                {
+                    const auto plotted = plot.magnitudeDb(rate, probes[i]);
+                    const auto measured = std::abs(sums[i]);
+                    if (plotted < -100.0)
+                        expect(measured < 4.0e-6, "Aperture failed to reject the notch frequency");
+                    else
+                        expect(std::abs(20.0 * std::log10(measured) - plotted) < 0.035,
+                               "Aperture's plotted dry/wet response differed from the measured impulse");
+                }
+                if (mode == ResonantMode::notch)
+                    expect(std::abs(std::abs(sums[1]) - (1.0 - mix / 100.0)) < 4.0e-6,
+                           "Aperture's notch depth did not follow its dry/wet mix");
+            }
+        }
+
+        filter.prepare(rate);
+        settings[index(Param::resonantFilterFrequency)] = 50.0f;
+        settings[index(Param::resonantFilterResonance)] = 6.0f;
+        settings[index(Param::resonantFilterMode)] = 0.0f;
+        filter.configure(settings, true);
+        Stereo previous {};
+        for (unsigned frame = 0; frame < rate / 2; ++frame)
+        {
+            if (frame == rate / 8 || frame == rate / 4)
+            {
+                const auto first = frame == rate / 8;
+                settings[index(Param::resonantFilterFrequency)] = first ? 8000.0f : 50.0f;
+                settings[index(Param::resonantFilterMode)] = first ? 3.0f : 2.0f;
+                settings[index(Param::resonantFilterMix)] = first ? 30.0f : 100.0f;
+                filter.configure(settings, false);
+            }
+            const auto tone = 0.045f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 680.0 * frame / rate));
+            const auto output = filter.process({ tone, -tone });
+            expect(std::abs(output[0]) < 0.35f && std::abs(output[0] - previous[0]) < 0.07f && output[0] == -output[1],
+                   "Aperture automation produced an unstable or discontinuous response");
+            previous = output;
+        }
+    }
+}
+
+void acousticSimulatorDsp()
+{
+    using namespace cyfrin;
+    AcousticSimulator pedal;
+    for (const auto rate : { 22050u, 48000u, 192000u })
+    {
+        auto settings = defaults();
+        constexpr std::array probes { 24.0, 91.0, 109.0, 166.0, 212.0, 690.0, 2350.0, 5100.0, 9700.0 };
+        std::array<std::complex<double>, probes.size()> turns {};
+        for (std::size_t i = 0; i < probes.size(); ++i)
+            turns[i] = std::polar(1.0, -2.0 * std::numbers::pi * probes[i] / rate);
+        for (const auto voice : { AcousticVoice::concert, AcousticVoice::jumbo })
+        {
+            for (const auto mix : { 0.0f, 59.0f, 100.0f })
+            {
+                const auto air = voice == AcousticVoice::concert ? 15.0f : 85.0f;
+                settings[index(Param::acousticSimulatorBody)] = 92.0f;
+                settings[index(Param::acousticSimulatorAir)] = air;
+                settings[index(Param::acousticSimulatorMix)] = mix;
+                settings[index(Param::acousticSimulatorVoice)] = static_cast<float>(index(voice));
+                pedal.prepare(rate);
+                pedal.configure(settings, true);
+                const auto response = AcousticSimulator::response(rate, { 92.0f, air, mix, voice });
+                std::array<std::complex<double>, probes.size()> rotation {}, sums {};
+                rotation.fill(1.0);
+                for (unsigned frame = 0; frame < rate / 4; ++frame)
+                {
+                    const auto impulse = frame == 0 ? 1.0f : 0.0f;
+                    const auto output = pedal.process({ impulse, 0.0f });
+                    expect(output[1] == 0.0f, "Larkspur leaked audio into the opposite channel");
+                    if (mix == 0.0f)
+                        expect(output[0] == impulse, "Larkspur's dry signal was coloured");
+                    for (std::size_t i = 0; i < probes.size(); ++i)
+                    {
+                        sums[i] += rotation[i] * static_cast<double>(output[0]);
+                        rotation[i] *= turns[i];
+                    }
+                }
+                for (std::size_t i = 0; i < probes.size(); ++i)
+                    expect(std::abs(20.0 * std::log10(std::abs(sums[i])) - response.magnitudeDb(rate, probes[i])) < 0.03,
+                           "Larkspur's model response did not match its impulse");
+            }
+        }
+
+        const auto concert = AcousticSimulator::response(rate, { 100.0f, 0.0f, 100.0f, AcousticVoice::concert });
+        const auto jumbo = AcousticSimulator::response(rate, { 100.0f, 0.0f, 100.0f, AcousticVoice::jumbo });
+        const auto noBody = AcousticSimulator::response(rate, { 0.0f, 0.0f, 100.0f, AcousticVoice::jumbo });
+        const auto bright = AcousticSimulator::response(rate, { 100.0f, 100.0f, 100.0f, AcousticVoice::jumbo });
+        expect(jumbo.magnitudeDb(rate, 91.0) - concert.magnitudeDb(rate, 91.0) > 1.2,
+               "Larkspur's voices did not have distinct low body resonances");
+        expect(jumbo.magnitudeDb(rate, 91.0) - noBody.magnitudeDb(rate, 91.0) > 3.5,
+               "Larkspur's Body control did not scale the resonances");
+        expect(bright.magnitudeDb(rate, 5100.0) - jumbo.magnitudeDb(rate, 5100.0) > 10.9,
+               "Larkspur's Air control did not reach its target gain");
+        expect(std::abs(bright.magnitudeDb(rate, 91.0) - jumbo.magnitudeDb(rate, 91.0)) < 0.02,
+               "Larkspur's Air control altered the low body resonance");
+
+        pedal.prepare(rate);
+        Stereo previous {};
+        for (unsigned frame = 0; frame < rate / 2; ++frame)
+        {
+            if (frame == rate / 8 || frame == rate / 4)
+            {
+                const auto first = frame == rate / 8;
+                settings[index(Param::acousticSimulatorVoice)] = first ? 1.0f : 0.0f;
+                settings[index(Param::acousticSimulatorBody)] = first ? 100.0f : 0.0f;
+                settings[index(Param::acousticSimulatorAir)] = first ? 0.0f : 100.0f;
+                settings[index(Param::acousticSimulatorMix)] = first ? 100.0f : 30.0f;
+                pedal.configure(settings, false);
+            }
+            const auto tone = 0.06f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 180.0 * frame / rate));
+            const auto output = pedal.process({ tone, -tone });
+            expect(std::abs(output[0]) < 0.15f && std::abs(output[0] - previous[0]) < 0.02f && output[0] == -output[1],
+                   "Larkspur automation produced a discontinuity or changed stereo balance");
+            previous = output;
+        }
+    }
+}
+
+void convolutionReverbReplacement()
+{
+    using namespace cyfrin;
+    auto settings = defaults();
+    settings[index(Param::output)] = 0;
+    settings[index(Param::protection)] = 0;
+    settings[index(Param::convolutionReverbOn)] = 1;
+    settings[index(Param::convolutionReverbMix)] = 50;
+    settings[index(Param::convolutionReverbPreDelay)] = 0;
+    settings[index(Param::convolutionReverbDiffusion)] = 0;
+
+    constexpr unsigned rate = 48000;
+    Engine engine;
+    Engine::RigAssets assets;
+    assets.reverbs[0] = Engine::prepareReverb(rate, Wave { rate, { 0.8f }, {} });
+    assets.reverbs[1] = Engine::prepareReverb(rate, Wave { rate, { 0.4f }, {} });
+    engine.prepareRig(rate, std::move(assets));
+    SignalRouting routing;
+    routing.restore({ defaultRackOrder, slotBit(Slot::convolutionReverb) | slotBit(Slot::convolutionReverb2) });
+    auto duplicate = settings;
+    duplicate[index(Param::convolutionReverbMix)] = 0;
+    const auto render = [&engine, &routing, &settings, &duplicate](auto& samples)
+    {
+        engine.processRack(samples.data(), nullptr, samples.size(), settings, duplicate, routing.audioPlayback(), 120, false);
+    };
+    std::array<float, 2048> block {};
+    constexpr auto firstReflection = Engine::latency + ConvolutionReverb::latency;
+    block[0] = 0.5f;
+    render(block);
+    expect(block[Engine::latency] == 0.25f && block[firstReflection] > 0.1f,
+           "The convolution reverb delayed the dry path or chose the wrong initial IR");
+
+    engine.publishReverb(Engine::prepareReverb(rate, Wave { rate, { -0.8f }, {} }), Slot::convolutionReverb);
+    block.fill(0);
+    render(block);
+    block.fill(0);
+    block[0] = 0.5f;
+    render(block);
+    expect(block[Engine::latency] == 0.25f && block[firstReflection] < -0.1f,
+           "The replacement reverb IR shifted the dry path or was not applied to the requested slot");
+
+    settings[index(Param::convolutionReverbMix)] = 0;
+    duplicate[index(Param::convolutionReverbMix)] = 50;
+    for (int blockIndex = 0; blockIndex < 8; ++blockIndex)
+    {
+        block.fill(0);
+        render(block);
+    }
+    block.fill(0);
+    block[0] = 0.5f;
+    render(block);
+    expect(block[firstReflection] > 0.05f, "Replacing the original reverb IR overwrote the duplicate's IR");
+}
+
+void delayHistoryReset()
+{
+    using namespace cyfrin;
+    DelayLine used, fresh;
+    used.prepare(8);
+    fresh.prepare(8);
+    for (int i = 0; i < 21; ++i)
+        used.push(20.0f + static_cast<float>(i));
+    used.reset();
+    for (int i = 0; i < 21; ++i)
+    {
+        expect(used.read(0) == fresh.read(0) && used.read(3.25f) == fresh.read(3.25f)
+               && used.read(8) == fresh.read(8)
+               && used.readCubic(1.25f) == fresh.readCubic(1.25f)
+               && used.readCubic(5.5f) == fresh.readCubic(5.5f),
+               "A cleared delay read stale samples from the unwritten part of its ring");
+        used.push(static_cast<float>(i));
+        fresh.push(static_cast<float>(i));
+    }
+}
+
+void checkSpillover(cyfrin::Effect effect, cyfrin::Values values)
+{
+    using namespace cyfrin;
+    constexpr int history = 4800; // 100 ms at 48 kHz.
+    constexpr std::size_t bypassFrame = 1000;
+    constexpr std::size_t postBypassNote = 12000;
+    constexpr std::size_t frames = 4 * history + Engine::latency;
+    constexpr Stereo secondNote { 0.13f, -0.03f };
+    const auto slot = primarySlot(effect);
+    const auto on = effectSwitches[static_cast<std::size_t>(effect)];
+    SignalRouting routing;
+    routing.restore({ defaultRackOrder, slotBit(slot) });
+    values[index(Param::output)] = 0;
+    values[index(on)] = 1;
+    auto bypassed = values;
+    bypassed[index(on)] = 0;
+
+    Engine reference, underTest;
+    reference.prepare(48000);
+    underTest.prepare(48000);
+    std::vector<float> expectedLeft(frames), expectedRight(frames), actualLeft(frames), actualRight(frames);
+    expectedLeft[0] = actualLeft[0] = 0.25f;
+    expectedRight[0] = actualRight[0] = 0.15f;
+    actualLeft[postBypassNote] = secondNote[0];
+    actualRight[postBypassNote] = secondNote[1];
+    const auto playback = routing.audioPlayback();
+    reference.processRack(expectedLeft.data(), expectedRight.data(), frames, values, {}, playback, 120, false);
+    underTest.processRack(actualLeft.data(), actualRight.data(), bypassFrame, values, {}, playback, 120, false);
+    underTest.processRack(actualLeft.data() + bypassFrame, actualRight.data() + bypassFrame, frames - bypassFrame,
+                          bypassed, {}, playback, 120, false);
+
+    const auto dryFrame = postBypassNote + Engine::latency;
+    expectedLeft[dryFrame] += secondNote[0];
+    expectedRight[dryFrame] += secondNote[1];
+    expect(std::any_of(expectedLeft.begin() + bypassFrame, expectedLeft.begin() + postBypassNote,
+                       [](float sample) { return std::abs(sample) > 0.001f; }),
+           "The spillover fixture lacked an audible tail");
+    for (std::size_t frame = 0; frame < frames; ++frame)
+        expect(std::abs(actualLeft[frame] - expectedLeft[frame]) < 1.0e-6f
+               && std::abs(actualRight[frame] - expectedRight[frame]) < 1.0e-6f,
+               "Bypass cut existing echoes, captured a new note, or changed dry latency");
+
+    // Remove while the previous impulse still has feedback in the line.
+    for (const auto undoBeforeRender : { false, true })
+    {
+        SignalRouting edits;
+        edits.restore({ defaultRackOrder, slotBit(slot) });
+        Engine engine;
+        engine.prepare(48000);
+        std::array<float, history + Engine::latency + 64> seed {};
+        seed[0] = 0.25f;
+        engine.processRack(seed.data(), nullptr, seed.size(), values, {}, edits.audioPlayback(), 120, false);
+        expect(edits.remove(slot), "The effect could not be removed");
+        if (undoBeforeRender)
+            expect(edits.undo(), "The effect could not be restored before the audio thread read the edit");
+
+        std::array<float, 3 * history> silence {};
+        engine.processRack(silence.data(), nullptr, silence.size(), values, {}, edits.audioPlayback(), 120, false);
+        expect(std::all_of(silence.begin() + 512, silence.end(), [](float sample) { return sample == 0; }),
+               "A removed or immediately restored effect kept its previous feedback history");
+        if (!undoBeforeRender)
+        {
+            expect(edits.undo(), "The effect could not be restored after clean removal");
+            silence.fill(0);
+            engine.processRack(silence.data(), nullptr, silence.size(), values, {}, edits.audioPlayback(), 120, false);
+            expect(std::all_of(silence.begin(), silence.end(), [](float sample) { return sample == 0; }),
+                   "Reinserting an effect revived its removed tail");
+        }
+    }
+}
+
+void spillover()
+{
+    using namespace cyfrin;
+    struct DelayControls
+    {
+        Effect effect;
+        Param time, feedback, mix;
+    };
+    constexpr std::array delays {
+        DelayControls { Effect::delay, Param::delayTime, Param::delayFeedback, Param::delayMix },
+        DelayControls { Effect::bucketBrigade, Param::bbdTime, Param::bbdFeedback, Param::bbdMix },
+        DelayControls { Effect::tapeEcho, Param::tapeTime, Param::tapeFeedback, Param::tapeMix },
+        DelayControls { Effect::pingPong, Param::pingPongTime, Param::pingPongFeedback, Param::pingPongMix },
+        DelayControls { Effect::reverseDelay, Param::reverseTime, Param::reverseFeedback, Param::reverseMix },
+        DelayControls { Effect::multiTap, Param::multiTapTime, Param::multiTapFeedback, Param::multiTapMix },
+        DelayControls { Effect::duckingDelay, Param::duckingTime, Param::duckingFeedback, Param::duckingMix },
+        DelayControls { Effect::modulatedDelay, Param::modDelayTime, Param::modDelayFeedback, Param::modDelayMix },
+        DelayControls { Effect::shimmerDelay, Param::shimmerTime, Param::shimmerFeedback, Param::shimmerMix }
+    };
+    for (const auto& controls : delays)
+    {
+        auto values = defaults();
+        values[index(Param::bbdModulation)] = 0;
+        values[index(Param::tapeWow)] = values[index(Param::tapeFlutter)] = 0;
+        values[index(controls.time)] = 100;
+        values[index(controls.feedback)] = 55;
+        values[index(controls.mix)] = 50;
+        checkSpillover(controls.effect, values);
+    }
+
+    auto room = defaults();
+    room[index(Param::roomPreDelay)] = 50;
+    room[index(Param::roomDecay)] = 0.8f;
+    room[index(Param::roomMix)] = 50;
+    checkSpillover(Effect::roomReverb, room);
+
+    auto plate = defaults();
+    plate[index(Param::platePreDelay)] = 50;
+    plate[index(Param::plateMix)] = 50;
+    checkSpillover(Effect::plateReverb, plate);
+
+    auto spring = defaults();
+    spring[index(Param::springPreDelay)] = 50;
+    spring[index(Param::springMix)] = 50;
+    checkSpillover(Effect::springReverb, spring);
+
+    auto chamber = defaults();
+    chamber[index(Param::chamberPreDelay)] = 50;
+    chamber[index(Param::chamberMix)] = 50;
+    checkSpillover(Effect::chamberReverb, chamber);
+
+    auto cathedral = defaults();
+    cathedral[index(Param::cathedralPreDelay)] = 50;
+    cathedral[index(Param::cathedralMix)] = 75;
+    checkSpillover(Effect::cathedralReverb, cathedral);
+
+    auto ambient = defaults();
+    ambient[index(Param::ambientPreDelay)] = 35;
+    ambient[index(Param::ambientSize)] = 60;
+    ambient[index(Param::ambientMix)] = 80;
+    checkSpillover(Effect::ambientReverb, ambient);
+
+    auto shimmerReverb = defaults();
+    shimmerReverb[index(Param::shimmerReverbPreDelay)] = 50;
+    shimmerReverb[index(Param::shimmerReverbMix)] = 75;
+    checkSpillover(Effect::shimmerReverb, shimmerReverb);
+
+    auto reverseReverb = defaults();
+    reverseReverb[index(Param::reverseReverbLength)] = 120;
+    reverseReverb[index(Param::reverseReverbMix)] = 75;
+    checkSpillover(Effect::reverseReverb, reverseReverb);
+
+    auto convolution = defaults();
+    convolution[index(Param::convolutionReverbPreDelay)] = 50;
+    convolution[index(Param::convolutionReverbMix)] = 75;
+    checkSpillover(Effect::convolutionReverb, convolution);
 }
 
 void chorusDsp()
@@ -1152,7 +3152,7 @@ void opticalVibeRack()
            && routing.splitBefore(Slot::vibe) && routing.moveToSection(Slot::vibe2, ChainSection::branchB),
            "Optical vibe copies could not be routed on separate branches");
     const auto chain = routing.audioChain();
-    const auto membership = std::to_string(chain.included);
+    const auto membership = SignalRouting::encodeMembership(chain.included);
     const auto supported = slotMaskFor(vibeSlotCount);
     expect(SignalRouting::decodeMembership(membership, supported) == chain.included
            && !SignalRouting::decodeMembership(membership, slotMaskFor(rotarySlotCount))
@@ -1253,7 +3253,7 @@ void autoPanRack()
            && routing.splitBefore(Slot::autoPan) && routing.moveToSection(Slot::autoPan2, ChainSection::branchB),
            "Auto-pan instances could not be routed independently");
     const auto chain = routing.audioChain();
-    const auto membership = std::to_string(chain.included);
+    const auto membership = SignalRouting::encodeMembership(chain.included);
     const auto supported = slotMaskFor(autoPanSlotCount);
     expect(SignalRouting::decodeMembership(membership, supported) == chain.included
            && !SignalRouting::decodeMembership(membership, slotMaskFor(vibeSlotCount))
@@ -1303,7 +3303,7 @@ void modulationRack(cyfrin::Effect effect, cyfrin::Param depth, cyfrin::Param mi
     expect(chain.parallel == ParallelSection { 0, 1, 1 } &&
            SignalRouting::decodeRack(SignalRouting::encodeRack(chain.order)) == chain.order,
            "Saving the modulation pedal changed the branch layout or slot IDs");
-    const auto modules = std::to_string(chain.included | studioEffects);
+    const auto modules = SignalRouting::encodeMembership(chain.included | studioEffects);
     expect(SignalRouting::decodeMembership(modules, allSlots) == (chain.included | studioEffects)
            && !SignalRouting::decodeMembership(modules, slotMaskFor(legacySlots)),
            "The membership mask did not distinguish the new slots from legacy state");
@@ -1472,12 +3472,22 @@ void serialRoutingHistory()
                                    Effect::delay, Effect::cabinet, Effect::equalizer, Effect::reverb, Effect::chorus,
                                    Effect::flanger, Effect::phaser, Effect::tremolo, Effect::harmonicTremolo,
                                    Effect::vibrato, Effect::rotary, Effect::vibe, Effect::autoPan,
-                                   Effect::bucketBrigade, Effect::tapeEcho, Effect::pingPong };
+                                   Effect::bucketBrigade, Effect::tapeEcho, Effect::pingPong, Effect::reverseDelay,
+                                   Effect::multiTap, Effect::duckingDelay, Effect::modulatedDelay, Effect::shimmerDelay,
+                                   Effect::roomReverb, Effect::plateReverb, Effect::springReverb, Effect::chamberReverb,
+                                   Effect::cathedralReverb, Effect::ambientReverb, Effect::shimmerReverb, Effect::reverseReverb,
+                                   Effect::convolutionReverb, Effect::graphicEq, Effect::tenBandEq, Effect::highPass, Effect::lowPass, Effect::wah, Effect::autoWah, Effect::envelopeFilter,
+                                   Effect::resonantFilter, Effect::acousticSimulator };
     const cyfrin::Order moved { Effect::gate, Effect::amp, Effect::compressor, Effect::cabinet,
                                 Effect::delay, Effect::drive, Effect::equalizer, Effect::reverb, Effect::chorus,
                                 Effect::flanger, Effect::phaser, Effect::tremolo, Effect::harmonicTremolo,
                                 Effect::vibrato, Effect::rotary, Effect::vibe, Effect::autoPan,
-                                Effect::bucketBrigade, Effect::tapeEcho, Effect::pingPong };
+                                Effect::bucketBrigade, Effect::tapeEcho, Effect::pingPong, Effect::reverseDelay,
+                                Effect::multiTap, Effect::duckingDelay, Effect::modulatedDelay, Effect::shimmerDelay,
+                                Effect::roomReverb, Effect::plateReverb, Effect::springReverb, Effect::chamberReverb,
+                                Effect::cathedralReverb, Effect::ambientReverb, Effect::shimmerReverb, Effect::reverseReverb,
+                                Effect::convolutionReverb, Effect::graphicEq, Effect::tenBandEq, Effect::highPass, Effect::lowPass, Effect::wah, Effect::autoWah, Effect::envelopeFilter,
+                                   Effect::resonantFilter, Effect::acousticSimulator };
     cyfrin::SignalRouting routing;
     routing.restore({ original, cyfrin::studioEffects });
     expect(!routing.move(Slot::drive, Slot::drive)
@@ -1765,41 +3775,112 @@ void dualRigSnapshots()
     expect(routing.audioChain() == parallel, "Audio did not receive the last routing edit");
 
     const auto encoded = SignalRouting::encodeRack(defaultRackOrder);
-    expect(SignalRouting::decodeRack(encoded) == defaultRackOrder && encoded.ends_with("yzABCD"),
-           "Expanded rack encoding did not preserve the ping-pong delay slots");
-    expect(SignalRouting::decodeRack(encoded.substr(0, chorusSlotCount), chorusSlotCount) == defaultRackOrder,
+    constexpr std::string_view legacy = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_";
+    expect(SignalRouting::decodeRack(encoded) == defaultRackOrder && encoded.ends_with("52535455")
+           && SignalRouting::encodeMembership(allSlots) == "18446744073709551615:4194303"
+           && SignalRouting::decodeMembership("18446744073709551615:4194303", allSlots) == allSlots
+           && SignalRouting::decodeMembership("18446744073709551615", slotMaskFor(shimmerReverbSlotCount))
+               == slotMaskFor(shimmerReverbSlotCount)
+           && !SignalRouting::decodeMembership("18446744073709551616", allSlots)
+           && !SignalRouting::decodeMembership("0:4194304", allSlots)
+           && !SignalRouting::decodeMembership("0::2", allSlots)
+           && !SignalRouting::decodeMembership("0:2:", allSlots)
+           && !SignalRouting::decodeMembership("0:2:1", allSlots)
+           && !SignalRouting::decodeMembership("9223372036854775808", slotMaskFor(ambientReverbSlotCount)),
+           "Expanded rack encoding did not preserve or validate the second membership word");
+    expect(SignalRouting::decodeLegacyRack(legacy, shimmerReverbSlotCount) == defaultRackOrder,
+           "Version 29 rack order did not migrate with the later reverb slots appended");
+    expect(SignalRouting::decodeRack(encoded.substr(0, 2 * reverseReverbSlotCount), reverseReverbSlotCount) == defaultRackOrder,
+           "Version 30 rack order did not migrate with the convolution reverb slots appended");
+    expect(SignalRouting::decodeRack(encoded.substr(0, 2 * convolutionReverbSlotCount), convolutionReverbSlotCount) == defaultRackOrder,
+           "Version 31 rack order did not migrate with the graphic EQ slots appended");
+    expect(SignalRouting::decodeRack(encoded.substr(0, 2 * graphicEqSlotCount), graphicEqSlotCount) == defaultRackOrder,
+           "Version 32 rack order did not migrate with the ten-band EQ slots appended");
+    expect(SignalRouting::decodeRack(encoded.substr(0, 2 * tenBandEqSlotCount), tenBandEqSlotCount) == defaultRackOrder,
+           "Version 33 rack order did not migrate with the high-pass slots appended");
+    expect(SignalRouting::decodeRack(encoded.substr(0, 2 * highPassSlotCount), highPassSlotCount) == defaultRackOrder,
+           "Version 34 rack order did not migrate with the low-pass slots appended");
+    expect(SignalRouting::decodeRack(encoded.substr(0, 2 * lowPassSlotCount), lowPassSlotCount) == defaultRackOrder,
+           "Version 35 rack order did not migrate with the wah slots appended");
+    expect(SignalRouting::decodeRack(encoded.substr(0, 2 * wahSlotCount), wahSlotCount) == defaultRackOrder,
+           "Version 36 rack order did not migrate with the auto-wah slots appended");
+    expect(SignalRouting::decodeRack(encoded.substr(0, 2 * autoWahSlotCount), autoWahSlotCount) == defaultRackOrder,
+           "Version 37 rack order did not migrate with the envelope filter slots appended");
+    expect(SignalRouting::decodeRack(encoded.substr(0, 2 * envelopeFilterSlotCount), envelopeFilterSlotCount) == defaultRackOrder,
+           "Version 38 rack order did not migrate with the resonant filter slots appended");
+    expect(SignalRouting::decodeRack(encoded.substr(0, 2 * resonantFilterSlotCount), resonantFilterSlotCount) == defaultRackOrder,
+           "Version 39 rack order did not migrate with the acoustic simulator slots appended");
+    expect(SignalRouting::decodeLegacyRack(legacy.substr(0, chorusSlotCount), chorusSlotCount) == defaultRackOrder,
            "Version 6 rack order did not migrate with the flanger slots appended");
-    expect(SignalRouting::decodeRack(encoded.substr(0, flangerSlotCount), flangerSlotCount) == defaultRackOrder,
+    expect(SignalRouting::decodeLegacyRack(legacy.substr(0, flangerSlotCount), flangerSlotCount) == defaultRackOrder,
            "Version 7 rack order did not migrate with the phaser slots appended");
-    expect(SignalRouting::decodeRack(encoded.substr(0, phaserSlotCount), phaserSlotCount) == defaultRackOrder,
+    expect(SignalRouting::decodeLegacyRack(legacy.substr(0, phaserSlotCount), phaserSlotCount) == defaultRackOrder,
            "Version 8 rack order did not migrate with the tremolo slots appended");
-    expect(SignalRouting::decodeRack(encoded.substr(0, tremoloSlotCount), tremoloSlotCount) == defaultRackOrder,
+    expect(SignalRouting::decodeLegacyRack(legacy.substr(0, tremoloSlotCount), tremoloSlotCount) == defaultRackOrder,
            "Version 9 rack order did not migrate with the harmonic tremolo slots appended");
-    expect(SignalRouting::decodeRack(encoded.substr(0, harmonicTremoloSlotCount), harmonicTremoloSlotCount) == defaultRackOrder,
+    expect(SignalRouting::decodeLegacyRack(legacy.substr(0, harmonicTremoloSlotCount), harmonicTremoloSlotCount) == defaultRackOrder,
            "Version 10 rack order did not migrate with the vibrato slots appended");
-    expect(SignalRouting::decodeRack(encoded.substr(0, vibratoSlotCount), vibratoSlotCount) == defaultRackOrder,
+    expect(SignalRouting::decodeLegacyRack(legacy.substr(0, vibratoSlotCount), vibratoSlotCount) == defaultRackOrder,
            "Version 11 rack order did not migrate with the rotary slots appended");
-    expect(SignalRouting::decodeRack(encoded.substr(0, rotarySlotCount), rotarySlotCount) == defaultRackOrder,
+    expect(SignalRouting::decodeLegacyRack(legacy.substr(0, rotarySlotCount), rotarySlotCount) == defaultRackOrder,
            "Version 12 rack order did not migrate with the optical vibe slots appended");
-    expect(SignalRouting::decodeRack(encoded.substr(0, vibeSlotCount), vibeSlotCount) == defaultRackOrder,
+    expect(SignalRouting::decodeLegacyRack(legacy.substr(0, vibeSlotCount), vibeSlotCount) == defaultRackOrder,
            "Version 13 rack order did not migrate with the auto-pan slots appended");
-    expect(SignalRouting::decodeRack(encoded.substr(0, autoPanSlotCount), autoPanSlotCount) == defaultRackOrder,
+    expect(SignalRouting::decodeLegacyRack(legacy.substr(0, autoPanSlotCount), autoPanSlotCount) == defaultRackOrder,
            "Version 14 rack order did not migrate with the bucket-brigade delay slots appended");
-    expect(SignalRouting::decodeRack(encoded.substr(0, bucketBrigadeSlotCount), bucketBrigadeSlotCount) == defaultRackOrder,
+    expect(SignalRouting::decodeLegacyRack(legacy.substr(0, bucketBrigadeSlotCount), bucketBrigadeSlotCount) == defaultRackOrder,
            "Version 15 rack order did not migrate with the tape echo slots appended");
-    expect(SignalRouting::decodeRack(encoded.substr(0, tapeEchoSlotCount), tapeEchoSlotCount) == defaultRackOrder,
+    expect(SignalRouting::decodeLegacyRack(legacy.substr(0, tapeEchoSlotCount), tapeEchoSlotCount) == defaultRackOrder,
            "Version 16 rack order did not migrate with the ping-pong delay slots appended");
+    expect(SignalRouting::decodeLegacyRack(legacy.substr(0, pingPongSlotCount), pingPongSlotCount) == defaultRackOrder,
+           "Version 17 rack order did not migrate with the reverse delay slots appended");
+    expect(SignalRouting::decodeLegacyRack(legacy.substr(0, reverseDelaySlotCount), reverseDelaySlotCount) == defaultRackOrder,
+           "Version 18 rack order did not migrate with the multi-tap delay slots appended");
+    expect(SignalRouting::decodeLegacyRack(legacy.substr(0, multiTapSlotCount), multiTapSlotCount) == defaultRackOrder,
+           "Version 19 rack order did not migrate with the ducking delay slots appended");
+    expect(SignalRouting::decodeLegacyRack(legacy.substr(0, duckingDelaySlotCount), duckingDelaySlotCount) == defaultRackOrder,
+           "Version 20 rack order did not migrate with the modulated delay slots appended");
+    expect(SignalRouting::decodeLegacyRack(legacy.substr(0, modulatedDelaySlotCount), modulatedDelaySlotCount) == defaultRackOrder,
+           "Version 21 rack order did not migrate with the shimmer delay slots appended");
+    expect(SignalRouting::decodeLegacyRack(legacy.substr(0, shimmerDelaySlotCount), shimmerDelaySlotCount) == defaultRackOrder,
+           "Version 22 rack order did not migrate with the room reverb slots appended");
+    expect(SignalRouting::decodeLegacyRack(legacy.substr(0, roomReverbSlotCount), roomReverbSlotCount) == defaultRackOrder,
+           "Version 23 rack order did not migrate with the plate reverb slots appended");
+    expect(SignalRouting::decodeLegacyRack(legacy.substr(0, plateReverbSlotCount), plateReverbSlotCount) == defaultRackOrder,
+           "Version 24 rack order did not migrate with the spring reverb slots appended");
+    expect(SignalRouting::decodeLegacyRack(legacy.substr(0, springReverbSlotCount), springReverbSlotCount) == defaultRackOrder,
+           "Version 25 rack order did not migrate with the chamber reverb slots appended");
+    expect(SignalRouting::decodeLegacyRack(legacy.substr(0, chamberReverbSlotCount), chamberReverbSlotCount) == defaultRackOrder,
+           "Version 26 rack order did not migrate with the cathedral reverb slots appended");
+    expect(SignalRouting::decodeLegacyRack(legacy.substr(0, cathedralReverbSlotCount), cathedralReverbSlotCount) == defaultRackOrder,
+           "Version 27 rack order did not migrate with the ambient reverb slots appended");
+    expect(SignalRouting::decodeLegacyRack(legacy.substr(0, ambientReverbSlotCount), ambientReverbSlotCount) == defaultRackOrder,
+           "Version 28 rack order did not migrate with the shimmer reverb slots appended");
     constexpr auto olderOrder = 0xDCBA9876543210ull;
     expect(SignalRouting::decodeLegacyRack(olderOrder, pedalCopySlotCount) == defaultRackOrder &&
            SignalRouting::decodeLegacyRack(0xFEDCBA9876543210ull, dualRigSlotCount) == defaultRackOrder &&
            ParallelSection::decode(0x221, 4) == ParallelSection { 1, 2, 2 } &&
            ParallelSection::decode(0x841, 5) == ParallelSection { 1, 2, 2 } &&
-           ParallelSection::decode(ParallelSection{ 0, slotCount, 0 }.encode()) == ParallelSection { 0, slotCount, 0 },
+           ParallelSection::decode(0x207f, 6) == ParallelSection { 63, 1, 2 } &&
+           ParallelSection::decode(ParallelSection{ 0, slotCount, 0 }.encode()) == ParallelSection { 0, slotCount, 0 } &&
+           ParallelSection::decode(ParallelSection{ 0, 0, slotCount }.encode()) == ParallelSection { 0, 0, slotCount },
            "Legacy topology migration or the full-width branch encoding failed");
-    expect(!SignalRouting::decodeRack(encoded.substr(0, slotCount - 1)) &&
-           !SignalRouting::decodeRack(encoded.substr(0, slotCount - 1) + encoded.front()) &&
-           !SignalRouting::decodeRack(encoded.substr(0, slotCount - 1) + '-') &&
-           !SignalRouting::decodeRack("0123456789abcdefgi", chorusSlotCount), "Invalid expanded routes were accepted");
+    const auto truncated = encoded.substr(0, encoded.size() - 2);
+    expect(!SignalRouting::decodeRack(truncated) &&
+           !SignalRouting::decodeRack(truncated + encoded.substr(0, 2)) &&
+           !SignalRouting::decodeRack(truncated + ".1") &&
+           !SignalRouting::decodeRack(truncated + "ff") &&
+           !SignalRouting::decodeLegacyRack("0123456789abcdefgi", chorusSlotCount), "Invalid expanded routes were accepted");
+
+    SignalRouting edits;
+    edits.restore({ defaultRackOrder, 0 });
+    expect(edits.insert(Slot::reverseReverb) && edits.insert(Slot::reverseReverb2, Slot::reverseReverb)
+           && edits.remove(Slot::reverseReverb2) && edits.undo(), "The second membership word could not track rack edits");
+    const auto restored = edits.audioPlayback();
+    expect(restored.chain.contains(Slot::reverseReverb) && restored.chain.contains(Slot::reverseReverb2)
+           && restored.chain.included.count() == 2
+           && restored.removalRevisions[index(Slot::reverseReverb2)] == 1,
+           "Undo lost a high slot or its recorded removal");
 }
 
 void dualRigAudio()
@@ -1811,7 +3892,16 @@ void dualRigAudio()
         Slot::chorus, Slot::chorus2, Slot::flanger, Slot::flanger2, Slot::phaser, Slot::phaser2, Slot::tremolo, Slot::tremolo2,
         Slot::harmonicTremolo, Slot::harmonicTremolo2, Slot::vibrato, Slot::vibrato2, Slot::rotary, Slot::rotary2,
         Slot::vibe, Slot::vibe2, Slot::autoPan, Slot::autoPan2, Slot::bucketBrigade, Slot::bucketBrigade2,
-        Slot::tapeEcho, Slot::tapeEcho2, Slot::pingPong, Slot::pingPong2 };
+        Slot::tapeEcho, Slot::tapeEcho2, Slot::pingPong, Slot::pingPong2, Slot::reverseDelay, Slot::reverseDelay2,
+        Slot::multiTap, Slot::multiTap2, Slot::duckingDelay, Slot::duckingDelay2, Slot::modulatedDelay, Slot::modulatedDelay2,
+        Slot::shimmerDelay, Slot::shimmerDelay2, Slot::roomReverb, Slot::roomReverb2, Slot::plateReverb, Slot::plateReverb2,
+        Slot::springReverb, Slot::springReverb2, Slot::chamberReverb, Slot::chamberReverb2,
+        Slot::cathedralReverb, Slot::cathedralReverb2, Slot::ambientReverb, Slot::ambientReverb2,
+        Slot::shimmerReverb, Slot::shimmerReverb2, Slot::reverseReverb, Slot::reverseReverb2,
+        Slot::convolutionReverb, Slot::convolutionReverb2, Slot::graphicEq, Slot::graphicEq2,
+        Slot::tenBandEq, Slot::tenBandEq2, Slot::highPass, Slot::highPass2, Slot::lowPass, Slot::lowPass2, Slot::wah, Slot::wah2,
+        Slot::autoWah, Slot::autoWah2, Slot::envelopeFilter, Slot::envelopeFilter2,
+        Slot::resonantFilter, Slot::resonantFilter2, Slot::acousticSimulator, Slot::acousticSimulator2 };
     const RackChain chain { order, slotBit(Slot::amp) | slotBit(Slot::cabinet) | slotBit(Slot::amp2) | slotBit(Slot::cabinet2),
                             { 0, 2, 2 } };
     expect(chain.valid(), "Dual-rig fixture did not create two complete branches");
@@ -1952,6 +4042,37 @@ int main()
         tapeEchoRack();
         pingPongDsp();
         pingPongRack();
+        reverseDelayDsp();
+        reverseDelayRack();
+        multiTapDelayDsp();
+        duckingDelayDsp();
+        modulatedDelayDsp();
+        shimmerDelayDsp();
+        roomReverbDsp();
+        plateReverbDsp();
+        springReverbDsp();
+        chamberReverbDsp();
+        cathedralReverbDsp();
+        ambientReverbDsp();
+        shimmerReverbDsp();
+        reverseReverbDsp();
+        convolutionReverbDsp();
+        wahDsp();
+        autoWahDsp();
+        envelopeFilterDsp();
+        resonantFilterDsp();
+        acousticSimulatorDsp();
+        convolutionReverbReplacement();
+        graphicEqualizerDsp<cyfrin::GraphicEqualizer>();
+        graphicEqualizerDsp<cyfrin::TenBandEqualizer>();
+        parametricEqResponse();
+        passFilterDsp<cyfrin::PassBand::high, cyfrin::HighPassFilter>(cyfrin::Param::highPassCutoff,
+                                                                  cyfrin::Param::highPassSlope);
+        passFilterDsp<cyfrin::PassBand::low, cyfrin::LowPassFilter>(cyfrin::Param::lowPassCutoff,
+                                                                cyfrin::Param::lowPassSlope);
+        tenBandSampleRateChange();
+        delayHistoryReset();
+        spillover();
         chorusDsp();
         flangerDsp();
         phaserDsp();
@@ -1978,7 +4099,16 @@ int main()
                                        cyfrin::Param::flangerOn, cyfrin::Param::phaserOn, cyfrin::Param::tremoloOn,
                                        cyfrin::Param::harmonicTremoloOn, cyfrin::Param::vibratoOn,
                                        cyfrin::Param::rotaryOn, cyfrin::Param::vibeOn, cyfrin::Param::autoPanOn,
-                                       cyfrin::Param::bbdOn, cyfrin::Param::tapeOn, cyfrin::Param::pingPongOn })
+                                       cyfrin::Param::bbdOn, cyfrin::Param::tapeOn, cyfrin::Param::pingPongOn,
+                                       cyfrin::Param::reverseOn, cyfrin::Param::multiTapOn, cyfrin::Param::duckingOn,
+                                       cyfrin::Param::modDelayOn, cyfrin::Param::shimmerOn, cyfrin::Param::roomOn,
+                                       cyfrin::Param::plateOn, cyfrin::Param::springOn, cyfrin::Param::chamberOn,
+                                       cyfrin::Param::cathedralOn, cyfrin::Param::ambientOn, cyfrin::Param::shimmerReverbOn,
+                                       cyfrin::Param::reverseReverbOn, cyfrin::Param::convolutionReverbOn,
+                                       cyfrin::Param::graphicEqOn, cyfrin::Param::tenBandEqOn, cyfrin::Param::highPassOn,
+                                       cyfrin::Param::lowPassOn, cyfrin::Param::wahOn, cyfrin::Param::autoWahOn,
+                                       cyfrin::Param::envelopeFilterOn, cyfrin::Param::resonantFilterOn,
+                                       cyfrin::Param::acousticSimulatorOn })
                 expect(studio.values[cyfrin::index(effect)] == 0, "Focused preset enabled an effect outside the studio");
             expect(studio.values[cyfrin::index(cyfrin::Param::ampOn)] == 1, "Focused preset bypassed the amplifier");
         }

@@ -42,6 +42,8 @@ public:
     Values values() const noexcept;
     void setValues(const Values& settings);
     MeterReading meters() const noexcept { return engine.meters(); }
+    const std::atomic<float>& autoWahPosition(Slot slot) const noexcept { return engine.autoWahPosition(slot); }
+    const std::atomic<float>& envelopeFilterCutoff(Slot slot) const noexcept { return engine.envelopeFilterCutoff(slot); }
     SignalRouting::State routingState() const { return routing.state(); }
     void resetRouting();
     void moveEffect(Slot source, Slot target);
@@ -62,6 +64,7 @@ public:
     void redoRouting();
     void setLocalTempo(double bpm) noexcept;
     double displayTempo() const noexcept;
+    float displaySampleRate() const noexcept { return displayedRate.load(std::memory_order_relaxed); }
     struct AssetStatus { juce::String message; bool custom = false; };
     void requestAsset(Slot slot, juce::File chosen);
     AssetStatus assetStatus(Slot slot) const;
@@ -94,12 +97,13 @@ private:
     std::array<const std::atomic<float>*, parameterCount> duplicateParameters {};
     SignalRouting routing;
     std::atomic<float> localTempo { 120 }, effectiveTempo { 120 };
+    std::atomic<float> displayedRate { 48000.0f };
     bool midiBypass = false;
     Engine engine;
 
     mutable std::mutex assets;
     double rate = 0;
-    std::array<AssetState, bankCount> cabinetAssets, modelAssets;
+    std::array<std::array<AssetState, bankCount>, 3> slotAssets;
     juce::String name { "Vesper Lead" };
     juce::ThreadPool assetWorker { 1 };
 };

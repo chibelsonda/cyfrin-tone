@@ -4,12 +4,26 @@
 #include "features/cabinets/Cabinet.h"
 #include "features/effects/delay/StereoEcho.h"
 #include "features/effects/delay/BucketBrigadeDelay.h"
+#include "features/effects/delay/DuckingDelay.h"
+#include "features/effects/delay/ModulatedDelay.h"
+#include "features/effects/delay/MultiTapDelay.h"
 #include "features/effects/delay/PingPongDelay.h"
+#include "features/effects/delay/ReverseDelay.h"
+#include "features/effects/delay/ShimmerDelay.h"
 #include "features/effects/delay/TapeEcho.h"
 #include "features/effects/drive/EmberDistortion.h"
 #include "features/effects/dynamics/Compressor.h"
 #include "features/effects/dynamics/NoiseGate.h"
+#include "features/effects/filters/AcousticSimulator.h"
+#include "features/effects/filters/AutoWah.h"
+#include "features/effects/filters/EnvelopeFilter.h"
 #include "features/effects/filters/Equalizer.h"
+#include "features/effects/filters/GraphicEqualizer.h"
+#include "features/effects/filters/HighPassFilter.h"
+#include "features/effects/filters/LowPassFilter.h"
+#include "features/effects/filters/ResonantFilter.h"
+#include "features/effects/filters/Wah.h"
+#include "features/effects/filters/TenBandEqualizer.h"
 #include "features/effects/modulation/FourStagePhaser.h"
 #include "features/effects/modulation/HarmonicTremolo.h"
 #include "features/effects/modulation/OpticalVibe.h"
@@ -19,7 +33,16 @@
 #include "features/effects/modulation/StereoFlanger.h"
 #include "features/effects/modulation/StereoTremolo.h"
 #include "features/effects/modulation/StereoVibrato.h"
+#include "features/effects/reverb/Ambient.h"
+#include "features/effects/reverb/Cathedral.h"
+#include "features/effects/reverb/Chamber.h"
+#include "features/effects/reverb/ConvolutionReverb.h"
 #include "features/effects/reverb/Hall.h"
+#include "features/effects/reverb/Plate.h"
+#include "features/effects/reverb/ReverseReverb.h"
+#include "features/effects/reverb/Room.h"
+#include "features/effects/reverb/ShimmerReverb.h"
+#include "features/effects/reverb/Spring.h"
 #include "features/neural-modeling/NamModel.h"
 #include "core/realtime/RealtimeSlot.h"
 #include "core/graph/Rack.h"
@@ -32,6 +55,8 @@
 
 namespace cyfrin
 {
+struct RackPlayback;
+
 struct MeterReading
 {
     float inputPeak = 0, inputRms = 0, outputPeak = 0, outputRms = 0;
@@ -48,6 +73,7 @@ public:
     {
         std::array<std::unique_ptr<Cabinet>, bankCount> cabinets;
         std::array<std::unique_ptr<NamModel>, bankCount> models;
+        std::array<std::unique_ptr<ConvolutionReverb>, bankCount> reverbs;
     };
 
     void prepare(double rate, std::span<const float> impulse = {}, std::unique_ptr<NamModel> model = {});
@@ -57,11 +83,17 @@ public:
     void processRack(float* left, float* right, std::size_t frames, const Values& primary,
                      const Values& duplicates, RackOrder order, double bpm, bool hostBypass,
                      ParallelSection split = {}) noexcept;
+    void processRack(float* left, float* right, std::size_t frames, const Values& primary,
+                     const Values& duplicates, const RackPlayback& playback, double bpm, bool hostBypass) noexcept;
     MeterReading meters() const noexcept;
+    const std::atomic<float>& autoWahPosition(Slot slot) const noexcept { return autoWahPositions[bankOf(slot)]; }
+    const std::atomic<float>& envelopeFilterCutoff(Slot slot) const noexcept { return envelopeFilterCutoffs[bankOf(slot)]; }
 
     static std::unique_ptr<Cabinet> prepareCabinet(double rate, std::span<const float> impulse = {});
+    static std::unique_ptr<ConvolutionReverb> prepareReverb(double rate, const Wave& impulse = {});
     void publishCabinet(std::unique_ptr<Cabinet> cabinet, Slot slot = Slot::cabinet) noexcept;
     void publishModel(std::unique_ptr<NamModel> model, Slot slot = Slot::amp) noexcept;
+    void publishReverb(std::unique_ptr<ConvolutionReverb> reverb, Slot slot = Slot::convolutionReverb) noexcept;
 
 private:
     template<std::size_t Length>
@@ -83,6 +115,8 @@ private:
     {
         RackOrder order = defaultRackOrder;
         ParallelSection split;
+        SlotMask tailMembers = 0;
+        std::array<unsigned, slotCount> tailRemovals {};
         bool operator==(const Route&) const = default;
     };
 
@@ -99,11 +133,14 @@ private:
     };
 
     void applyRoute(const Route& route) noexcept;
+    void resetTail(Slot slot) noexcept;
     Stereo processRange(Stereo signal, std::size_t begin, std::size_t end) noexcept;
     Stereo processRoute(Stereo signal) noexcept;
     float transitionGain(const Route& requested) noexcept;
     Stereo processEffect(Slot slot, Stereo input) noexcept;
     void setTargets(const std::array<Values, bankCount>& values, double bpm, bool hostBypass, bool immediate) noexcept;
+    void renderRack(float* left, float* right, std::size_t frames, const Values& primary, const Values& duplicates,
+                    const Route& requested, double bpm, bool hostBypass) noexcept;
 
     Alignment<latency> dryAlignment;
     std::array<Alignment<latency>, 3> splitAlignment;
@@ -115,6 +152,15 @@ private:
         Compressor compressor;
         EmberDistortion drive;
         Equalizer equalizer;
+        GraphicEqualizer graphicEqualizer;
+        HighPassFilter highPassFilter;
+        LowPassFilter lowPassFilter;
+        Wah wah;
+        AutoWah autoWah;
+        EnvelopeFilter envelopeFilter;
+        ResonantFilter resonantFilter;
+        AcousticSimulator acousticSimulator;
+        TenBandEqualizer tenBandEqualizer;
         StereoChorus chorus;
         StereoFlanger flanger;
         FourStagePhaser phaser;
@@ -127,6 +173,20 @@ private:
         BucketBrigadeDelay bucketBrigade;
         TapeEcho tapeEcho;
         PingPongDelay pingPong;
+        ReverseDelay reverseDelay;
+        MultiTapDelay multiTap;
+        DuckingDelay duckingDelay;
+        ModulatedDelay modulatedDelay;
+        ShimmerDelay shimmerDelay;
+        Room room;
+        Plate plate;
+        Spring spring;
+        Chamber chamber;
+        Cathedral cathedral;
+        Ambient ambient;
+        ShimmerReverb shimmerReverb;
+        ReverseReverb reverseReverb;
+        AssetVoice<ConvolutionReverb, ConvolutionReverb::latency> convolution;
         StereoEcho delay;
         Hall hall;
         ValveAmplifier amp;
@@ -146,6 +206,7 @@ private:
     static constexpr int orderFadeLength = 128;
     double sampleRate = 48000;
     std::array<std::atomic<float>, 4> meterValues {};
+    std::array<std::atomic<float>, bankCount> autoWahPositions {}, envelopeFilterCutoffs {};
     bool initial = true;
     bool prepared = false;
 };

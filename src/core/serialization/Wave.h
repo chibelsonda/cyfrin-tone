@@ -15,4 +15,5 @@ struct Wave
 Wave readWave(const std::filesystem::path& path, std::size_t maximumFrames, std::size_t maximumBytes);
 void writeWave(const std::filesystem::path& path, const Wave& audio);
 std::vector<float> prepareImpulse(const Wave& source, double targetRate);
+Wave prepareStereoImpulse(const Wave& source, double targetRate, std::size_t maximumFrames);
 } // namespace cyfrin

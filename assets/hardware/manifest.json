@@ -1120,6 +1120,1890 @@
         "y": 0.70605,
         "diameter": 0.0165
       }
+    },
+    {
+      "id": "reverse_delay",
+      "image": "reverse_delay.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "UNDERTOW",
+      "category": "pedal",
+      "panel": "reverse_delay_panel.png",
+      "controls": [
+        {
+          "parameter": "reverse_time",
+          "label": "TIME",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.40869,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "reverse_feedback",
+          "label": "FEEDBACK",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.59131,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "reverse_tone",
+          "label": "TONE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.40869,
+          "y": 0.59375,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "reverse_mix",
+          "label": "MIX",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.59131,
+          "y": 0.59375,
+          "diameter": 0.1019
+        }
+      ],
+      "switch": {
+        "parameter": "reverse_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "multi_tap",
+      "image": "multi_tap.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "WAYPOINT",
+      "category": "pedal",
+      "panel": "multi_tap_panel.png",
+      "controls": [
+        {
+          "parameter": "multi_tap_time",
+          "label": "TIME",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.40869,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "multi_tap_feedback",
+          "label": "FEEDBACK",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.59131,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "multi_tap_spread",
+          "label": "SPREAD",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.40869,
+          "y": 0.59375,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "multi_tap_mix",
+          "label": "MIX",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.59131,
+          "y": 0.59375,
+          "diameter": 0.1019
+        }
+      ],
+      "switch": {
+        "parameter": "multi_tap_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "ducking_delay",
+      "image": "ducking_delay.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "BREAKWATER",
+      "category": "pedal",
+      "panel": "ducking_delay_panel.png",
+      "controls": [
+        {
+          "parameter": "ducking_time",
+          "label": "TIME",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.35423,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "ducking_feedback",
+          "label": "FEEDBACK",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "ducking_amount",
+          "label": "DUCK",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.64577,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "ducking_release",
+          "label": "RELEASE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.4175,
+          "y": 0.59375,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "ducking_mix",
+          "label": "MIX",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5825,
+          "y": 0.59375,
+          "diameter": 0.1019
+        }
+      ],
+      "switch": {
+        "parameter": "ducking_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "modulated_delay",
+      "image": "modulated_delay.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "MOONWAKE",
+      "category": "pedal",
+      "panel": "modulated_delay_panel.png",
+      "controls": [
+        {
+          "parameter": "mod_delay_time",
+          "label": "TIME",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.35423,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "mod_delay_feedback",
+          "label": "FEEDBACK",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "mod_delay_rate",
+          "label": "RATE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.64577,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "mod_delay_depth",
+          "label": "DEPTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.4175,
+          "y": 0.59375,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "mod_delay_mix",
+          "label": "MIX",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5825,
+          "y": 0.59375,
+          "diameter": 0.1019
+        }
+      ],
+      "switch": {
+        "parameter": "mod_delay_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "shimmer_delay",
+      "image": "shimmer_delay.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "STARFALL",
+      "category": "pedal",
+      "panel": "shimmer_delay_panel.png",
+      "controls": [
+        {
+          "parameter": "shimmer_time",
+          "label": "TIME",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.40869,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "shimmer_feedback",
+          "label": "FEEDBACK",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.59131,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "shimmer_amount",
+          "label": "SHIMMER",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.40869,
+          "y": 0.59375,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "shimmer_mix",
+          "label": "MIX",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.59131,
+          "y": 0.59375,
+          "diameter": 0.1019
+        }
+      ],
+      "switch": {
+        "parameter": "shimmer_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "room_reverb",
+      "image": "room_reverb.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "STILLROOM",
+      "category": "pedal",
+      "panel": "room_reverb_panel.png",
+      "controls": [
+        {
+          "parameter": "room_pre_delay",
+          "label": "PRE DELAY",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.29576,
+          "y": 0.35938,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "room_decay",
+          "label": "DECAY",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.43192,
+          "y": 0.35938,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "room_size",
+          "label": "SIZE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.56808,
+          "y": 0.35938,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "room_damping",
+          "label": "DAMPING",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.70424,
+          "y": 0.35938,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "room_diffusion",
+          "label": "DIFFUSION",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.34301,
+          "y": 0.50195,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "room_modulation",
+          "label": "MOD",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5,
+          "y": 0.50195,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "room_low_cut",
+          "label": "LOW CUT",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.65699,
+          "y": 0.50195,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "room_high_cut",
+          "label": "HIGH CUT",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.34301,
+          "y": 0.64453,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "room_width",
+          "label": "WIDTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5,
+          "y": 0.64453,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "room_mix",
+          "label": "MIX",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.65699,
+          "y": 0.64453,
+          "diameter": 0.08025
+        }
+      ],
+      "switch": {
+        "parameter": "room_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.72266,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "plate_reverb",
+      "image": "plate_reverb.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "SILVERLINE",
+      "category": "pedal",
+      "panel": "plate_reverb_panel.png",
+      "controls": [
+        {
+          "parameter": "plate_pre_delay",
+          "label": "PRE DELAY",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.29576,
+          "y": 0.35938,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "plate_decay",
+          "label": "DECAY",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.43192,
+          "y": 0.35938,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "plate_size",
+          "label": "SIZE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.56808,
+          "y": 0.35938,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "plate_damping",
+          "label": "DAMPING",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.70424,
+          "y": 0.35938,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "plate_diffusion",
+          "label": "DIFFUSION",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.34301,
+          "y": 0.50195,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "plate_modulation",
+          "label": "MOD",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5,
+          "y": 0.50195,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "plate_low_cut",
+          "label": "LOW CUT",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.65699,
+          "y": 0.50195,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "plate_high_cut",
+          "label": "HIGH CUT",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.34301,
+          "y": 0.64453,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "plate_width",
+          "label": "WIDTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5,
+          "y": 0.64453,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "plate_mix",
+          "label": "MIX",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.65699,
+          "y": 0.64453,
+          "diameter": 0.08025
+        }
+      ],
+      "switch": {
+        "parameter": "plate_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.72266,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "spring_reverb",
+      "image": "spring_reverb.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "TWANGLINE",
+      "category": "pedal",
+      "panel": "spring_reverb_panel.png",
+      "controls": [
+        {
+          "parameter": "spring_pre_delay",
+          "label": "PRE DELAY",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.29576,
+          "y": 0.35938,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "spring_decay",
+          "label": "DECAY",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.43192,
+          "y": 0.35938,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "spring_size",
+          "label": "SIZE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.56808,
+          "y": 0.35938,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "spring_damping",
+          "label": "DAMPING",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.70424,
+          "y": 0.35938,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "spring_diffusion",
+          "label": "DIFFUSION",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.34301,
+          "y": 0.50195,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "spring_modulation",
+          "label": "MOD",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5,
+          "y": 0.50195,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "spring_low_cut",
+          "label": "LOW CUT",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.65699,
+          "y": 0.50195,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "spring_high_cut",
+          "label": "HIGH CUT",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.34301,
+          "y": 0.64453,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "spring_width",
+          "label": "WIDTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5,
+          "y": 0.64453,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "spring_mix",
+          "label": "MIX",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.65699,
+          "y": 0.64453,
+          "diameter": 0.08025
+        }
+      ],
+      "switch": {
+        "parameter": "spring_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.72266,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "chamber_reverb",
+      "image": "chamber_reverb.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "GLASSHOUSE",
+      "category": "pedal",
+      "panel": "chamber_reverb_panel.png",
+      "controls": [
+        {
+          "parameter": "chamber_pre_delay",
+          "label": "PRE DELAY",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.29576,
+          "y": 0.35938,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "chamber_decay",
+          "label": "DECAY",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.43192,
+          "y": 0.35938,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "chamber_size",
+          "label": "SIZE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.56808,
+          "y": 0.35938,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "chamber_damping",
+          "label": "DAMPING",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.70424,
+          "y": 0.35938,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "chamber_diffusion",
+          "label": "DIFFUSION",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.34301,
+          "y": 0.50195,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "chamber_modulation",
+          "label": "MOD",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5,
+          "y": 0.50195,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "chamber_low_cut",
+          "label": "LOW CUT",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.65699,
+          "y": 0.50195,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "chamber_high_cut",
+          "label": "HIGH CUT",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.34301,
+          "y": 0.64453,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "chamber_width",
+          "label": "WIDTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5,
+          "y": 0.64453,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "chamber_mix",
+          "label": "MIX",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.65699,
+          "y": 0.64453,
+          "diameter": 0.08025
+        }
+      ],
+      "switch": {
+        "parameter": "chamber_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.72266,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "cathedral_reverb",
+      "image": "cathedral_reverb.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "HIGHVAULT",
+      "category": "pedal",
+      "panel": "cathedral_reverb_panel.png",
+      "controls": [
+        {
+          "parameter": "cathedral_pre_delay",
+          "label": "PRE DELAY",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.29576,
+          "y": 0.35938,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "cathedral_decay",
+          "label": "DECAY",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.43192,
+          "y": 0.35938,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "cathedral_size",
+          "label": "SIZE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.56808,
+          "y": 0.35938,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "cathedral_damping",
+          "label": "DAMPING",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.70424,
+          "y": 0.35938,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "cathedral_diffusion",
+          "label": "DIFFUSION",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.34301,
+          "y": 0.50195,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "cathedral_modulation",
+          "label": "MOD",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5,
+          "y": 0.50195,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "cathedral_low_cut",
+          "label": "LOW CUT",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.65699,
+          "y": 0.50195,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "cathedral_high_cut",
+          "label": "HIGH CUT",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.34301,
+          "y": 0.64453,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "cathedral_width",
+          "label": "WIDTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5,
+          "y": 0.64453,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "cathedral_mix",
+          "label": "MIX",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.65699,
+          "y": 0.64453,
+          "diameter": 0.08025
+        }
+      ],
+      "switch": {
+        "parameter": "cathedral_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.72266,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "ambient_reverb",
+      "image": "ambient_reverb.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "NIGHTBLOOM",
+      "category": "pedal",
+      "panel": "ambient_reverb_panel.png",
+      "controls": [
+        {
+          "parameter": "ambient_pre_delay",
+          "label": "PRE DELAY",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.29576,
+          "y": 0.35938,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "ambient_decay",
+          "label": "DECAY",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.43192,
+          "y": 0.35938,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "ambient_size",
+          "label": "SIZE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.56808,
+          "y": 0.35938,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "ambient_damping",
+          "label": "DAMPING",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.70424,
+          "y": 0.35938,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "ambient_diffusion",
+          "label": "DIFFUSION",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.34301,
+          "y": 0.50195,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "ambient_modulation",
+          "label": "MOD",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5,
+          "y": 0.50195,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "ambient_low_cut",
+          "label": "LOW CUT",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.65699,
+          "y": 0.50195,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "ambient_high_cut",
+          "label": "HIGH CUT",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.34301,
+          "y": 0.64453,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "ambient_width",
+          "label": "WIDTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5,
+          "y": 0.64453,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "ambient_mix",
+          "label": "MIX",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.65699,
+          "y": 0.64453,
+          "diameter": 0.08025
+        }
+      ],
+      "switch": {
+        "parameter": "ambient_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.72266,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "shimmer_reverb",
+      "image": "shimmer_reverb.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "PRISMVEIL",
+      "category": "pedal",
+      "panel": "shimmer_reverb_panel.png",
+      "controls": [
+        {
+          "parameter": "shimmer_reverb_pre_delay",
+          "label": "PRE DELAY",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.29576,
+          "y": 0.35938,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "shimmer_reverb_decay",
+          "label": "DECAY",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.43192,
+          "y": 0.35938,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "shimmer_reverb_size",
+          "label": "SIZE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.56808,
+          "y": 0.35938,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "shimmer_reverb_damping",
+          "label": "DAMPING",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.70424,
+          "y": 0.35938,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "shimmer_reverb_diffusion",
+          "label": "DIFFUSION",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.29576,
+          "y": 0.50195,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "shimmer_reverb_amount",
+          "label": "SHIMMER",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.43192,
+          "y": 0.50195,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "shimmer_reverb_modulation",
+          "label": "MOD",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.56808,
+          "y": 0.50195,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "shimmer_reverb_low_cut",
+          "label": "LOW CUT",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.70424,
+          "y": 0.50195,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "shimmer_reverb_high_cut",
+          "label": "HIGH CUT",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.34301,
+          "y": 0.64453,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "shimmer_reverb_width",
+          "label": "WIDTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5,
+          "y": 0.64453,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "shimmer_reverb_mix",
+          "label": "MIX",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.65699,
+          "y": 0.64453,
+          "diameter": 0.08025
+        }
+      ],
+      "switch": {
+        "parameter": "shimmer_reverb_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.72266,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "reverse_reverb",
+      "image": "reverse_reverb.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "BACKWASH",
+      "category": "pedal",
+      "panel": "reverse_reverb_panel.png",
+      "controls": [
+        {
+          "parameter": "reverse_reverb_pre_delay",
+          "label": "PRE DELAY",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.29576,
+          "y": 0.35938,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "reverse_reverb_decay",
+          "label": "DECAY",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.43192,
+          "y": 0.35938,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "reverse_reverb_size",
+          "label": "SIZE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.56808,
+          "y": 0.35938,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "reverse_reverb_damping",
+          "label": "DAMPING",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.70424,
+          "y": 0.35938,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "reverse_reverb_diffusion",
+          "label": "DIFFUSION",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.29576,
+          "y": 0.50195,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "reverse_reverb_length",
+          "label": "LENGTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.43192,
+          "y": 0.50195,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "reverse_reverb_modulation",
+          "label": "MOD",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.56808,
+          "y": 0.50195,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "reverse_reverb_low_cut",
+          "label": "LOW CUT",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.70424,
+          "y": 0.50195,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "reverse_reverb_high_cut",
+          "label": "HIGH CUT",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.34301,
+          "y": 0.64453,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "reverse_reverb_width",
+          "label": "WIDTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5,
+          "y": 0.64453,
+          "diameter": 0.08025
+        },
+        {
+          "parameter": "reverse_reverb_mix",
+          "label": "MIX",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.65699,
+          "y": 0.64453,
+          "diameter": 0.08025
+        }
+      ],
+      "switch": {
+        "parameter": "reverse_reverb_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.72266,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "convolution_reverb",
+      "image": "convolution_reverb.png",
+      "width": 1133,
+      "height": 929,
+      "title": "STONEFIELD",
+      "category": "pedal",
+      "panel": "convolution_reverb_panel.png",
+      "controls": [
+        {
+          "parameter": "convolution_reverb_pre_delay",
+          "label": "PRE DELAY",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.29581,
+          "y": 0.35938,
+          "diameter": 0.08023
+        },
+        {
+          "parameter": "convolution_reverb_decay",
+          "label": "DECAY",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.43194,
+          "y": 0.35938,
+          "diameter": 0.08023
+        },
+        {
+          "parameter": "convolution_reverb_size",
+          "label": "SIZE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.56806,
+          "y": 0.35938,
+          "diameter": 0.08023
+        },
+        {
+          "parameter": "convolution_reverb_damping",
+          "label": "DAMPING",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.70419,
+          "y": 0.35938,
+          "diameter": 0.08023
+        },
+        {
+          "parameter": "convolution_reverb_diffusion",
+          "label": "DIFFUSION",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.34306,
+          "y": 0.50195,
+          "diameter": 0.08023
+        },
+        {
+          "parameter": "convolution_reverb_modulation",
+          "label": "MOD",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5,
+          "y": 0.50195,
+          "diameter": 0.08023
+        },
+        {
+          "parameter": "convolution_reverb_low_cut",
+          "label": "LOW CUT",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.65694,
+          "y": 0.50195,
+          "diameter": 0.08022
+        },
+        {
+          "parameter": "convolution_reverb_high_cut",
+          "label": "HIGH CUT",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.34306,
+          "y": 0.64453,
+          "diameter": 0.08023
+        },
+        {
+          "parameter": "convolution_reverb_width",
+          "label": "WIDTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5,
+          "y": 0.64453,
+          "diameter": 0.08023
+        },
+        {
+          "parameter": "convolution_reverb_mix",
+          "label": "MIX",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.65694,
+          "y": 0.64453,
+          "diameter": 0.08022
+        }
+      ],
+      "switch": {
+        "parameter": "convolution_reverb_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09128
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.72266,
+        "diameter": 0.01649
+      }
+    },
+    {
+      "id": "graphic_eq",
+      "image": "graphic_eq.png",
+      "width": 1133,
+      "height": 929,
+      "title": "TERRACE",
+      "category": "pedal",
+      "panel": "graphic_eq_panel.png",
+      "controls": [
+        {
+          "parameter": "graphic_eq_low",
+          "label": "100",
+          "x": 0.29501,
+          "y": 0.49023,
+          "diameter": 0.09288,
+          "type": "vertical_fader",
+          "travel": 0.27734
+        },
+        {
+          "parameter": "graphic_eq_low_mid",
+          "label": "250",
+          "x": 0.39751,
+          "y": 0.49023,
+          "diameter": 0.09288,
+          "type": "vertical_fader",
+          "travel": 0.27734
+        },
+        {
+          "parameter": "graphic_eq_mid",
+          "label": "630",
+          "x": 0.5,
+          "y": 0.49023,
+          "diameter": 0.09288,
+          "type": "vertical_fader",
+          "travel": 0.27734
+        },
+        {
+          "parameter": "graphic_eq_high_mid",
+          "label": "1.6k",
+          "x": 0.60249,
+          "y": 0.49023,
+          "diameter": 0.09288,
+          "type": "vertical_fader",
+          "travel": 0.27734
+        },
+        {
+          "parameter": "graphic_eq_high",
+          "label": "4k",
+          "x": 0.70499,
+          "y": 0.49023,
+          "diameter": 0.09288,
+          "type": "vertical_fader",
+          "travel": 0.27734
+        }
+      ],
+      "switch": {
+        "parameter": "graphic_eq_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09128
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.01649
+      }
+    },
+    {
+      "id": "ten_band_eq",
+      "image": "ten_band_eq.png",
+      "width": 1495,
+      "height": 929,
+      "title": "RIDGELINE",
+      "category": "pedal",
+      "panel": "ten_band_eq_panel.png",
+      "controls": [
+        {
+          "parameter": "ten_band_eq_31",
+          "label": "31",
+          "x": 0.22146,
+          "y": 0.49023,
+          "diameter": 0.05583,
+          "type": "vertical_fader",
+          "travel": 0.27734
+        },
+        {
+          "parameter": "ten_band_eq_62",
+          "label": "63",
+          "x": 0.28336,
+          "y": 0.49023,
+          "diameter": 0.05583,
+          "type": "vertical_fader",
+          "travel": 0.27734
+        },
+        {
+          "parameter": "ten_band_eq_125",
+          "label": "125",
+          "x": 0.34526,
+          "y": 0.49023,
+          "diameter": 0.05583,
+          "type": "vertical_fader",
+          "travel": 0.27734
+        },
+        {
+          "parameter": "ten_band_eq_250",
+          "label": "250",
+          "x": 0.40715,
+          "y": 0.49023,
+          "diameter": 0.05583,
+          "type": "vertical_fader",
+          "travel": 0.27734
+        },
+        {
+          "parameter": "ten_band_eq_500",
+          "label": "500",
+          "x": 0.46905,
+          "y": 0.49023,
+          "diameter": 0.05583,
+          "type": "vertical_fader",
+          "travel": 0.27734
+        },
+        {
+          "parameter": "ten_band_eq_1k",
+          "label": "1k",
+          "x": 0.53095,
+          "y": 0.49023,
+          "diameter": 0.05583,
+          "type": "vertical_fader",
+          "travel": 0.27734
+        },
+        {
+          "parameter": "ten_band_eq_2k",
+          "label": "2k",
+          "x": 0.59285,
+          "y": 0.49023,
+          "diameter": 0.05583,
+          "type": "vertical_fader",
+          "travel": 0.27734
+        },
+        {
+          "parameter": "ten_band_eq_4k",
+          "label": "4k",
+          "x": 0.65474,
+          "y": 0.49023,
+          "diameter": 0.05583,
+          "type": "vertical_fader",
+          "travel": 0.27734
+        },
+        {
+          "parameter": "ten_band_eq_8k",
+          "label": "8k",
+          "x": 0.71664,
+          "y": 0.49023,
+          "diameter": 0.05583,
+          "type": "vertical_fader",
+          "travel": 0.27734
+        },
+        {
+          "parameter": "ten_band_eq_16k",
+          "label": "16k",
+          "x": 0.77854,
+          "y": 0.49023,
+          "diameter": 0.05583,
+          "type": "vertical_fader",
+          "travel": 0.27734
+        }
+      ],
+      "switch": {
+        "parameter": "ten_band_eq_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.06918
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.72266,
+        "diameter": 0.0125
+      }
+    },
+    {
+      "id": "high_pass",
+      "image": "high_pass.png",
+      "width": 1133,
+      "height": 929,
+      "title": "AIRLOCK",
+      "category": "pedal",
+      "panel": "high_pass_panel.png",
+      "controls": [
+        {
+          "parameter": "high_pass_cutoff",
+          "label": "CUTOFF",
+          "x": 0.42553,
+          "y": 0.4082,
+          "diameter": 0.10187,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "high_pass_slope",
+          "label": "SLOPE",
+          "x": 0.57447,
+          "y": 0.4082,
+          "diameter": 0.10187,
+          "type": "rotary",
+          "sprite": "knob.png"
+        }
+      ],
+      "switch": {
+        "parameter": "high_pass_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09128
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.01649
+      }
+    },
+    {
+      "id": "low_pass",
+      "image": "low_pass.png",
+      "width": 1133,
+      "height": 929,
+      "title": "DUSK",
+      "category": "pedal",
+      "panel": "low_pass_panel.png",
+      "controls": [
+        {
+          "parameter": "low_pass_cutoff",
+          "label": "CUTOFF",
+          "x": 0.42553,
+          "y": 0.4082,
+          "diameter": 0.10187,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "low_pass_slope",
+          "label": "SLOPE",
+          "x": 0.57447,
+          "y": 0.4082,
+          "diameter": 0.10187,
+          "type": "rotary",
+          "sprite": "knob.png"
+        }
+      ],
+      "switch": {
+        "parameter": "low_pass_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09128
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.01649
+      }
+    },
+    {
+      "id": "wah",
+      "image": "wah.png",
+      "width": 1133,
+      "height": 929,
+      "title": "CINDER",
+      "category": "pedal",
+      "panel": "wah_panel.png",
+      "controls": [
+        {
+          "parameter": "wah_position",
+          "label": "Position",
+          "x": 0.5,
+          "y": 0.41797,
+          "diameter": 0.29467,
+          "type": "treadle",
+          "height": 0.64453,
+          "sprite": "wah_treadle.png"
+        }
+      ],
+      "switch": {
+        "parameter": "wah_on",
+        "x": 0.5,
+        "y": 0.80859,
+        "diameter": 0.09128
+      },
+      "indicator": {
+        "x": 0.60089,
+        "y": 0.80859,
+        "diameter": 0.01649
+      }
+    },
+    {
+      "id": "auto_wah",
+      "image": "auto_wah.png",
+      "width": 1133,
+      "height": 929,
+      "title": "GLINT",
+      "category": "pedal",
+      "panel": "auto_wah_panel.png",
+      "controls": [
+        {
+          "parameter": "auto_wah_sensitivity",
+          "label": "SENSE",
+          "x": 0.40872,
+          "y": 0.4043,
+          "diameter": 0.10187,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "auto_wah_range",
+          "label": "RANGE",
+          "x": 0.59128,
+          "y": 0.4043,
+          "diameter": 0.10187,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "auto_wah_attack",
+          "label": "ATTACK",
+          "x": 0.40872,
+          "y": 0.59375,
+          "diameter": 0.10187,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "auto_wah_release",
+          "label": "RELEASE",
+          "x": 0.59128,
+          "y": 0.59375,
+          "diameter": 0.10187,
+          "type": "rotary",
+          "sprite": "knob.png"
+        }
+      ],
+      "switch": {
+        "parameter": "auto_wah_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09128
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.01649
+      }
+    },
+    {
+      "id": "envelope_filter",
+      "image": "envelope_filter.png",
+      "width": 1133,
+      "height": 929,
+      "title": "KESTREL",
+      "category": "pedal",
+      "panel": "envelope_filter_panel.png",
+      "controls": [
+        {
+          "parameter": "envelope_filter_cutoff",
+          "label": "CUTOFF",
+          "x": 0.28621,
+          "y": 0.4043,
+          "diameter": 0.10187,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "envelope_filter_resonance",
+          "label": "RES",
+          "x": 0.42874,
+          "y": 0.4043,
+          "diameter": 0.10187,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "envelope_filter_depth",
+          "label": "DEPTH",
+          "x": 0.57126,
+          "y": 0.4043,
+          "diameter": 0.10187,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "envelope_filter_sensitivity",
+          "label": "SENSE",
+          "x": 0.71379,
+          "y": 0.4043,
+          "diameter": 0.10187,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "envelope_filter_attack",
+          "label": "ATTACK",
+          "x": 0.34626,
+          "y": 0.59375,
+          "diameter": 0.10187,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "envelope_filter_release",
+          "label": "RELEASE",
+          "x": 0.5,
+          "y": 0.59375,
+          "diameter": 0.10187,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "envelope_filter_mode",
+          "label": "MODE",
+          "x": 0.65374,
+          "y": 0.59375,
+          "diameter": 0.10187,
+          "type": "rotary",
+          "sprite": "knob.png"
+        }
+      ],
+      "switch": {
+        "parameter": "envelope_filter_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09128
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.01649
+      }
+    },
+    {
+      "id": "resonant_filter",
+      "image": "resonant_filter.png",
+      "width": 1133,
+      "height": 929,
+      "title": "APERTURE",
+      "category": "pedal",
+      "panel": "resonant_filter_panel.png",
+      "controls": [
+        {
+          "parameter": "resonant_filter_frequency",
+          "label": "FREQ",
+          "x": 0.40872,
+          "y": 0.4043,
+          "diameter": 0.10187,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "resonant_filter_resonance",
+          "label": "RES",
+          "x": 0.59128,
+          "y": 0.4043,
+          "diameter": 0.10187,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "resonant_filter_mix",
+          "label": "MIX",
+          "x": 0.40872,
+          "y": 0.59375,
+          "diameter": 0.10187,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "resonant_filter_mode",
+          "label": "MODE",
+          "x": 0.59128,
+          "y": 0.59375,
+          "diameter": 0.10187,
+          "type": "rotary",
+          "sprite": "knob.png"
+        }
+      ],
+      "switch": {
+        "parameter": "resonant_filter_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09128
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.01649
+      }
+    },
+    {
+      "id": "acoustic_simulator",
+      "image": "acoustic_simulator.png",
+      "width": 1133,
+      "height": 929,
+      "title": "LARKSPUR",
+      "category": "pedal",
+      "panel": "acoustic_simulator_panel.png",
+      "controls": [
+        {
+          "parameter": "acoustic_simulator_body",
+          "label": "BODY",
+          "x": 0.40872,
+          "y": 0.4043,
+          "diameter": 0.10187,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "acoustic_simulator_air",
+          "label": "AIR",
+          "x": 0.59128,
+          "y": 0.4043,
+          "diameter": 0.10187,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "acoustic_simulator_mix",
+          "label": "MIX",
+          "x": 0.40872,
+          "y": 0.59375,
+          "diameter": 0.10187,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "acoustic_simulator_voice",
+          "label": "VOICE",
+          "x": 0.59128,
+          "y": 0.59375,
+          "diameter": 0.10187,
+          "type": "rotary",
+          "sprite": "knob.png"
+        }
+      ],
+      "switch": {
+        "parameter": "acoustic_simulator_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09128
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.01649
+      }
     }
   ]
 }

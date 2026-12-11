@@ -26,13 +26,20 @@ struct RackChain
         : order(routing), included(members), parallel(section) {}
     RackChain(const Order& legacy, SlotMask members) noexcept : RackChain(rackOrder(legacy), members) {}
 
-    bool contains(Slot slot) const noexcept { return (included & slotBit(slot)) != 0; }
+    bool contains(Slot slot) const noexcept { return included.test(index(slot)); }
     bool contains(Effect effect) const noexcept { return contains(primarySlot(effect)); }
     std::size_t visiblePosition(Slot slot) const noexcept;
     ParallelSection renderSection() const noexcept;
     bool valid() const noexcept;
     Values renderValues(Values values, bool duplicates = false) const noexcept;
     bool operator==(const RackChain&) const = default;
+};
+
+struct RackPlayback
+{
+    RackChain chain;
+    // Tracks removals even when the audio thread skips an intermediate rack edit.
+    std::array<unsigned, slotCount> removalRevisions {};
 };
 
 class SignalRouting final
@@ -47,7 +54,8 @@ public:
         bool canRedo;
     };
 
-    RackChain audioChain() noexcept { return liveChain.read(); }
+    RackPlayback audioPlayback() noexcept { return livePlayback.read(); }
+    RackChain audioChain() noexcept { return audioPlayback().chain; }
     State state() const;
     void restore(const RackChain& chain);
     bool move(Slot source, Slot target);
@@ -62,14 +70,18 @@ public:
 
     static std::string encodeRack(const RackOrder& order);
     static std::optional<RackOrder> decodeRack(std::string_view text, std::size_t encodedSlots = slotCount) noexcept;
+    static std::optional<RackOrder> decodeLegacyRack(std::string_view text, std::size_t encodedSlots) noexcept;
+    static std::string encodeMembership(SlotMask mask);
     static std::optional<SlotMask> decodeMembership(std::string_view text, SlotMask supportedSlots) noexcept;
     static Order decodeLegacyOrder(unsigned bits) noexcept;
     static RackOrder decodeLegacyRack(std::uint64_t bits, std::size_t encodedSlots) noexcept;
 
 private:
     void commit(const RackChain& chain);
+    void publish(const RackChain& chain) noexcept;
     static constexpr std::size_t historyCapacity = 33;
-    RealtimeSnapshot<RackChain> liveChain;
+    RealtimeSnapshot<RackPlayback> livePlayback;
+    RackPlayback publishedPlayback;
     mutable std::mutex mutex;
     std::array<RackChain, historyCapacity> history {};
     std::size_t cursor = 0, historySize = 1;

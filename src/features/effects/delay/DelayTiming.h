@@ -28,10 +28,18 @@ inline constexpr DelayTiming stereoEchoTiming { Param::delayTime, Param::delaySy
 inline constexpr DelayTiming bucketBrigadeTiming { Param::bbdTime, Param::bbdSync, Param::bbdDivision };
 inline constexpr DelayTiming tapeEchoTiming { Param::tapeTime, Param::tapeSync, Param::tapeDivision };
 inline constexpr DelayTiming pingPongTiming { Param::pingPongTime, Param::pingPongSync, Param::pingPongDivision };
+inline constexpr DelayTiming reverseDelayTiming { Param::reverseTime, Param::reverseSync, Param::reverseDivision };
+inline constexpr DelayTiming multiTapTiming { Param::multiTapTime, Param::multiTapSync, Param::multiTapDivision };
+inline constexpr DelayTiming duckingTiming { Param::duckingTime, Param::duckingSync, Param::duckingDivision };
+inline constexpr DelayTiming modulatedDelayTiming { Param::modDelayTime, Param::modDelaySync, Param::modDelayDivision };
+inline constexpr DelayTiming shimmerDelayTiming { Param::shimmerTime, Param::shimmerSync, Param::shimmerDivision };
 
 inline constexpr std::array delayTimings {
     std::pair { Effect::delay, stereoEchoTiming }, std::pair { Effect::bucketBrigade, bucketBrigadeTiming },
-    std::pair { Effect::tapeEcho, tapeEchoTiming }, std::pair { Effect::pingPong, pingPongTiming }
+    std::pair { Effect::tapeEcho, tapeEchoTiming }, std::pair { Effect::pingPong, pingPongTiming },
+    std::pair { Effect::reverseDelay, reverseDelayTiming }, std::pair { Effect::multiTap, multiTapTiming },
+    std::pair { Effect::duckingDelay, duckingTiming }, std::pair { Effect::modulatedDelay, modulatedDelayTiming },
+    std::pair { Effect::shimmerDelay, shimmerDelayTiming }
 };
 
 constexpr std::optional<DelayTiming> delayTimingFor(Effect effect) noexcept

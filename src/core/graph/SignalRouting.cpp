@@ -8,8 +8,9 @@ namespace cyfrin
 {
 namespace
 {
-constexpr std::string_view slotSymbols = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
-static_assert(slotCount <= slotSymbols.size());
+constexpr std::string_view hexDigits = "0123456789abcdef";
+constexpr std::string_view legacySlotSymbols = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_";
+static_assert(slotCount <= hexDigits.size() * hexDigits.size());
 static_assert(slotCount < (std::size_t { 1 } << ParallelSection::fieldBits));
 
 void moveVisible(RackChain& chain, RackOrder& visible, std::size_t from, std::size_t to,
@@ -63,7 +64,7 @@ ParallelSection RackChain::renderSection() const noexcept
 
 bool RackChain::valid() const noexcept
 {
-    return isValid(order) && (included & ~allSlots) == 0 && parallel.valid(std::popcount(included));
+    return isValid(order) && (included & ~allSlots) == 0 && parallel.valid(included.count());
 }
 
 Values RackChain::renderValues(Values values, bool duplicates) const noexcept
@@ -81,20 +82,40 @@ Values RackChain::renderValues(Values values, bool duplicates) const noexcept
 std::string SignalRouting::encodeRack(const RackOrder& order)
 {
     std::string text;
-    text.reserve(slotCount);
+    text.reserve(2 * slotCount);
     for (auto slot : order)
-        text += slotSymbols[index(slot)];
+    {
+        text += hexDigits[index(slot) / 16];
+        text += hexDigits[index(slot) % 16];
+    }
     return text;
 }
 
 std::optional<RackOrder> SignalRouting::decodeRack(std::string_view text, std::size_t encodedSlots) noexcept
 {
-    if (text.size() != encodedSlots || encodedSlots > slotCount)
+    if (encodedSlots > slotCount || text.size() != 2 * encodedSlots)
         return std::nullopt;
     auto order = defaultRackOrder;
     for (std::size_t i = 0; i < encodedSlots; ++i)
     {
-        const auto slot = slotSymbols.find(text[i]);
+        const auto* start = text.data() + 2 * i;
+        std::size_t slot = 0;
+        const auto parsed = std::from_chars(start, start + 2, slot, 16);
+        if (parsed.ec != std::errc {} || parsed.ptr != start + 2 || slot >= encodedSlots)
+            return std::nullopt;
+        order[i] = static_cast<Slot>(slot);
+    }
+    return isValid(order) ? std::optional { order } : std::nullopt;
+}
+
+std::optional<RackOrder> SignalRouting::decodeLegacyRack(std::string_view text, std::size_t encodedSlots) noexcept
+{
+    if (text.size() != encodedSlots || encodedSlots > std::min(slotCount, legacySlotSymbols.size()))
+        return std::nullopt;
+    auto order = defaultRackOrder;
+    for (std::size_t i = 0; i < encodedSlots; ++i)
+    {
+        const auto slot = legacySlotSymbols.find(text[i]);
         if (slot >= encodedSlots)
             return std::nullopt;
         order[i] = static_cast<Slot>(slot);
@@ -102,16 +123,42 @@ std::optional<RackOrder> SignalRouting::decodeRack(std::string_view text, std::s
     return isValid(order) ? std::optional { order } : std::nullopt;
 }
 
+std::string SignalRouting::encodeMembership(SlotMask mask)
+{
+    const auto& words = mask.words();
+    auto count = words.size();
+    while (count > 1 && words[count - 1] == 0)
+        --count;
+    auto text = std::to_string(words.front());
+    for (std::size_t i = 1; i < count; ++i)
+    {
+        text += ':';
+        text += std::to_string(words[i]);
+    }
+    return text;
+}
+
 std::optional<SlotMask> SignalRouting::decodeMembership(std::string_view text, SlotMask supportedSlots) noexcept
 {
-    if (text.empty())
-        return std::nullopt;
-    SlotMask mask = 0;
-    const auto* end = text.data() + text.size();
-    const auto result = std::from_chars(text.data(), end, mask);
-    if (result.ec != std::errc{} || result.ptr != end || (mask & ~supportedSlots) != 0)
-        return std::nullopt;
-    return mask;
+    SlotMask::Words words {};
+    for (auto& word : words)
+    {
+        if (text.empty())
+            return std::nullopt;
+        const auto separator = text.find(':');
+        const auto part = text.substr(0, separator);
+        const auto* end = part.data() + part.size();
+        const auto result = std::from_chars(part.data(), end, word);
+        if (result.ec != std::errc {} || result.ptr != end)
+            return std::nullopt;
+        if (separator == std::string_view::npos)
+        {
+            const SlotMask mask { words };
+            return (mask & ~supportedSlots) == 0 ? std::optional { mask } : std::nullopt;
+        }
+        text.remove_prefix(separator + 1);
+    }
+    return std::nullopt;
 }
 
 Order SignalRouting::decodeLegacyOrder(unsigned bits) noexcept
@@ -144,7 +191,7 @@ void SignalRouting::restore(const RackChain& chain)
     history.front() = chain;
     cursor = 0;
     historySize = 1;
-    liveChain.publish(chain);
+    publish(chain);
 }
 
 bool SignalRouting::move(Slot source, Slot target)
@@ -264,7 +311,7 @@ bool SignalRouting::moveToSection(Slot slot, ChainSection section)
     const auto from = revised.visiblePosition(slot);
     if (revised.parallel.at(from) == section)
         return false;
-    const auto size = static_cast<std::size_t>(std::popcount(revised.included));
+    const auto size = revised.included.count();
     const auto end = revised.parallel.end(section, size);
     RackOrder visible {};
     std::copy_if(revised.order.begin(), revised.order.end(), visible.begin(),
@@ -283,7 +330,20 @@ void SignalRouting::commit(const RackChain& chain)
     }
     history[++cursor] = chain;
     historySize = cursor + 1;
-    liveChain.publish(chain);
+    publish(chain);
+}
+
+void SignalRouting::publish(const RackChain& chain) noexcept
+{
+    const auto removed = publishedPlayback.chain.included & ~chain.included;
+    for (std::size_t i = 0; i < removed.words().size(); ++i)
+        for (auto word = removed.words()[i]; word != 0; word &= word - 1)
+        {
+            const auto position = i * SlotMask::bitsPerWord + static_cast<std::size_t>(std::countr_zero(word));
+            ++publishedPlayback.removalRevisions[position];
+        }
+    publishedPlayback.chain = chain;
+    livePlayback.publish(publishedPlayback);
 }
 
 bool SignalRouting::undo()
@@ -291,7 +351,7 @@ bool SignalRouting::undo()
     const std::scoped_lock lock(mutex);
     if (cursor == 0)
         return false;
-    liveChain.publish(history[--cursor]);
+    publish(history[--cursor]);
     return true;
 }
 
@@ -300,7 +360,7 @@ bool SignalRouting::redo()
     const std::scoped_lock lock(mutex);
     if (cursor + 1 == historySize)
         return false;
-    liveChain.publish(history[++cursor]);
+    publish(history[++cursor]);
     return true;
 }
 } // namespace cyfrin

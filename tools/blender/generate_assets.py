@@ -30,6 +30,29 @@ GEAR = {
     "bucket_brigade": ("DRIFTWOOD", "BUCKET-BRIGADE DELAY", (0.38, 0.22, 0.085), "pedal"),
     "tape_echo": ("WINDLASS", "STEREO TAPE ECHO", (0.30, 0.13, 0.105), "pedal"),
     "ping_pong": ("CROSSWIND", "PING-PONG DELAY", (0.074, 0.32, 0.17), "pedal"),
+    "reverse_delay": ("UNDERTOW", "REVERSE DELAY", (0.13, 0.18, 0.31), "pedal"),
+    "multi_tap": ("WAYPOINT", "MULTI-TAP DELAY", (0.35, 0.12, 0.18), "pedal"),
+    "ducking_delay": ("BREAKWATER", "DUCKING DELAY", (0.11, 0.29, 0.33), "pedal"),
+    "modulated_delay": ("MOONWAKE", "MODULATED DELAY", (0.29, 0.19, 0.40), "pedal"),
+    "shimmer_delay": ("STARFALL", "SHIMMER DELAY", (0.41, 0.30, 0.13), "pedal"),
+    "room_reverb": ("STILLROOM", "ROOM REVERB", (0.20, 0.31, 0.21), "pedal"),
+    "plate_reverb": ("SILVERLINE", "PLATE REVERB", (0.23, 0.29, 0.42), "pedal"),
+    "spring_reverb": ("TWANGLINE", "SPRING REVERB", (0.34, 0.23, 0.11), "pedal"),
+    "chamber_reverb": ("GLASSHOUSE", "CHAMBER REVERB", (0.32, 0.16, 0.24), "pedal"),
+    "cathedral_reverb": ("HIGHVAULT", "CATHEDRAL REVERB", (0.105, 0.17, 0.32), "pedal"),
+    "ambient_reverb": ("NIGHTBLOOM", "AMBIENT REVERB", (0.072, 0.24, 0.16), "pedal"),
+    "shimmer_reverb": ("PRISMVEIL", "SHIMMER REVERB", (0.27, 0.16, 0.41), "pedal"),
+    "reverse_reverb": ("BACKWASH", "REVERSE REVERB", (0.35, 0.18, 0.14), "pedal"),
+    "convolution_reverb": ("STONEFIELD", "CONVOLUTION REVERB", (0.25, 0.28, 0.16), "pedal"),
+    "graphic_eq": ("TERRACE", "FIVE-BAND GRAPHIC EQ", (0.12, 0.27, 0.34), "pedal"),
+    "ten_band_eq": ("RIDGELINE", "TEN-BAND GRAPHIC EQ", (0.32, 0.15, 0.30), "pedal"),
+    "high_pass": ("AIRLOCK", "HIGH-PASS FILTER", (0.42, 0.28, 0.075), "pedal"),
+    "low_pass": ("DUSK", "LOW-PASS FILTER", (0.12, 0.16, 0.34), "pedal"),
+    "wah": ("CINDER", "WAH PEDAL", (0.24, 0.075, 0.038), "pedal"),
+    "auto_wah": ("GLINT", "AUTO-WAH", (0.065, 0.30, 0.25), "pedal"),
+    "envelope_filter": ("KESTREL", "ENVELOPE FILTER", (0.30, 0.13, 0.30), "pedal"),
+    "resonant_filter": ("APERTURE", "RESONANT FILTER", (0.38, 0.095, 0.13), "pedal"),
+    "acoustic_simulator": ("LARKSPUR", "ACOUSTIC SIMULATOR", (0.46, 0.28, 0.13), "pedal"),
     "microphone": ("ROOM 41", "VIRTUAL MICROPHONE", (0.15, 0.15, 0.17), "microphone"),
     "knob": ("", "", (0.11, 0.10, 0.10), "knob"),
 }
@@ -63,7 +86,76 @@ PEDAL_CONTROLS = {
                   ("tape_flutter", "FLUTTER"), ("tape_drive", "DRIVE"), ("tape_mix", "MIX")],
     "ping_pong": [("ping_pong_time", "TIME"), ("ping_pong_feedback", "FEEDBACK"),
                   ("ping_pong_start", "START"), ("ping_pong_mix", "MIX")],
+    "reverse_delay": [("reverse_time", "TIME"), ("reverse_feedback", "FEEDBACK"),
+                       ("reverse_tone", "TONE"), ("reverse_mix", "MIX")],
+    "multi_tap": [("multi_tap_time", "TIME"), ("multi_tap_feedback", "FEEDBACK"),
+                  ("multi_tap_spread", "SPREAD"), ("multi_tap_mix", "MIX")],
+    "ducking_delay": [("ducking_time", "TIME"), ("ducking_feedback", "FEEDBACK"), ("ducking_amount", "DUCK"),
+                      ("ducking_release", "RELEASE"), ("ducking_mix", "MIX")],
+    "modulated_delay": [("mod_delay_time", "TIME"), ("mod_delay_feedback", "FEEDBACK"), ("mod_delay_rate", "RATE"),
+                        ("mod_delay_depth", "DEPTH"), ("mod_delay_mix", "MIX")],
+    "shimmer_delay": [("shimmer_time", "TIME"), ("shimmer_feedback", "FEEDBACK"),
+                      ("shimmer_amount", "SHIMMER"), ("shimmer_mix", "MIX")],
     "reverb": [("reverb_decay", "DECAY"), ("reverb_damping", "DAMPING"), ("reverb_mix", "MIX")],
+    "room_reverb": [("room_pre_delay", "PRE DELAY"), ("room_decay", "DECAY"), ("room_size", "SIZE"),
+                    ("room_damping", "DAMPING"), ("room_diffusion", "DIFFUSION"), ("room_modulation", "MOD"),
+                    ("room_low_cut", "LOW CUT"), ("room_high_cut", "HIGH CUT"), ("room_width", "WIDTH"),
+                    ("room_mix", "MIX")],
+    "plate_reverb": [("plate_pre_delay", "PRE DELAY"), ("plate_decay", "DECAY"), ("plate_size", "SIZE"),
+                     ("plate_damping", "DAMPING"), ("plate_diffusion", "DIFFUSION"), ("plate_modulation", "MOD"),
+                     ("plate_low_cut", "LOW CUT"), ("plate_high_cut", "HIGH CUT"), ("plate_width", "WIDTH"),
+                     ("plate_mix", "MIX")],
+    "spring_reverb": [("spring_pre_delay", "PRE DELAY"), ("spring_decay", "DECAY"), ("spring_size", "SIZE"),
+                      ("spring_damping", "DAMPING"), ("spring_diffusion", "DIFFUSION"), ("spring_modulation", "MOD"),
+                      ("spring_low_cut", "LOW CUT"), ("spring_high_cut", "HIGH CUT"), ("spring_width", "WIDTH"),
+                      ("spring_mix", "MIX")],
+    "chamber_reverb": [("chamber_pre_delay", "PRE DELAY"), ("chamber_decay", "DECAY"), ("chamber_size", "SIZE"),
+                       ("chamber_damping", "DAMPING"), ("chamber_diffusion", "DIFFUSION"), ("chamber_modulation", "MOD"),
+                       ("chamber_low_cut", "LOW CUT"), ("chamber_high_cut", "HIGH CUT"), ("chamber_width", "WIDTH"),
+                       ("chamber_mix", "MIX")],
+    "cathedral_reverb": [("cathedral_pre_delay", "PRE DELAY"), ("cathedral_decay", "DECAY"), ("cathedral_size", "SIZE"),
+                         ("cathedral_damping", "DAMPING"), ("cathedral_diffusion", "DIFFUSION"),
+                         ("cathedral_modulation", "MOD"), ("cathedral_low_cut", "LOW CUT"),
+                         ("cathedral_high_cut", "HIGH CUT"), ("cathedral_width", "WIDTH"), ("cathedral_mix", "MIX")],
+    "ambient_reverb": [("ambient_pre_delay", "PRE DELAY"), ("ambient_decay", "DECAY"), ("ambient_size", "SIZE"),
+                       ("ambient_damping", "DAMPING"), ("ambient_diffusion", "DIFFUSION"), ("ambient_modulation", "MOD"),
+                       ("ambient_low_cut", "LOW CUT"), ("ambient_high_cut", "HIGH CUT"), ("ambient_width", "WIDTH"),
+                       ("ambient_mix", "MIX")],
+    "shimmer_reverb": [("shimmer_reverb_pre_delay", "PRE DELAY"), ("shimmer_reverb_decay", "DECAY"),
+                       ("shimmer_reverb_size", "SIZE"), ("shimmer_reverb_damping", "DAMPING"),
+                       ("shimmer_reverb_diffusion", "DIFFUSION"), ("shimmer_reverb_amount", "SHIMMER"),
+                       ("shimmer_reverb_modulation", "MOD"), ("shimmer_reverb_low_cut", "LOW CUT"),
+                       ("shimmer_reverb_high_cut", "HIGH CUT"), ("shimmer_reverb_width", "WIDTH"),
+                       ("shimmer_reverb_mix", "MIX")],
+    "reverse_reverb": [("reverse_reverb_pre_delay", "PRE DELAY"), ("reverse_reverb_decay", "DECAY"),
+                       ("reverse_reverb_size", "SIZE"), ("reverse_reverb_damping", "DAMPING"),
+                       ("reverse_reverb_diffusion", "DIFFUSION"), ("reverse_reverb_length", "LENGTH"),
+                       ("reverse_reverb_modulation", "MOD"), ("reverse_reverb_low_cut", "LOW CUT"),
+                       ("reverse_reverb_high_cut", "HIGH CUT"), ("reverse_reverb_width", "WIDTH"),
+                       ("reverse_reverb_mix", "MIX")],
+    "convolution_reverb": [("convolution_reverb_pre_delay", "PRE DELAY"), ("convolution_reverb_decay", "DECAY"),
+                           ("convolution_reverb_size", "SIZE"), ("convolution_reverb_damping", "DAMPING"),
+                           ("convolution_reverb_diffusion", "DIFFUSION"), ("convolution_reverb_modulation", "MOD"),
+                           ("convolution_reverb_low_cut", "LOW CUT"), ("convolution_reverb_high_cut", "HIGH CUT"),
+                           ("convolution_reverb_width", "WIDTH"), ("convolution_reverb_mix", "MIX")],
+    "graphic_eq": [("graphic_eq_low", "100"), ("graphic_eq_low_mid", "250"), ("graphic_eq_mid", "630"),
+                   ("graphic_eq_high_mid", "1.6k"), ("graphic_eq_high", "4k")],
+    "ten_band_eq": [("ten_band_eq_31", "31"), ("ten_band_eq_62", "63"), ("ten_band_eq_125", "125"),
+                   ("ten_band_eq_250", "250"), ("ten_band_eq_500", "500"), ("ten_band_eq_1k", "1k"),
+                   ("ten_band_eq_2k", "2k"), ("ten_band_eq_4k", "4k"), ("ten_band_eq_8k", "8k"),
+                   ("ten_band_eq_16k", "16k")],
+    "high_pass": [("high_pass_cutoff", "CUTOFF"), ("high_pass_slope", "SLOPE")],
+    "low_pass": [("low_pass_cutoff", "CUTOFF"), ("low_pass_slope", "SLOPE")],
+    "auto_wah": [("auto_wah_sensitivity", "SENSE"), ("auto_wah_range", "RANGE"),
+                 ("auto_wah_attack", "ATTACK"), ("auto_wah_release", "RELEASE")],
+    "envelope_filter": [("envelope_filter_cutoff", "CUTOFF"), ("envelope_filter_resonance", "RES"),
+                        ("envelope_filter_depth", "DEPTH"), ("envelope_filter_sensitivity", "SENSE"),
+                        ("envelope_filter_attack", "ATTACK"), ("envelope_filter_release", "RELEASE"),
+                        ("envelope_filter_mode", "MODE")],
+    "resonant_filter": [("resonant_filter_frequency", "FREQ"), ("resonant_filter_resonance", "RES"),
+                        ("resonant_filter_mix", "MIX"), ("resonant_filter_mode", "MODE")],
+    "acoustic_simulator": [("acoustic_simulator_body", "BODY"), ("acoustic_simulator_air", "AIR"),
+                           ("acoustic_simulator_mix", "MIX"), ("acoustic_simulator_voice", "VOICE")],
 }
 AMP_CONTROLS = [("amp_gain", "GAIN"), ("amp_bass", "BASS"), ("amp_middle", "MID"), ("amp_treble", "TREBLE"),
                 ("amp_presence", "PRESENCE"), ("amp_sag", "SAG"), ("amp_master", "MASTER")]
@@ -72,8 +164,20 @@ SWITCH_IDS = {"gate": "gate_on", "compressor": "comp_on", "drive": "drive_on", "
               "flanger": "flanger_on", "phaser": "phaser_on", "tremolo": "tremolo_on",
               "harmonic_tremolo": "harmonic_tremolo_on", "vibrato": "vibrato_on", "rotary": "rotary_on",
               "vibe": "vibe_on", "auto_pan": "auto_pan_on", "bucket_brigade": "bbd_on", "tape_echo": "tape_on",
-              "ping_pong": "ping_pong_on"}
-ROTARY_OPTIONS = {"vibe_mode": ("CHORUS", "VIBRATO"), "ping_pong_start": ("LEFT", "RIGHT")}
+              "ping_pong": "ping_pong_on", "reverse_delay": "reverse_on", "multi_tap": "multi_tap_on",
+              "ducking_delay": "ducking_on", "modulated_delay": "mod_delay_on", "shimmer_delay": "shimmer_on",
+              "room_reverb": "room_on", "plate_reverb": "plate_on", "spring_reverb": "spring_on",
+              "chamber_reverb": "chamber_on", "cathedral_reverb": "cathedral_on", "ambient_reverb": "ambient_on",
+              "shimmer_reverb": "shimmer_reverb_on", "reverse_reverb": "reverse_reverb_on",
+              "convolution_reverb": "convolution_reverb_on", "graphic_eq": "graphic_eq_on",
+              "ten_band_eq": "ten_band_eq_on", "high_pass": "high_pass_on", "low_pass": "low_pass_on", "wah": "wah_on",
+              "auto_wah": "auto_wah_on", "envelope_filter": "envelope_filter_on",
+              "resonant_filter": "resonant_filter_on", "acoustic_simulator": "acoustic_simulator_on"}
+ROTARY_OPTIONS = {"vibe_mode": ("CHORUS", "VIBRATO"), "ping_pong_start": ("LEFT", "RIGHT"),
+                  "high_pass_slope": ("12", "24"), "low_pass_slope": ("12", "24"),
+                  "envelope_filter_mode": ("LP", "BP", "HP"),
+                  "resonant_filter_mode": ("LP", "BP", "HP", "NT"),
+                  "acoustic_simulator_voice": ("CONCERT", "JUMBO")}
 
 
 def material(name, color, metal=0.0, roughness=0.4, grain=0, strength=0.12, weave=False, distance=0.023):
@@ -262,7 +366,8 @@ def control_mount(label, parameter, x, z, face, radius, style):
     ring("Machined control bushing", (x, face - 0.018, z), radius * 0.81, radius * 0.045, steel)
     cylinder("Recess around control shaft", (x, face - 0.021, z), radius * 0.77, 0.015, rubber)
     options = ROTARY_OPTIONS.get(parameter)
-    for step in ((0, 10) if options else range(11)):
+    steps = [10 * index / (len(options) - 1) for index in range(len(options))] if options else range(11)
+    for step in steps:
         angle = math.radians(-135 + step * 27)
         distance = radius * 1.23
         thickness = radius * (0.11 if step in (0, 5, 10) else 0.07)
@@ -271,7 +376,8 @@ def control_mount(label, parameter, x, z, face, radius, style):
         marker.rotation_euler.y = angle
     lettering(label, (x, face - 0.012, z + radius * 1.60), radius * 0.30, cream)
     if options:
-        for offset, option in zip((-0.31, 0.31), options):
+        for index, option in enumerate(options):
+            offset = 0.62 * index / (len(options) - 1) - 0.31
             lettering(option, (x + offset, face - 0.012, z - 0.35), 0.070, cream)
     visible = []
     axis = Vector((x, face - radius * 0.60, z))
@@ -288,7 +394,24 @@ def control_mount(label, parameter, x, z, face, radius, style):
                   z + radius * 0.54 * math.cos(angle)), (radius * 0.07, 0.008, radius * 0.28), cream, 0.005)
     pointer.rotation_euler.y = angle
     visible.append(pointer)
-    return (parameter, label, axis, radius * 2.33, visible)
+    return (parameter, label, axis, radius * 2.33, visible, None)
+
+
+def fader_mount(label, parameter, x, face, black, steel, cream, rubber, width):
+    z, travel = 2.47, 1.42
+    scale = width / 0.58
+    location = (x, face - 0.012, z)
+    box("Slider guide surround", location, (0.18, 0.026, travel + 0.16), steel, 0.025)
+    box("Recessed slider channel", (x, face - 0.028, z), (0.096, 0.014, travel + 0.10), black, 0.023)
+    for step in range(-2, 3):
+        height = z + step * travel / 4
+        for side in (-1, 1):
+            box("Gain graduation", (x + side * 0.176 * scale, face - 0.014, height),
+                ((0.099 if step == 0 else 0.065) * scale, 0.008, 0.011), cream, 0.002)
+    lettering(label, (x, face - 0.018, 3.38), 0.137, cream)
+    cap = box("Textured slider cap", (x, face - 0.102, z), (0.42 * scale, 0.15, 0.18 * scale), rubber, 0.035)
+    mark = box("Slider centre mark", (x, face - 0.182, z), (0.26 * scale, 0.015, 0.020), cream, 0.005)
+    return (parameter, label, location, width, [cap, mark], travel)
 
 
 def amplifier(title, subtitle, surface, black, steel, gold, cream, cloth, rubber):
@@ -349,10 +472,75 @@ def cabinet(title, subtitle, surface, black, steel, gold, cream, cloth, rubber):
     lettering(subtitle, (0, -0.929, 1.97), 0.075, cream)
 
 
+def pedal_connections(width, top, jack_z, black, steel, rubber, cream):
+    jacket = cable_jacket()
+    for name, side in (("Output", -1), ("Input", 1)):
+        axis = (side, 0, 0)
+        socket = port(f"{name} jack", side * (width / 2 + 0.02), 0.035, jack_z, steel, rubber, axis=axis)
+        audio_cable(f"{name} patch cable", socket, axis, (0, 0, -1), (),
+                    1.38, steel, rubber, jacket, jacket_radius=0.048)
+    lettering("OUT", (-width / 2 + 0.29, -0.499, jack_z + 0.12), 0.071, cream)
+    lettering("IN", (width / 2 - 0.27, -0.499, jack_z + 0.12), 0.071, cream)
+    cylinder("Barrel jack nut", (0.58, -0.02, top), 0.142, 0.11, black, 48, front=False)
+    cylinder("Barrel jack sleeve", (0.58, -0.02, top + 0.055), 0.092, 0.008, steel, 48, front=False)
+    cylinder("Barrel jack recess", (0.58, -0.02, top + 0.060), 0.055, 0.006, rubber, 48, front=False)
+
+def pedal_footswitch(asset_id, switch_z, led_x, led_z, steel, cream):
+    halo = material("Brushed footswitch bezel", (0.28, 0.29, 0.31), 0.85, 0.26, 110, 0.08)
+    switch = cylinder("Six-sided footswitch nut", (0, -0.542, switch_z), 0.237, 0.092, halo, 6)
+    switch.rotation_euler.y = math.radians(15)
+    ring("Compression washer", (0, -0.602, switch_z), 0.168, 0.023, steel)
+    cylinder("Footswitch barrel", (0, -0.637, switch_z), 0.118, 0.095, halo)
+    cylinder("Footswitch cap", (0, -0.700, switch_z), 0.162, 0.068, steel)
+    ring("Cap lathe detail", (0, -0.733, switch_z), 0.123, 0.005, halo)
+    ring("Indicator ferrule", (led_x, -0.517, led_z), 0.072, 0.016, steel)
+    lens = material("Indicator lens", (0.11, 0.033, 0.011), 0.12, 0.20)
+    cylinder("Amber indicator lens", (led_x, -0.531, led_z), 0.058, 0.042, lens)
+    lettering("BYPASS", (0, -0.502, 0.42), 0.090, cream)
+    return (SWITCH_IDS[asset_id], 0, -0.74, switch_z, 0.57), (led_x, -0.558, led_z, 0.103)
+
+
+
+def wah_pedal(asset_id, title, subtitle, surface, black, steel, gold, cream, cloth, rubber):
+    width, top = 2.84, 4.68
+    box("Rubber isolation base", (0, 0.48, 2.40), (width - 0.045, 0.22, 4.51), rubber, 0.16)
+    box("Cast treadle chassis", (0, 0.03, 2.415), (width, 0.96, 4.53), surface, 0.18)
+    box("Lower switch deck", (0, -0.459, 0.75), (2.57, 0.065, 0.94), black, 0.10)
+    box("Recessed rocker well", (0, -0.484, 2.78), (2.24, 0.063, 3.61), black, 0.17)
+    for side in (-1, 1):
+        box("Rocker support rail", (side * 1.055, -0.534, 2.77), (0.13, 0.19, 3.22), surface, 0.049)
+        pivot = cylinder("Rocker pivot cap", (side * 1.084, -0.548, 2.79), 0.14, 0.073, steel, front=False)
+        pivot.rotation_euler.y = math.pi / 2
+        for z in (0.53, 4.39):
+            screw((side * 1.15, -0.506, z), steel, black, z)
+
+    pedal_connections(width, top, 3.52, black, steel, rubber, cream)
+    switch, indicator = pedal_footswitch(asset_id, 0.84, 0.63, 0.84, steel, cream)
+
+    treadle_z = 2.84
+    treadle = [
+        box("Cast rocker plate", (0, -0.658, treadle_z), (1.73, 0.24, 3.18), black, 0.13),
+        box("Rubber tread pad", (0, -0.796, treadle_z), (1.59, 0.089, 3.02), rubber, 0.12),
+        box("Brass badge", (0, -0.845, 2.80), (1.38, 0.024, 0.55), gold, 0.055),
+        lettering(title, (0, -0.865, 2.88), 0.175, cream),
+        lettering(subtitle, (0, -0.865, 2.67), 0.089, cream),
+    ]
+    for index in range(14):
+        z = 1.50 + index * 0.206
+        if abs(z - 2.80) > 0.32:
+            treadle.append(box("Molded grip rib", (0, -0.852, z), (1.42, 0.038, 0.107), rubber, 0.034))
+
+    return [("wah_position", "Position", (0, -0.8, treadle_z), 1.84, treadle, ("treadle", 3.30))], switch, indicator
+
+
 def pedal(asset_id, title, subtitle, surface, black, steel, gold, cream, cloth, rubber):
     specs = PEDAL_CONTROLS[asset_id]
+    has_faders = asset_id in ("graphic_eq", "ten_band_eq")
+    wide_panel = asset_id == "ten_band_eq"
     has_second_row = len(specs) > 3
-    width = 3.45 if has_second_row else 3.11
+    has_third_row = len(specs) >= 10
+    four_over_three = len(specs) == 7
+    width = 5.85 if wide_panel else 3.95 if has_third_row or has_faders or four_over_three else 3.45 if has_second_row else 3.11
     top = 4.68
     centre = (top + 0.15) / 2
     face = -0.478
@@ -367,21 +555,25 @@ def pedal(asset_id, title, subtitle, surface, black, steel, gold, cream, cloth, 
     for x in (-width / 2 + 0.23, width / 2 - 0.23):
         for z in (0.52, 4.32):
             screw((x, -0.504, z), steel, black, x + z)
-    jacket = cable_jacket()
-    for name, side in (("Output", -1), ("Input", 1)):
-        axis = (side, 0, 0)
-        socket = port(f"{name} jack", side * (width / 2 + 0.02), 0.035, 3.42, steel, rubber, axis=axis)
-        audio_cable(f"{name} patch cable", socket, axis, (0, 0, -1), (),
-                    1.38, steel, rubber, jacket, jacket_radius=0.048)
-    lettering("OUT", (-width / 2 + 0.29, -0.499, 3.54), 0.071, cream)
-    lettering("IN", (width / 2 - 0.27, -0.499, 3.54), 0.071, cream)
-    cylinder("Barrel jack nut", (0.58, -0.02, top), 0.142, 0.11, black, 48, front=False)
-    cylinder("Barrel jack sleeve", (0.58, -0.02, top + 0.055), 0.092, 0.008, steel, 48, front=False)
-    cylinder("Barrel jack recess", (0.58, -0.02, top + 0.060), 0.055, 0.006, rubber, 48, front=False)
+    pedal_connections(width, top, 3.42, black, steel, rubber, cream)
 
     controls = []
     for index, (parameter, label) in enumerate(specs):
-        if len(specs) in (4, 6):
+        if has_faders:
+            spacing, control_width = (0.51, 0.46) if wide_panel else (0.64, 0.58)
+            x = (index - (len(specs) - 1) / 2) * spacing
+            controls.append(fader_mount(label, parameter, x, -0.505, black, steel, cream, rubber, control_width))
+            continue
+        if has_third_row:
+            middle_columns = len(specs) - 7
+            row = 0 if index < 4 else 1 if index < 4 + middle_columns else 2
+            start = (0, 4, 4 + middle_columns)[row]
+            columns = (4, middle_columns, 3)[row]
+            x = (index - start - (columns - 1) / 2) * (0.85 if columns == 4 else 0.98)
+            z = 3.14 - row * 0.73
+        elif four_over_three:
+            x, z = ((index - 1.5) * 0.89, 2.91) if index < 4 else ((index - 5) * 0.96, 1.94)
+        elif len(specs) in (4, 6):
             columns = len(specs) // 2
             spacing = 1.14 if columns == 2 else 0.91
             x = (index % columns - (columns - 1) / 2) * spacing
@@ -390,24 +582,11 @@ def pedal(asset_id, title, subtitle, surface, black, steel, gold, cream, cloth, 
             x, z = ((index - 1) * 0.91, 2.91) if index < 3 else ((index - 3.5) * 1.03, 1.94)
         else:
             x, z = ((index - (len(specs) - 1) / 2) * 0.93, 2.89)
-        controls.append(control_mount(label, parameter, x, z, -0.505, 0.273,
+        controls.append(control_mount(label, parameter, x, z, -0.505, 0.215 if has_third_row else 0.273,
                                       (black, steel, cream, rubber, steel)))
 
-    switch_z = 0.87
-    halo = material("Brushed footswitch bezel", (0.28, 0.29, 0.31), 0.85, 0.26, 110, 0.08)
-    switch = cylinder("Six-sided footswitch nut", (0, -0.542, switch_z), 0.237, 0.092, halo, 6)
-    switch.rotation_euler.y = math.radians(15)
-    ring("Compression washer", (0, -0.602, switch_z), 0.168, 0.023, steel)
-    cylinder("Footswitch barrel", (0, -0.637, switch_z), 0.118, 0.095, halo)
-    cylinder("Footswitch cap", (0, -0.700, switch_z), 0.162, 0.068, steel)
-    ring("Cap lathe detail", (0, -0.733, switch_z), 0.123, 0.005, halo)
-    led_z = 1.365
-    ring("Indicator ferrule", (0, -0.517, led_z), 0.072, 0.016, steel)
-    lens = material("Indicator lens", (0.11, 0.033, 0.011), 0.12, 0.20)
-    cylinder("Amber indicator lens", (0, -0.531, led_z), 0.058, 0.042, lens)
-    lettering("BYPASS", (0, -0.502, 0.42), 0.090, cream)
-    return controls, (SWITCH_IDS[asset_id], 0, -0.74, switch_z, 0.57), (0, -0.558, led_z, 0.103)
-
+    switch, indicator = pedal_footswitch(asset_id, 0.87, 0, 1.28 if has_third_row else 1.365, steel, cream)
+    return controls, switch, indicator
 
 def microphone(title, subtitle, surface, black, steel, gold, cream, cloth, rubber):
     cylinder("Anodised microphone body", (0, 0.0, 1.20), 0.45, 1.45, surface, front=False)
@@ -454,6 +633,24 @@ def render_gear_thumbnail(scene, output, asset_id):
         obj.hide_render = False
 
 
+def render_treadle(scene, path, spec, moving_parts):
+    hidden = [obj for obj in scene.objects if obj.type not in ("CAMERA", "LIGHT")
+              and obj not in moving_parts and not obj.hide_render]
+    for obj in hidden:
+        obj.hide_render = True
+    render = scene.render
+    render.use_border = render.use_crop_to_border = True
+    render.border_min_x = spec["x"] - spec["diameter"] / 2
+    render.border_max_x = spec["x"] + spec["diameter"] / 2
+    render.border_min_y = 1 - spec["y"] - spec["height"] / 2
+    render.border_max_y = 1 - spec["y"] + spec["height"] / 2
+    render.filepath = str(path)
+    bpy.ops.render.render(write_still=True)
+    render.use_border = render.use_crop_to_border = False
+    for obj in hidden:
+        obj.hide_render = False
+
+
 def render(asset_id, configuration, output, sources, resolution, samples, device, thumbnails_only=False):
     title, subtitle, color, kind = configuration
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -490,7 +687,7 @@ def render(asset_id, configuration, output, sources, resolution, samples, device
         camera_spot = (0, -12, 0)
     elif kind == "pedal":
         height = int(resolution * 0.83)
-        width = int(height * 1.22)
+        width = int(height * (1.61 if asset_id == "ten_band_eq" else 1.22))
         aim = (0, -0.06, 2.42)
         camera_spot = (0, -14, 2.42)
     else:
@@ -521,6 +718,8 @@ def render(asset_id, configuration, output, sources, resolution, samples, device
         material("Black molded rubber", (0.025, 0.025, 0.028), 0.0, 0.58, 31),
     ]
     model = {"amplifier": amplifier, "cabinet": cabinet, "pedal": pedal, "microphone": microphone, "knob": knob}[kind]
+    if asset_id == "wah":
+        model = wah_pedal
     layout = model(asset_id, title, subtitle, *surfaces) if kind == "pedal" else model(title, subtitle, *surfaces)
     bpy.context.view_layer.update()
 
@@ -545,9 +744,22 @@ def render(asset_id, configuration, output, sources, resolution, samples, device
         controls, switch, led = layout
         manifest["panel"] = f"{asset_id}_panel.png"
         manifest["controls"] = []
-        for parameter, label, position, diameter, moving_parts in controls:
-            manifest["controls"].append({"parameter": parameter, "label": label, "type": "rotary",
-                                         "sprite": "knob.png", **anchor(position, diameter)})
+        for parameter, label, position, diameter, moving_parts, travel in controls:
+            spec = {"parameter": parameter, "label": label, **anchor(position, diameter)}
+            if travel is None:
+                spec.update(type="rotary", sprite="knob.png")
+            elif isinstance(travel, tuple):
+                _, treadle_height = travel
+                upper = world_to_camera_view(scene, camera, Vector(position) + Vector((0, 0, treadle_height / 2)))
+                lower = world_to_camera_view(scene, camera, Vector(position) - Vector((0, 0, treadle_height / 2)))
+                sprite = f"{asset_id}_treadle.png"
+                spec.update(type="treadle", height=round(abs(upper.y - lower.y), 5), sprite=sprite)
+                render_treadle(scene, output / sprite, spec, moving_parts)
+            else:
+                upper = world_to_camera_view(scene, camera, Vector(position) + Vector((0, 0, travel / 2)))
+                lower = world_to_camera_view(scene, camera, Vector(position) - Vector((0, 0, travel / 2)))
+                spec.update(type="vertical_fader", travel=round(abs(upper.y - lower.y), 5))
+            manifest["controls"].append(spec)
             for part in moving_parts:
                 part.hide_render = True
         if switch:

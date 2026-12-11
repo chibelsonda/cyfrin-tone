@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/graph/Rack.h"
-#include "ui/controls/StudioKnob.h"
+#include "ui/controls/StudioControl.h"
 
 #include <functional>
 
@@ -24,7 +24,7 @@ public:
 
 private:
     Processor& processor;
-    Knob lowCut, highCut;
+    StudioControl lowCut, highCut;
     juce::Image image;
     juce::Label status;
     juce::TextButton enable { "Enabled" };

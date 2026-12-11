@@ -7,9 +7,9 @@ The editor places the selected device, cabinet and signal chain between the pres
 | Area | State | Evidence or remaining gate |
 | --- | --- | --- |
 | Linux standalone, VST3 and LV2 | Built | GCC 13.3/JUCE 8.0.12 on Ubuntu 24.04 x64 |
-| Studio hardware controls | Tested | All eighteen pedals use straight-on Blender renders with cables in the main hardware view and cable-free thumbnails in Gear. The assets and projected control coordinates passed validation. |
-| Serial chain editing | Tested | Twenty built-in modules support insertion, removal, replacement, reordering and routing undo and redo. The Gear browser and the insert and replace menus group modules by type. |
-| Duplicate pedal instances | Tested | Each of the eighteen pedals has one independent copy. REAPER saved and reopened Ember 2 with its own Gain automation. Version 1 and 2 test sessions migrated with their original routing and parameter values. |
+| Studio hardware controls | Tested | All 41 pedals use straight-on Blender renders with cables in the main hardware view and cable-free thumbnails in Gear. The assets and projected control coordinates passed validation. |
+| Serial chain editing | Tested | 43 built-in modules support insertion, removal, replacement, reordering and routing undo and redo. The Gear browser and the insert and replace menus group modules by type. |
+| Duplicate pedal instances | Tested | Each of the 41 pedals has one independent copy. REAPER saved and reopened Ember 2 with its own Gain automation. Version 1 and 2 test sessions migrated with their original routing and parameter values. |
 | Parallel chain editing | Tested | Two stereo branches with dry paths, an automatable blend and a fixed 280-sample latency. Impulse tests cover unequal branch latencies, independent echoes and live routing edits. |
 | Dual amps and cabinets | Tested | Both branches can contain an independent amp and cabinet. Tests verify separate IRs, cabinet replacement, the second amp's NAM capture and its output trim, and sample-aligned blending. |
 | Stereo chorus | Tested | Tidelight exposes Rate, Depth, Width and Mix. Tests cover its fixed tap, stereo phase, smoothed automation and independent instances from 22.05 to 192 kHz. |
@@ -24,7 +24,32 @@ The editor places the selected device, cabinet and signal chain between the pres
 | Bucket-brigade delay | Tested | Driftwood exposes Time, Feedback, Mod, Mix, and tempo sync. Tests cover all subdivisions, progressive darkening, bounded feedback, and crossfaded time changes. |
 | Tape echo | Tested | Windlass exposes Time, Feedback, Wow, Flutter, Drive, Mix, and tempo sync. Tests cover playback filtering, saturation, independent modulation, smooth time changes, and per-slot timing. |
 | Ping-pong delay | Tested | Crosswind exposes Time, Feedback, Start, Mix, and tempo sync. Tests cover alternating repeats, both starting sides, and independent timing and starting sides on two branches. |
-| Individual effect presets | Tested | All twenty types round-trip their settings. The Linux standalone copied and pasted Ember controls, rejected their use on Vesper 50, and saved and loaded `.cyfrinfx` files while preserving Ember bypass. |
+| Reverse delay | Tested | Undertow exposes Time, Feedback, Tone, Mix, and tempo sync. Tests verify backward sample order, seamless overlap for steady signals, stereo separation, and independent window lengths on the two branches. |
+| Multi-tap delay | Tested | Waypoint exposes Time, Feedback, Spread, Mix, and tempo sync. Tests verify all four tap positions, stereo separation, pattern regeneration, and smooth time changes. |
+| Ducking delay | Tested | Breakwater exposes Time, Feedback, Duck, Release, Mix, and tempo sync. Tests verify matched stereo attenuation, release timing, unchanged feedback history, and the longest synced tap. |
+| Modulated delay | Tested | Moonwake exposes Time, Feedback, Rate, Depth, Mix, and tempo sync. Tests verify opposing stereo sweeps, the longest synced tap at full depth, and smooth changes at full feedback. |
+| Shimmer delay | Tested | Starfall exposes Time, Feedback, Shimmer, Mix, and tempo sync. Tests verify octave-up pitch, stereo separation, the unshifted synced tap at 0% Shimmer, and smooth changes at full feedback. |
+| Room reverb | Tested | Stillroom exposes ten controls for early-reflection timing, decay, damping, diffusion, modulation, output filtering, width, and mix. Tests measure reflection timing, decay, width, filtering, and automation. |
+| Plate reverb | Tested | Silverline exposes ten controls with a 0.40–5.00 second decay. Tests measure wet onset, decay, high-frequency damping, stereo width, and automation. |
+| Spring reverb | Tested | Twangline exposes ten controls with a 0.30–3.50 second decay. Tests measure pickup timing, dispersion, decay, stereo width, and automation. |
+| Chamber reverb | Tested | Glasshouse exposes ten controls for a modeled chamber with a 0.35–4.50 second decay. Tests measure the first reflections at both microphones, decay, stereo width, and automation. |
+| Cathedral reverb | Tested | Highvault exposes ten controls including a 0.60–9.00 second decay. Tests measure reflection timing at both virtual microphones, a multi-second tail, stereo width, and automation. |
+| Ambient reverb | Tested | Nightbloom exposes ten controls including a 0.90–14.00 second decay. Tests measure the delayed buildup, long-tail energy, stereo width, and smooth control changes. |
+| Shimmer reverb | Tested | Prismveil has eleven controls including a dedicated Shimmer knob. Tests measure the original pitch and the first two added octaves, live automation, and bypass spillover. |
+| Reverse reverb | Tested | Backwash has eleven controls including a 120–1600 ms Length knob. Tests measure the backward buildup, stereo width, automation and bypass spillover. |
+| Convolution reverb | Tested | Stonefield uses a built-in modeled chamber or a per-slot mono or stereo WAV up to two seconds. Tests cover impulse timing, channel separation, pre-delay, decay, resampling and spillover. |
+| Five-band graphic EQ | Tested | Terrace has five ±12 dB faders and a response plot. Tests measure band gain and automation from 22.05 to 192 kHz, and REAPER recalls each instance independently. |
+| Ten-band graphic EQ | Tested | Ridgeline has ten octave-spaced ±12 dB faders and a live response plot. DSP tests cover gain and sample-rate changes, the standalone verifies disabled-band recall at 32 kHz, and REAPER restores the duplicate's automation. |
+| Parametric EQ | Tested | Vector has independent Frequency, Gain and Q controls and a live response plot. Measured impulse responses match the plot at 22.05–192 kHz. |
+| High-pass filter | Tested | Airlock has a 20 Hz–2 kHz cutoff, 12 and 24 dB/octave Butterworth slopes, and a live response curve. Tests measure both slopes, cutoff automation and independent project recall. |
+| Low-pass filter | Tested | Dusk has a 120 Hz–10 kHz cutoff, 12 and 24 dB/octave Butterworth slopes, and a live response curve. Tests measure both slopes and verify hardware interaction, independent project recall and version 34 state migration. |
+| Wah pedal | Tested | Cinder sweeps a resonant band-pass from 350 Hz to 2.2 kHz. DSP and standalone tests verify the treadle and live response. REAPER recalls independent automation and migrates version 35 projects. |
+| Auto-wah | Tested | Glint opens a resonant filter in response to picking level. Four pedal knobs set sensitivity, range, attack and release. The live plot follows the active sweep. |
+| Envelope filter | Tested | Kestrel offers low-pass, band-pass, and high-pass modes with adjustable resonance and a bidirectional sweep. Standalone and audio tests verify the live cutoff, and REAPER recalls both copies independently. |
+| Resonant filter | Tested | Aperture offers four filter modes, adjustable resonance, and dry/wet mix. Tests verify the filter response, notch depth, and independent mode automation. |
+| Acoustic simulator | Tested | Larkspur gives recorded electric-guitar DI two modeled body voicings with adjustable Body, Air, and Mix. Measured response matches the plot, and each instance supports independent automation. |
+| Tail spillover | Tested | The nine delays, Stillroom, Silverline, Twangline, Glasshouse, Highvault, Nightbloom, Prismveil, Backwash, and Stonefield retain their tails on pedal bypass and clear their history when removed. A standalone JACK loopback captured both behaviors with Crosswind. |
+| Individual effect presets | Tested | All thirty-two types round-trip their settings. The Linux standalone copied and pasted Ember controls, rejected their use on Vesper 50, and saved and loaded `.cyfrinfx` files while preserving Ember bypass. |
 | Shared real-time engine | Tested | 44.1/48/88.2/96 kHz, changing block sizes, latency-aligned bypass, finite stereo output and meters |
 | Standalone virtual I/O | Tested | At 48 kHz, five minutes of playback with amp and pedal Gain sweeps across 128- and 256-frame buffers produced zero JACK xruns. A separate 60-second idle baseline at 128 frames recorded a single 128-frame gap. See [performance](PERFORMANCE.md). |
 | VST3 | Validated | Tracktion pluginval strictness level 5 passed on Linux. |

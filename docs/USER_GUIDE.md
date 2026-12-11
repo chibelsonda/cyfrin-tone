@@ -24,6 +24,8 @@ Choose **Duplicate** on a pedal, amp or cabinet to place a second instance immed
 
 Selecting a module opens its hardware controls. Other new insertions and replacements start enabled. Removed modules retain their settings, and bypassed modules stay in the chain. **Undo** and **Redo** cover the most recent 32 routing edits. Presets and DAW sessions save module membership, order and settings. Older sessions retain their original automation mappings.
 
+Bypass a delay pedal or a reverb with spillover to let its tail decay while new notes pass dry. Stillroom, Silverline, Twangline, Glasshouse, Highvault, Nightbloom, Prismveil, Backwash, and Stonefield support reverb spillover. Remove the pedal from the chain to clear its tail. The effect setting and footswitch use the same bypass behavior.
+
 ### Use Tidelight stereo chorus
 
 Choose **Tidelight** in **Gear → Pedals** or in **Add effect**. **Rate** sets the modulation speed in hertz, **Depth** sets how far the delays sweep, **Width** spreads the left and right modulation phases, and **Mix** blends the chorus with the dry signal. At 0% Width, the channels modulate together. At 100% Mix, you hear only the modulated signal. Click the pedal's footswitch to bypass it.
@@ -54,7 +56,7 @@ Choose **Turntide** under **Gear → Pedals → Modulation**. **Rate** sets the 
 
 ### Use Aureole optical vibe
 
-Choose **Aureole** under **Gear → Pedals → Modulation**. **Rate** sets the speed of the pulse, **Depth** sets how far the phase sweep moves, and **Width** spreads the pulse across the left and right channels. Turn **Mode** toward **Chorus** for a pulsing blend of dry and phase-shifted guitar, or toward **Vibrato** to hear the moving phase signal on its own.
+Choose **Aureole** under **Gear → Pedals → Modulation**. **Rate** sets the speed of the pulse, **Depth** sets how far the phase sweep moves, and **Width** spreads the pulse across the left and right channels. Drag **Mode** up or right for **Vibrato**, which plays the phase-shifted signal on its own. Drag down or left for **Chorus**, which blends it with the dry guitar.
 
 ### Use Meridian stereo auto-pan
 
@@ -74,6 +76,149 @@ Choose **Windlass** under **Gear → Pedals → Delay**. Set **Time** from 50 to
 
 Choose **Crosswind** under **Gear → Pedals → Delay**. Set **Start** to Left or Right to place the first repeat. Each later repeat moves to the opposite side. **Time** sets the interval from 35 to 1000 ms, and **Sync** locks it to the selected beat division. The pedal sums the stereo input for the echoes and preserves both dry channels. **Feedback** sets the number of repeats, and **Mix** sets their level relative to the dry signal.
 
+### Use Undertow reverse delay
+
+Choose **Undertow** under **Gear → Pedals → Delay**. **Time** sets how much audio each backward-playing section covers, from 60 to 1200 ms. The sections overlap so each fades into the next. Turn on **Sync** to set the section length in beats. The standalone app uses **Tap** tempo, and the plug-in follows the DAW tempo. **Feedback** controls how much audio is recycled into later sections, **Tone** darkens those repeats as you turn it down, and **Mix** sets the balance with the original guitar.
+
+### Use Waypoint multi-tap delay
+
+Choose **Waypoint** under **Gear → Pedals → Delay**. **Time** sets when the fourth echo arrives, from 50 to 1500 ms. The first three land at ⅜, ½, and ¾ of that time. Turn on **Sync** to align the fourth echo with a beat division and set the tempo using **Tap** in standalone or the DAW in the plug-in. **Spread** moves the echoes left and right in turn. **Feedback** repeats the full four-echo pattern, and **Mix** sets its level against the dry guitar.
+
+### Use Breakwater ducking delay
+
+Choose **Breakwater** under **Gear → Pedals → Delay**. Raise **Duck** to lower the echoes while you play. Use a short **Release** to bring the repeats up between notes or a longer one to let them swell after a phrase. At 0% Duck, the echoes play at their regular level. Set **Time** from 40 to 1200 ms or turn on **Sync** to use a beat division. **Feedback** controls how long the repeats last, and **Mix** balances them with the dry guitar.
+
+### Use Moonwake modulated delay
+
+Choose **Moonwake** under **Gear → Pedals → Delay**. **Rate** sets how quickly the echoes bend in pitch, and **Depth** sets how far they move. At 0% Depth, the delay stays steady. **Time** sets the center of the delay sweep from 35 to 1400 ms. **Sync** locks that center to the chosen beat division while **Rate** stays in hertz. **Feedback** sets how long the repeats last, and **Mix** balances them with the dry guitar.
+
+### Use Starfall shimmer delay
+
+Choose **Starfall** under **Gear → Pedals → Delay**. **Shimmer** blends the regular echoes with a voice one octave higher. Turn it to 100% to hear only the octave voice in the repeats. **Time** sets the echo interval from 60 to 1500 ms, and **Sync** sets it to a beat division. **Feedback** sets how long the repeats last, and **Mix** balances them with the dry guitar.
+
+### Use Stillroom room reverb
+
+Choose **Stillroom** under **Gear → Pedals → Reverb**. **Pre-delay** adds up to 80 ms before the room response, **Size** changes the spacing of the reflections, and **Decay** sets how long the tail lasts. **Diffusion** makes the tail denser, **Damping** controls how quickly its high frequencies fade, and **Mod** adds subtle movement to the tail.
+
+Use **Low cut** and **High cut** to shape the wet signal, **Width** to move the reflections from mono to stereo, and **Mix** to balance them with the dry guitar. Click **Parameters** in the toolbar to enter exact values.
+
+### Use Silverline plate reverb
+
+Choose **Silverline** under **Gear → Pedals → Reverb**. **Pre-delay** adds up to 100 ms of separation between the guitar and the reverb. **Decay** sets the tail from 0.40 to 5.00 seconds, **Size** changes how quickly the tail builds, and **Diffusion** controls its density. Raise **Damping** to let more high frequencies ring, or raise **Mod** to add gentle movement.
+
+Use **Low cut**, **High cut**, **Width**, and **Mix** to place the plate behind the guitar. Click **Parameters** for exact values.
+
+### Use Twangline spring reverb
+
+Choose **Twangline** under **Gear → Pedals → Reverb**. Raise **Diffusion** to bring out the spring's metallic drip on picked notes. **Size** changes the spacing between the spring pickups, and **Decay** controls the tail from 0.30 to 3.50 seconds. **Pre-delay** adds up to 80 ms before the spring response. **Damping** controls how much treble recirculates, and **Mod** adds a slight pitch movement.
+
+Use **Low cut** and **High cut** to shape the wet sound, **Width** to choose its stereo spread, and **Mix** to set the level against the guitar.
+
+### Use Glasshouse chamber reverb
+
+Choose **Glasshouse** under **Gear → Pedals → Reverb**. **Size** changes the spacing of the first wall reflections and the buildup of the tail. **Pre-delay** adds up to 120 ms before the chamber response, and **Decay** sets a tail from 0.35 to 4.50 seconds. Raise **Diffusion** for a denser tail, use **Damping** to shape how quickly the treble fades, and use **Mod** to add gentle movement.
+
+**Low cut** and **High cut** shape the wet signal. **Width** controls the stereo spread, and **Mix** balances the chamber with the dry guitar.
+
+### Use Highvault cathedral reverb
+
+Choose **Highvault** under **Gear → Pedals → Reverb**. **Size** moves the reflections farther apart as you turn it up. **Pre-delay** adds up to 180 ms before the reverb, and **Decay** sets the tail from 0.60 to 9.00 seconds. Raise **Diffusion** to make the tail denser, use **Damping** to control how quickly the highs fade, and use **Mod** to add gentle movement.
+
+Set **Low cut** and **High cut** to shape the wet sound, **Width** to set its stereo spread, and **Mix** to blend it with the guitar.
+
+### Use Nightbloom ambient reverb
+
+Choose **Nightbloom** under **Gear → Pedals → Reverb**. Turn **Size** up for a slower buildup and set **Decay** for a tail from 0.90 to 14.00 seconds. **Pre-delay** adds up to 200 ms of separation from the dry note. **Diffusion** controls how densely the tail builds, **Damping** controls how quickly the treble fades, and **Mod** adds movement.
+
+Use **Low cut**, **High cut**, **Width**, and **Mix** to shape and place the tail while keeping the attack of the guitar clear.
+
+### Use Prismveil shimmer reverb
+
+Choose **Prismveil** under **Gear → Pedals → Reverb**. Raise **Shimmer** to add layers an octave and two octaves above the guitar. The original pitch remains in the reverb, and **Decay** sets how long the combined tail lasts, from 0.80 to 12.00 seconds. Use **Pre-delay** and **Size** to place the tail behind the note. **Diffusion**, **Damping**, and **Mod** set its density, treble decay, and movement.
+
+Use **Low cut**, **High cut**, **Width**, and **Mix** to shape the combined tail. At 0% Shimmer, the reverb keeps only the original pitch.
+
+### Use Backwash reverse reverb
+
+Choose **Backwash** under **Gear → Pedals → Reverb**. **Length** sets how much of the reverb is captured and played backward, from 120 to 1600 ms. The wet signal swells after the dry note as the buffer fills. **Decay** sets the length of the reverb that feeds the capture. Use **Pre-delay** and **Size** to change the timing and sense of space, **Diffusion**, **Damping**, and **Mod** to shape the texture, and the output filters, **Width**, and **Mix** to blend the swell into the rig.
+
+### Use Stonefield convolution reverb
+
+Choose **Stonefield** under **Gear → Pedals → Reverb**. It opens with the Factory Chamber IR, which is generated from Cyfrin Tone's chamber model. Use **IR → Load reverb IR** to load a mono or stereo WAV up to two seconds long. The import accepts 16-, 24-, and 32-bit PCM or 32-bit float WAV at 22.05–192 kHz. Stonefield resamples it to the current audio rate and retains the two channels of stereo files. Use **IR → Use factory IR** to switch back.
+
+Set **Decay** to 100% for the IR's full envelope or turn it down to shorten the tail. **Damping** softens the later reflections, **Diffusion** adds scattering, and **Size** sets the spacing of that scattering. **Pre-delay** and **Mod** adjust the timing and movement of the wet signal. Use **Low cut**, **High cut**, **Width**, and **Mix** to shape the return. Each Stonefield instance can use a different file. Full rig presets and DAW projects save the file paths so keep the source files available.
+
+### Use Terrace five-band graphic EQ
+
+Choose **Terrace** under **Gear → Pedals → EQ**. Drag the **100 Hz**, **250 Hz**, **630 Hz**, **1.6 kHz**, or **4 kHz** fader up to boost its band or down to cut it. Each fader has a ±12 dB range. Double-click a fader to return it to 0 dB or open **Parameters** to enter a value. The graph shows the combined response of all five bands, including how nearby bands overlap.
+
+Place Terrace before the amp to shape which frequencies drive it harder, or after the cabinet to shape the finished tone. A duplicate has its own faders, response curve, and DAW automation.
+
+### Use Ridgeline ten-band graphic EQ
+
+Choose **Ridgeline** under **Gear → Pedals → EQ**. Its ten faders cover 31.25 Hz, 62.5 Hz, 125 Hz, 250 Hz, 500 Hz, 1 kHz, 2 kHz, 4 kHz, 8 kHz and 16 kHz. Drag up to boost a band or down to cut it by up to 12 dB. Double-click a fader to reset it, or use **Parameters** to enter the exact gain. The response plot shows how the adjacent bands combine.
+
+The 16 kHz fader is disabled at sample rates of 32 kHz and below. The preset retains its gain and reapplies it when the audio sample rate supports the band. Each Ridgeline instance has independent controls and DAW automation.
+
+### Use Vector parametric EQ
+
+Choose **Vector** under **Gear → Pedals → EQ**. **Frequency** moves the band centre from 60 Hz to 10 kHz. **Gain** sets the boost or cut up to 18 dB, and **Q** controls the width. Lower Q affects a wider range, while higher Q focuses the adjustment around the centre.
+
+The live plot marks the centre frequency and shows the combined effect of Frequency, Gain and Q. Open **Parameters** to enter an exact value. The plot dims on bypass and continues to show the selected settings. Each Vector instance has its own curve and DAW automation.
+
+### Use Airlock high-pass filter
+
+Choose **Airlock** under **Gear → Pedals → EQ**. Set **Cutoff** from 20 Hz to 2 kHz to reduce frequencies below that point. Choose **12 dB/oct** for a gentler roll-off or **24 dB/oct** for a steeper cut. The graph marks the cutoff, where the signal is about 3 dB down, and shows how quickly the low frequencies roll off.
+
+Use a low cutoff before the amp to reduce rumble, or a higher cutoff after the cabinet for a thinner tone. Open **Parameters** to enter an exact cutoff or select a slope by name. Each Airlock instance has its own controls, response and DAW automation.
+
+### Use Dusk low-pass filter
+
+Choose **Dusk** under **Gear → Pedals → EQ** to reduce frequencies above the cutoff. **Cutoff** runs from 120 Hz to 10 kHz and starts at 6.5 kHz. Choose **12 dB/oct** for a gentler roll-off or **24 dB/oct** for a steeper cut. The graph marks the cutoff at about −3 dB and shows the amount of treble reduction.
+
+Place Dusk after the amp and cabinet to soften a bright tone, or after a delay to darken its repeats and the dry sound together. Open **Parameters** to enter an exact cutoff or select a slope by name. A second Dusk has its own controls and automation.
+
+### Use Cinder wah pedal
+
+Choose **Cinder** under **Gear → Pedals → EQ**. Drag the treadle down toward the heel for a darker sound or up toward the toe for a brighter sound. The resonant peak sweeps from 350 Hz to 2.2 kHz and follows the treadle on the live plot. Double-click the treadle to restore its 50% starting position. Click the metal footswitch to bypass or enable the effect.
+
+Open **Parameters** to enter a position from 0 to 100%. In a DAW, automate **Wah Position** for the first pedal and **Wah 2 Position** for its copy. Place Cinder before the distortion pedal or amp to shape the frequencies driving those stages.
+
+### Use Glint auto-wah
+
+Choose **Glint** under **Gear → Pedals → EQ**. The resonant peak starts at 350 Hz and sweeps upward as you play harder, up to 2.2 kHz. Put Glint before heavy compression or distortion to keep the sweep sensitive to picking dynamics. The live plot follows the signal reaching Glint in the chain.
+
+- **Sensitivity** changes how much input level opens the sweep. Higher settings respond to softer notes.
+- **Range** sets how far the peak can travel. At 0% it stays at 350 Hz. At 100% a sufficiently strong signal opens it to 2.2 kHz.
+- **Attack** controls how quickly the filter opens. **Release** controls how slowly it closes after the note decays.
+
+Open **Parameters** for exact values. A second Glint has independent detection, controls, and DAW automation.
+
+### Use Kestrel envelope filter
+
+Choose **Kestrel** under **Gear → Pedals → EQ**. Set the resting **Cutoff** between 80 Hz and 4 kHz, then set **Depth** to control the direction and distance of the sweep. Positive values open the cutoff upward as you pick harder. Negative values sweep it downward. Zero holds a fixed cutoff. The maximum sweep is three octaves in either direction, with the moving cutoff limited to 31.25 Hz–8 kHz.
+
+- **Mode** selects low-pass, band-pass, or high-pass. **Resonance** shapes the response around the moving cutoff.
+- **Sensitivity** sets how much signal is needed to trigger the sweep. **Attack** controls how quickly it moves. **Release** controls how quickly it returns to the resting cutoff.
+
+The live graph shows the cutoff as you play. Open **Parameters** to enter an exact setting or choose a mode by name. Kestrel 2 has independent detection, controls, and DAW automation.
+
+### Use Aperture resonant filter
+
+Choose **Aperture** under **Gear → Pedals → EQ**. Set **Frequency** from 50 Hz to 8 kHz and use **Resonance** to shape the response around that point. In low-pass and high-pass modes, higher resonance emphasizes the cutoff. In band-pass and notch modes, higher resonance narrows the band around the selected frequency.
+
+Set **Mode** to low-pass, band-pass, high-pass, or notch. Blend in the dry signal with **Mix** to soften the filter. At 100% Mix, Notch rejects the selected frequency. At 0%, the signal is fully dry. The plot shows the response including the blend.
+
+Open **Parameters** to enter exact values or choose a mode by name. You can automate **Resonant Filter Frequency** in a DAW for a timed sweep. A second Aperture has its own settings and automation.
+
+### Use Larkspur acoustic simulator
+
+Choose **Larkspur** under **Gear → Pedals → EQ**. For a direct acoustic-style sound, start with a clean electric-guitar input and bypass the amp and cabinet. **Concert** gives a tighter low end. **Jumbo** emphasizes a deeper body resonance.
+
+Raise **Body** to bring out the modeled guitar-body resonances. Raise **Air** to emphasize string detail and **Mix** to blend more of the modeled sound into the dry guitar. The response plot shows how the selected voice and all three knobs shape that blend.
+
+Open **Parameters** for exact values. A second Larkspur has its own controls and DAW automation.
+
 ### Run two branches in parallel
 
 Select an effect and click **Split**. The selected effect starts in branch A and branch B carries dry signal from the split. Drag a tile into the other branch, including onto its **Dry** tile, or use the tile's **Move to** menu. Effects before the split and after the join process the common signal.
@@ -90,4 +235,4 @@ Open **IR** on a cabinet to load a WAV impulse response or switch back to the fa
 
 Right-click an effect tile or focus it and press **Shift+F10**, then open **Settings**. Use **Copy settings** and **Paste settings** to transfer controls between effects of the same type, including across rigs. Use **Save effect preset** and **Load effect preset** to keep those settings in a `.cyfrinfx` file.
 
-The target effect keeps its place in the chain, its bypass state and any loaded amp capture or cabinet IR. Full rig presets use the separate `.cyfrin` format.
+The target effect keeps its place in the chain, its bypass state and any loaded amp capture or IR. Full rig presets use the separate `.cyfrin` format.

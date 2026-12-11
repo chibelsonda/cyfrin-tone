@@ -2,6 +2,8 @@
 
 #include "core/parameters/Preset.h"
 
+#include <algorithm>
+#include <bit>
 #include <cstdint>
 #include <limits>
 
@@ -12,7 +14,14 @@ enum class Slot : unsigned
     gate, compressor, drive, amp, cabinet, equalizer, delay, reverb,
     gate2, compressor2, drive2, equalizer2, delay2, reverb2, amp2, cabinet2, chorus, chorus2, flanger, flanger2,
     phaser, phaser2, tremolo, tremolo2, harmonicTremolo, harmonicTremolo2, vibrato, vibrato2, rotary, rotary2,
-    vibe, vibe2, autoPan, autoPan2, bucketBrigade, bucketBrigade2, tapeEcho, tapeEcho2, pingPong, pingPong2, count
+    vibe, vibe2, autoPan, autoPan2, bucketBrigade, bucketBrigade2, tapeEcho, tapeEcho2, pingPong, pingPong2,
+    reverseDelay, reverseDelay2, multiTap, multiTap2, duckingDelay, duckingDelay2, modulatedDelay, modulatedDelay2,
+    shimmerDelay, shimmerDelay2, roomReverb, roomReverb2, plateReverb, plateReverb2, springReverb, springReverb2,
+    chamberReverb, chamberReverb2, cathedralReverb, cathedralReverb2, ambientReverb, ambientReverb2,
+    shimmerReverb, shimmerReverb2, reverseReverb, reverseReverb2, convolutionReverb, convolutionReverb2,
+    graphicEq, graphicEq2, tenBandEq, tenBandEq2, highPass, highPass2, lowPass, lowPass2, wah, wah2, autoWah, autoWah2,
+    envelopeFilter, envelopeFilter2, resonantFilter, resonantFilter2,
+    acousticSimulator, acousticSimulator2, count
 };
 
 constexpr auto slotCount = static_cast<std::size_t>(Slot::count);
@@ -29,20 +38,106 @@ constexpr auto vibeSlotCount = static_cast<std::size_t>(Slot::autoPan);
 constexpr auto autoPanSlotCount = static_cast<std::size_t>(Slot::bucketBrigade);
 constexpr auto bucketBrigadeSlotCount = static_cast<std::size_t>(Slot::tapeEcho);
 constexpr auto tapeEchoSlotCount = static_cast<std::size_t>(Slot::pingPong);
+constexpr auto pingPongSlotCount = static_cast<std::size_t>(Slot::reverseDelay);
+constexpr auto reverseDelaySlotCount = static_cast<std::size_t>(Slot::multiTap);
+constexpr auto multiTapSlotCount = static_cast<std::size_t>(Slot::duckingDelay);
+constexpr auto duckingDelaySlotCount = static_cast<std::size_t>(Slot::modulatedDelay);
+constexpr auto modulatedDelaySlotCount = static_cast<std::size_t>(Slot::shimmerDelay);
+constexpr auto shimmerDelaySlotCount = static_cast<std::size_t>(Slot::roomReverb);
+constexpr auto roomReverbSlotCount = static_cast<std::size_t>(Slot::plateReverb);
+constexpr auto plateReverbSlotCount = static_cast<std::size_t>(Slot::springReverb);
+constexpr auto springReverbSlotCount = static_cast<std::size_t>(Slot::chamberReverb);
+constexpr auto chamberReverbSlotCount = static_cast<std::size_t>(Slot::cathedralReverb);
+constexpr auto cathedralReverbSlotCount = static_cast<std::size_t>(Slot::ambientReverb);
+constexpr auto ambientReverbSlotCount = static_cast<std::size_t>(Slot::shimmerReverb);
+constexpr auto shimmerReverbSlotCount = static_cast<std::size_t>(Slot::reverseReverb);
+constexpr auto reverseReverbSlotCount = static_cast<std::size_t>(Slot::convolutionReverb);
+constexpr auto convolutionReverbSlotCount = static_cast<std::size_t>(Slot::graphicEq);
+constexpr auto graphicEqSlotCount = static_cast<std::size_t>(Slot::tenBandEq);
+constexpr auto tenBandEqSlotCount = static_cast<std::size_t>(Slot::highPass);
+constexpr auto highPassSlotCount = static_cast<std::size_t>(Slot::lowPass);
+constexpr auto lowPassSlotCount = static_cast<std::size_t>(Slot::wah);
+constexpr auto wahSlotCount = static_cast<std::size_t>(Slot::autoWah);
+constexpr auto autoWahSlotCount = static_cast<std::size_t>(Slot::envelopeFilter);
+constexpr auto envelopeFilterSlotCount = static_cast<std::size_t>(Slot::resonantFilter);
+constexpr auto resonantFilterSlotCount = static_cast<std::size_t>(Slot::acousticSimulator);
 constexpr std::size_t bankCount = 2;
 using RackOrder = std::array<Slot, slotCount>;
-using SlotMask = std::uint64_t;
-static_assert(slotCount < std::numeric_limits<SlotMask>::digits);
+
+class SlotMask
+{
+public:
+    using Word = std::uint64_t;
+    static constexpr std::size_t bitsPerWord = std::numeric_limits<Word>::digits;
+    using Words = std::array<Word, (slotCount + bitsPerWord - 1) / bitsPerWord>;
+
+    constexpr SlotMask() noexcept = default;
+    constexpr SlotMask(Word lowestWord) noexcept { storage.front() = lowestWord; }
+    constexpr explicit SlotMask(Words words) noexcept : storage(words) {}
+    constexpr const Words& words() const noexcept { return storage; }
+
+    constexpr bool test(std::size_t bit) const noexcept
+    {
+        return bit < slotCount && (storage[bit / bitsPerWord] & (Word { 1 } << (bit % bitsPerWord))) != 0;
+    }
+
+    constexpr std::size_t count() const noexcept
+    {
+        std::size_t bits = 0;
+        for (auto word : storage)
+            bits += static_cast<std::size_t>(std::popcount(word));
+        return bits;
+    }
+
+    constexpr SlotMask& operator&=(const SlotMask& other) noexcept
+    {
+        for (std::size_t i = 0; i < storage.size(); ++i)
+            storage[i] &= other.storage[i];
+        return *this;
+    }
+
+    constexpr SlotMask& operator|=(const SlotMask& other) noexcept
+    {
+        for (std::size_t i = 0; i < storage.size(); ++i)
+            storage[i] |= other.storage[i];
+        return *this;
+    }
+
+    friend constexpr SlotMask operator&(SlotMask left, const SlotMask& right) noexcept { return left &= right; }
+    friend constexpr SlotMask operator|(SlotMask left, const SlotMask& right) noexcept { return left |= right; }
+    friend constexpr SlotMask operator~(SlotMask mask) noexcept
+    {
+        for (auto& word : mask.storage)
+            word = ~word;
+        return mask;
+    }
+
+    constexpr bool operator==(const SlotMask&) const = default;
+
+private:
+    Words storage {};
+};
 
 constexpr SlotMask slotMaskFor(std::size_t slots) noexcept
 {
-    return (SlotMask { 1 } << slots) - 1;
+    SlotMask::Words words {};
+    for (auto& word : words)
+    {
+        const auto bits = std::min(slots, SlotMask::bitsPerWord);
+        word = bits == SlotMask::bitsPerWord ? std::numeric_limits<SlotMask::Word>::max()
+                                             : (SlotMask::Word { 1 } << bits) - 1;
+        slots -= bits;
+    }
+    return SlotMask { words };
 }
 
 constexpr auto index(Slot slot) noexcept { return static_cast<std::size_t>(slot); }
 constexpr auto slotBit(Slot slot) noexcept
 {
-    return index(slot) < slotCount ? SlotMask { 1 } << index(slot) : 0;
+    SlotMask::Words words {};
+    if (index(slot) < slotCount)
+        words[index(slot) / SlotMask::bitsPerWord] = SlotMask::Word { 1 } << (index(slot) % SlotMask::bitsPerWord);
+    return SlotMask { words };
 }
 struct EffectSlots { Slot primary, duplicate; };
 
@@ -57,7 +152,19 @@ inline constexpr std::array slotsByEffect {
     EffectSlots { Slot::harmonicTremolo, Slot::harmonicTremolo2 }, EffectSlots { Slot::vibrato, Slot::vibrato2 },
     EffectSlots { Slot::rotary, Slot::rotary2 }, EffectSlots { Slot::vibe, Slot::vibe2 },
     EffectSlots { Slot::autoPan, Slot::autoPan2 }, EffectSlots { Slot::bucketBrigade, Slot::bucketBrigade2 },
-    EffectSlots { Slot::tapeEcho, Slot::tapeEcho2 }, EffectSlots { Slot::pingPong, Slot::pingPong2 }
+    EffectSlots { Slot::tapeEcho, Slot::tapeEcho2 }, EffectSlots { Slot::pingPong, Slot::pingPong2 },
+    EffectSlots { Slot::reverseDelay, Slot::reverseDelay2 }, EffectSlots { Slot::multiTap, Slot::multiTap2 },
+    EffectSlots { Slot::duckingDelay, Slot::duckingDelay2 }, EffectSlots { Slot::modulatedDelay, Slot::modulatedDelay2 },
+    EffectSlots { Slot::shimmerDelay, Slot::shimmerDelay2 }, EffectSlots { Slot::roomReverb, Slot::roomReverb2 },
+    EffectSlots { Slot::plateReverb, Slot::plateReverb2 }, EffectSlots { Slot::springReverb, Slot::springReverb2 },
+    EffectSlots { Slot::chamberReverb, Slot::chamberReverb2 }, EffectSlots { Slot::cathedralReverb, Slot::cathedralReverb2 },
+    EffectSlots { Slot::ambientReverb, Slot::ambientReverb2 }, EffectSlots { Slot::shimmerReverb, Slot::shimmerReverb2 },
+    EffectSlots { Slot::reverseReverb, Slot::reverseReverb2 }, EffectSlots { Slot::convolutionReverb, Slot::convolutionReverb2 },
+    EffectSlots { Slot::graphicEq, Slot::graphicEq2 }, EffectSlots { Slot::tenBandEq, Slot::tenBandEq2 },
+    EffectSlots { Slot::highPass, Slot::highPass2 }, EffectSlots { Slot::lowPass, Slot::lowPass2 },
+    EffectSlots { Slot::wah, Slot::wah2 }, EffectSlots { Slot::autoWah, Slot::autoWah2 },
+    EffectSlots { Slot::envelopeFilter, Slot::envelopeFilter2 }, EffectSlots { Slot::resonantFilter, Slot::resonantFilter2 },
+    EffectSlots { Slot::acousticSimulator, Slot::acousticSimulator2 }
 };
 static_assert(slotsByEffect.size() == effectCount && slotCount == bankCount * effectCount);
 

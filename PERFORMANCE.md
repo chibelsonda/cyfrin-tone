@@ -25,3 +25,16 @@ The Linux release standalone ran Vesper Lead at 48 kHz on JACK 1.9.21 with the d
 All three idle-run notifications arrived in the same second, with one 128-frame gap in JACK's frame clock. The server reported the app and both test clients still pending on that cycle. None of the three runs contained a full buffer of near-silence in the captured audio, a nonfinite sample, or a full-scale sample. The active captures peaked at −10.03 dBFS and their per-second RMS varied by about 3.6 dB.
 
 In a separate DSP-only run, `build/desktop/cyfrin-render --bench vesper-lead 128` processed 12,000 blocks at 48 kHz. The p99 was 111 µs and the maximum was 197 µs against a 2,667 µs deadline. The virtual playback runs leave the cause of the idle xrun and physical interface stability open.
+
+## Stonefield convolution
+
+A DSP-only test on the Ryzen 9 9900X processed two enabled Stonefield instances with two-second stereo impulse responses. The benchmark used a synthetic stereo signal, a fully populated convolution history, and Decay at 65%.
+
+| Sample rate | Buffer | p99 | p99.9 | Buffer deadline |
+| --- | ---: | ---: | ---: | ---: |
+| 48 kHz | 64 frames | 0.256 ms | 0.258 ms | 1.333 ms |
+| 96 kHz | 64 frames | 0.271 ms | 0.424 ms | 0.667 ms |
+| 192 kHz | 64 frames | 0.326 ms | 0.336 ms | 0.333 ms |
+| 192 kHz | 128 frames | 0.509 ms | 0.534 ms | 0.667 ms |
+
+At 192 kHz with two maximum-length responses, 128 frames provided more processing headroom in this test. Native driver scheduling and the other effects in a rig will affect the usable buffer size.

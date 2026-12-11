@@ -9,7 +9,16 @@ The stereo processor uses single-precision samples and limits imported data befo
 | Ember | Frequency-dependent asymmetric saturation with fixed 4× interpolation and decimation |
 | Vesper 50 | Two nonlinear stages with dynamic sag, voicing bands, independent presence and a master trim |
 | Foundry 4×12 | 128-sample uniform partitions, 256-point FFT, overlap-add and adjustable post-convolution cuts |
-| Vector | Peaking biquad with smoothed normalized coefficients |
+| Vector | Peaking biquad with smoothed normalized coefficients and a live response plot |
+| Airlock | Two- or four-pole stereo Butterworth high-pass with a live cutoff plot |
+| Dusk | Two- or four-pole stereo Butterworth low-pass with a live cutoff plot |
+| Cinder | Stereo resonant band-pass with a log-frequency heel-to-toe sweep |
+| Glint | Stereo resonant band-pass swept by the stage's stereo-linked peak envelope |
+| Kestrel | Stereo state-variable filter with three output modes and a bipolar envelope sweep |
+| Aperture | Stereo resonant state-variable filter with four modes and dry/wet mix |
+| Larkspur | Two modeled acoustic guitar bodies built from damped resonances and pickup-response shaping |
+| Terrace | Five constant-Q stereo peaking bands with a combined frequency-response plot |
+| Ridgeline | Ten octave-spaced stereo peaking bands with a combined frequency-response plot |
 | Tidelight | Two independently filtered cubic delay taps with sine modulation, stereo phase control and a dry blend |
 | Slipstream | Two short cubic delay taps with stereo sine modulation, signed low-pass feedback and a wet low cut |
 | Sundrift | Four first-order all-pass lattice stages per channel with a logarithmic stereo sweep and signed feedback |
@@ -23,11 +32,27 @@ The stereo processor uses single-precision samples and limits imported data befo
 | Driftwood | Stereo bucket-brigade-style delay with clock-dependent input and output filters, saturation, and modulated cubic taps |
 | Windlass | Stereo tape echo with separate wow and flutter delays, playback filtering and variable record saturation |
 | Crosswind | Ping-pong delay with a selectable starting side and fully crossed feedback returns |
+| Undertow | Stereo reverse delay with overlapping playback windows and low-pass filtering in the feedback loop |
+| Waypoint | Four stereo taps with adjustable spread and a filtered return from the final tap |
+| Breakwater | Stereo delay with a linked input envelope that attenuates the echo return |
+| Moonwake | Stereo delay with independently swept cubic taps and low-pass feedback |
+| Starfall | Stereo delay with an octave-up return blended into the repeats |
 | Atrium | Stereo pre-delay and diffusion feeding an eight-line damped feedback delay network |
+| Stillroom | Adjustable early reflections and a short, modulated eight-line feedback delay network |
+| Silverline | Cross-coupled plate reverb with input diffusion, damped stereo feedback, and multiple output taps |
+| Twangline | Two coupled spring tanks with dispersive all-pass filters and offset stereo pickups |
+| Glasshouse | Image-source chamber reflections and a longer stereo feedback network |
+| Highvault | Image-source cathedral reflections with a wider microphone pair and long stereo feedback delays |
+| Nightbloom | Progressively weighted stereo input taps feeding a long modulated reverb |
+| Prismveil | Modulated stereo reverb with a separate octave-up regeneration loop |
+| Backwash | Diffused stereo reverb played backward in overlapping windows |
+| Stonefield | Stereo convolution with a modeled chamber IR and custom WAV import |
 
 The factory cabinet IR models a voiced speaker with filtered direct response and synthetic reflections. The FIR export is supplied for comparisons. Import accepts mono or stereo WAV and averages stereo channels for a common cabinet response. Windowed-sinc resampling and a gain bound precede convolution preparation.
 
-The rack reports 280 samples, which covers two 128-sample cabinets and four 6-sample amplifier and Ember stages. Parallel branches align to the longer path and pad the join to preserve that total. Tidelight has a 14 ms center delay with up to 8 ms of sweep in its wet path. Its blend leaves the dry timing and reported latency unchanged. Routing changes fade through the aligned dry path. Effect disable fades the stage output, including its tail, while the effect state stays warm.
+The rack reports 280 samples, which covers two 128-sample cabinets and four 6-sample amplifier and Ember stages. Parallel branches align to the longer path and pad the join to preserve that total. Tidelight has a 14 ms center delay with up to 8 ms of sweep in its wet path. Its blend leaves the dry timing and reported latency unchanged. Routing changes fade through the aligned dry path.
+
+The delay pedals, Stillroom, Silverline, Twangline, Glasshouse, Highvault, Nightbloom, Prismveil, Backwash, and Stonefield support spillover. Pedal bypass fades the input send to zero and the dry path up to unity over the existing smoothed transition. The wet return stays at its Mix level as the tail decays. Removing the pedal clears filter history and invalidates stored samples at the silent point of the routing crossfade. The cleared histories read as silence as the buffers fill again. Other effects use the rack's regular bypass fade.
 
 Slipstream sweeps its wet delay between 0.5 and 5.5 ms at full depth. Cubic interpolation has an absolute weight sum of at most 1.25. The low-pass filter and ±70% feedback keep the loop gain below one. Sundrift sweeps the cutoff of its four all-pass stages around 620 Hz by up to two octaves in either direction. The normalized lattice limits energy gain as the coefficients move, and a one-sample return carries the ±65% feedback. The modulation pedals use the same smoothed stereo oscillator implementation with separate state per instance.
 
@@ -48,6 +73,50 @@ Driftwood narrows the input and output filters as the delay time increases. Both
 Windlass shares the crossfading stereo delay with Driftwood. Its wow oscillates at 0.58 Hz with up to 2.8 ms of tap movement. Flutter adds up to 0.24 ms at 8.3 Hz. Drive reduces the tape saturation headroom while preserving small-signal gain. A 5.1 kHz low-pass filter darkens each trip through the feedback loop, and a 140 Hz high-pass filter shapes the wet output. The feedback control tops out at 75%.
 
 Crosswind sends the mono sum to the selected starting side and smooths changes to that send. The delay keeps separate left and right lines, and a 6.4 kHz low-pass filter feeds each line's output into the opposite line. Feedback is bounded to 78%. It uses the shared 40 ms crossfade for timing changes and keeps the dry channels independent.
+
+Undertow plays captured audio backward by moving each tap two samples farther from the advancing write head per output sample. Two windows overlap by half their length and use complementary smoothstep gains. Length changes crossfade between the old and new window lengths over 40 ms. Each channel has its own feedback loop with an adjustable low-pass filter and a 74% feedback limit. The effect leaves the rack's reported latency and dry alignment unchanged.
+
+Waypoint reads four cubic taps from a shared pair of delay lines at ⅜, ½, ¾, and the full delay time. All four taps crossfade together over 40 ms when the timing changes. Spread adjusts the stereo balance of each echo, and the final tap on each channel feeds a 5.8 kHz low-pass filter and a feedback gain capped at 75%. That loop preserves independent stereo histories. The tap timing adds no reported rack latency.
+
+Breakwater tracks the larger absolute input sample across the two channels with a 5 ms attack and an adjustable 60–800 ms release. The envelope applies the same attenuation to both wet channels, preserving their balance. Each channel has its own 5.6 kHz feedback filter and a feedback gain capped at 75%. Attenuation follows the feedback tap so the delay history keeps its level and the echoes can swell back after a phrase. Bypass fades out the input to both the delay and the detector, allowing existing repeats to recover and decay.
+
+Moonwake sweeps its wet taps in opposite directions with a sine oscillator from 0.10 to 3.00 Hz. At full Depth each tap travels up to 6 ms either side of the center. When the center changes, its 40 ms crossfade keeps the modulation phase continuous. Independent 6.5 kHz low-pass filters shape the feedback, bounded to 75%. The dry signal keeps its original timing and pitch.
+
+Starfall reads a short stereo history at twice the input speed to generate an octave-up voice. Two 32 ms playback windows overlap by half their length with complementary smoothstep gains. Three low-pass stages soften high frequencies ahead of the faster playback. The Shimmer knob blends the shifted and unshifted echoes. A separate 5.6 kHz feedback filter recirculates the unshifted tap at up to 75% feedback, so each repeat gets the same octave layer. The base echo interval crossfades over 40 ms when Time or tempo changes.
+
+Stillroom sends the pre-delayed signal to four early reflections per channel at nominal times from 3.1 to 19.7 ms and to two all-pass diffusers per channel. The diffusers feed an eight-line Householder network with nominal delays from 11.6 to 31.7 ms. Size scales the reflection and network delays while the pre-delay control crossfades its own taps. Two slow oscillators introduce up to 0.35 ms of movement in the network. The network gains follow the target decay time and damping, and separate output filters and stereo width shape the combined wet signal.
+
+Silverline sends each pre-delayed channel through four input all-pass diffusers. Each tank adds two more diffusion stages, a short modulated line, and a longer delay whose damped return feeds the opposite tank. Intermediate taps from both tanks form the stereo wet signal. Size scales the modulated and long delays, and a 0.57 Hz oscillator adds up to 0.40 ms of movement. The tank gains follow the specified decay time. Silverline shares the output filters, width, and wet/dry mix with Stillroom.
+
+Twangline drives two damped loops with nominal lengths of 34.7 and 41.9 ms. Each loop has eight second-order all-pass sections that delay bands of frequencies by different amounts. Diffusion blends this dispersed signal into the loop, and an orthogonal rotation couples the returns. Size scales the loop lengths and pickup spacing. A 0.73 Hz oscillator adds up to 0.30 ms of movement. A soft saturator shapes the input to the springs, and the stereo wet return uses the shared reverb filters and Width control.
+
+Glasshouse models a 6.4 × 4.8 × 3.7 m rectangular chamber with two virtual sources and two microphones. It derives its first- and second-order reflections from mirrored source positions, with each reflection attenuated by distance and the walls it strikes. The twelve shortest reflected paths from each source to each microphone form the early stereo response. A parallel branch drives the same eight-line tank as Stillroom with longer nominal delays of 27.1–63.5 ms. Size scales the reflection times and tank lengths, and the pre-delay crossfades its taps as settings change.
+
+Highvault uses the shared image-source algorithm with a 30 × 16 × 21 m rectangular approximation of a cathedral. It retains eighteen paths per source and microphone pair. At nominal size the first reflections from the left source arrive about 9.77 and 12.49 ms after the direct reference, before any pre-delay is added. The later reflections overlap an eight-line feedback network with nominal delays of 51.1–106.1 ms. Size adjusts both stages, and the shared output filters and width shape their combined return.
+
+Nightbloom feeds the tank through eight delayed copies per channel. At nominal Size the copies span 12.7–211.1 ms, with increasing gains toward the later taps. The wet response builds gradually as those copies enter the eight-line feedback network. Size scales both the input spacing and the tank lengths. The modulation range reaches ±1.2 ms at full depth, and the dry path keeps its original timing.
+
+Prismveil blends the original input with an octave-up voice from the same processor as Starfall. Independent 137 and 157 ms returns feed shifted audio back through the pitch processor at a gain capped at 0.42. Successive passes add higher octaves. Both voices then feed an eight-line reverb tank whose feedback follows Decay and Damping independently of the octave loop.
+
+Backwash sends the pre-delayed input into an eight-line tank and records its stereo wet output. The same processor as Undertow plays that history backward in two windows that overlap by half their length. Length sets the capture window from 120 to 1600 ms, with a 40 ms crossfade when it changes. The backward playback stays outside the tank's feedback loop. The dry signal keeps its original timing, so the wet swell follows the played note.
+
+Stonefield uses 128-sample FFT partitions for the first 896 impulse samples and 1024-sample partitions for the remainder. The two sections meet at their exact offsets, beginning with 128 samples of wet latency. Products using past input spectra are spread across each late partition, and FFT boundaries are staggered across channels and instances. The dry path retains the fixed rack timing. The factory IR is a 1.5-second stereo impulse capture of the chamber model with modulation set to zero. Imported WAV files retain their stereo balance through band-limited resampling and share one normalization gain. Each slot prepares responses off the audio thread and crossfades replacements. Decay applies an attenuation envelope to later partitions and Damping filters the late section. Pre-delay, diffusion and modulation shape the signal entering the convolver, with Size controlling the diffuser delay lengths.
+
+Terrace cascades five peaking stages with centres at 100, 250, 630, 1600 and 4000 Hz and a Q of 1.1. Ridgeline uses ten octave-spaced centres from 31.25 Hz to 16 kHz with a Q of √2. Both smooth gain with a 14 ms time constant and use topology-preserving state-variable filters with independent states for each channel. Bands at or above 49% of the current sample rate pass signal through and retain their stored gain. The plot evaluates the same peaking response with a bilinear frequency transform and adds the band responses in decibels. Neither graphic EQ adds processing latency to the rack.
+
+Vector's plot evaluates the normalized digital biquad coefficients at the current sample rate. It uses the same design function as the audio stage and shows the target response for the chosen Frequency, Gain and Q. The audio stage smooths its coefficients over a 14 ms time constant.
+
+Airlock and Dusk share a Butterworth filter built from trapezoidal state-variable cells with double-precision histories. Airlock takes the high-pass output and Dusk takes the low-pass output. The 12 dB/oct mode uses a two-pole section. The 24 dB/oct mode cascades two differently damped sections to preserve the Butterworth response. Cutoff changes smooth the shared prewarped frequency over an 18 ms time constant. The two slopes process in parallel so the output can crossfade between them with a 15 ms time constant. The plot uses the equivalent bilinear response for the selected slope. Both slopes reach −3 dB at the cutoff and add no fixed delay to the rack.
+
+Cinder uses the band output from a topology-preserving state-variable filter with independent histories for each channel. The 0–100% treadle position sweeps the centre logarithmically from 350 Hz to 2.2 kHz. The response has a Q of 3.3 and peaks about 1.94 dB above unity. The prewarped centre smooths with a 10 ms time constant. The live plot evaluates the same digital response at the target position.
+
+Glint shares the Cinder resonator. A linked detector follows the greater absolute input from the two channels at the effect's position in the rack. Sensitivity sets the level for full opening from −6 to −42 dBFS, and Range scales the detected position. The envelope uses separate attack and release coefficients. The sweep adds 8 ms of smoothing before looking up the prewarped centre in a table built at the current sample rate. A per-instance atomic reading publishes the processed sweep position once per block for the plot.
+
+Kestrel uses Glint's stereo-linked peak detector. It offsets the base cutoff by up to three octaves in either direction and limits the result to 31.25 Hz–8 kHz. A prewarped table supplies the per-sample cutoff coefficient. Independent filter histories share this cutoff and a common damping coefficient to preserve the stereo balance. The normalized band-pass output has unity gain at cutoff. The low-pass and high-pass outputs use the selected Q at cutoff. An 8 ms smoother follows the sweep. Cutoff, resonance, depth and sensitivity changes smooth over 14 ms, and mode changes crossfade over the same time constant. The plot uses the active cutoff with the selected mode and resonance.
+
+Aperture shares Kestrel’s stereo state-variable stage. It uses an automatable frequency and a Q range of 0.7–6. The notch sums the low-pass and high-pass outputs to cancel at the selected frequency. Frequency, damping, mode weights and Mix smooth with a 14 ms time constant. The response plot evaluates the complex dry/wet sum, including its phase, using the selected settings.
+
+Larkspur filters the direct pickup signal through a 62 Hz high-pass, three shaping bands and a 9.7 kHz low-pass. Three parallel damped modes model the main air, soundboard and back resonances of each voicing. Concert uses centres at 109, 212 and 385 Hz. Jumbo uses centres at 91, 166 and 306 Hz with stronger low resonance. Body scales the modal contribution. Air changes the 5.1 kHz shaping band. The stages preserve independent left and right histories. Body, Air, Mix and voice transitions smooth over 14 ms. The graph calculates the complex response of the selected voice and the dry/wet mix. The simulator adds no fixed processing delay.
 
 The NAM adapter loads supported mono LSTM configurations at the capture sample rate. It sends each audio channel through an independent recurrent state. Capture input and output are external gain trims. A small build-time adaptation keeps recurrent Eigen calculations in preallocated storage. Models and IRs are prepared and freed outside processing.
 

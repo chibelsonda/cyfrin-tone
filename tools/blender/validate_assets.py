@@ -27,15 +27,18 @@ def check_anchor(anchor):
 
 def main():
     presets = (ROOT / "src" / "core" / "parameters" / "Preset.cpp").read_text()
-    parameter_ids = set(re.findall(r'\{\s*"([a-z][a-z_]+)"\s*,\s*"[^"]+"\s*,\s*"', presets))
+    parameter_ids = set(re.findall(r'\{\s*"([a-z][a-z0-9_]+)"\s*,\s*"[^"]+"\s*,\s*"', presets))
     manifest = json.loads((ASSETS / "manifest.json").read_text())
     assert manifest["version"] == 2
     expected = {"amp", "cabinet", "gate", "compressor", "drive", "equalizer", "delay", "reverb",
                 "chorus", "flanger", "phaser", "tremolo", "harmonic_tremolo", "vibrato", "rotary", "vibe",
-                "auto_pan", "bucket_brigade", "tape_echo", "ping_pong", "knob", "microphone"}
+                "auto_pan", "bucket_brigade", "tape_echo", "ping_pong", "reverse_delay", "multi_tap", "ducking_delay",
+                "modulated_delay", "shimmer_delay", "room_reverb", "plate_reverb", "spring_reverb", "chamber_reverb",
+                "cathedral_reverb", "ambient_reverb", "shimmer_reverb", "reverse_reverb", "convolution_reverb",
+                "graphic_eq", "ten_band_eq", "high_pass", "low_pass", "wah", "auto_wah", "envelope_filter", "resonant_filter", "acoustic_simulator", "knob", "microphone"}
     included = {entry["id"] for entry in manifest["hardware"]}
     assert included == expected and len(manifest["hardware"]) == len(expected)
-    count = 0
+    rotary = faders = treadles = 0
     for item in manifest["hardware"]:
         size = (item["width"], item["height"])
         check_png(item["image"], size)
@@ -46,18 +49,30 @@ def main():
         check_png(item["panel"], size)
         seen = set()
         for control in item["controls"]:
-            assert control["type"] == "rotary"
             assert control["parameter"] in parameter_ids and control["parameter"] not in seen
             assert control["label"]
             seen.add(control["parameter"])
-            check_png(control["sprite"], (256, 256))
             check_anchor(control)
-            count += 1
+            if control["type"] == "rotary":
+                check_png(control["sprite"], (256, 256))
+                rotary += 1
+            elif control["type"] == "treadle":
+                height = control["height"]
+                width = control["diameter"]
+                assert 0 < height < 2 * min(control["y"], 1 - control["y"]), control
+                assert width < 2 * min(control["x"], 1 - control["x"]), control
+                check_png(control["sprite"])
+                treadles += 1
+            else:
+                assert control["type"] == "vertical_fader"
+                travel = control["travel"]
+                assert 0 < travel < 2 * min(control["y"], 1 - control["y"]), control
+                faders += 1
         if "switch" in item:
             assert item["switch"]["parameter"] in parameter_ids
             check_anchor(item["switch"])
         check_anchor(item["indicator"])
-    print(f"{len(included)} hardware entries and {count} rotary control anchors verified")
+    print(f"{len(included)} hardware entries, {rotary} rotary controls, {faders} faders, and {treadles} treadle verified")
 
 
 if __name__ == "__main__":

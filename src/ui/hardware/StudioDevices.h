@@ -47,7 +47,30 @@ inline constexpr std::array<StudioDevice, effectCount> studioDevices {{
     { Effect::autoPan, DeviceCategory::modulation, "auto_pan", "Meridian", "Stereo auto-pan", "Stereo auto-pan" },
     { Effect::bucketBrigade, DeviceCategory::delay, "bucket_brigade", "Driftwood", "Bucket-brigade delay", "Analog-style delay" },
     { Effect::tapeEcho, DeviceCategory::delay, "tape_echo", "Windlass", "Stereo tape echo", "Tape echo" },
-    { Effect::pingPong, DeviceCategory::delay, "ping_pong", "Crosswind", "Ping-pong delay", "Ping-pong delay" }
+    { Effect::pingPong, DeviceCategory::delay, "ping_pong", "Crosswind", "Ping-pong delay", "Ping-pong delay" },
+    { Effect::reverseDelay, DeviceCategory::delay, "reverse_delay", "Undertow", "Reverse delay", "Reverse delay" },
+    { Effect::multiTap, DeviceCategory::delay, "multi_tap", "Waypoint", "Multi-tap delay", "Multi-tap delay" },
+    { Effect::duckingDelay, DeviceCategory::delay, "ducking_delay", "Breakwater", "Ducking delay", "Ducking delay" },
+    { Effect::modulatedDelay, DeviceCategory::delay, "modulated_delay", "Moonwake", "Modulated delay", "Modulated delay" },
+    { Effect::shimmerDelay, DeviceCategory::delay, "shimmer_delay", "Starfall", "Shimmer delay", "Shimmer delay" },
+    { Effect::roomReverb, DeviceCategory::reverb, "room_reverb", "Stillroom", "Room reverb", "Room reverb" },
+    { Effect::plateReverb, DeviceCategory::reverb, "plate_reverb", "Silverline", "Plate reverb", "Plate reverb" },
+    { Effect::springReverb, DeviceCategory::reverb, "spring_reverb", "Twangline", "Spring reverb", "Spring reverb" },
+    { Effect::chamberReverb, DeviceCategory::reverb, "chamber_reverb", "Glasshouse", "Chamber reverb", "Chamber reverb" },
+    { Effect::cathedralReverb, DeviceCategory::reverb, "cathedral_reverb", "Highvault", "Cathedral reverb", "Cathedral reverb" },
+    { Effect::ambientReverb, DeviceCategory::reverb, "ambient_reverb", "Nightbloom", "Ambient reverb", "Ambient reverb" },
+    { Effect::shimmerReverb, DeviceCategory::reverb, "shimmer_reverb", "Prismveil", "Shimmer reverb", "Shimmer reverb" },
+    { Effect::reverseReverb, DeviceCategory::reverb, "reverse_reverb", "Backwash", "Reverse reverb", "Reverse reverb" },
+    { Effect::convolutionReverb, DeviceCategory::reverb, "convolution_reverb", "Stonefield", "Convolution reverb", "Convolution reverb" },
+    { Effect::graphicEq, DeviceCategory::eq, "graphic_eq", "Terrace", "Five-band graphic EQ", "Five-band graphic EQ" },
+    { Effect::tenBandEq, DeviceCategory::eq, "ten_band_eq", "Ridgeline", "Ten-band graphic EQ", "Ten-band graphic EQ" },
+    { Effect::highPass, DeviceCategory::eq, "high_pass", "Airlock", "High-pass filter", "High-pass filter" },
+    { Effect::lowPass, DeviceCategory::eq, "low_pass", "Dusk", "Low-pass filter", "Low-pass filter" },
+    { Effect::wah, DeviceCategory::eq, "wah", "Cinder", "Wah pedal", "Wah pedal" },
+    { Effect::autoWah, DeviceCategory::eq, "auto_wah", "Glint", "Touch-sensitive auto-wah", "Auto-wah" },
+    { Effect::envelopeFilter, DeviceCategory::eq, "envelope_filter", "Kestrel", "Envelope filter", "Envelope filter" },
+    { Effect::resonantFilter, DeviceCategory::eq, "resonant_filter", "Aperture", "Resonant filter", "Resonant filter" },
+    { Effect::acousticSimulator, DeviceCategory::eq, "acoustic_simulator", "Larkspur", "Acoustic simulator", "Acoustic simulator" }
 }};
 
 inline const StudioDevice& studioDevice(Slot slot)

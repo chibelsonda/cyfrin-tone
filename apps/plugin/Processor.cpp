@@ -13,19 +13,49 @@ namespace cyfrin
 {
 namespace
 {
-constexpr int stateVersion = 17;
+constexpr int stateVersion = 40;
+constexpr int multiwordRackVersion = 30;
 constexpr int stateByteLimit = 64 * 1024;
 
-struct AssetKey { Slot slot; const char* attribute; };
+struct AssetKey { Slot slot; const char* attribute; int firstVersion = 1; };
 constexpr std::array assetKeys { AssetKey { Slot::cabinet, "cabinet" }, AssetKey { Slot::amp, "model" },
-                                 AssetKey { Slot::cabinet2, "cabinet2" }, AssetKey { Slot::amp2, "model2" } };
+                                 AssetKey { Slot::cabinet2, "cabinet2", 5 }, AssetKey { Slot::amp2, "model2", 5 },
+                                 AssetKey { Slot::convolutionReverb, "reverbIR", 31 },
+                                 AssetKey { Slot::convolutionReverb2, "reverbIR2", 31 } };
 
-bool supportsAsset(Effect effect) noexcept { return effect == Effect::amp || effect == Effect::cabinet; }
+std::size_t assetGroup(Slot slot) noexcept
+{
+    switch (effectOf(slot))
+    {
+        case Effect::cabinet: return 0;
+        case Effect::amp: return 1;
+        default: return 2;
+    }
+}
+
+bool supportsAsset(Effect effect) noexcept
+{
+    return effect == Effect::amp || effect == Effect::cabinet || effect == Effect::convolutionReverb;
+}
 
 juce::String factoryAssetTitle(Slot slot)
 {
-    return juce::String::fromUTF8(effectOf(slot) == Effect::cabinet ? "Foundry 4×12 · Factory IR"
-                                                                 : "Vesper 50 · Circuit model");
+    switch (effectOf(slot))
+    {
+        case Effect::cabinet: return juce::String::fromUTF8("Foundry 4×12 · Factory IR");
+        case Effect::convolutionReverb: return "Factory Chamber IR";
+        default: return juce::String::fromUTF8("Vesper 50 · Circuit model");
+    }
+}
+
+juce::String preparingAssetTitle(Slot slot)
+{
+    switch (effectOf(slot))
+    {
+        case Effect::cabinet: return juce::String::fromUTF8("Preparing cabinet IR…");
+        case Effect::convolutionReverb: return juce::String::fromUTF8("Preparing reverb IR…");
+        default: return juce::String::fromUTF8("Preparing neural capture…");
+    }
 }
 
 juce::String parameterKey(Param parameter, bool duplicate)
@@ -43,18 +73,44 @@ std::filesystem::path localPath(const juce::File& file)
    #endif
 }
 
-std::vector<float> readImpulse(const juce::File& file, double rate)
+Wave readReverbImpulse(const juce::File& file, double rate)
 {
     if (file == juce::File())
         return {};
-    return prepareImpulse(readWave(localPath(file), 32768, 1024 * 1024), rate);
+    constexpr auto maximumFrames = ConvolutionReverb::maximumSeconds * 192000;
+    const auto source = readWave(localPath(file), maximumFrames, 4 * 1024 * 1024);
+    if (source.left.size() > ConvolutionReverb::maximumSeconds * source.rate)
+        throw std::runtime_error("Reverb IR exceeds the two-second limit");
+    return prepareStereoImpulse(source, rate, static_cast<std::size_t>(std::ceil(rate * ConvolutionReverb::maximumSeconds)));
 }
 
 struct PreparedAsset
 {
     std::unique_ptr<Cabinet> cabinet;
     std::unique_ptr<NamModel> model;
+    std::unique_ptr<ConvolutionReverb> reverb;
     juce::String title;
+
+    void storeIn(Engine::RigAssets& rig, Slot slot)
+    {
+        const auto bank = bankOf(slot);
+        if (cabinet != nullptr)
+            rig.cabinets[bank] = std::move(cabinet);
+        else if (reverb != nullptr)
+            rig.reverbs[bank] = std::move(reverb);
+        else
+            rig.models[bank] = std::move(model);
+    }
+
+    void publish(Engine& engine, Slot slot)
+    {
+        if (cabinet != nullptr)
+            engine.publishCabinet(std::move(cabinet), slot);
+        else if (reverb != nullptr)
+            engine.publishReverb(std::move(reverb), slot);
+        else
+            engine.publishModel(std::move(model), slot);
+    }
 };
 
 PreparedAsset prepareAsset(Slot slot, const juce::File& source, double rate)
@@ -62,7 +118,13 @@ PreparedAsset prepareAsset(Slot slot, const juce::File& source, double rate)
     PreparedAsset result;
     result.title = source == juce::File() ? factoryAssetTitle(slot) : source.getFileName();
     if (effectOf(slot) == Effect::cabinet)
-        result.cabinet = Engine::prepareCabinet(rate, readImpulse(source, rate));
+    {
+        const auto impulse = source == juce::File() ? std::vector<float> {}
+            : prepareImpulse(readWave(localPath(source), 32768, 1024 * 1024), rate);
+        result.cabinet = Engine::prepareCabinet(rate, impulse);
+    }
+    else if (effectOf(slot) == Effect::convolutionReverb)
+        result.reverb = Engine::prepareReverb(rate, readReverbImpulse(source, rate));
     else
     {
         result.model = NamModel::load(source == juce::File() ? std::filesystem::path() : localPath(source), rate);
@@ -117,6 +179,29 @@ StateLayout layoutForVersion(int version) noexcept
         case 14: return { autoPanSlotCount, index(Param::bbdOn) };
         case 15: return { bucketBrigadeSlotCount, index(Param::tapeOn) };
         case 16: return { tapeEchoSlotCount, index(Param::pingPongOn) };
+        case 17: return { pingPongSlotCount, index(Param::reverseOn) };
+        case 18: return { reverseDelaySlotCount, index(Param::multiTapOn) };
+        case 19: return { multiTapSlotCount, index(Param::duckingOn) };
+        case 20: return { duckingDelaySlotCount, index(Param::modDelayOn) };
+        case 21: return { modulatedDelaySlotCount, index(Param::shimmerOn) };
+        case 22: return { shimmerDelaySlotCount, index(Param::roomOn) };
+        case 23: return { roomReverbSlotCount, index(Param::plateOn) };
+        case 24: return { plateReverbSlotCount, index(Param::springOn) };
+        case 25: return { springReverbSlotCount, index(Param::chamberOn) };
+        case 26: return { chamberReverbSlotCount, index(Param::cathedralOn) };
+        case 27: return { cathedralReverbSlotCount, index(Param::ambientOn) };
+        case 28: return { ambientReverbSlotCount, index(Param::shimmerReverbOn) };
+        case 29: return { shimmerReverbSlotCount, index(Param::reverseReverbOn) };
+        case 30: return { reverseReverbSlotCount, index(Param::convolutionReverbOn) };
+        case 31: return { convolutionReverbSlotCount, index(Param::graphicEqOn) };
+        case 32: return { graphicEqSlotCount, index(Param::tenBandEqOn) };
+        case 33: return { tenBandEqSlotCount, index(Param::highPassOn) };
+        case 34: return { highPassSlotCount, index(Param::lowPassOn) };
+        case 35: return { lowPassSlotCount, index(Param::wahOn) };
+        case 36: return { wahSlotCount, index(Param::autoWahOn) };
+        case 37: return { autoWahSlotCount, index(Param::envelopeFilterOn) };
+        case 38: return { envelopeFilterSlotCount, index(Param::resonantFilterOn) };
+        case 39: return { resonantFilterSlotCount, index(Param::acousticSimulatorOn) };
         default: return { slotCount, parameterCount };
     }
 }
@@ -127,8 +212,10 @@ std::optional<RackChain> readRouting(const juce::XmlElement& document, int versi
     const auto encodedSlots = layoutForVersion(version).slots;
     if (version >= 2)
     {
-        const auto parsed = SignalRouting::decodeMembership(document.getStringAttribute("modules").toStdString(),
-                                                             slotMaskFor(encodedSlots));
+        const auto encodedMask = document.getStringAttribute("modules").toStdString();
+        if (version < multiwordRackVersion && encodedMask.find(':') != std::string::npos)
+            return std::nullopt;
+        const auto parsed = SignalRouting::decodeMembership(encodedMask, slotMaskFor(encodedSlots));
         if (!parsed)
             return std::nullopt;
         members = *parsed;
@@ -143,7 +230,9 @@ std::optional<RackChain> readRouting(const juce::XmlElement& document, int versi
     RackOrder order;
     if (version >= 6)
     {
-        const auto decoded = SignalRouting::decodeRack(encoded.toStdString(), encodedSlots);
+        const auto text = encoded.toStdString();
+        const auto decoded = version < multiwordRackVersion ? SignalRouting::decodeLegacyRack(text, encodedSlots)
+                                                            : SignalRouting::decodeRack(text, encodedSlots);
         if (!decoded)
             return std::nullopt;
         order = *decoded;
@@ -159,8 +248,9 @@ std::optional<RackChain> readRouting(const juce::XmlElement& document, int versi
     if (version >= 4)
     {
         const auto shape = document.getStringAttribute("parallel");
-        const auto width = version == 4 ? 4u : version <= 12 ? 5u : ParallelSection::fieldBits;
-        if (shape.isEmpty() || shape.length() > 6 || !shape.containsOnly("0123456789")
+        const auto width = version == 4 ? 4u : version <= 12 ? 5u : version <= 28 ? 6u : ParallelSection::fieldBits;
+        const auto digits = version <= 28 ? 6 : 7;
+        if (shape.isEmpty() || shape.length() > digits || !shape.containsOnly("0123456789")
             || shape.getIntValue() >= (1 << (3u * width)))
             return std::nullopt;
         parallel = ParallelSection::decode(static_cast<std::size_t>(shape.getIntValue()), width);
@@ -213,6 +303,26 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameters(
         else if (param == Param::pingPongStart)
             layout.add(std::make_unique<juce::AudioParameterChoice>(id, name,
                 juce::StringArray { "Left", "Right" }, static_cast<int>(info.initial)));
+        else if (param == Param::envelopeFilterMode || param == Param::resonantFilterMode)
+        {
+            juce::StringArray names;
+            const auto choiceCount = param == Param::envelopeFilterMode ? index(ResonantMode::notch) : resonantModeNames.size();
+            for (const auto* mode : std::span(resonantModeNames).first(choiceCount))
+                names.add(mode);
+            layout.add(std::make_unique<juce::AudioParameterChoice>(id, name, names, static_cast<int>(info.initial)));
+        }
+        else if (param == Param::acousticSimulatorVoice)
+        {
+            juce::StringArray names;
+            for (const auto* voice : acousticVoiceNames)
+                names.add(voice);
+            layout.add(std::make_unique<juce::AudioParameterChoice>(id, name, names, static_cast<int>(info.initial)));
+        }
+        else if (param == Param::highPassSlope || param == Param::lowPassSlope)
+            layout.add(std::make_unique<juce::AudioParameterChoice>(id, name,
+                juce::StringArray { juce::String(ButterworthResponse::slopeDbPerOctave(false)) + " dB/oct",
+                                    juce::String(ButterworthResponse::slopeDbPerOctave(true)) + " dB/oct" },
+                static_cast<int>(info.initial)));
         else
         {
             juce::NormalisableRange<float> range { info.minimum, info.maximum, info.step };
@@ -240,7 +350,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameters(
     add(Param::branchBlend, juce::ParameterID(blend.id, 3), blend.name);
     forEachDuplicateParameter([&addCopy](Effect effect, Param param)
     {
-        if (supportsAsset(effect))
+        if (effect == Effect::amp || effect == Effect::cabinet)
             addCopy(effect, param, 4);
     });
     const auto addEffect = [&](Effect effect, int version)
@@ -266,6 +376,29 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameters(
     addEffect(Effect::bucketBrigade, 14);
     addEffect(Effect::tapeEcho, 15);
     addEffect(Effect::pingPong, 16);
+    addEffect(Effect::reverseDelay, 17);
+    addEffect(Effect::multiTap, 18);
+    addEffect(Effect::duckingDelay, 19);
+    addEffect(Effect::modulatedDelay, 20);
+    addEffect(Effect::shimmerDelay, 21);
+    addEffect(Effect::roomReverb, 22);
+    addEffect(Effect::plateReverb, 23);
+    addEffect(Effect::springReverb, 24);
+    addEffect(Effect::chamberReverb, 25);
+    addEffect(Effect::cathedralReverb, 26);
+    addEffect(Effect::ambientReverb, 27);
+    addEffect(Effect::shimmerReverb, 28);
+    addEffect(Effect::reverseReverb, 29);
+    addEffect(Effect::convolutionReverb, 30);
+    addEffect(Effect::graphicEq, 31);
+    addEffect(Effect::tenBandEq, 32);
+    addEffect(Effect::highPass, 33);
+    addEffect(Effect::lowPass, 34);
+    addEffect(Effect::wah, 35);
+    addEffect(Effect::autoWah, 36);
+    addEffect(Effect::envelopeFilter, 37);
+    addEffect(Effect::resonantFilter, 38);
+    addEffect(Effect::acousticSimulator, 39);
     return layout;
 }
 
@@ -290,11 +423,7 @@ void Processor::prepareToPlay(double sampleRate, int)
         try
         {
             auto loaded = prepareAsset(key.slot, asset.file, sampleRate);
-            const auto bank = bankOf(key.slot);
-            if (loaded.cabinet != nullptr)
-                prepared.cabinets[bank] = std::move(loaded.cabinet);
-            else
-                prepared.models[bank] = std::move(loaded.model);
+            loaded.storeIn(prepared, key.slot);
             asset.active = true;
             asset.message = std::move(loaded.title);
         }
@@ -304,6 +433,7 @@ void Processor::prepareToPlay(double sampleRate, int)
         }
     }
     engine.prepareRig(sampleRate, std::move(prepared));
+    displayedRate.store(static_cast<float>(sampleRate), std::memory_order_relaxed);
 }
 
 void Processor::releaseResources()
@@ -348,11 +478,10 @@ void Processor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
     const auto stereo = buffer.getNumChannels() > 1;
     if (stereo && getTotalNumInputChannels() == 1)
         buffer.copyFrom(1, 0, buffer, 0, 0, buffer.getNumSamples());
-    const auto chain = routing.audioChain();
+    const auto playback = routing.audioPlayback();
     engine.processRack(buffer.getWritePointer(0), stereo ? buffer.getWritePointer(1) : nullptr,
-                       static_cast<std::size_t>(buffer.getNumSamples()), chain.renderValues(values()),
-                       chain.renderValues(duplicateValues(), true), chain.order, bpm, bypassed || midiBypass,
-                       chain.renderSection());
+                       static_cast<std::size_t>(buffer.getNumSamples()), values(), duplicateValues(),
+                       playback, bpm, bypassed || midiBypass);
 }
 
 juce::AudioProcessorParameter* Processor::getBypassParameter() const
@@ -566,7 +695,7 @@ void Processor::getStateInformation(juce::MemoryBlock& destination)
     root.setAttribute("version", stateVersion);
     const auto chain = routing.state().chain;
     root.setAttribute("rackOrder", juce::String(SignalRouting::encodeRack(chain.order)));
-    root.setAttribute("modules", juce::String(static_cast<juce::uint64>(chain.included)));
+    root.setAttribute("modules", juce::String(SignalRouting::encodeMembership(chain.included)));
     root.setAttribute("parallel", static_cast<int>(chain.parallel.encode()));
     root.setAttribute("tempo", static_cast<double>(localTempo.load(std::memory_order_relaxed)));
     {
@@ -634,7 +763,7 @@ bool Processor::importState(const void* data, int bytes)
     for (std::size_t i = 0; i < assetKeys.size(); ++i)
     {
         const auto& key = assetKeys[i];
-        const auto path = version < 5 && isDuplicate(key.slot) ? juce::String {} : document->getStringAttribute(key.attribute);
+        const auto path = version < key.firstVersion ? juce::String {} : document->getStringAttribute(key.attribute);
         if (path.length() > 4096 || (path.isNotEmpty() && !juce::File::isAbsolutePath(path)))
             return false;
         if (path.isNotEmpty())
@@ -654,12 +783,12 @@ void Processor::setStateInformation(const void* data, int bytes) { (void) import
 
 Processor::AssetState& Processor::assetFor(Slot slot) noexcept
 {
-    return (effectOf(slot) == Effect::cabinet ? cabinetAssets : modelAssets)[bankOf(slot)];
+    return slotAssets[assetGroup(slot)][bankOf(slot)];
 }
 
 const Processor::AssetState& Processor::assetFor(Slot slot) const noexcept
 {
-    return (effectOf(slot) == Effect::cabinet ? cabinetAssets : modelAssets)[bankOf(slot)];
+    return slotAssets[assetGroup(slot)][bankOf(slot)];
 }
 
 void Processor::requestAsset(Slot slot, juce::File chosen)
@@ -686,8 +815,7 @@ void Processor::loadAsset(Slot slot, juce::File file, bool restoring)
         request = ++asset.request;
         if (restoring)
             asset.file = file;
-        asset.message = juce::String::fromUTF8(effectOf(slot) == Effect::cabinet ? "Preparing cabinet IR…"
-                                                                                : "Preparing neural capture…");
+        asset.message = preparingAssetTitle(slot);
     }
     assetWorker.addJob(std::function<void()>([this, slot, file = std::move(file), request, restoring]
     {
@@ -697,7 +825,6 @@ void Processor::loadAsset(Slot slot, juce::File file, bool restoring)
 
 void Processor::updateAsset(Slot slot, const juce::File& source, unsigned request, bool restoring)
 {
-    const auto isCabinet = effectOf(slot) == Effect::cabinet;
     auto& asset = assetFor(slot);
     const auto fallback = factoryAssetTitle(slot);
     try
@@ -719,12 +846,7 @@ void Processor::updateAsset(Slot slot, const juce::File& source, unsigned reques
                 if (rate != currentRate)
                     continue;
                 if (rate > 0)
-                {
-                    if (isCabinet)
-                        engine.publishCabinet(std::move(prepared.cabinet), slot);
-                    else
-                        engine.publishModel(std::move(prepared.model), slot);
-                }
+                    prepared.publish(engine, slot);
                 asset.file = source;
                 asset.active = source != juce::File();
                 asset.message = std::move(prepared.title);
@@ -743,12 +865,7 @@ void Processor::updateAsset(Slot slot, const juce::File& source, unsigned reques
         {
             asset.active = false;
             if (rate > 0)
-            {
-                if (isCabinet)
-                    engine.publishCabinet(Engine::prepareCabinet(rate), slot);
-                else
-                    engine.publishModel(std::make_unique<NamModel>(), slot);
-            }
+                prepareAsset(slot, {}, rate).publish(engine, slot);
         }
         asset.message = (restoring ? fallback + juce::String::fromUTF8(" · ")
                                    : juce::String::fromUTF8("Import failed · "))

@@ -9,8 +9,9 @@ class BucketBrigadeDelay
 {
 public:
     void prepare(double sampleRate);
+    void reset() noexcept;
     void configure(const Values& values, double bpm, bool immediate) noexcept;
-    Stereo process(Stereo input) noexcept;
+    Stereo process(Stereo input, float sendGain = 1.0f) noexcept;
 
 private:
     CrossfadingStereoDelay taps;

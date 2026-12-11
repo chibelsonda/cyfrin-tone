@@ -1,16 +1,14 @@
 #include "features/effects/delay/StereoEcho.h"
 
+#include "core/dsp/TailMix.h"
 #include "features/effects/delay/DelayTiming.h"
-
-#include <cmath>
 
 namespace cyfrin
 {
 void StereoEcho::prepare(double sampleRate)
 {
     rate = sampleRate;
-    feedbackLow = {};
-    feedbackHigh = {};
+    reset();
     lowCoefficient = lowpassCoefficient(205, rate);
     highCoefficient = lowpassCoefficient(4400, rate);
     for (auto& line : lines)
@@ -19,6 +17,13 @@ void StereoEcho::prepare(double sampleRate)
     setSpeed(feedback, 18, rate);
     setSpeed(mix, 15, rate);
 }
+void StereoEcho::reset() noexcept
+{
+    for (auto& line : lines)
+        line.reset();
+    feedbackLow = feedbackHigh = {};
+    time.setImmediate(time.target);
+}
 void StereoEcho::configure(const Values& values, double bpm, bool immediate) noexcept
 {
     const auto milliseconds = delayMilliseconds(values, stereoEchoTiming, bpm);
@@ -26,7 +31,7 @@ void StereoEcho::configure(const Values& values, double bpm, bool immediate) noe
     update(feedback, param(values, Param::delayFeedback) * 0.01f, immediate);
     update(mix, param(values, Param::delayMix) * 0.01f, immediate);
 }
-Stereo StereoEcho::process(Stereo samples) noexcept
+Stereo StereoEcho::process(Stereo samples, float sendGain) noexcept
 {
     const auto currentTime = time.next();
     const auto amount = feedback.next();
@@ -36,8 +41,8 @@ Stereo StereoEcho::process(Stereo samples) noexcept
     for (std::size_t channel = 0; channel < samples.size(); ++channel)
         color[channel] = feedbackHigh[channel].process(echo[channel] - feedbackLow[channel].process(echo[channel], lowCoefficient),
                                                        highCoefficient);
-    lines[0].push(samples[0] + amount * (0.72f * color[0] + 0.28f * color[1]));
-    lines[1].push(samples[1] + amount * (0.72f * color[1] + 0.28f * color[0]));
-    return { std::lerp(samples[0], echo[0], blend), std::lerp(samples[1], echo[1], blend) };
+    lines[0].push(samples[0] * sendGain + amount * (0.72f * color[0] + 0.28f * color[1]));
+    lines[1].push(samples[1] * sendGain + amount * (0.72f * color[1] + 0.28f * color[0]));
+    return mixWithTail(samples, echo, blend, sendGain);
 }
 } // namespace cyfrin

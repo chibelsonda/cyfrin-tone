@@ -1,5 +1,8 @@
 #include "core/audio/Engine.h"
 
+#include "core/graph/SignalRouting.h"
+#include "features/effects/delay/DelayTiming.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -8,6 +11,24 @@ namespace cyfrin
 namespace
 {
 static_assert(std::atomic<float>::is_always_lock_free);
+
+constexpr auto tailSlotMask = []
+{
+    constexpr std::array reverbsWithSpillover {
+        Effect::roomReverb, Effect::plateReverb, Effect::springReverb, Effect::chamberReverb, Effect::cathedralReverb,
+        Effect::ambientReverb, Effect::shimmerReverb, Effect::reverseReverb, Effect::convolutionReverb
+    };
+    SlotMask mask;
+    const auto append = [&](Effect effect)
+    {
+        mask |= slotBit(primarySlot(effect)) | slotBit(duplicateSlot(effect));
+    };
+    for (const auto& delay : delayTimings)
+        append(delay.first);
+    for (const auto reverb : reverbsWithSpillover)
+        append(reverb);
+    return mask;
+}();
 
 float sanitized(float sample) noexcept
 {
@@ -92,6 +113,13 @@ std::unique_ptr<Cabinet> Engine::prepareCabinet(double rate, std::span<const flo
     return result;
 }
 
+std::unique_ptr<ConvolutionReverb> Engine::prepareReverb(double rate, const Wave& impulse)
+{
+    auto reverb = std::make_unique<ConvolutionReverb>();
+    reverb->prepare(rate, impulse.left.empty() ? chamberImpulse(rate) : impulse);
+    return reverb;
+}
+
 void Engine::publishCabinet(std::unique_ptr<Cabinet> replacement, Slot slot) noexcept
 {
     if (effectOf(slot) == Effect::cabinet)
@@ -102,6 +130,16 @@ void Engine::publishModel(std::unique_ptr<NamModel> replacement, Slot slot) noex
 {
     if (effectOf(slot) == Effect::amp)
         banks[bankOf(slot)].model.resource.publish(std::move(replacement));
+}
+
+void Engine::publishReverb(std::unique_ptr<ConvolutionReverb> replacement, Slot slot) noexcept
+{
+    if (replacement != nullptr && effectOf(slot) == Effect::convolutionReverb)
+    {
+        const auto bank = bankOf(slot);
+        replacement->staggerPartitions(bank, bankCount);
+        banks[bank].convolution.resource.publish(std::move(replacement));
+    }
 }
 
 void Engine::prepare(double rate, std::span<const float> impulse, std::unique_ptr<NamModel> capture)
@@ -119,19 +157,35 @@ void Engine::prepareRig(double rate, RigAssets assets)
     sampleRate = supportedRate(rate);
     dryAlignment = {};
     splitAlignment = {};
+    const auto factoryRoom = std::any_of(assets.reverbs.begin(), assets.reverbs.end(),
+        [](const auto& reverb) { return reverb == nullptr; }) ? chamberImpulse(sampleRate) : Wave {};
     for (std::size_t i = 0; i < banks.size(); ++i)
     {
         auto& bank = banks[i];
         auto& impulse = assets.cabinets[i];
         auto& capture = assets.models[i];
+        auto& reverb = assets.reverbs[i];
         bank.cabinet.reset(impulse != nullptr ? std::move(impulse) : prepareCabinet(sampleRate));
         bank.model.reset(capture != nullptr ? std::move(capture) : std::make_unique<NamModel>());
+        if (reverb == nullptr)
+            reverb = prepareReverb(sampleRate, factoryRoom);
+        reverb->staggerPartitions(i, banks.size());
+        bank.convolution.reset(std::move(reverb));
         bank.amp.prepare(sampleRate);
         bank.driveAlignment = {};
         bank.gate.prepare(sampleRate);
         bank.compressor.prepare(sampleRate);
         bank.drive.prepare(sampleRate);
         bank.equalizer.prepare(sampleRate);
+        bank.graphicEqualizer.prepare(sampleRate);
+        bank.tenBandEqualizer.prepare(sampleRate);
+        bank.highPassFilter.prepare(sampleRate);
+        bank.lowPassFilter.prepare(sampleRate);
+        bank.wah.prepare(sampleRate);
+        bank.autoWah.prepare(sampleRate);
+        bank.envelopeFilter.prepare(sampleRate);
+        bank.resonantFilter.prepare(sampleRate);
+        bank.acousticSimulator.prepare(sampleRate);
         bank.chorus.prepare(sampleRate);
         bank.flanger.prepare(sampleRate);
         bank.phaser.prepare(sampleRate);
@@ -144,8 +198,21 @@ void Engine::prepareRig(double rate, RigAssets assets)
         bank.bucketBrigade.prepare(sampleRate);
         bank.tapeEcho.prepare(sampleRate);
         bank.pingPong.prepare(sampleRate);
+        bank.reverseDelay.prepare(sampleRate);
+        bank.multiTap.prepare(sampleRate);
+        bank.duckingDelay.prepare(sampleRate);
+        bank.modulatedDelay.prepare(sampleRate);
+        bank.shimmerDelay.prepare(sampleRate);
         bank.delay.prepare(sampleRate);
         bank.hall.prepare(sampleRate);
+        bank.room.prepare(sampleRate);
+        bank.plate.prepare(sampleRate);
+        bank.spring.prepare(sampleRate);
+        bank.chamber.prepare(sampleRate);
+        bank.cathedral.prepare(sampleRate);
+        bank.ambient.prepare(sampleRate);
+        bank.shimmerReverb.prepare(sampleRate);
+        bank.reverseReverb.prepare(sampleRate);
     }
     started.fill(false);
     for (auto* control : { &inputGain, &outputGain, &wet, &protection, &branchBlend })
@@ -154,6 +221,9 @@ void Engine::prepareRig(double rate, RigAssets assets)
         smoother.coefficient = timeCoefficient(8, sampleRate);
     for (auto& value : meterValues)
         value.store(0, std::memory_order_relaxed);
+    for (auto* readings : { &autoWahPositions, &envelopeFilterCutoffs })
+        for (auto& reading : *readings)
+            reading.store(0.0f, std::memory_order_relaxed);
     activeRoute = {};
     orderFade = 0;
     routeWarmup = 0;
@@ -191,6 +261,15 @@ void Engine::setTargets(const std::array<Values, bankCount>& settings, double bp
         bank.compressor.configure(controls);
         bank.drive.configure(controls, immediate);
         bank.equalizer.configure(controls, immediate);
+        bank.graphicEqualizer.configure(controls, immediate);
+        bank.tenBandEqualizer.configure(controls, immediate);
+        bank.highPassFilter.configure(controls, immediate);
+        bank.lowPassFilter.configure(controls, immediate);
+        bank.wah.configure(controls, immediate);
+        bank.autoWah.configure(controls, immediate);
+        bank.envelopeFilter.configure(controls, immediate);
+        bank.resonantFilter.configure(controls, immediate);
+        bank.acousticSimulator.configure(controls, immediate);
         bank.chorus.configure(controls, immediate);
         bank.flanger.configure(controls, immediate);
         bank.phaser.configure(controls, immediate);
@@ -203,22 +282,54 @@ void Engine::setTargets(const std::array<Values, bankCount>& settings, double bp
         bank.bucketBrigade.configure(controls, bpm, immediate);
         bank.tapeEcho.configure(controls, bpm, immediate);
         bank.pingPong.configure(controls, bpm, immediate);
+        bank.reverseDelay.configure(controls, bpm, immediate);
+        bank.multiTap.configure(controls, bpm, immediate);
+        bank.duckingDelay.configure(controls, bpm, immediate);
+        bank.modulatedDelay.configure(controls, bpm, immediate);
+        bank.shimmerDelay.configure(controls, bpm, immediate);
         bank.delay.configure(controls, bpm, immediate);
         bank.hall.configure(controls, immediate);
+        bank.room.configure(controls, immediate);
+        bank.plate.configure(controls, immediate);
+        bank.spring.configure(controls, immediate);
+        bank.chamber.configure(controls, immediate);
+        bank.cathedral.configure(controls, immediate);
+        bank.ambient.configure(controls, immediate);
+        bank.shimmerReverb.configure(controls, immediate);
+        bank.reverseReverb.configure(controls, immediate);
         bank.amp.configure(controls, immediate);
         const auto configureCabinet = [&controls](Cabinet& cabinet, bool reset) { cabinet.configure(controls, reset); };
         const auto configureModel = [this, &controls](NamModel& model, bool reset) { model.configure(controls, sampleRate, reset); };
+        const auto configureReverb = [&controls](ConvolutionReverb& reverb, bool reset) { reverb.configure(controls, reset); };
         configureCabinet(bank.cabinet.resource.current(), immediate);
         configureModel(bank.model.resource.current(), immediate);
+        configureReverb(bank.convolution.resource.current(), immediate);
         if (bank.cabinet.begin(configureCabinet))
             started[index(i == 0 ? Slot::cabinet : Slot::cabinet2)] = true;
         if (bank.model.begin(configureModel))
             started[index(i == 0 ? Slot::amp : Slot::amp2)] = true;
+        bank.convolution.begin(configureReverb);
+        const auto reverbSlot = index(i == 0 ? Slot::convolutionReverb : Slot::convolutionReverb2);
+        if (bank.convolution.resource.replacement() != nullptr
+            && (!started[reverbSlot] || !activeRoute.tailMembers.test(reverbSlot)))
+            bank.convolution.resource.finish();
     }
 }
 
 void Engine::applyRoute(const Route& route) noexcept
 {
+    const auto removed = activeRoute.tailMembers & ~route.tailMembers;
+    for (std::size_t stage = 0; stage < slotCount; ++stage)
+    {
+        if (!tailSlotMask.test(stage))
+            continue;
+        if (removed.test(stage) || activeRoute.tailRemovals[stage] != route.tailRemovals[stage])
+        {
+            resetTail(static_cast<Slot>(stage));
+            started[stage] = route.tailMembers.test(stage) && enabled[stage].target > 0.0f;
+        }
+    }
+
     activeRoute = route;
     const auto& split = route.split;
     if (!split.active())
@@ -232,6 +343,37 @@ void Engine::applyRoute(const Route& route) noexcept
     const auto longer = std::max(latencyA, latencyB);
     // Restore the latency of the former serial route after matching both branches.
     splitDelay = { longer - latencyA, longer - latencyB, std::min(latencyA, latencyB) };
+}
+
+void Engine::resetTail(Slot slot) noexcept
+{
+    auto& bank = banks[bankOf(slot)];
+    switch (effectOf(slot))
+    {
+        case Effect::bucketBrigade: bank.bucketBrigade.reset(); break;
+        case Effect::tapeEcho: bank.tapeEcho.reset(); break;
+        case Effect::pingPong: bank.pingPong.reset(); break;
+        case Effect::reverseDelay: bank.reverseDelay.reset(); break;
+        case Effect::multiTap: bank.multiTap.reset(); break;
+        case Effect::duckingDelay: bank.duckingDelay.reset(); break;
+        case Effect::modulatedDelay: bank.modulatedDelay.reset(); break;
+        case Effect::shimmerDelay: bank.shimmerDelay.reset(); break;
+        case Effect::delay: bank.delay.reset(); break;
+        case Effect::roomReverb: bank.room.reset(); break;
+        case Effect::plateReverb: bank.plate.reset(); break;
+        case Effect::springReverb: bank.spring.reset(); break;
+        case Effect::chamberReverb: bank.chamber.reset(); break;
+        case Effect::cathedralReverb: bank.cathedral.reset(); break;
+        case Effect::ambientReverb: bank.ambient.reset(); break;
+        case Effect::shimmerReverb: bank.shimmerReverb.reset(); break;
+        case Effect::reverseReverb: bank.reverseReverb.reset(); break;
+        case Effect::convolutionReverb:
+            bank.convolution.resource.current().reset();
+            if (auto* replacement = bank.convolution.resource.replacement())
+                replacement->reset();
+            break;
+        default: break;
+    }
 }
 
 Stereo Engine::processRange(Stereo signal, std::size_t begin, std::size_t end) noexcept
@@ -292,6 +434,12 @@ Stereo Engine::processEffect(Slot slot, Stereo input) noexcept
     if (!started[stage])
         return dry;
 
+    const auto renderTail = [&](auto& processor)
+    {
+        if (!activeRoute.tailMembers.test(stage))
+            return input;
+        return processor.process(input, enabled[stage].next());
+    };
     auto processed = input;
     switch (effect)
     {
@@ -311,6 +459,15 @@ Stereo Engine::processEffect(Slot slot, Stereo input) noexcept
             processed = bank.cabinet.process([input](Cabinet& cabinet) { return cabinet.process(input); });
             break;
         case Effect::equalizer: processed = bank.equalizer.process(input); break;
+        case Effect::graphicEq: processed = bank.graphicEqualizer.process(input); break;
+        case Effect::tenBandEq: processed = bank.tenBandEqualizer.process(input); break;
+        case Effect::highPass: processed = bank.highPassFilter.process(input); break;
+        case Effect::lowPass: processed = bank.lowPassFilter.process(input); break;
+        case Effect::wah: processed = bank.wah.process(input); break;
+        case Effect::autoWah: processed = bank.autoWah.process(input); break;
+        case Effect::envelopeFilter: processed = bank.envelopeFilter.process(input); break;
+        case Effect::resonantFilter: processed = bank.resonantFilter.process(input); break;
+        case Effect::acousticSimulator: processed = bank.acousticSimulator.process(input); break;
         case Effect::chorus: processed = bank.chorus.process(input); break;
         case Effect::flanger: processed = bank.flanger.process(input); break;
         case Effect::phaser: processed = bank.phaser.process(input); break;
@@ -320,10 +477,30 @@ Stereo Engine::processEffect(Slot slot, Stereo input) noexcept
         case Effect::rotary: processed = bank.rotary.process(input); break;
         case Effect::vibe: processed = bank.vibe.process(input); break;
         case Effect::autoPan: processed = bank.autoPan.process(input); break;
-        case Effect::bucketBrigade: processed = bank.bucketBrigade.process(input); break;
-        case Effect::tapeEcho: processed = bank.tapeEcho.process(input); break;
-        case Effect::pingPong: processed = bank.pingPong.process(input); break;
-        case Effect::delay: processed = bank.delay.process(input); break;
+        case Effect::bucketBrigade: return renderTail(bank.bucketBrigade);
+        case Effect::tapeEcho: return renderTail(bank.tapeEcho);
+        case Effect::pingPong: return renderTail(bank.pingPong);
+        case Effect::reverseDelay: return renderTail(bank.reverseDelay);
+        case Effect::multiTap: return renderTail(bank.multiTap);
+        case Effect::duckingDelay: return renderTail(bank.duckingDelay);
+        case Effect::modulatedDelay: return renderTail(bank.modulatedDelay);
+        case Effect::shimmerDelay: return renderTail(bank.shimmerDelay);
+        case Effect::delay: return renderTail(bank.delay);
+        case Effect::roomReverb: return renderTail(bank.room);
+        case Effect::plateReverb: return renderTail(bank.plate);
+        case Effect::springReverb: return renderTail(bank.spring);
+        case Effect::chamberReverb: return renderTail(bank.chamber);
+        case Effect::cathedralReverb: return renderTail(bank.cathedral);
+        case Effect::ambientReverb: return renderTail(bank.ambient);
+        case Effect::shimmerReverb: return renderTail(bank.shimmerReverb);
+        case Effect::reverseReverb: return renderTail(bank.reverseReverb);
+        case Effect::convolutionReverb:
+        {
+            if (!activeRoute.tailMembers.test(stage))
+                return input;
+            const auto send = enabled[stage].next();
+            return bank.convolution.process([input, send](ConvolutionReverb& reverb) { return reverb.process(input, send); });
+        }
         case Effect::reverb: processed = bank.hall.process(input); break;
         case Effect::count: break;
     }
@@ -341,9 +518,30 @@ void Engine::processRack(float* left, float* right, std::size_t frames, const Va
                          const Values& duplicates, RackOrder requestedOrder, double bpm, bool hostBypass,
                          ParallelSection split) noexcept
 {
+    const auto requested = isValid(requestedOrder) && split.valid(slotCount)
+        ? Route { requestedOrder, split, tailSlotMask } : Route { defaultRackOrder, {}, tailSlotMask };
+    renderRack(left, right, frames, primary, duplicates, requested, bpm, hostBypass);
+}
+
+void Engine::processRack(float* left, float* right, std::size_t frames, const Values& primary,
+                         const Values& duplicates, const RackPlayback& playback, double bpm, bool hostBypass) noexcept
+{
+    const auto& chain = playback.chain;
+    if (!chain.valid())
+        return;
+    Route requested { chain.order, chain.renderSection(), chain.included & tailSlotMask };
+    for (std::size_t stage = 0; stage < slotCount; ++stage)
+        if (tailSlotMask.test(stage))
+            requested.tailRemovals[stage] = playback.removalRevisions[stage];
+    renderRack(left, right, frames, chain.renderValues(primary), chain.renderValues(duplicates, true),
+               requested, bpm, hostBypass);
+}
+
+void Engine::renderRack(float* left, float* right, std::size_t frames, const Values& primary,
+                        const Values& duplicates, const Route& requested, double bpm, bool hostBypass) noexcept
+{
     if (!prepared || left == nullptr || frames == 0)
         return;
-    const auto requested = isValid(requestedOrder) && split.valid(slotCount) ? Route { requestedOrder, split } : Route {};
     const std::array settings { bounded(primary), bounded(duplicates) };
     const auto tempo = std::isfinite(bpm) ? std::clamp(bpm, 30.0, 320.0) : 120.0;
     setTargets(settings, tempo, hostBypass, initial);
@@ -387,6 +585,13 @@ void Engine::processRack(float* left, float* right, std::size_t frames, const Va
                               outputPeak, static_cast<float>(std::sqrt(outputSquare / divisor)) };
     for (std::size_t i = 0; i < reading.size(); ++i)
         meterValues[i].store(reading[i], std::memory_order_relaxed);
+    constexpr std::array envelopeSlots { Slot::envelopeFilter, Slot::envelopeFilter2 };
+    for (std::size_t i = 0; i < banks.size(); ++i)
+    {
+        autoWahPositions[i].store(banks[i].autoWah.position(), std::memory_order_relaxed);
+        const auto cutoff = started[index(envelopeSlots[i])] ? banks[i].envelopeFilter.cutoff() : 0.0f;
+        envelopeFilterCutoffs[i].store(cutoff, std::memory_order_relaxed);
+    }
 }
 
 MeterReading Engine::meters() const noexcept

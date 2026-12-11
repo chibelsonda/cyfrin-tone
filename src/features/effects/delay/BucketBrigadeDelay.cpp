@@ -1,8 +1,7 @@
 #include "features/effects/delay/BucketBrigadeDelay.h"
 
+#include "core/dsp/TailMix.h"
 #include "features/effects/delay/DelayTiming.h"
-
-#include <cmath>
 
 namespace cyfrin
 {
@@ -17,13 +16,19 @@ void BucketBrigadeDelay::prepare(double sampleRate)
 {
     rate = sampleRate;
     samplesPerMillisecond = static_cast<float>(rate / 1000.0);
+    reset();
     taps.prepare(samplesPerMillisecond, 310.0f, maximumMilliseconds + modulationMilliseconds);
-    inputLow = outputLow = {};
 
     clock.prepare(rate);
     clock.configure(0.65f, 100.0f, true);
     for (auto* control : { &feedback, &modulation, &mix, &bandwidth })
         setSpeed(*control, 20.0f, rate);
+}
+
+void BucketBrigadeDelay::reset() noexcept
+{
+    taps.reset();
+    inputLow = outputLow = {};
 }
 
 void BucketBrigadeDelay::configure(const Values& values, double bpm, bool immediate) noexcept
@@ -38,23 +43,22 @@ void BucketBrigadeDelay::configure(const Values& values, double bpm, bool immedi
     update(mix, param(values, Param::bbdMix) * 0.01f, immediate);
 }
 
-Stereo BucketBrigadeDelay::process(Stereo input) noexcept
+Stereo BucketBrigadeDelay::process(Stereo input, float sendGain) noexcept
 {
     const auto pitch = clock.next();
     const auto excursion = modulation.next();
-    const auto echoes = taps.read({ excursion * pitch[0], excursion * pitch[1] });
+    auto echoes = taps.read({ excursion * pitch[0], excursion * pitch[1] });
     const auto regeneration = feedback.next();
     const auto coefficient = bandwidth.next();
     const auto blend = mix.next();
     Stereo recorded;
     for (std::size_t channel = 0; channel < input.size(); ++channel)
     {
-        const auto echo = outputLow[channel].process(echoes[channel], coefficient);
-        const auto drive = inputLow[channel].process(input[channel] + regeneration * echo, coefficient);
+        echoes[channel] = outputLow[channel].process(echoes[channel], coefficient);
+        const auto drive = inputLow[channel].process(input[channel] * sendGain + regeneration * echoes[channel], coefficient);
         recorded[channel] = 0.5f * saturate(2.0f * drive);
-        input[channel] = std::lerp(input[channel], echo, blend);
     }
     taps.push(recorded);
-    return input;
+    return mixWithTail(input, echoes, blend, sendGain);
 }
 } // namespace cyfrin

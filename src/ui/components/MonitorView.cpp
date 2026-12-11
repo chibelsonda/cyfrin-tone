@@ -69,7 +69,7 @@ void MonitorView::resized()
 {
     auto body = getLocalBounds().reduced(11, 6);
     const auto endpointWidth = std::min(228, body.getWidth() / 3);
-    const auto placeEndpoint = [](Knob& knob, Rectangle<int> endpoint)
+    const auto placeEndpoint = [](StudioControl& knob, Rectangle<int> endpoint)
     {
         knob.title.setBounds(endpoint.removeFromLeft(44));
         knob.slider.setBounds(endpoint.removeFromLeft(56));

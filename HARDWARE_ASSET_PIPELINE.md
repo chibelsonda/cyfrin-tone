@@ -8,7 +8,7 @@ blender -b -t 8 --python-exit-code 1 --python tools/blender/generate_assets.py -
 python3 tools/blender/validate_assets.py
 ```
 
-All eighteen pedals and Vesper 50 use orthographic cameras aimed straight at their control faces. The generator saves an editable, assembled scene for each design. The assembled renders show the complete unit. Panel layers omit moving knobs so the runtime can draw the centered knob sprite with a live pointer. The same camera generates normalized knob, footswitch, and indicator coordinates in `assets/hardware/manifest.json`. JUCE uses the matching panel layers. The precision controls appear below the active hardware.
+All 41 pedals and Vesper 50 use orthographic cameras aimed straight at their control faces. The generator saves an editable, assembled scene for each design. The assembled renders show the complete unit. Panel layers omit the moving knobs and fader caps so JUCE can draw them at their current positions. The same camera generates normalized control, footswitch, and indicator coordinates in `assets/hardware/manifest.json`. Vertical fader entries add the normalized travel distance. Cinder’s treadle entry adds its projected height and the Blender render that JUCE animates as the position changes. The precision controls appear below the active hardware.
 
 Each pedal has right-angle plugs in its input and output jacks with thick jackets that run vertically below the strain reliefs. Both render layers include these connections. Vesper 50 has a front instrument plug and a speaker lead from the rear.
 

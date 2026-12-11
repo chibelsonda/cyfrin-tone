@@ -9,8 +9,9 @@ class StereoEcho
 {
 public:
     void prepare(double rate);
+    void reset() noexcept;
     void configure(const Values& values, double bpm, bool immediate) noexcept;
-    Stereo process(Stereo samples) noexcept;
+    Stereo process(Stereo samples, float sendGain = 1.0f) noexcept;
 private:
     std::array<DelayLine, 2> lines;
     std::array<OnePole, 2> feedbackLow, feedbackHigh;

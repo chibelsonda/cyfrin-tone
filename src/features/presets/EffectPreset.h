@@ -8,7 +8,7 @@
 namespace cyfrin
 {
 inline constexpr std::size_t effectPresetByteLimit = 4096;
-inline constexpr std::size_t maxEffectSettings = 9;
+inline constexpr std::size_t maxEffectSettings = 11;
 
 struct EffectPreset
 {

@@ -33,8 +33,16 @@ public:
     juce::Label* createSliderTextBox(juce::Slider&) override;
     void drawRotarySlider(Graphics& graphics, int x, int y, int width, int height, float position,
                           float startAngle, float endAngle, juce::Slider& slider) override;
+    void drawLinearSlider(Graphics& graphics, int x, int y, int width, int height, float position,
+                          float minimum, float maximum, juce::Slider::SliderStyle style, juce::Slider& slider) override;
+    int getSliderThumbRadius(juce::Slider& slider) override;
 
 private:
-    juce::Image knob;
+    juce::Image knob, wahTreadle;
 };
+
+inline int panelFaderHalfHeight(float width) noexcept
+{
+    return std::max(2, juce::roundToInt(width * 0.16f));
+}
 } // namespace cyfrin::ui

@@ -23,7 +23,14 @@ endif()
 add_library(cyfrin_core STATIC
     src/core/dsp/Convolver.cpp
     src/core/dsp/DelayLine.cpp
+    src/core/dsp/OctaveUp.cpp
+    src/core/dsp/ReverseWindow.cpp
     src/core/dsp/DspPrimitives.cpp
+    src/core/dsp/PeakingFilter.cpp
+    src/core/dsp/PeakingStage.cpp
+    src/core/dsp/ButterworthFilter.cpp
+    src/core/dsp/ResonantStage.cpp
+    src/core/dsp/WahResonator.cpp
     src/core/dsp/OversampledWaveshaper.cpp
     src/features/presets/EffectPreset.cpp
     src/features/amplifiers/ValveAmplifier.cpp
@@ -32,10 +39,24 @@ add_library(cyfrin_core STATIC
     src/features/effects/delay/BucketBrigadeDelay.cpp
     src/features/effects/delay/TapeEcho.cpp
     src/features/effects/delay/PingPongDelay.cpp
+    src/features/effects/delay/ReverseDelay.cpp
+    src/features/effects/delay/MultiTapDelay.cpp
+    src/features/effects/delay/DuckingDelay.cpp
+    src/features/effects/delay/ModulatedDelay.cpp
+    src/features/effects/delay/ShimmerDelay.cpp
     src/features/effects/drive/EmberDistortion.cpp
     src/features/effects/dynamics/Compressor.cpp
     src/features/effects/dynamics/NoiseGate.cpp
     src/features/effects/filters/Equalizer.cpp
+    src/features/effects/filters/GraphicEqualizer.cpp
+    src/features/effects/filters/HighPassFilter.cpp
+    src/features/effects/filters/LowPassFilter.cpp
+    src/features/effects/filters/Wah.cpp
+    src/features/effects/filters/AutoWah.cpp
+    src/features/effects/filters/EnvelopeFilter.cpp
+    src/features/effects/filters/ResonantFilter.cpp
+    src/features/effects/filters/AcousticSimulator.cpp
+    src/features/effects/filters/TenBandEqualizer.cpp
     src/features/effects/modulation/StereoChorus.cpp
     src/features/effects/modulation/StereoFlanger.cpp
     src/features/effects/modulation/FourStagePhaser.cpp
@@ -46,6 +67,17 @@ add_library(cyfrin_core STATIC
     src/features/effects/modulation/OpticalVibe.cpp
     src/features/effects/modulation/StereoAutoPan.cpp
     src/features/effects/reverb/Hall.cpp
+    src/features/effects/reverb/Room.cpp
+    src/features/effects/reverb/Plate.cpp
+    src/features/effects/reverb/Spring.cpp
+    src/features/effects/reverb/DiffusedReverbTank.cpp
+    src/features/effects/reverb/Chamber.cpp
+    src/features/effects/reverb/StereoRoomReflections.cpp
+    src/features/effects/reverb/Cathedral.cpp
+    src/features/effects/reverb/Ambient.cpp
+    src/features/effects/reverb/ShimmerReverb.cpp
+    src/features/effects/reverb/ReverseReverb.cpp
+    src/features/effects/reverb/ConvolutionReverb.cpp
     src/core/audio/Engine.cpp
     src/features/neural-modeling/NamModel.cpp
     src/core/parameters/Preset.cpp
@@ -147,6 +179,29 @@ if(CYFRIN_BUILD_DESKTOP)
         assets/hardware/bucket_brigade.png assets/hardware/bucket_brigade_panel.png assets/hardware/bucket_brigade_thumb.png
         assets/hardware/tape_echo.png assets/hardware/tape_echo_panel.png assets/hardware/tape_echo_thumb.png
         assets/hardware/ping_pong.png assets/hardware/ping_pong_panel.png assets/hardware/ping_pong_thumb.png
+        assets/hardware/reverse_delay.png assets/hardware/reverse_delay_panel.png assets/hardware/reverse_delay_thumb.png
+        assets/hardware/multi_tap.png assets/hardware/multi_tap_panel.png assets/hardware/multi_tap_thumb.png
+        assets/hardware/ducking_delay.png assets/hardware/ducking_delay_panel.png assets/hardware/ducking_delay_thumb.png
+        assets/hardware/modulated_delay.png assets/hardware/modulated_delay_panel.png assets/hardware/modulated_delay_thumb.png
+        assets/hardware/shimmer_delay.png assets/hardware/shimmer_delay_panel.png assets/hardware/shimmer_delay_thumb.png
+        assets/hardware/room_reverb.png assets/hardware/room_reverb_panel.png assets/hardware/room_reverb_thumb.png
+        assets/hardware/plate_reverb.png assets/hardware/plate_reverb_panel.png assets/hardware/plate_reverb_thumb.png
+        assets/hardware/spring_reverb.png assets/hardware/spring_reverb_panel.png assets/hardware/spring_reverb_thumb.png
+        assets/hardware/chamber_reverb.png assets/hardware/chamber_reverb_panel.png assets/hardware/chamber_reverb_thumb.png
+        assets/hardware/cathedral_reverb.png assets/hardware/cathedral_reverb_panel.png assets/hardware/cathedral_reverb_thumb.png
+        assets/hardware/ambient_reverb.png assets/hardware/ambient_reverb_panel.png assets/hardware/ambient_reverb_thumb.png
+        assets/hardware/shimmer_reverb.png assets/hardware/shimmer_reverb_panel.png assets/hardware/shimmer_reverb_thumb.png
+        assets/hardware/reverse_reverb.png assets/hardware/reverse_reverb_panel.png assets/hardware/reverse_reverb_thumb.png
+        assets/hardware/convolution_reverb.png assets/hardware/convolution_reverb_panel.png assets/hardware/convolution_reverb_thumb.png
+        assets/hardware/graphic_eq.png assets/hardware/graphic_eq_panel.png assets/hardware/graphic_eq_thumb.png
+        assets/hardware/ten_band_eq.png assets/hardware/ten_band_eq_panel.png assets/hardware/ten_band_eq_thumb.png
+        assets/hardware/high_pass.png assets/hardware/high_pass_panel.png assets/hardware/high_pass_thumb.png
+        assets/hardware/low_pass.png assets/hardware/low_pass_panel.png assets/hardware/low_pass_thumb.png
+        assets/hardware/wah.png assets/hardware/wah_panel.png assets/hardware/wah_thumb.png assets/hardware/wah_treadle.png
+        assets/hardware/auto_wah.png assets/hardware/auto_wah_panel.png assets/hardware/auto_wah_thumb.png
+        assets/hardware/envelope_filter.png assets/hardware/envelope_filter_panel.png assets/hardware/envelope_filter_thumb.png
+        assets/hardware/resonant_filter.png assets/hardware/resonant_filter_panel.png assets/hardware/resonant_filter_thumb.png
+        assets/hardware/acoustic_simulator.png assets/hardware/acoustic_simulator_panel.png assets/hardware/acoustic_simulator_thumb.png
         assets/hardware/knob.png assets/hardware/manifest.json)
     set_target_properties(CyfrinHardware PROPERTIES POSITION_INDEPENDENT_CODE ON)
     target_sources(CyfrinTone PRIVATE
@@ -154,12 +209,13 @@ if(CYFRIN_BUILD_DESKTOP)
         src/ui/screens/Editor.cpp
         src/ui/hardware/CabinetPanel.cpp
         src/ui/components/GearBrowser.cpp
+        src/ui/components/EqResponse.cpp
         src/ui/components/GearTile.cpp
         src/ui/hardware/HardwareStage.cpp
         src/ui/components/MonitorView.cpp
         src/ui/components/PresetLibrary.cpp
         src/ui/components/SignalChain.cpp
-        src/ui/controls/StudioKnob.cpp
+        src/ui/controls/StudioControl.cpp
         src/ui/controls/DelayTimingControls.cpp
         src/ui/theme/StudioTheme.cpp
         src/ui/components/StudioToolbar.cpp)

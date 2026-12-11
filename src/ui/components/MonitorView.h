@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/audio/Engine.h"
-#include "ui/controls/StudioKnob.h"
+#include "ui/controls/StudioControl.h"
 
 namespace cyfrin { class Processor; }
 
@@ -16,7 +16,7 @@ public:
     void paint(juce::Graphics& graphics) override;
 
 private:
-    Knob input, output;
+    StudioControl input, output;
     juce::TextButton protection { "Protection on" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> protectionLink;
     juce::Rectangle<int> inputMeter, outputMeter, latency;

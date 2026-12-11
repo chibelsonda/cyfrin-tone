@@ -10,7 +10,9 @@ namespace cyfrin
 enum class Effect : unsigned
 {
     gate, compressor, drive, amp, cabinet, equalizer, delay, reverb, chorus, flanger, phaser, tremolo, harmonicTremolo,
-    vibrato, rotary, vibe, autoPan, bucketBrigade, tapeEcho, pingPong, count
+    vibrato, rotary, vibe, autoPan, bucketBrigade, tapeEcho, pingPong, reverseDelay, multiTap, duckingDelay, modulatedDelay,
+    shimmerDelay, roomReverb, plateReverb, springReverb, chamberReverb, cathedralReverb, ambientReverb, shimmerReverb,
+    reverseReverb, convolutionReverb, graphicEq, tenBandEq, highPass, lowPass, wah, autoWah, envelopeFilter, resonantFilter, acousticSimulator, count
 };
 constexpr auto effectCount = static_cast<std::size_t>(Effect::count);
 using Order = std::array<Effect, effectCount>;
@@ -18,12 +20,22 @@ inline constexpr Order serialOrder { Effect::gate, Effect::compressor, Effect::d
                                     Effect::cabinet, Effect::equalizer, Effect::delay, Effect::reverb, Effect::chorus,
                                     Effect::flanger, Effect::phaser, Effect::tremolo, Effect::harmonicTremolo,
                                     Effect::vibrato, Effect::rotary, Effect::vibe, Effect::autoPan,
-                                    Effect::bucketBrigade, Effect::tapeEcho, Effect::pingPong };
+                                    Effect::bucketBrigade, Effect::tapeEcho, Effect::pingPong, Effect::reverseDelay,
+                                    Effect::multiTap, Effect::duckingDelay, Effect::modulatedDelay, Effect::shimmerDelay,
+                                    Effect::roomReverb, Effect::plateReverb, Effect::springReverb, Effect::chamberReverb,
+                                    Effect::cathedralReverb, Effect::ambientReverb, Effect::shimmerReverb,
+                                    Effect::reverseReverb, Effect::convolutionReverb, Effect::graphicEq, Effect::tenBandEq,
+                                    Effect::highPass, Effect::lowPass, Effect::wah, Effect::autoWah, Effect::envelopeFilter, Effect::resonantFilter, Effect::acousticSimulator };
 inline constexpr std::array effectNames { "Gate", "Compressor", "Overdrive", "Amplifier",
                                           "Cabinet", "Parametric EQ", "Stereo Delay", "Hall Reverb", "Stereo Chorus",
                                           "Stereo Flanger", "Four-Stage Phaser", "Stereo Tremolo", "Harmonic Tremolo",
                                           "Stereo Vibrato", "Rotary Speaker", "Optical Vibe", "Stereo Auto-Pan",
-                                          "Bucket-Brigade Delay", "Tape Echo", "Ping-Pong Delay" };
+                                          "Bucket-Brigade Delay", "Tape Echo", "Ping-Pong Delay", "Reverse Delay",
+                                          "Multi-Tap Delay", "Ducking Delay", "Modulated Delay", "Shimmer Delay", "Room Reverb",
+                                          "Plate Reverb", "Spring Reverb", "Chamber Reverb", "Cathedral Reverb", "Ambient Reverb",
+                                          "Shimmer Reverb", "Reverse Reverb", "Convolution Reverb", "Five-Band EQ",
+                                          "Ten-Band EQ", "High-Pass Filter", "Low-Pass Filter", "Wah", "Auto-Wah", "Envelope Filter", "Resonant Filter", "Acoustic Simulator" };
+static_assert(effectNames.size() == effectCount);
 
 enum class Param : unsigned
 {
@@ -49,6 +61,43 @@ enum class Param : unsigned
     bbdOn, bbdTime, bbdFeedback, bbdModulation, bbdMix, bbdSync, bbdDivision,
     tapeOn, tapeTime, tapeFeedback, tapeWow, tapeFlutter, tapeDrive, tapeMix, tapeSync, tapeDivision,
     pingPongOn, pingPongTime, pingPongFeedback, pingPongStart, pingPongMix, pingPongSync, pingPongDivision,
+    reverseOn, reverseTime, reverseFeedback, reverseTone, reverseMix, reverseSync, reverseDivision,
+    multiTapOn, multiTapTime, multiTapFeedback, multiTapSpread, multiTapMix, multiTapSync, multiTapDivision,
+    duckingOn, duckingTime, duckingFeedback, duckingAmount, duckingRelease, duckingMix, duckingSync, duckingDivision,
+    modDelayOn, modDelayTime, modDelayFeedback, modDelayRate, modDelayDepth, modDelayMix, modDelaySync, modDelayDivision,
+    shimmerOn, shimmerTime, shimmerFeedback, shimmerAmount, shimmerMix, shimmerSync, shimmerDivision,
+    roomOn, roomPreDelay, roomDecay, roomSize, roomDamping, roomDiffusion, roomModulation, roomLowCut, roomHighCut,
+    roomWidth, roomMix,
+    plateOn, platePreDelay, plateDecay, plateSize, plateDamping, plateDiffusion, plateModulation, plateLowCut,
+    plateHighCut, plateWidth, plateMix,
+    springOn, springPreDelay, springDecay, springSize, springDamping, springDiffusion, springModulation, springLowCut,
+    springHighCut, springWidth, springMix,
+    chamberOn, chamberPreDelay, chamberDecay, chamberSize, chamberDamping, chamberDiffusion, chamberModulation,
+    chamberLowCut, chamberHighCut, chamberWidth, chamberMix,
+    cathedralOn, cathedralPreDelay, cathedralDecay, cathedralSize, cathedralDamping, cathedralDiffusion, cathedralModulation,
+    cathedralLowCut, cathedralHighCut, cathedralWidth, cathedralMix,
+    ambientOn, ambientPreDelay, ambientDecay, ambientSize, ambientDamping, ambientDiffusion, ambientModulation,
+    ambientLowCut, ambientHighCut, ambientWidth, ambientMix,
+    shimmerReverbOn, shimmerReverbPreDelay, shimmerReverbDecay, shimmerReverbSize, shimmerReverbDamping,
+    shimmerReverbDiffusion, shimmerReverbAmount, shimmerReverbModulation, shimmerReverbLowCut, shimmerReverbHighCut,
+    shimmerReverbWidth, shimmerReverbMix,
+    reverseReverbOn, reverseReverbPreDelay, reverseReverbDecay, reverseReverbSize, reverseReverbDamping,
+    reverseReverbDiffusion, reverseReverbLength, reverseReverbModulation, reverseReverbLowCut, reverseReverbHighCut,
+    reverseReverbWidth, reverseReverbMix,
+    convolutionReverbOn, convolutionReverbPreDelay, convolutionReverbDecay, convolutionReverbSize,
+    convolutionReverbDamping, convolutionReverbDiffusion, convolutionReverbModulation, convolutionReverbLowCut,
+    convolutionReverbHighCut, convolutionReverbWidth, convolutionReverbMix,
+    graphicEqOn, graphicEqLow, graphicEqLowMid, graphicEqMid, graphicEqHighMid, graphicEqHigh,
+    tenBandEqOn, tenBandEq31, tenBandEq62, tenBandEq125, tenBandEq250, tenBandEq500,
+    tenBandEq1k, tenBandEq2k, tenBandEq4k, tenBandEq8k, tenBandEq16k,
+    highPassOn, highPassCutoff, highPassSlope,
+    lowPassOn, lowPassCutoff, lowPassSlope,
+    wahOn, wahPosition,
+    autoWahOn, autoWahSensitivity, autoWahRange, autoWahAttack, autoWahRelease,
+    envelopeFilterOn, envelopeFilterCutoff, envelopeFilterResonance, envelopeFilterDepth, envelopeFilterSensitivity,
+    envelopeFilterAttack, envelopeFilterRelease, envelopeFilterMode,
+    resonantFilterOn, resonantFilterFrequency, resonantFilterResonance, resonantFilterMix, resonantFilterMode,
+    acousticSimulatorOn, acousticSimulatorBody, acousticSimulatorAir, acousticSimulatorMix, acousticSimulatorVoice,
     count
 };
 constexpr auto parameterCount = static_cast<std::size_t>(Param::count);
@@ -79,7 +128,30 @@ inline constexpr std::array<EffectControls, effectCount> effectControls {{
     { Param::autoPanRate, Param::autoPanShape },
     { Param::bbdTime, Param::bbdMix },
     { Param::tapeTime, Param::tapeMix },
-    { Param::pingPongTime, Param::pingPongMix }
+    { Param::pingPongTime, Param::pingPongMix },
+    { Param::reverseTime, Param::reverseMix },
+    { Param::multiTapTime, Param::multiTapMix },
+    { Param::duckingTime, Param::duckingMix },
+    { Param::modDelayTime, Param::modDelayMix },
+    { Param::shimmerTime, Param::shimmerMix },
+    { Param::roomPreDelay, Param::roomMix },
+    { Param::platePreDelay, Param::plateMix },
+    { Param::springPreDelay, Param::springMix },
+    { Param::chamberPreDelay, Param::chamberMix },
+    { Param::cathedralPreDelay, Param::cathedralMix },
+    { Param::ambientPreDelay, Param::ambientMix },
+    { Param::shimmerReverbPreDelay, Param::shimmerReverbMix },
+    { Param::reverseReverbPreDelay, Param::reverseReverbMix },
+    { Param::convolutionReverbPreDelay, Param::convolutionReverbMix },
+    { Param::graphicEqLow, Param::graphicEqHigh },
+    { Param::tenBandEq31, Param::tenBandEq16k },
+    { Param::highPassCutoff, Param::highPassSlope },
+    { Param::lowPassCutoff, Param::lowPassSlope },
+    { Param::wahPosition, Param::wahPosition },
+    { Param::autoWahSensitivity, Param::autoWahRelease },
+    { Param::envelopeFilterCutoff, Param::envelopeFilterMode },
+    { Param::resonantFilterFrequency, Param::resonantFilterMode },
+    { Param::acousticSimulatorBody, Param::acousticSimulatorVoice }
 }};
 
 struct Parameter

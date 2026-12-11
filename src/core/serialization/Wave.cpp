@@ -170,43 +170,95 @@ void writeWave(const std::filesystem::path& path, const Wave& audio)
         throw std::runtime_error("Writing the WAV failed");
 }
 
-std::vector<float> prepareImpulse(const Wave& source, double targetRate)
+namespace
+{
+std::size_t impulseLength(const Wave& source, double targetRate, std::size_t maximumFrames, const char* limitMessage)
 {
     if (source.rate < 22050 || source.rate > 192000 || !std::isfinite(targetRate)
         || targetRate < 22050 || targetRate > 192000 || source.left.empty()
         || (!source.right.empty() && source.left.size() != source.right.size()))
         throw std::runtime_error("Unsupported impulse response format");
-    const auto ratio = targetRate / source.rate;
-    const auto requestedLength = std::ceil(static_cast<double>(source.left.size()) * ratio);
-    if (requestedLength > static_cast<double>(Convolver::maximumSamples))
-        throw std::runtime_error("IR exceeds the 8192-sample convolution limit at this sample rate");
-    const auto length = static_cast<std::size_t>(requestedLength);
+    const auto requestedLength = std::ceil(static_cast<double>(source.left.size()) * (targetRate / source.rate));
+    if (requestedLength > static_cast<double>(maximumFrames))
+        throw std::runtime_error(limitMessage);
+    return static_cast<std::size_t>(requestedLength);
+}
+
+template<class Sample>
+std::vector<float> resampleImpulse(double ratio, std::size_t sourceLength, std::size_t length, Sample sampleAt)
+{
     std::vector<float> output(length);
     const auto cutoff = std::min(1.0, ratio);
     constexpr int radius = 24;
-    double magnitude = 0;
     for (std::size_t i = 0; i < length; ++i)
     {
         const auto position = static_cast<double>(i) / ratio;
         const auto center = static_cast<int>(position);
         double total = 0;
-        for (int j = std::max(0, center - radius); j <= center + radius && static_cast<std::size_t>(j) < source.left.size(); ++j)
+        for (int j = std::max(0, center - radius); j <= center + radius && static_cast<std::size_t>(j) < sourceLength; ++j)
         {
             const auto distance = position - j;
             const auto phase = std::numbers::pi * distance * cutoff;
             const auto window = 0.5 + 0.5 * std::cos(std::numbers::pi * distance / (radius + 1));
-            const auto input = source.right.empty() ? source.left[static_cast<std::size_t>(j)]
-                : 0.5f * (source.left[static_cast<std::size_t>(j)] + source.right[static_cast<std::size_t>(j)]);
+            const auto input = sampleAt(static_cast<std::size_t>(j));
             total += input * (std::abs(phase) < 1.0e-10 ? 1.0 : std::sin(phase) / phase) * window;
         }
         output[i] = static_cast<float>(total * cutoff / ratio);
-        magnitude += std::abs(output[i]);
     }
+    return output;
+}
+
+double absoluteSum(const std::vector<float>& response)
+{
+    double sum = 0;
+    for (const auto sample : response)
+        sum += std::abs(sample);
+    return sum;
+}
+
+float impulseGain(double magnitude)
+{
     if (!std::isfinite(magnitude) || magnitude < 1.0e-7)
         throw std::runtime_error("IR is silent or invalid");
-    if (magnitude > 6)
-        for (auto& value : output)
-            value *= static_cast<float>(6 / magnitude);
+    return magnitude > 6 ? static_cast<float>(6 / magnitude) : 1.0f;
+}
+
+void applyGain(std::vector<float>& response, float gain)
+{
+    for (auto& sample : response)
+        sample *= gain;
+}
+} // namespace
+
+std::vector<float> prepareImpulse(const Wave& source, double targetRate)
+{
+    const auto length = impulseLength(source, targetRate, Convolver::maximumSamples,
+                                      "IR exceeds the 8192-sample convolution limit at this sample rate");
+    auto output = resampleImpulse(targetRate / source.rate, source.left.size(), length, [&source](std::size_t frame)
+    {
+        return source.right.empty() ? source.left[frame] : 0.5f * (source.left[frame] + source.right[frame]);
+    });
+    applyGain(output, impulseGain(absoluteSum(output)));
     return output;
+}
+
+Wave prepareStereoImpulse(const Wave& source, double targetRate, std::size_t maximumFrames)
+{
+    const auto length = impulseLength(source, targetRate, maximumFrames, "Reverb IR exceeds the two-second limit");
+    const auto ratio = targetRate / source.rate;
+    const auto resample = [length, ratio](const std::vector<float>& channel)
+    {
+        return ratio == 1.0 || channel.empty() ? channel : resampleImpulse(ratio, channel.size(), length,
+            [&channel](std::size_t frame) { return channel[frame]; });
+    };
+    Wave response { static_cast<unsigned>(std::lround(targetRate)), resample(source.left), resample(source.right) };
+    const auto leftMagnitude = absoluteSum(response.left);
+    const auto rightMagnitude = absoluteSum(response.right);
+    if (!std::isfinite(leftMagnitude) || !std::isfinite(rightMagnitude))
+        throw std::runtime_error("IR is silent or invalid");
+    const auto gain = impulseGain(std::max(leftMagnitude, rightMagnitude));
+    applyGain(response.left, gain);
+    applyGain(response.right, gain);
+    return response;
 }
 } // namespace cyfrin

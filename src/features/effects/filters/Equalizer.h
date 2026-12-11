@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/dsp/DspPrimitives.h"
+#include "core/dsp/PeakingFilter.h"
 
 namespace cyfrin
 {
@@ -11,8 +11,7 @@ public:
     void configure(const Values& values, bool immediate) noexcept;
     Stereo process(Stereo samples) noexcept;
 private:
-    std::array<Smoother, 5> coefficients;
-    Stereo first {}, second {};
+    PeakingFilter filter;
     double rate = 48000;
 };
 } // namespace cyfrin

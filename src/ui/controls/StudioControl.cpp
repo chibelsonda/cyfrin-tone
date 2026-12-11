@@ -1,10 +1,10 @@
-#include "ui/controls/StudioKnob.h"
+#include "ui/controls/StudioControl.h"
 
 #include "ui/theme/StudioTheme.h"
 
 namespace cyfrin::ui
 {
-Knob::Knob(const Parameter& parameter)
+StudioControl::StudioControl(const Parameter& parameter, Style style)
 {
     title.setText(parameter.name, juce::dontSendNotification);
     title.setJustificationType(juce::Justification::centred);
@@ -12,19 +12,35 @@ Knob::Knob(const Parameter& parameter)
     title.setColour(juce::Label::textColourId, secondary);
     slider.setTitle(parameter.name);
     slider.setTooltip(String(parameter.name) + " · Drag, scroll, use arrow keys, or type a value. Double-click to reset.");
-    slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+    const auto fader = style == Style::fader;
+    slider.getProperties().set("panelFader", fader);
+    if (style == Style::treadle)
+    {
+        slider.getProperties().set("panelTreadle", true);
+        slider.setSliderStyle(juce::Slider::RotaryVerticalDrag);
+        slider.setMouseCursor(juce::MouseCursor::UpDownResizeCursor);
+        slider.setWantsKeyboardFocus(true);
+        slider.setMouseDragSensitivity(145);
+    }
+    else
+    {
+        slider.setSliderStyle(fader ? juce::Slider::LinearVertical : juce::Slider::RotaryHorizontalVerticalDrag);
+        const auto span = parameter.maximum - parameter.minimum;
+        if (!fader && parameter.step > 0 && span > 0 && span <= 3 * parameter.step)
+            slider.setMouseDragSensitivity(juce::roundToInt(32 * span / parameter.step));
+    }
     slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 68, 20);
     slider.setDoubleClickReturnValue(true, parameter.initial);
 }
 
-void Knob::place(Rectangle<int> area)
+void StudioControl::place(Rectangle<int> area)
 {
     setMounted(false);
     title.setBounds(area.removeFromTop(20));
     slider.setBounds(area.reduced(2, 1));
 }
 
-void Knob::mount(Rectangle<int> area, bool enabled)
+void StudioControl::mount(Rectangle<int> area, bool enabled)
 {
     setMounted(true);
     title.setVisible(false);
@@ -33,7 +49,7 @@ void Knob::mount(Rectangle<int> area, bool enabled)
     slider.setBounds(area);
 }
 
-void Knob::setMounted(bool mounted)
+void StudioControl::setMounted(bool mounted)
 {
     if (static_cast<bool>(slider.getProperties()["mounted"]) == mounted)
         return;
@@ -43,7 +59,7 @@ void Knob::setMounted(bool mounted)
         slider.setAlpha(1.0f);
 }
 
-void Knob::show(bool visible)
+void StudioControl::show(bool visible)
 {
     title.setVisible(visible);
     slider.setVisible(visible);

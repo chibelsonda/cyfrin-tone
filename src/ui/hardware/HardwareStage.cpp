@@ -2,8 +2,9 @@
 
 #include "apps/plugin/Processor.h"
 #include "ui/hardware/StudioDevices.h"
+#include "ui/components/EqResponse.h"
 #include "ui/controls/DelayTimingControls.h"
-#include "ui/controls/StudioKnob.h"
+#include "ui/controls/StudioControl.h"
 #include "ui/theme/StudioTheme.h"
 
 #include <BinaryData.h>
@@ -19,19 +20,30 @@ namespace
 {
 struct Anchor
 {
-    float x = 0, y = 0, width = 0;
+    float x = 0, y = 0, width = 0, travel = 0, height = 0;
     bool valid() const noexcept { return width > 0; }
+    StudioControl::Style style() const noexcept
+    {
+        if (travel > 0)
+            return StudioControl::Style::fader;
+        return height > 0 ? StudioControl::Style::treadle : StudioControl::Style::rotary;
+    }
     Rectangle<float> bounds(Rectangle<float> image) const noexcept
     {
-        const auto size = width * image.getWidth();
-        return Rectangle<float>(size, size).withCentre({ image.getX() + x * image.getWidth(),
-                                                        image.getY() + y * image.getHeight() });
+        const auto pixelWidth = width * image.getWidth();
+        auto pixelHeight = pixelWidth;
+        if (travel > 0)
+            pixelHeight = travel * image.getHeight() + static_cast<float>(2 * panelFaderHalfHeight(pixelWidth));
+        else if (height > 0)
+            pixelHeight = height * image.getHeight();
+        return Rectangle<float>(pixelWidth, pixelHeight).withCentre({ image.getX() + x * image.getWidth(),
+                                                                     image.getY() + y * image.getHeight() });
     }
 };
 
 struct PanelLayout
 {
-    std::array<Anchor, parameterCount> knobs {};
+    std::array<Anchor, parameterCount> controls {};
     Anchor footswitch, indicator;
     bool mounted = false;
 };
@@ -46,8 +58,16 @@ Anchor readAnchor(const juce::var& value)
     };
     const auto x = boundedCoordinate(value.getProperty("x", {}));
     const auto y = boundedCoordinate(value.getProperty("y", {}));
-    const auto size = boundedCoordinate(value.getProperty("diameter", {}));
-    return x > 0 && x < 1 && y > 0 && y < 1 && size > 0 && size < 0.3f ? Anchor { x, y, size } : Anchor {};
+    const auto width = boundedCoordinate(value.getProperty("diameter", {}));
+    const auto type = value.getProperty("type", {}).toString();
+    const auto fader = type == "vertical_fader";
+    const auto treadle = type == "treadle";
+    const auto travel = fader ? boundedCoordinate(value.getProperty("travel", {})) : 0.0f;
+    const auto height = treadle ? boundedCoordinate(value.getProperty("height", {})) : 0.0f;
+    const auto fits = [y](float extent) { return extent > 0 && y - extent * 0.5f > 0 && y + extent * 0.5f < 1; };
+    if ((fader && !fits(travel)) || (treadle && !fits(height)))
+        return {};
+    return x > 0 && x < 1 && y > 0 && y < 1 && width > 0 && width < 0.3f ? Anchor { x, y, width, travel, height } : Anchor {};
 }
 
 PanelLayout readLayout(std::string_view assetId)
@@ -68,16 +88,16 @@ PanelLayout readLayout(std::string_view assetId)
             panel.indicator = readAnchor(item.getProperty("indicator", {}));
             panel.footswitch = readAnchor(item.getProperty("switch", {}));
             const auto controls = item.getProperty("controls", {});
-            if (const auto* knobs = controls.getArray())
+            if (const auto* mountedControls = controls.getArray())
             {
-                for (const auto& control : *knobs)
+                for (const auto& control : *mountedControls)
                 {
                     const auto parameter = control.getProperty("parameter", {}).toString();
                     const auto found = std::find_if(parameters.begin(), parameters.end(),
                         [&parameter](const Parameter& entry) { return parameter == entry.id; });
                     if (found != parameters.end() && !found->toggle)
                     {
-                        auto& target = panel.knobs[static_cast<std::size_t>(found - parameters.begin())];
+                        auto& target = panel.controls[static_cast<std::size_t>(found - parameters.begin())];
                         target = readAnchor(control);
                         panel.mounted = panel.mounted || target.valid();
                     }
@@ -197,20 +217,22 @@ public:
         const auto effect = static_cast<std::size_t>(effectOf(slot));
         const auto switchId = Processor::parameterId(slot, effectSwitches[effect]);
         enableLink = std::make_unique<ButtonAttachment>(processor.automation(), switchId, enable);
-        if (effectOf(slot) == Effect::amp)
+        const auto isAmp = effectOf(slot) == Effect::amp;
+        if (isAmp || effectOf(slot) == Effect::convolutionReverb)
         {
-            capture.setTitle("Neural capture options for " + name);
-            capture.onClick = [&parent, this]
+            assetButton.setButtonText(isAmp ? "Capture" : "IR");
+            assetButton.setTitle((isAmp ? "Neural capture options for " : "Impulse response options for ") + name);
+            assetButton.onClick = [&parent, this]
             {
                 if (parent.onAssetMenu)
-                    parent.onAssetMenu(deviceSlot, capture);
+                    parent.onAssetMenu(deviceSlot, assetButton);
             };
-            addAndMakeVisible(capture);
-            captureStatus.setTitle("Current amp model");
-            captureStatus.setColour(juce::Label::textColourId, secondary);
-            captureStatus.setFont(font(12.0f));
-            captureStatus.setMinimumHorizontalScale(0.8f);
-            addAndMakeVisible(captureStatus);
+            addAndMakeVisible(assetButton);
+            assetStatus.setTitle(isAmp ? "Current amp model" : "Current reverb impulse response");
+            assetStatus.setColour(juce::Label::textColourId, secondary);
+            assetStatus.setFont(font(12.0f));
+            assetStatus.setMinimumHorizontalScale(0.8f);
+            addAndMakeVisible(assetStatus);
         }
         if (layout.footswitch.valid())
         {
@@ -222,6 +244,18 @@ public:
             timing = std::make_unique<DelayTimingControls>(processor, slot, *delayTiming);
             addAndMakeVisible(*timing);
         }
+        if (effectOf(slot) == Effect::equalizer || effectOf(slot) == Effect::highPass || effectOf(slot) == Effect::lowPass
+            || effectOf(slot) == Effect::wah || effectOf(slot) == Effect::autoWah || effectOf(slot) == Effect::envelopeFilter
+            || effectOf(slot) == Effect::resonantFilter || effectOf(slot) == Effect::acousticSimulator)
+            response = std::make_unique<EqResponse>(processor, slot);
+        else if (effectOf(slot) == Effect::graphicEq)
+            response = std::make_unique<EqResponse>(processor, slot, GraphicEqualizer::bands, GraphicEqualizer::q,
+                                                    EqResponse::Axis { 45.0, 10000.0, -24, 24 });
+        else if (effectOf(slot) == Effect::tenBandEq)
+            response = std::make_unique<EqResponse>(processor, slot, TenBandEqualizer::bands, TenBandEqualizer::q,
+                                                    EqResponse::Axis { 22.0, 20000.0, -30, 30 });
+        if (response != nullptr)
+            addAndMakeVisible(*response);
         const auto controls = effectControls[effect];
         const auto addNumeric = [this, slot](Param param)
         {
@@ -231,20 +265,20 @@ public:
             addChildComponent(*field);
             numeric[i] = std::move(field);
         };
-        if (effectOf(slot) == Effect::amp)
+        if (isAmp)
             for (const auto param : { Param::namInput, Param::namOutput })
                 addNumeric(param);
         for (auto i = index(controls.first); i <= index(controls.last); ++i)
         {
-            auto control = std::make_unique<Knob>(parameters[i]);
+            auto control = std::make_unique<StudioControl>(parameters[i], layout.controls[i].style());
             const auto id = Processor::parameterId(slot, static_cast<Param>(i));
             addChildComponent(control->title);
             addChildComponent(control->slider);
             control->attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
                 processor.automation(), id, control->slider);
-            knobs[i] = std::move(control);
+            mountedControls[i] = std::move(control);
             addNumeric(static_cast<Param>(i));
-            ++knobCount;
+            ++controlCount;
         }
         refresh();
     }
@@ -260,17 +294,18 @@ public:
     {
         if (timing != nullptr)
             timing->refresh();
-        if (capture.isVisible())
+        if (assetButton.isVisible())
         {
             const auto [message, custom] = processor.assetStatus(deviceSlot);
-            if (captureStatus.getText() != message)
+            if (assetStatus.getText() != message)
             {
-                captureStatus.setText(message, juce::dontSendNotification);
-                captureStatus.setTooltip(message);
+                assetStatus.setText(message, juce::dontSendNotification);
+                assetStatus.setTooltip(message);
             }
-            if (usingCapture != custom)
+            const auto showCaptureTrims = custom && effectOf(deviceSlot) == Effect::amp;
+            if (usingCapture != showCaptureTrims)
             {
-                usingCapture = custom;
+                usingCapture = showCaptureTrims;
                 resized();
                 repaint();
             }
@@ -282,15 +317,24 @@ public:
             enable.setButtonText(active ? "Enabled" : "Bypassed");
             repaint();
         }
-        for (std::size_t i = 0; i < knobs.size(); ++i)
+        if (response != nullptr)
+            response->update(processor.displaySampleRate(), enabled);
+        for (std::size_t i = 0; i < mountedControls.size(); ++i)
         {
-            if (numeric[i] != nullptr && numeric[i]->isVisible())
+            if (numeric[i] == nullptr)
+                continue;
+            const auto available = response == nullptr || response->available(static_cast<Param>(i));
+            numeric[i]->setEnabled(available);
+            if (numeric[i]->isVisible())
                 numeric[i]->refresh();
-            if (knobs[i] != nullptr && physical())
+            if (mountedControls[i] != nullptr && physical())
             {
-                auto& slider = knobs[i]->slider;
-                slider.setAlpha(enabled ? 1.0f : 0.55f);
-                slider.setTooltip(String(parameters[i].name) + " · " + slider.getTextFromValue(slider.getValue()));
+                auto& slider = mountedControls[i]->slider;
+                slider.setEnabled(available);
+                slider.setAlpha(enabled && available ? 1.0f : 0.55f);
+                slider.setTooltip(String(parameters[i].name) + (available
+                    ? " · " + slider.getTextFromValue(slider.getValue())
+                    : " · Unavailable at the current sample rate"));
             }
         }
     }
@@ -303,7 +347,7 @@ public:
         title.removeFromRight(101);
         if (timing != nullptr)
             title.removeFromRight(timing->preferredWidth() + 6);
-        if (capture.isVisible())
+        if (assetButton.isVisible())
             title = title.removeFromLeft(128);
         drawText(graphics, name, title, 19.0f, foreground, juce::Justification::centredLeft, true);
 
@@ -341,20 +385,30 @@ public:
             toolbar.removeFromRight(6);
             timing->setBounds(toolbar.removeFromRight(timing->preferredWidth()));
         }
-        if (capture.isVisible())
+        if (assetButton.isVisible())
         {
             toolbar.removeFromRight(6);
-            capture.setBounds(toolbar.removeFromRight(72).withSizeKeepingCentre(72, 30));
+            const auto buttonWidth = effectOf(deviceSlot) == Effect::amp ? 72 : 42;
+            assetButton.setBounds(toolbar.removeFromRight(buttonWidth).withSizeKeepingCentre(buttonWidth, 30));
             toolbar.removeFromLeft(132);
-            captureStatus.setBounds(toolbar.reduced(3, 0));
+            assetStatus.setBounds(toolbar.reduced(3, 0));
         }
         auto shelf = (precision || !physical()) ? area.removeFromBottom(isCompact() ? 58 : 65) : Rectangle<int>();
         stage = area;
+        auto hardwareBounds = stage;
+        if (response != nullptr)
+        {
+            hardwareBounds = stage.withSizeKeepingCentre(std::min(stage.getWidth(), stage.getHeight() * 2 + 160),
+                                                         stage.getHeight());
+            auto plotBounds = hardwareBounds.removeFromRight(std::min(360, hardwareBounds.getWidth() * 44 / 100));
+            plotBounds = plotBounds.reduced(9, 14);
+            response->setBounds(plotBounds.withSizeKeepingCentre(plotBounds.getWidth(), std::min(226, plotBounds.getHeight())));
+        }
 
         const auto& art = physical() ? panelArt : assembled;
         const auto insetX = static_cast<float>(std::clamp(stage.getWidth() / 80, 3, 16));
         const auto insetY = static_cast<float>(std::clamp(stage.getHeight() / 65, 2, 8));
-        imageBounds = stage.toFloat().reduced(insetX, 0.0f).withTrimmedTop(insetY);
+        imageBounds = hardwareBounds.toFloat().reduced(insetX, 0.0f).withTrimmedTop(insetY);
         if (art.isValid())
         {
             const auto dimensions = art.getBounds().toFloat();
@@ -366,9 +420,9 @@ public:
         if (footswitch.isVisible())
             footswitch.setBounds(layout.footswitch.bounds(imageBounds).toNearestInt().expanded(4));
 
-        const auto controlCount = usingCapture ? 2 : knobCount;
-        const auto width = std::min(104, shelf.getWidth() / controlCount);
-        shelf = shelf.withSizeKeepingCentre(width * controlCount, shelf.getHeight());
+        const auto visibleControls = usingCapture ? 2 : controlCount;
+        const auto width = std::min(104, shelf.getWidth() / visibleControls);
+        shelf = shelf.withSizeKeepingCentre(width * visibleControls, shelf.getHeight());
         for (const auto param : { Param::namInput, Param::namOutput })
             if (auto* field = numeric[index(param)].get())
             {
@@ -376,12 +430,12 @@ public:
                 if (usingCapture)
                     field->setBounds(shelf.removeFromLeft(width));
             }
-        for (std::size_t i = 0; i < knobs.size(); ++i)
+        for (std::size_t i = 0; i < mountedControls.size(); ++i)
         {
-            auto& control = knobs[i];
+            auto& control = mountedControls[i];
             if (control == nullptr)
                 continue;
-            const auto anchor = layout.knobs[i];
+            const auto anchor = layout.controls[i];
             const auto mounted = physical() && anchor.valid();
             control->show(mounted);
             if (mounted)
@@ -405,16 +459,17 @@ private:
     PanelLayout layout;
     juce::Image assembled, panelArt;
     juce::TextButton enable { "Enabled" };
-    juce::TextButton capture { "Capture" };
-    juce::Label captureStatus;
+    juce::TextButton assetButton;
+    juce::Label assetStatus;
     PhysicalSwitch footswitch;
     std::unique_ptr<DelayTimingControls> timing;
-    std::array<std::unique_ptr<Knob>, parameterCount> knobs;
+    std::unique_ptr<EqResponse> response;
+    std::array<std::unique_ptr<StudioControl>, parameterCount> mountedControls;
     std::array<std::unique_ptr<NumericField>, parameterCount> numeric;
     std::unique_ptr<ButtonAttachment> enableLink, footswitchLink;
     Rectangle<int> stage;
     Rectangle<float> imageBounds;
-    int knobCount = 0;
+    int controlCount = 0;
     bool precision = false, active = true, usingCapture = false;
 };
 

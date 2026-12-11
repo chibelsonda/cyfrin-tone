@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 
 namespace cyfrin
 {
@@ -285,16 +286,16 @@ private:
 
     void showAssetMenu(Slot slot, juce::Component& target)
     {
-        const auto isCabinet = effectOf(slot) == Effect::cabinet;
+        const auto isCapture = effectOf(slot) == Effect::amp;
         const juce::Component::SafePointer<Studio> safe(this);
         juce::PopupMenu menu;
         menu.setLookAndFeel(&look);
-        menu.addItem(isCabinet ? "Load cabinet IR" : "Load NAM capture", [safe, slot]
+        menu.addItem(assetLoadTitle(slot), [safe, slot]
         {
             if (safe != nullptr)
                 safe->chooseAsset(slot);
         });
-        menu.addItem(isCabinet ? "Use factory IR" : "Use circuit model", [safe, slot]
+        menu.addItem(isCapture ? "Use circuit model" : "Use factory IR", [safe, slot]
         {
             if (safe != nullptr)
                 safe->processor.requestAsset(slot, {});
@@ -302,13 +303,23 @@ private:
         menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&target).withDeletionCheck(*this));
     }
 
+    static const char* assetLoadTitle(Slot slot) noexcept
+    {
+        switch (effectOf(slot))
+        {
+            case Effect::amp: return "Load NAM capture";
+            case Effect::cabinet: return "Load cabinet IR";
+            default: return "Load reverb IR";
+        }
+    }
+
     void chooseAsset(Slot slot)
     {
         if (chooserOpen)
             return;
-        const auto isCabinet = effectOf(slot) == Effect::cabinet;
-        chooser = std::make_unique<juce::FileChooser>(isCabinet ? "Load cabinet IR" : "Load NAM capture",
-            juce::File::getSpecialLocation(juce::File::userDocumentsDirectory), isCabinet ? "*.wav;*.wave" : "*.nam",
+        const auto isCapture = effectOf(slot) == Effect::amp;
+        chooser = std::make_unique<juce::FileChooser>(assetLoadTitle(slot),
+            juce::File::getSpecialLocation(juce::File::userDocumentsDirectory), isCapture ? "*.nam" : "*.wav;*.wave",
             true, false, this);
         chooserOpen = true;
         const juce::Component::SafePointer<Studio> safe(this);
@@ -453,7 +464,7 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
     juce::File effectPresetDirectory;
     String displayedPreset;
-    SlotMask displayedModules = ~SlotMask {};
+    std::optional<SlotMask> displayedModules;
     Slot selectedEffect = Slot::count, selectedHardware = Slot::count;
     int normalTitleBarHeight = 0;
     bool chooserOpen = false;

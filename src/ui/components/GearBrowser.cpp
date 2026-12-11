@@ -84,7 +84,7 @@ void GearBrowser::refreshCards()
         const auto matchesType = chosenType == 1 || chosenType == static_cast<int>(index(category)) + 2;
         const auto matches = filter == Filter::all || (filter == Filter::amps && category == DeviceCategory::amps)
                                                    || (filter == Filter::pedals && isPedalCategory(category) && matchesType);
-        const auto installed = (included & slotBit(slot)) != 0;
+        const auto installed = included.test(index(slot));
         tile->setInstalled(installed);
         tile->setVisible(matches && (installed || !isDuplicate(slot)));
     }
