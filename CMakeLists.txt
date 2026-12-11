@@ -1,0 +1,146 @@
+cmake_minimum_required(VERSION 3.22)
+project(CyfrinTone VERSION 0.1.0 LANGUAGES C CXX)
+
+option(CYFRIN_BUILD_DESKTOP "Build native JUCE standalone and plug-in formats" ON)
+option(CYFRIN_ENABLE_NAM "Enable bounded LSTM support through Neural Amp Modeler Core" ${CYFRIN_BUILD_DESKTOP})
+set(CYFRIN_NAM_SOURCE "" CACHE PATH "Local checkout of Neural Amp Modeler Core v0.5.4")
+option(CYFRIN_ENABLE_JACK "Enable the optional JACK backend on Linux when headers are available" ON)
+option(CYFRIN_SANITIZE "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+set(CYFRIN_JUCE_SOURCE "" CACHE PATH "Local checkout of JUCE 8.0.12")
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+if(CYFRIN_SANITIZE AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=address,undefined)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        add_link_options(-no-pie)
+    endif()
+endif()
+
+add_library(cyfrin_core STATIC
+    src/core/Convolver.cpp
+    src/core/Effects.cpp
+    src/core/Engine.cpp
+    src/core/NamModel.cpp
+    src/core/Preset.cpp
+    src/core/Wave.cpp)
+target_include_directories(cyfrin_core PUBLIC src)
+set_target_properties(cyfrin_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+if(MSVC)
+    target_compile_options(cyfrin_core PRIVATE /W4 /permissive-)
+else()
+    target_compile_options(cyfrin_core PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+endif()
+
+add_executable(cyfrin-render tools/audio-analysis/Render.cpp)
+target_link_libraries(cyfrin-render PRIVATE cyfrin_core)
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(cyfrin-dsp-tests tests/DspTests.cpp)
+    target_link_libraries(cyfrin-dsp-tests PRIVATE cyfrin_core)
+    add_test(NAME dsp COMMAND cyfrin-dsp-tests)
+endif()
+
+target_compile_definitions(cyfrin_core PRIVATE CYFRIN_ENABLE_NAM=$<BOOL:${CYFRIN_ENABLE_NAM}>)
+if(CYFRIN_ENABLE_NAM)
+    find_package(Eigen3 3.4 REQUIRED NO_MODULE)
+    find_package(nlohmann_json 3.11 REQUIRED)
+    get_target_property(json_includes nlohmann_json::nlohmann_json INTERFACE_INCLUDE_DIRECTORIES)
+    find_path(CYFRIN_NAM_JSON_INCLUDE json.hpp HINTS ${json_includes} PATH_SUFFIXES nlohmann REQUIRED)
+    if(NOT CYFRIN_NAM_SOURCE)
+        include(FetchContent)
+        FetchContent_Declare(nam
+            URL https://codeload.github.com/sdatkinson/NeuralAmpModelerCore/tar.gz/refs/tags/v0.5.4
+            URL_HASH SHA256=3fd9d82851660fab3f12f3baceb94ec5ed017ff5a85ca6e66a9f6b0a81332c3f
+            SOURCE_SUBDIR cyfrin-overlay
+            DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+        FetchContent_MakeAvailable(nam)
+        set(CYFRIN_NAM_SOURCE "${nam_SOURCE_DIR}")
+    endif()
+    include(cmake/PrepareNam.cmake)
+    cyfrin_prepare_nam("${CYFRIN_NAM_SOURCE}" nam_realtime)
+    add_library(cyfrin_nam STATIC
+        "${nam_realtime}/NAM/activations.cpp"
+        "${nam_realtime}/NAM/dsp.cpp"
+        "${nam_realtime}/NAM/lstm.cpp")
+    set_target_properties(cyfrin_nam PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    target_include_directories(cyfrin_nam SYSTEM PUBLIC "${nam_realtime}" "${CYFRIN_NAM_JSON_INCLUDE}")
+    target_compile_definitions(cyfrin_nam PUBLIC NAM_SAMPLE_FLOAT $<$<CONFIG:Debug>:EIGEN_RUNTIME_NO_MALLOC>)
+    target_link_libraries(cyfrin_nam PUBLIC Eigen3::Eigen nlohmann_json::nlohmann_json)
+    target_link_libraries(cyfrin_core PRIVATE cyfrin_nam)
+endif()
+
+if(CYFRIN_BUILD_DESKTOP)
+    if(CYFRIN_JUCE_SOURCE)
+        add_subdirectory("${CYFRIN_JUCE_SOURCE}" "${CMAKE_BINARY_DIR}/juce")
+    else()
+        include(FetchContent)
+        FetchContent_Declare(juce
+            URL https://codeload.github.com/juce-framework/JUCE/tar.gz/refs/tags/8.0.12
+            URL_HASH SHA256=dec1a8baee5aaec4502b717a421b850e257ab7e9c2efd03766185ec1957cf102
+            DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+        FetchContent_MakeAvailable(juce)
+    endif()
+
+    set(formats Standalone VST3)
+    if(APPLE)
+        list(APPEND formats AU)
+    elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        list(APPEND formats LV2)
+    endif()
+    juce_add_plugin(CyfrinTone
+        COMPANY_NAME "Cyfrin"
+        BUNDLE_ID com.cyfrin.tone
+        PLUGIN_MANUFACTURER_CODE Cyfr
+        PLUGIN_CODE CTne
+        PRODUCT_NAME "Cyfrin Tone"
+        IS_SYNTH FALSE
+        NEEDS_MIDI_INPUT TRUE
+        LV2URI "urn:cyfrin:tone"
+        FORMATS ${formats})
+    juce_add_binary_data(CyfrinHardware SOURCES
+        assets/hardware/amp.png assets/hardware/amp_panel.png
+        assets/hardware/drive.png assets/hardware/drive_panel.png
+        assets/hardware/knob.png assets/hardware/manifest.json)
+    set_target_properties(CyfrinHardware PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    target_sources(CyfrinTone PRIVATE src/juce/Processor.cpp src/juce/Editor.cpp)
+    target_compile_definitions(CyfrinTone PUBLIC
+        JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CYFRIN_ENABLE_JACK)
+        find_path(CYFRIN_JACK_INCLUDE jack/jack.h)
+        if(CYFRIN_JACK_INCLUDE)
+            target_include_directories(CyfrinTone SYSTEM PRIVATE "${CYFRIN_JACK_INCLUDE}")
+            target_compile_definitions(CyfrinTone PRIVATE JUCE_JACK=1)
+        endif()
+    endif()
+    target_link_libraries(CyfrinTone PRIVATE
+        cyfrin_core CyfrinHardware juce::juce_audio_utils juce::juce_dsp
+        PUBLIC juce::juce_recommended_config_flags)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        target_sources(CyfrinTone_Standalone PRIVATE src/juce/Standalone.cpp)
+        target_compile_definitions(CyfrinTone_Standalone PRIVATE JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1)
+    endif()
+    set(artefacts "${CMAKE_CURRENT_BINARY_DIR}/CyfrinTone_artefacts/$<CONFIG>")
+    install(FILES THIRD_PARTY_LICENSES.md DESTINATION share/doc/cyfrin-tone COMPONENT CyfrinRuntime)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        install(TARGETS CyfrinTone_Standalone RUNTIME DESTINATION bin COMPONENT CyfrinRuntime)
+        install(DIRECTORY "${artefacts}/VST3/Cyfrin Tone.vst3" DESTINATION lib/vst3 COMPONENT CyfrinRuntime)
+        install(DIRECTORY "${artefacts}/LV2/Cyfrin Tone.lv2" DESTINATION lib/lv2 COMPONENT CyfrinRuntime)
+        set(CPACK_GENERATOR "TGZ")
+    elseif(APPLE)
+        install(TARGETS CyfrinTone_Standalone BUNDLE DESTINATION . COMPONENT CyfrinRuntime)
+        install(DIRECTORY "${artefacts}/VST3/Cyfrin Tone.vst3" DESTINATION Plug-Ins/VST3 COMPONENT CyfrinRuntime)
+        install(DIRECTORY "${artefacts}/AU/Cyfrin Tone.component" DESTINATION Plug-Ins/Components COMPONENT CyfrinRuntime)
+        set(CPACK_GENERATOR "DragNDrop")
+    elseif(WIN32)
+        install(TARGETS CyfrinTone_Standalone RUNTIME DESTINATION . COMPONENT CyfrinRuntime)
+        install(DIRECTORY "${artefacts}/VST3/Cyfrin Tone.vst3" DESTINATION Plug-Ins/VST3 COMPONENT CyfrinRuntime)
+        set(CPACK_GENERATOR "ZIP")
+    endif()
+    set(CPACK_PACKAGE_NAME "cyfrin-tone")
+    set(CPACK_INSTALL_CMAKE_PROJECTS "${CMAKE_CURRENT_BINARY_DIR};CyfrinTone;CyfrinRuntime;/")
+    include(CPack)
+endif()

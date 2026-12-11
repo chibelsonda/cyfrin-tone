@@ -1,0 +1,15 @@
+# Third-party licenses
+
+| Component | Inventory |
+| --- | --- |
+| JUCE 8.0.12 | Dual-licensed under AGPLv3 and commercial terms. [Upstream project and license](https://github.com/juce-framework/JUCE/tree/8.0.12) |
+| Steinberg VST3 SDK bundled in JUCE | JUCE 8.0.12 includes the MIT-licensed VST3 SDK series introduced in JUCE 8.0.11. [JUCE change list](https://github.com/juce-framework/JUCE/blob/8.0.12/CHANGE_LIST.md) |
+| LV2 support and related libraries | Bundled via JUCE. Notice coverage follows the bundled source directories. [JUCE LV2 SDK directory](https://github.com/juce-framework/JUCE/tree/8.0.12/modules/juce_audio_processors_headless/format_types/LV2_SDK) |
+| Neural Amp Modeler Core v0.5.4 | MIT. Cyfrin Tone uses the LSTM engine with a local build-time real-time adaptation. [Pinned NAM source](https://github.com/sdatkinson/NeuralAmpModelerCore/tree/v0.5.4) |
+| Eigen | MPL-2.0 for the headers used by the NAM build. [Eigen licensing](https://libeigen.gitlab.io/eigen/docs-nightly/TopicLicensing.html) |
+| nlohmann/json | MIT. [Upstream license](https://github.com/nlohmann/json/blob/v3.11.3/LICENSE.MIT) |
+| Blender | Build-time rendering software. Original geometry, materials and artwork are generated from the project script. [Blender licensing](https://www.blender.org/about/license/) |
+| FreePats FSBS Electric Guitar Direct | CC0 1.0. The example and regression fixture arrange several direct samples from the bridge pickup edition. [Original sample library and license](https://freepats.zenvoid.org/ElectricGuitar/clean-electric-guitar.html#fsbs-electric-guitar-direct) |
+| pluginval 1.0.4 | Development tool only. [Upstream license](https://github.com/Tracktion/pluginval/blob/v1.0.4/LICENSE.md) |
+
+The factory cabinet response is synthesized in this codebase. No third-party model capture is bundled. The host supplies system fonts. Release distribution requires a project license decision and verification of all required notices, including the full license texts.

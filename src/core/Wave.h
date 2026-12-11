@@ -1,0 +1,18 @@
+#pragma once
+
+#include <cstddef>
+#include <filesystem>
+#include <vector>
+
+namespace cyfrin
+{
+struct Wave
+{
+    unsigned rate = 48000;
+    std::vector<float> left, right;
+};
+
+Wave readWave(const std::filesystem::path& path, std::size_t maximumFrames, std::size_t maximumBytes);
+void writeWave(const std::filesystem::path& path, const Wave& audio);
+std::vector<float> prepareImpulse(const Wave& source, double targetRate);
+} // namespace cyfrin
