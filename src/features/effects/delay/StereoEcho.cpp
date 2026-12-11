@@ -1,5 +1,7 @@
 #include "features/effects/delay/StereoEcho.h"
 
+#include "features/effects/delay/DelayTiming.h"
+
 #include <cmath>
 
 namespace cyfrin
@@ -19,10 +21,7 @@ void StereoEcho::prepare(double sampleRate)
 }
 void StereoEcho::configure(const Values& values, double bpm, bool immediate) noexcept
 {
-    constexpr std::array<float, 4> divisions { 1, 0.5f, 0.75f, 1.0f / 3.0f };
-    const auto division = static_cast<std::size_t>(std::lround(param(values, Param::delayDivision)));
-    const auto milliseconds = param(values, Param::delaySync) > 0.5f
-        ? static_cast<float>(60000.0 / bpm) * divisions[division] : param(values, Param::delayTime);
+    const auto milliseconds = delayMilliseconds(values, stereoEchoTiming, bpm);
     update(time, milliseconds * 0.001f * static_cast<float>(rate), immediate);
     update(feedback, param(values, Param::delayFeedback) * 0.01f, immediate);
     update(mix, param(values, Param::delayMix) * 0.01f, immediate);

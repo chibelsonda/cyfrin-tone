@@ -43,7 +43,11 @@ inline constexpr std::array<StudioDevice, effectCount> studioDevices {{
       "Stereo harmonic tremolo", "Harmonic tremolo" },
     { Effect::vibrato, DeviceCategory::modulation, "vibrato", "Parallax", "Stereo pitch vibrato", "Stereo vibrato" },
     { Effect::rotary, DeviceCategory::modulation, "rotary", "Turntide", "Rotary speaker", "Rotary speaker" },
-    { Effect::vibe, DeviceCategory::modulation, "vibe", "Aureole", "Optical phase modulation", "Optical vibe" }
+    { Effect::vibe, DeviceCategory::modulation, "vibe", "Aureole", "Optical phase modulation", "Optical vibe" },
+    { Effect::autoPan, DeviceCategory::modulation, "auto_pan", "Meridian", "Stereo auto-pan", "Stereo auto-pan" },
+    { Effect::bucketBrigade, DeviceCategory::delay, "bucket_brigade", "Driftwood", "Bucket-brigade delay", "Analog-style delay" },
+    { Effect::tapeEcho, DeviceCategory::delay, "tape_echo", "Windlass", "Stereo tape echo", "Tape echo" },
+    { Effect::pingPong, DeviceCategory::delay, "ping_pong", "Crosswind", "Ping-pong delay", "Ping-pong delay" }
 }};
 
 inline const StudioDevice& studioDevice(Slot slot)

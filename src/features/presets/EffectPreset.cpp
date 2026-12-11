@@ -1,5 +1,7 @@
 #include "features/presets/EffectPreset.h"
 
+#include "features/effects/delay/DelayTiming.h"
+
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
@@ -14,7 +16,7 @@ namespace
 constexpr std::string_view header = "CyfrinEffect 1";
 constexpr std::array<std::string_view, effectCount> effectIds {
     "gate", "compressor", "drive", "amp", "cabinet", "equalizer", "delay", "reverb", "chorus", "flanger", "phaser",
-    "tremolo", "harmonic_tremolo", "vibrato", "rotary", "vibe"
+    "tremolo", "harmonic_tremolo", "vibrato", "rotary", "vibe", "auto_pan", "bucket_brigade", "tape_echo", "ping_pong"
 };
 
 struct ParameterList
@@ -36,9 +38,12 @@ constexpr auto presetParameters = []
     auto& amp = lists[static_cast<std::size_t>(Effect::amp)];
     amp.add(Param::namInput);
     amp.add(Param::namOutput);
-    auto& delay = lists[static_cast<std::size_t>(Effect::delay)];
-    delay.add(Param::delaySync);
-    delay.add(Param::delayDivision);
+    for (std::size_t i = 0; i < lists.size(); ++i)
+        if (const auto timing = delayTimingFor(static_cast<Effect>(i)))
+        {
+            lists[i].add(timing->sync);
+            lists[i].add(timing->division);
+        }
     return lists;
 }();
 
@@ -55,9 +60,10 @@ std::string_view takeLine(std::string_view& text) noexcept
 bool validValue(Param id, float value) noexcept
 {
     const auto& parameter = parameters[index(id)];
+    const auto discrete = isDelayDivision(id) || id == Param::vibeMode || id == Param::pingPongStart;
     return std::isfinite(value) && value >= parameter.minimum && value <= parameter.maximum
         && (!parameter.toggle || value == 0.0f || value == 1.0f)
-        && ((id != Param::delayDivision && id != Param::vibeMode) || value == std::trunc(value));
+        && (!discrete || value == std::trunc(value));
 }
 } // namespace
 

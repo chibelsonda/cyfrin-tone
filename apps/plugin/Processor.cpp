@@ -1,5 +1,6 @@
 #include "apps/plugin/Processor.h"
 
+#include "features/effects/delay/DelayTiming.h"
 #include "features/presets/EffectPreset.h"
 #include "core/serialization/Wave.h"
 #include "ui/screens/Editor.h"
@@ -12,7 +13,7 @@ namespace cyfrin
 {
 namespace
 {
-constexpr int stateVersion = 13;
+constexpr int stateVersion = 17;
 constexpr int stateByteLimit = 64 * 1024;
 
 struct AssetKey { Slot slot; const char* attribute; };
@@ -112,6 +113,10 @@ StateLayout layoutForVersion(int version) noexcept
         case 10: return { harmonicTremoloSlotCount, index(Param::vibratoOn) };
         case 11: return { vibratoSlotCount, index(Param::rotaryOn) };
         case 12: return { rotarySlotCount, index(Param::vibeOn) };
+        case 13: return { vibeSlotCount, index(Param::autoPanOn) };
+        case 14: return { autoPanSlotCount, index(Param::bbdOn) };
+        case 15: return { bucketBrigadeSlotCount, index(Param::tapeOn) };
+        case 16: return { tapeEchoSlotCount, index(Param::pingPongOn) };
         default: return { slotCount, parameterCount };
     }
 }
@@ -195,12 +200,19 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameters(
         const auto& info = parameters[index(param)];
         if (info.toggle)
             layout.add(std::make_unique<juce::AudioParameterBool>(id, name, info.initial > 0.5f));
-        else if (param == Param::delayDivision)
-            layout.add(std::make_unique<juce::AudioParameterChoice>(id, name,
-                juce::StringArray { "Quarter", "Eighth", "Dotted eighth", "Eighth triplet" }, 0));
+        else if (isDelayDivision(param))
+        {
+            juce::StringArray choices;
+            for (const auto& division : delayDivisions)
+                choices.add(division.name);
+            layout.add(std::make_unique<juce::AudioParameterChoice>(id, name, choices, static_cast<int>(info.initial)));
+        }
         else if (param == Param::vibeMode)
             layout.add(std::make_unique<juce::AudioParameterChoice>(id, name,
                 juce::StringArray { "Chorus", "Vibrato" }, static_cast<int>(info.initial)));
+        else if (param == Param::pingPongStart)
+            layout.add(std::make_unique<juce::AudioParameterChoice>(id, name,
+                juce::StringArray { "Left", "Right" }, static_cast<int>(info.initial)));
         else
         {
             juce::NormalisableRange<float> range { info.minimum, info.maximum, info.step };
@@ -231,24 +243,29 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameters(
         if (supportsAsset(effect))
             addCopy(effect, param, 4);
     });
-    const auto addModulation = [&](Effect effect, int version)
+    const auto addEffect = [&](Effect effect, int version)
     {
-        const auto prefix = juce::String(effectNames[static_cast<std::size_t>(effect)]) + " ";
+        const auto position = static_cast<std::size_t>(effect);
+        const auto prefix = juce::String(effectNames[position]) + " ";
         forEachEffectParameter(effect, [&](Param param)
         {
             const auto& info = parameters[index(param)];
-            add(param, juce::ParameterID(info.id, version), prefix + (info.toggle ? "Enabled" : info.name));
+            add(param, juce::ParameterID(info.id, version), prefix + (param == effectSwitches[position] ? "Enabled" : info.name));
         });
         forEachEffectParameter(effect, [&](Param param) { addCopy(effect, param, version); });
     };
-    addModulation(Effect::chorus, 5);
-    addModulation(Effect::flanger, 6);
-    addModulation(Effect::phaser, 7);
-    addModulation(Effect::tremolo, 8);
-    addModulation(Effect::harmonicTremolo, 9);
-    addModulation(Effect::vibrato, 10);
-    addModulation(Effect::rotary, 11);
-    addModulation(Effect::vibe, 12);
+    addEffect(Effect::chorus, 5);
+    addEffect(Effect::flanger, 6);
+    addEffect(Effect::phaser, 7);
+    addEffect(Effect::tremolo, 8);
+    addEffect(Effect::harmonicTremolo, 9);
+    addEffect(Effect::vibrato, 10);
+    addEffect(Effect::rotary, 11);
+    addEffect(Effect::vibe, 12);
+    addEffect(Effect::autoPan, 13);
+    addEffect(Effect::bucketBrigade, 14);
+    addEffect(Effect::tapeEcho, 15);
+    addEffect(Effect::pingPong, 16);
     return layout;
 }
 

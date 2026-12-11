@@ -2,6 +2,7 @@
 
 #include "apps/plugin/Processor.h"
 #include "ui/hardware/StudioDevices.h"
+#include "ui/controls/DelayTimingControls.h"
 #include "ui/controls/StudioKnob.h"
 #include "ui/theme/StudioTheme.h"
 
@@ -216,6 +217,11 @@ public:
             addChildComponent(footswitch);
             footswitchLink = std::make_unique<ButtonAttachment>(processor.automation(), switchId, footswitch);
         }
+        if (const auto delayTiming = delayTimingFor(effectOf(slot)))
+        {
+            timing = std::make_unique<DelayTimingControls>(processor, slot, *delayTiming);
+            addAndMakeVisible(*timing);
+        }
         const auto controls = effectControls[effect];
         const auto addNumeric = [this, slot](Param param)
         {
@@ -252,6 +258,8 @@ public:
 
     void refresh()
     {
+        if (timing != nullptr)
+            timing->refresh();
         if (capture.isVisible())
         {
             const auto [message, custom] = processor.assetStatus(deviceSlot);
@@ -293,6 +301,8 @@ public:
         auto title = contentBounds().removeFromTop(headerHeight());
         title.removeFromLeft(5);
         title.removeFromRight(101);
+        if (timing != nullptr)
+            title.removeFromRight(timing->preferredWidth() + 6);
         if (capture.isVisible())
             title = title.removeFromLeft(128);
         drawText(graphics, name, title, 19.0f, foreground, juce::Justification::centredLeft, true);
@@ -326,6 +336,11 @@ public:
         auto area = contentBounds();
         auto toolbar = area.removeFromTop(headerHeight());
         enable.setBounds(toolbar.removeFromRight(92).withSizeKeepingCentre(92, 30));
+        if (timing != nullptr)
+        {
+            toolbar.removeFromRight(6);
+            timing->setBounds(toolbar.removeFromRight(timing->preferredWidth()));
+        }
         if (capture.isVisible())
         {
             toolbar.removeFromRight(6);
@@ -393,6 +408,7 @@ private:
     juce::TextButton capture { "Capture" };
     juce::Label captureStatus;
     PhysicalSwitch footswitch;
+    std::unique_ptr<DelayTimingControls> timing;
     std::array<std::unique_ptr<Knob>, parameterCount> knobs;
     std::array<std::unique_ptr<NumericField>, parameterCount> numeric;
     std::unique_ptr<ButtonAttachment> enableLink, footswitchLink;

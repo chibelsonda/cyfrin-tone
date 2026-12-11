@@ -94,12 +94,40 @@ const std::array<Parameter, parameterCount> parameters {{
     { "vibe_rate", "Rate", "Hz", 0.20f, 8, 1.60f, 0.01f },
     { "vibe_depth", "Depth", "%", 0, 100, 72, 1 },
     { "vibe_width", "Width", "%", 0, 100, 35, 1 },
-    { "vibe_mode", "Mode", "", 0, 1, 0, 1 }
+    { "vibe_mode", "Mode", "", 0, 1, 0, 1 },
+    { "auto_pan_on", "Stereo Auto-Pan", "", 0, 1, 0, 1, true },
+    { "auto_pan_rate", "Rate", "Hz", 0.10f, 12, 0.80f, 0.01f },
+    { "auto_pan_depth", "Depth", "%", 0, 100, 70, 1 },
+    { "auto_pan_shape", "Shape", "%", 0, 100, 0, 1 },
+    { "bbd_on", "Bucket-Brigade Delay", "", 0, 1, 0, 1, true },
+    { "bbd_time", "Time", "ms", 35, 720, 310, 1 },
+    { "bbd_feedback", "Feedback", "%", 0, 75, 33, 1 },
+    { "bbd_modulation", "Mod", "%", 0, 100, 18, 1 },
+    { "bbd_mix", "Mix", "%", 0, 100, 30, 1 },
+    { "bbd_sync", "Sync to tempo", "", 0, 1, 0, 1, true },
+    { "bbd_division", "Beat length", "", 0, 3, 0, 1 },
+    { "tape_on", "Tape Echo", "", 0, 1, 0, 1, true },
+    { "tape_time", "Time", "ms", 50, 900, 420, 1 },
+    { "tape_feedback", "Feedback", "%", 0, 75, 35, 1 },
+    { "tape_wow", "Wow", "%", 0, 100, 25, 1 },
+    { "tape_flutter", "Flutter", "%", 0, 100, 20, 1 },
+    { "tape_drive", "Drive", "%", 0, 100, 38, 1 },
+    { "tape_mix", "Mix", "%", 0, 100, 28, 1 },
+    { "tape_sync", "Sync to tempo", "", 0, 1, 0, 1, true },
+    { "tape_division", "Beat length", "", 0, 3, 0, 1 },
+    { "ping_pong_on", "Ping-Pong Delay", "", 0, 1, 0, 1, true },
+    { "ping_pong_time", "Time", "ms", 35, 1000, 365, 1 },
+    { "ping_pong_feedback", "Feedback", "%", 0, 78, 52, 1 },
+    { "ping_pong_start", "Start side", "", 0, 1, 0, 1 },
+    { "ping_pong_mix", "Mix", "%", 0, 100, 32, 1 },
+    { "ping_pong_sync", "Sync to tempo", "", 0, 1, 0, 1, true },
+    { "ping_pong_division", "Beat length", "", 0, 3, 0, 1 }
 }};
 
 const std::array<Param, effectCount> effectSwitches { Param::gateOn, Param::compOn, Param::driveOn, Param::ampOn,
     Param::cabOn, Param::eqOn, Param::delayOn, Param::reverbOn, Param::chorusOn, Param::flangerOn, Param::phaserOn,
-    Param::tremoloOn, Param::harmonicTremoloOn, Param::vibratoOn, Param::rotaryOn, Param::vibeOn };
+    Param::tremoloOn, Param::harmonicTremoloOn, Param::vibratoOn, Param::rotaryOn, Param::vibeOn, Param::autoPanOn,
+    Param::bbdOn, Param::tapeOn, Param::pingPongOn };
 
 Values defaults() noexcept
 {

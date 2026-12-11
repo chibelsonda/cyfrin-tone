@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <complex>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -73,6 +74,396 @@ void delayTiming()
         const auto left = i == 0 || i == 4800 ? 0.5f : 0.0f;
         const auto right = i == 0 || i == 5616 ? 0.5f : 0.0f;
         expect(std::abs(output[0] - left) < 0.001f && std::abs(output[1] - right) < 0.001f, "Stereo delay time is incorrect");
+    }
+}
+
+void bucketBrigadeDsp()
+{
+    using namespace cyfrin;
+    constexpr int sampleRate = 48000;
+    auto values = defaults();
+    values[index(Param::bbdTime)] = 100;
+    values[index(Param::bbdMix)] = 100;
+    values[index(Param::bbdModulation)] = 0;
+    values[index(Param::bbdFeedback)] = 0;
+    BucketBrigadeDelay delay;
+    const auto checkTap = [&](int onset, double bpm)
+    {
+        delay.prepare(sampleRate);
+        delay.configure(values, bpm, true);
+        for (int frame = 0; frame <= onset; ++frame)
+        {
+            const auto output = delay.process({ frame == 0 ? 0.1f : 0.0f, 0.0f });
+            expect(output[1] == 0, "Bucket-brigade delay mixed the stereo channels");
+            if (frame < onset - 1)
+                expect(output[0] == 0, "The bucket-brigade delay tap arrived early");
+            else if (frame == onset)
+                expect(output[0] > 0.0008f, "The bucket-brigade delay missed its tap");
+        }
+    };
+    checkTap(4800, 120);
+    values[index(Param::bbdSync)] = 1;
+    const std::array subdivisions { 24000, 12000, 18000, 8000 };
+    for (std::size_t i = 0; i < subdivisions.size(); ++i)
+    {
+        values[index(Param::bbdDivision)] = static_cast<float>(i);
+        checkTap(subdivisions[i], 120);
+    }
+    values[index(Param::bbdDivision)] = 0;
+    checkTap(96000, 30);
+
+    values[index(Param::bbdSync)] = 0;
+    values[index(Param::bbdFeedback)] = 60;
+    const auto repeatSpectrum = [&](int milliseconds)
+    {
+        delay.prepare(sampleRate);
+        values[index(Param::bbdTime)] = static_cast<float>(milliseconds);
+        delay.configure(values, 120, true);
+        const auto frames = milliseconds * sampleRate / 1000;
+        std::array<std::array<std::complex<double>, 2>, 2> repeats {};
+        constexpr std::array frequencies { 500.0, 4000.0 };
+        for (int frame = 0; frame < 3 * frames; ++frame)
+        {
+            const auto output = delay.process({ frame == 0 ? 0.05f : 0.0f, 0.0f });
+            if (frame < frames)
+                continue;
+            auto& repeat = repeats[frame / frames - 1];
+            for (std::size_t i = 0; i < frequencies.size(); ++i)
+            {
+                const auto phase = 2 * std::numbers::pi * frequencies[i] * (frame % frames) / sampleRate;
+                repeat[i] += static_cast<double>(output[0]) * std::polar(1.0, phase);
+            }
+        }
+        return std::array {
+            std::array { std::abs(repeats[0][0]), std::abs(repeats[0][1]) },
+            std::array { std::abs(repeats[1][0]), std::abs(repeats[1][1]) }
+        };
+    };
+    const auto shortDelay = repeatSpectrum(100);
+    const auto longDelay = repeatSpectrum(600);
+    expect(shortDelay[0][1] > 0.02 && longDelay[0][1] < 0.3 * shortDelay[0][1],
+           "A slower bucket-brigade clock did not narrow the first echo's bandwidth");
+    expect(longDelay[1][0] > 0.01 && longDelay[1][0] < longDelay[0][0]
+           && longDelay[1][1] / longDelay[1][0] < 0.3 * longDelay[0][1] / longDelay[0][0],
+           "Bucket-brigade feedback did not produce a decaying, progressively darker echo");
+
+    for (const auto rate : { 22050.0, 48000.0, 192000.0 })
+    {
+        delay.prepare(rate);
+        values[index(Param::bbdTime)] = 35;
+        values[index(Param::bbdFeedback)] = 75;
+        values[index(Param::bbdModulation)] = 100;
+        delay.configure(values, 120, true);
+        const auto block = static_cast<int>(rate / 10);
+        Stereo previous {};
+        double separation = 0;
+        for (int frame = 0; frame < 6 * block; ++frame)
+        {
+            if (frame == block || frame == block + block / 5 || frame == 3 * block)
+            {
+                values[index(Param::bbdTime)] = frame == block ? 720 : frame == 3 * block ? 35 : 80;
+                delay.configure(values, 120, false);
+            }
+            const auto tone = static_cast<float>(0.24 * std::sin(2 * std::numbers::pi * 310 * frame / rate));
+            const auto output = delay.process({ tone, tone });
+            for (std::size_t channel = 0; channel < output.size(); ++channel)
+                expect(std::isfinite(output[channel]) && std::abs(output[channel]) < 0.625f
+                       && std::abs(output[channel] - previous[channel]) < 0.08f,
+                       "A delay-time change created a discontinuity or unstable feedback");
+            separation += std::abs(output[0] - output[1]);
+            previous = output;
+        }
+        expect(separation > 5.0, "Delay modulation did not spread the echoes across the stereo field");
+    }
+}
+
+void bucketBrigadeRack()
+{
+    using namespace cyfrin;
+    SignalRouting routing;
+    routing.restore({ defaultRackOrder, 0 });
+    expect(routing.insert(Slot::bucketBrigade) && routing.insert(Slot::bucketBrigade2, Slot::bucketBrigade)
+           && routing.splitBefore(Slot::bucketBrigade) && routing.moveToSection(Slot::bucketBrigade2, ChainSection::branchB),
+           "The bucket-brigade delay copies could not occupy separate branches");
+    const auto chain = routing.audioChain();
+    const auto supported = slotMaskFor(bucketBrigadeSlotCount);
+    expect(SignalRouting::decodeMembership(std::to_string(chain.included), supported) == chain.included
+           && !SignalRouting::decodeMembership(std::to_string(chain.included), slotMaskFor(autoPanSlotCount))
+           && SignalRouting::decodeMembership("68719476735", supported) == supported
+           && !SignalRouting::decodeMembership("68719476736", supported), "The rack membership lost the delay slots");
+
+    auto main = defaults();
+    main[index(Param::output)] = 0;
+    main[index(Param::bbdOn)] = 1;
+    main[index(Param::bbdTime)] = 50;
+    main[index(Param::bbdMix)] = 100;
+    main[index(Param::bbdModulation)] = 0;
+    main[index(Param::bbdFeedback)] = 0;
+    auto copy = main;
+    copy[index(Param::bbdSync)] = 1;
+    copy[index(Param::bbdDivision)] = 1;
+    for (const auto blend : { 0.0f, 100.0f })
+    {
+        Engine engine;
+        engine.prepare(48000);
+        main[index(Param::branchBlend)] = blend;
+        std::array<float, 13000> signal {};
+        signal[0] = 0.1f;
+        engine.processRack(signal.data(), nullptr, signal.size(), chain.renderValues(main), chain.renderValues(copy, true),
+                           chain.order, 120, false, chain.renderSection());
+        const auto onset = Engine::latency + (blend == 0 ? 2400 : 12000);
+        expect(std::all_of(signal.begin(), signal.begin() + onset, [](float value) { return value == 0; })
+               && signal[onset] > 0.003f, "One delay copy inherited the other's timing");
+    }
+}
+
+void tapeEchoDsp()
+{
+    using namespace cyfrin;
+    constexpr int sampleRate = 48000;
+    constexpr int tap = 4800;
+    TapeEcho echo;
+    auto values = defaults();
+    values[index(Param::tapeTime)] = 100;
+    values[index(Param::tapeMix)] = 100;
+    values[index(Param::tapeWow)] = 0;
+    values[index(Param::tapeFlutter)] = 0;
+    values[index(Param::tapeFeedback)] = 0;
+    const auto firstRepeat = [&](float drive, float level)
+    {
+        echo.prepare(sampleRate);
+        values[index(Param::tapeDrive)] = drive;
+        echo.configure(values, 120, true);
+        float peak = 0;
+        double sum = 0;
+        for (int frame = 0; frame < 2 * tap; ++frame)
+        {
+            const auto output = echo.process({ frame == 0 ? level : 0.0f, 0 });
+            expect(output[1] == 0, "Tape echo mixed the stereo channels");
+            if (frame < tap)
+                expect(output[0] == 0, "Tape echo arrived before the selected time");
+            if (frame == tap)
+                peak = output[0];
+            sum += output[0];
+        }
+        expect(std::abs(sum) < 1.0e-5, "Tape playback did not filter DC out of the repeat");
+        return peak;
+    };
+    expect(firstRepeat(100, 0.9f) < 0.4f * firstRepeat(0, 0.9f)
+           && std::abs(firstRepeat(100, 0.005f) - firstRepeat(0, 0.005f)) < 1.0e-6f,
+           "Tape Drive did not compress loud repeats while keeping small-signal gain");
+
+    const auto checkTransport = [&](bool wow, double frequency, double depthMilliseconds, double width)
+    {
+        echo.prepare(sampleRate);
+        values[index(Param::tapeDrive)] = 0;
+        values[index(Param::tapeWow)] = wow ? 100.0f : 0.0f;
+        values[index(Param::tapeFlutter)] = wow ? 0.0f : 100.0f;
+        echo.configure(values, 120, true);
+        constexpr int spacing = 3000;
+        constexpr int window = 150;
+        std::array<std::pair<float, int>, 12> peaks {};
+        for (int frame = 0; frame < static_cast<int>(peaks.size()) * spacing + tap; ++frame)
+        {
+            const auto output = echo.process({ frame % spacing == 0 ? 0.15f : 0.0f, 0 });
+            if (frame < tap - window)
+                continue;
+            const auto pulse = (frame - tap + window) / spacing;
+            if (static_cast<std::size_t>(pulse) >= peaks.size() || std::abs(frame - tap - pulse * spacing) > window)
+                continue;
+            if (output[0] > peaks[pulse].first)
+                peaks[pulse] = { output[0], frame };
+        }
+        for (std::size_t pulse = 0; pulse < peaks.size(); ++pulse)
+        {
+            const auto [peak, frame] = peaks[pulse];
+            const auto angle = 2 * std::numbers::pi * frequency * frame / sampleRate - std::numbers::pi * width / 200;
+            const auto expected = static_cast<double>(spacing * pulse + tap)
+                                + sampleRate / 1000.0 * depthMilliseconds * std::sin(angle);
+            expect(peak > 0.025f && std::abs(frame - expected) < 2.0, "Tape transport modulation moved the wrong tap");
+        }
+    };
+    checkTransport(true, 0.58, 2.8, 15);
+    checkTransport(false, 8.3, 0.24, 40);
+
+    for (const auto rate : { 22050.0, 48000.0, 192000.0 })
+    {
+        echo.prepare(rate);
+        values[index(Param::tapeTime)] = 50;
+        values[index(Param::tapeFeedback)] = 75;
+        values[index(Param::tapeWow)] = 100;
+        values[index(Param::tapeFlutter)] = 100;
+        echo.configure(values, 120, true);
+        const auto block = static_cast<int>(rate / 10);
+        Stereo previous {};
+        double separation = 0;
+        for (int frame = 0; frame < 5 * block; ++frame)
+        {
+            if (frame == block || frame == block + block / 5 || frame == 3 * block)
+            {
+                values[index(Param::tapeTime)] = frame == block ? 900 : frame == 3 * block ? 50 : 120;
+                values[index(Param::tapeDrive)] = 100;
+                echo.configure(values, 120, false);
+            }
+            const auto tone = static_cast<float>(0.28 * std::sin(2 * std::numbers::pi * 250 * frame / rate));
+            const auto output = echo.process({ tone, tone });
+            for (std::size_t channel = 0; channel < output.size(); ++channel)
+                expect(std::isfinite(output[channel]) && std::abs(output[channel]) < 1.0f
+                       && std::abs(output[channel] - previous[channel]) < 0.07f,
+                       "Live tape delay changes produced a discontinuity or unstable feedback");
+            separation += std::abs(output[0] - output[1]);
+            previous = output;
+        }
+        expect(separation > 10, "Tape motion did not widen the stereo repeats");
+    }
+}
+
+void tapeEchoRack()
+{
+    using namespace cyfrin;
+    SignalRouting routing;
+    routing.restore({ defaultRackOrder, 0 });
+    expect(routing.insert(Slot::tapeEcho) && routing.insert(Slot::tapeEcho2, Slot::tapeEcho)
+           && routing.splitBefore(Slot::tapeEcho) && routing.moveToSection(Slot::tapeEcho2, ChainSection::branchB),
+           "Both tape echoes could not occupy separate branches");
+    const auto chain = routing.audioChain();
+    const auto membership = std::to_string(chain.included);
+    const auto supported = slotMaskFor(tapeEchoSlotCount);
+    expect(SignalRouting::decodeMembership(membership, supported) == chain.included
+           && !SignalRouting::decodeMembership(membership, slotMaskFor(bucketBrigadeSlotCount))
+           && SignalRouting::decodeMembership("274877906943", supported) == supported
+           && !SignalRouting::decodeMembership("274877906944", supported), "The rack membership lost a tape delay slot");
+
+    auto main = defaults();
+    main[index(Param::output)] = 0;
+    main[index(Param::tapeOn)] = 1;
+    main[index(Param::tapeTime)] = 75;
+    main[index(Param::tapeMix)] = 100;
+    main[index(Param::tapeWow)] = 0;
+    main[index(Param::tapeFlutter)] = 0;
+    main[index(Param::tapeFeedback)] = 0;
+    auto copy = main;
+    copy[index(Param::tapeSync)] = 1;
+    copy[index(Param::tapeDivision)] = 2;
+    for (const auto blend : { 0.0f, 100.0f })
+    {
+        Engine engine;
+        engine.prepare(48000);
+        main[index(Param::branchBlend)] = blend;
+        std::array<float, 18500> signal {};
+        signal[0] = 0.1f;
+        engine.processRack(signal.data(), nullptr, signal.size(), chain.renderValues(main), chain.renderValues(copy, true),
+                           chain.order, 120, false, chain.renderSection());
+        const auto onset = Engine::latency + (blend == 0 ? 3600 : 18000);
+        expect(std::all_of(signal.begin(), signal.begin() + onset, [](float value) { return value == 0; })
+               && signal[onset] > 0.04f, "The two tape echo slots did not retain separate clock settings");
+    }
+}
+
+void pingPongDsp()
+{
+    using namespace cyfrin;
+    constexpr int sampleRate = 48000;
+    constexpr int tap = 3840;
+    PingPongDelay delay;
+    auto values = defaults();
+    values[index(Param::pingPongTime)] = 80;
+    values[index(Param::pingPongFeedback)] = 60;
+    values[index(Param::pingPongMix)] = 100;
+    const auto repeatGain = 0.6f * lowpassCoefficient(6400, sampleRate);
+    for (const auto firstSide : { 0u, 1u })
+    {
+        delay.prepare(sampleRate);
+        values[index(Param::pingPongStart)] = static_cast<float>(firstSide);
+        delay.configure(values, 120, true);
+        for (int frame = 0; frame <= 5 * tap; ++frame)
+        {
+            const auto echo = delay.process(frame == 0 ? Stereo { 0.6f, 0.2f } : Stereo {});
+            if (frame < tap)
+                expect(echo == Stereo {}, "Ping-pong echo arrived before the selected time");
+            else if (frame % tap == 0)
+            {
+                const auto repeat = static_cast<unsigned>(frame / tap - 1);
+                const auto side = (firstSide + repeat) % 2;
+                const auto expected = 0.4f * std::pow(repeatGain, static_cast<float>(repeat));
+                expect(std::abs(echo[side] - expected) < 1.0e-6f && std::abs(echo[1 - side]) < 1.0e-6f,
+                       "Ping-pong repeats did not alternate from the selected starting side");
+            }
+        }
+    }
+
+    values[index(Param::pingPongMix)] = 0;
+    delay.configure(values, 120, true);
+    expect(delay.process({ -0.2f, 0.4f }) == Stereo { -0.2f, 0.4f }, "Ping-pong delay changed the dry stereo signal");
+
+    for (const auto rate : { 22050.0, 48000.0, 192000.0 })
+    {
+        delay.prepare(rate);
+        values[index(Param::pingPongTime)] = 35;
+        values[index(Param::pingPongFeedback)] = 78;
+        values[index(Param::pingPongStart)] = 0;
+        values[index(Param::pingPongMix)] = 100;
+        delay.configure(values, 120, true);
+        Stereo previous {};
+        const auto block = static_cast<int>(rate / 10);
+        for (int frame = 0; frame < block * 6; ++frame)
+        {
+            if (frame == block || frame == block + block / 5 || frame == 3 * block)
+            {
+                values[index(Param::pingPongTime)] = frame == block ? 1000 : frame == 3 * block ? 35 : 80;
+                values[index(Param::pingPongStart)] = frame == block ? 1.0f : 0.0f;
+                delay.configure(values, 120, false);
+            }
+            const auto sample = static_cast<float>(0.2 * std::sin(2 * std::numbers::pi * 255 * frame / rate));
+            const auto output = delay.process({ sample, sample });
+            for (std::size_t channel = 0; channel < output.size(); ++channel)
+                expect(std::isfinite(output[channel]) && std::abs(output[channel]) < 1.0f
+                       && std::abs(output[channel] - previous[channel]) < 0.08f,
+                       "Ping-pong timing or side automation created an unstable or discontinuous output");
+            previous = output;
+        }
+    }
+}
+
+void pingPongRack()
+{
+    using namespace cyfrin;
+    SignalRouting routing;
+    routing.restore({ defaultRackOrder, 0 });
+    expect(routing.insert(Slot::pingPong) && routing.insert(Slot::pingPong2, Slot::pingPong)
+           && routing.splitBefore(Slot::pingPong) && routing.moveToSection(Slot::pingPong2, ChainSection::branchB),
+           "Both ping-pong pedals could not occupy separate branches");
+    const auto chain = routing.audioChain();
+    const auto membership = std::to_string(chain.included);
+    expect(SignalRouting::decodeMembership(membership, allSlots) == chain.included
+           && !SignalRouting::decodeMembership(membership, slotMaskFor(tapeEchoSlotCount))
+           && SignalRouting::decodeMembership("1099511627775", allSlots) == allSlots
+           && !SignalRouting::decodeMembership("1099511627776", allSlots), "The rack membership lost a ping-pong slot");
+
+    auto main = defaults();
+    main[index(Param::output)] = 0;
+    main[index(Param::pingPongOn)] = 1;
+    main[index(Param::pingPongTime)] = 60;
+    main[index(Param::pingPongMix)] = 100;
+    auto copy = main;
+    copy[index(Param::pingPongSync)] = 1;
+    copy[index(Param::pingPongDivision)] = 1;
+    copy[index(Param::pingPongStart)] = 1;
+    for (const auto blend : { 0.0f, 100.0f })
+    {
+        Engine engine;
+        engine.prepare(48000);
+        main[index(Param::branchBlend)] = blend;
+        std::array<float, 12600> left {}, right {};
+        left[0] = right[0] = 0.2f;
+        engine.processRack(left.data(), right.data(), left.size(), chain.renderValues(main), chain.renderValues(copy, true),
+                           chain.order, 120, false, chain.renderSection());
+        const auto onset = Engine::latency + (blend == 0 ? 2880 : 12000);
+        const auto& first = blend == 0 ? left : right;
+        const auto& other = blend == 0 ? right : left;
+        expect(std::all_of(first.begin(), first.begin() + onset, [](float value) { return value == 0; })
+               && std::abs(first[onset] - 0.2f) < 1.0e-6f && other[onset] == 0,
+               "The two ping-pong slots did not retain separate times and starting sides");
     }
 }
 
@@ -682,6 +1073,221 @@ void rotaryDsp()
     }
 }
 
+void opticalVibeDsp()
+{
+    using namespace cyfrin;
+    constexpr double sampleRate = 48000;
+    auto values = defaults();
+    values[index(Param::vibeDepth)] = 0;
+    const auto energyRatio = [&](double frequency, float mode)
+    {
+        OpticalVibe vibe;
+        vibe.prepare(sampleRate);
+        values[index(Param::vibeMode)] = mode;
+        vibe.configure(values, true);
+        double dryEnergy = 0, wetEnergy = 0;
+        for (int i = 0; i < 9000; ++i)
+        {
+            const auto dry = static_cast<float>(0.2 * std::sin(2 * std::numbers::pi * frequency * i / sampleRate));
+            const auto wet = vibe.process({ dry, 0 });
+            expect(wet[1] == 0, "Optical vibe leaked between channels");
+            if (i > 4500)
+            {
+                dryEnergy += static_cast<double>(dry) * dry;
+                wetEnergy += static_cast<double>(wet[0]) * wet[0];
+            }
+        }
+        return wetEnergy / dryEnergy;
+    };
+    constexpr std::array notches { 189.0, 2009.0 };
+    for (const auto notch : notches)
+    {
+        expect(energyRatio(notch, 0) < 1.0e-5, "Chorus mode lost one of the unevenly spaced phase notches");
+        expect(std::abs(energyRatio(notch, 1) - 1.0) < 0.01, "Vibrato mode did not remove dry cancellation");
+    }
+    expect(energyRatio(620.0, 0) > 0.98, "Chorus mode suppressed the pass band between its notches");
+
+    for (const auto rate : { 22050.0, 48000.0, 192000.0 })
+    {
+        OpticalVibe vibe;
+        vibe.prepare(rate);
+        values[index(Param::vibeDepth)] = 40;
+        values[index(Param::vibeRate)] = 0.2f;
+        values[index(Param::vibeWidth)] = 0;
+        values[index(Param::vibeMode)] = 0;
+        vibe.configure(values, true);
+        Stereo previous {};
+        double difference = 0;
+        const auto frames = static_cast<int>(rate / 4);
+        for (int i = 0; i < frames; ++i)
+        {
+            if (i == frames / 3)
+            {
+                values[index(Param::vibeDepth)] = 100;
+                values[index(Param::vibeRate)] = 8;
+                values[index(Param::vibeWidth)] = 100;
+                values[index(Param::vibeMode)] = 1;
+                vibe.configure(values, false);
+            }
+            const auto tone = static_cast<float>(0.3 * std::sin(2 * std::numbers::pi * 420 * i / rate));
+            const auto wet = vibe.process({ tone, tone });
+            if (i < frames / 3)
+                expect(wet[0] == wet[1], "Zero Width spread the optical sweep across channels");
+            for (std::size_t channel = 0; channel < wet.size(); ++channel)
+                expect(std::isfinite(wet[channel]) && std::abs(wet[channel] - previous[channel]) < 0.06f,
+                       "Changing the optical vibe mode or speed caused a discontinuity");
+            difference += std::abs(wet[0] - wet[1]);
+            previous = wet;
+        }
+        expect(difference > 1.0, "The optical vibe Width control did not spread the sweep");
+    }
+}
+
+void opticalVibeRack()
+{
+    using namespace cyfrin;
+    SignalRouting routing;
+    routing.restore({ defaultRackOrder, 0 });
+    expect(routing.insert(Slot::vibe) && routing.insert(Slot::vibe2, Slot::vibe)
+           && routing.splitBefore(Slot::vibe) && routing.moveToSection(Slot::vibe2, ChainSection::branchB),
+           "Optical vibe copies could not be routed on separate branches");
+    const auto chain = routing.audioChain();
+    const auto membership = std::to_string(chain.included);
+    const auto supported = slotMaskFor(vibeSlotCount);
+    expect(SignalRouting::decodeMembership(membership, supported) == chain.included
+           && !SignalRouting::decodeMembership(membership, slotMaskFor(rotarySlotCount))
+           && SignalRouting::decodeMembership("4294967295", supported) == supported
+           && !SignalRouting::decodeMembership("4294967296", supported),
+           "The expanded membership mask lost slot 31 or accepted unsaved slots");
+
+    auto main = defaults();
+    main[index(Param::output)] = 0;
+    main[index(Param::vibeOn)] = 1;
+    main[index(Param::vibeDepth)] = 0;
+    auto copy = main;
+    copy[index(Param::vibeMode)] = 1;
+    for (const auto blend : { 0.0f, 100.0f })
+    {
+        Engine engine;
+        engine.prepare(48000);
+        main[index(Param::branchBlend)] = blend;
+        std::array<float, 8192> signal;
+        for (std::size_t i = 0; i < signal.size(); ++i)
+            signal[i] = static_cast<float>(0.2 * std::sin(2 * std::numbers::pi * 2009 * static_cast<double>(i) / 48000));
+        engine.processRack(signal.data(), nullptr, signal.size(), chain.renderValues(main), chain.renderValues(copy, true),
+                           chain.order, 120, false, chain.renderSection());
+        double energy = 0;
+        for (std::size_t i = signal.size() / 2; i < signal.size(); ++i)
+            energy += static_cast<double>(signal[i]) * signal[i];
+        expect(blend == 0 ? energy < 0.001 : energy > 80,
+               "The two optical vibe slots did not retain independent modes");
+    }
+}
+
+void autoPanDsp()
+{
+    using namespace cyfrin;
+    constexpr int period = 12000; // 4 Hz at 48 kHz.
+    constexpr float source = 0.3f;
+    auto values = defaults();
+    values[index(Param::autoPanRate)] = 4;
+    values[index(Param::autoPanDepth)] = 100;
+    for (const auto& [shape, position] : { std::pair { 0.0f, std::sqrt(0.5f) },
+                                          std::pair { 50.0f, 0.5f }, std::pair { 100.0f, 1.0f } })
+    {
+        StereoAutoPan panner;
+        panner.prepare(48000);
+        values[index(Param::autoPanShape)] = shape;
+        panner.configure(values, true);
+        for (int frame = 0; frame <= period; ++frame)
+        {
+            const auto output = panner.process({ source, source });
+            const auto power = output[0] * output[0] + output[1] * output[1];
+            expect(std::abs(power - 2 * source * source) < 1.0e-6f,
+                   "Panning changed the total power of a centered input");
+            if (frame == period / 8)
+                expect(std::abs(output[0] - source * std::sqrt(1.0f - position)) < 1.0e-5f,
+                       "Auto-pan Shape did not reach its expected landmark");
+            if (frame == period / 4)
+                expect(output[0] < 0.0001f && output[1] > 0.42f, "The sweep did not reach hard right");
+            if (frame == 3 * period / 4)
+                expect(output[1] < 0.0001f && output[0] > 0.42f, "The sweep did not reach hard left");
+            if (frame == period)
+                expect(std::abs(output[0] - source) < 1.0e-6f && std::abs(output[1] - source) < 1.0e-6f,
+                       "The sweep did not return to the center at the end of its period");
+        }
+    }
+
+    for (const auto rate : { 22050.0, 48000.0, 192000.0 })
+    {
+        StereoAutoPan panner;
+        panner.prepare(rate);
+        values[index(Param::autoPanRate)] = 0.1f;
+        values[index(Param::autoPanDepth)] = 0;
+        values[index(Param::autoPanShape)] = 0;
+        panner.configure(values, true);
+        expect(panner.process({ source, -0.1f }) == Stereo { source, -0.1f },
+               "Zero auto-pan Depth changed the stereo input");
+
+        values[index(Param::autoPanRate)] = 12;
+        values[index(Param::autoPanDepth)] = 100;
+        values[index(Param::autoPanShape)] = 100;
+        panner.configure(values, false);
+        auto previous = source;
+        for (int frame = 0; frame < static_cast<int>(rate / 4); ++frame)
+        {
+            const auto output = panner.process({ source, 0 });
+            expect(std::isfinite(output[0]) && output[1] == 0 && std::abs(output[0] - previous) < 0.02f,
+                   "Auto-pan automation produced a discontinuity or crossed channels");
+            previous = output[0];
+        }
+    }
+}
+
+void autoPanRack()
+{
+    using namespace cyfrin;
+    SignalRouting routing;
+    routing.restore({ defaultRackOrder, 0 });
+    expect(routing.insert(Slot::autoPan) && routing.insert(Slot::autoPan2, Slot::autoPan)
+           && routing.splitBefore(Slot::autoPan) && routing.moveToSection(Slot::autoPan2, ChainSection::branchB),
+           "Auto-pan instances could not be routed independently");
+    const auto chain = routing.audioChain();
+    const auto membership = std::to_string(chain.included);
+    const auto supported = slotMaskFor(autoPanSlotCount);
+    expect(SignalRouting::decodeMembership(membership, supported) == chain.included
+           && !SignalRouting::decodeMembership(membership, slotMaskFor(vibeSlotCount))
+           && SignalRouting::decodeMembership("17179869183", supported) == supported
+           && !SignalRouting::decodeMembership("17179869184", supported),
+           "Rack membership lost the new slots above bit 31");
+
+    auto main = defaults();
+    main[index(Param::output)] = 0;
+    main[index(Param::autoPanOn)] = 1;
+    main[index(Param::autoPanDepth)] = 0;
+    auto copy = main;
+    copy[index(Param::autoPanRate)] = 4;
+    copy[index(Param::autoPanDepth)] = 100;
+    copy[index(Param::autoPanShape)] = 100;
+    for (const auto blend : { 0.0f, 100.0f })
+    {
+        Engine engine;
+        engine.prepare(48000);
+        main[index(Param::branchBlend)] = blend;
+        std::array<float, 4800> left, right;
+        left.fill(0.3f);
+        right.fill(0.3f);
+        engine.processRack(left.data(), right.data(), left.size(), chain.renderValues(main), chain.renderValues(copy, true),
+                           chain.order, 120, false, chain.renderSection());
+        expect(std::all_of(right.begin(), right.begin() + Engine::latency, [](float sample) { return sample == 0; })
+               && right[Engine::latency] > 0.15f, "Auto-pan changed the rack latency");
+        if (blend == 0)
+            expect(left.back() == 0.3f && right.back() == 0.3f, "The copy changed the primary panner's Depth");
+        else
+            expect(left.back() < 0.001f && right.back() > 0.42f, "The auto-pan copy did not use its own settings");
+    }
+}
+
 void modulationRack(cyfrin::Effect effect, cyfrin::Param depth, cyfrin::Param mix,
                     std::size_t tap, std::size_t legacySlots)
 {
@@ -699,7 +1305,7 @@ void modulationRack(cyfrin::Effect effect, cyfrin::Param depth, cyfrin::Param mi
            "Saving the modulation pedal changed the branch layout or slot IDs");
     const auto modules = std::to_string(chain.included | studioEffects);
     expect(SignalRouting::decodeMembership(modules, allSlots) == (chain.included | studioEffects)
-           && !SignalRouting::decodeMembership(modules, (1u << legacySlots) - 1u),
+           && !SignalRouting::decodeMembership(modules, slotMaskFor(legacySlots)),
            "The membership mask did not distinguish the new slots from legacy state");
 
     auto main = defaults();
@@ -865,11 +1471,13 @@ void serialRoutingHistory()
     const cyfrin::Order original { Effect::gate, Effect::drive, Effect::compressor, Effect::amp,
                                    Effect::delay, Effect::cabinet, Effect::equalizer, Effect::reverb, Effect::chorus,
                                    Effect::flanger, Effect::phaser, Effect::tremolo, Effect::harmonicTremolo,
-                                   Effect::vibrato, Effect::rotary };
+                                   Effect::vibrato, Effect::rotary, Effect::vibe, Effect::autoPan,
+                                   Effect::bucketBrigade, Effect::tapeEcho, Effect::pingPong };
     const cyfrin::Order moved { Effect::gate, Effect::amp, Effect::compressor, Effect::cabinet,
                                 Effect::delay, Effect::drive, Effect::equalizer, Effect::reverb, Effect::chorus,
                                 Effect::flanger, Effect::phaser, Effect::tremolo, Effect::harmonicTremolo,
-                                Effect::vibrato, Effect::rotary };
+                                Effect::vibrato, Effect::rotary, Effect::vibe, Effect::autoPan,
+                                Effect::bucketBrigade, Effect::tapeEcho, Effect::pingPong };
     cyfrin::SignalRouting routing;
     routing.restore({ original, cyfrin::studioEffects });
     expect(!routing.move(Slot::drive, Slot::drive)
@@ -1157,8 +1765,8 @@ void dualRigSnapshots()
     expect(routing.audioChain() == parallel, "Audio did not receive the last routing edit");
 
     const auto encoded = SignalRouting::encodeRack(defaultRackOrder);
-    expect(SignalRouting::decodeRack(encoded) == defaultRackOrder && encoded.ends_with("mnopqrst"),
-           "Expanded rack encoding did not preserve the rotary slots");
+    expect(SignalRouting::decodeRack(encoded) == defaultRackOrder && encoded.ends_with("yzABCD"),
+           "Expanded rack encoding did not preserve the ping-pong delay slots");
     expect(SignalRouting::decodeRack(encoded.substr(0, chorusSlotCount), chorusSlotCount) == defaultRackOrder,
            "Version 6 rack order did not migrate with the flanger slots appended");
     expect(SignalRouting::decodeRack(encoded.substr(0, flangerSlotCount), flangerSlotCount) == defaultRackOrder,
@@ -1171,15 +1779,26 @@ void dualRigSnapshots()
            "Version 10 rack order did not migrate with the vibrato slots appended");
     expect(SignalRouting::decodeRack(encoded.substr(0, vibratoSlotCount), vibratoSlotCount) == defaultRackOrder,
            "Version 11 rack order did not migrate with the rotary slots appended");
+    expect(SignalRouting::decodeRack(encoded.substr(0, rotarySlotCount), rotarySlotCount) == defaultRackOrder,
+           "Version 12 rack order did not migrate with the optical vibe slots appended");
+    expect(SignalRouting::decodeRack(encoded.substr(0, vibeSlotCount), vibeSlotCount) == defaultRackOrder,
+           "Version 13 rack order did not migrate with the auto-pan slots appended");
+    expect(SignalRouting::decodeRack(encoded.substr(0, autoPanSlotCount), autoPanSlotCount) == defaultRackOrder,
+           "Version 14 rack order did not migrate with the bucket-brigade delay slots appended");
+    expect(SignalRouting::decodeRack(encoded.substr(0, bucketBrigadeSlotCount), bucketBrigadeSlotCount) == defaultRackOrder,
+           "Version 15 rack order did not migrate with the tape echo slots appended");
+    expect(SignalRouting::decodeRack(encoded.substr(0, tapeEchoSlotCount), tapeEchoSlotCount) == defaultRackOrder,
+           "Version 16 rack order did not migrate with the ping-pong delay slots appended");
     constexpr auto olderOrder = 0xDCBA9876543210ull;
     expect(SignalRouting::decodeLegacyRack(olderOrder, pedalCopySlotCount) == defaultRackOrder &&
            SignalRouting::decodeLegacyRack(0xFEDCBA9876543210ull, dualRigSlotCount) == defaultRackOrder &&
            ParallelSection::decode(0x221, 4) == ParallelSection { 1, 2, 2 } &&
+           ParallelSection::decode(0x841, 5) == ParallelSection { 1, 2, 2 } &&
            ParallelSection::decode(ParallelSection{ 0, slotCount, 0 }.encode()) == ParallelSection { 0, slotCount, 0 },
            "Legacy topology migration or the full-width branch encoding failed");
     expect(!SignalRouting::decodeRack(encoded.substr(0, slotCount - 1)) &&
            !SignalRouting::decodeRack(encoded.substr(0, slotCount - 1) + encoded.front()) &&
-           !SignalRouting::decodeRack(encoded.substr(0, slotCount - 1) + 'x') &&
+           !SignalRouting::decodeRack(encoded.substr(0, slotCount - 1) + '-') &&
            !SignalRouting::decodeRack("0123456789abcdefgi", chorusSlotCount), "Invalid expanded routes were accepted");
 }
 
@@ -1190,7 +1809,9 @@ void dualRigAudio()
         Slot::gate, Slot::compressor, Slot::drive, Slot::equalizer, Slot::delay, Slot::reverb,
         Slot::gate2, Slot::compressor2, Slot::drive2, Slot::equalizer2, Slot::delay2, Slot::reverb2,
         Slot::chorus, Slot::chorus2, Slot::flanger, Slot::flanger2, Slot::phaser, Slot::phaser2, Slot::tremolo, Slot::tremolo2,
-        Slot::harmonicTremolo, Slot::harmonicTremolo2, Slot::vibrato, Slot::vibrato2, Slot::rotary, Slot::rotary2 };
+        Slot::harmonicTremolo, Slot::harmonicTremolo2, Slot::vibrato, Slot::vibrato2, Slot::rotary, Slot::rotary2,
+        Slot::vibe, Slot::vibe2, Slot::autoPan, Slot::autoPan2, Slot::bucketBrigade, Slot::bucketBrigade2,
+        Slot::tapeEcho, Slot::tapeEcho2, Slot::pingPong, Slot::pingPong2 };
     const RackChain chain { order, slotBit(Slot::amp) | slotBit(Slot::cabinet) | slotBit(Slot::amp2) | slotBit(Slot::cabinet2),
                             { 0, 2, 2 } };
     expect(chain.valid(), "Dual-rig fixture did not create two complete branches");
@@ -1287,6 +1908,12 @@ void effectPresetFiles()
     const auto delay = cyfrin::effectPresetParameters(Effect::delay);
     expect(std::find(delay.begin(), delay.end(), Param::delayDivision) != delay.end(),
            "Delay preset omitted the tempo division");
+    const auto bbd = cyfrin::effectPresetParameters(Effect::bucketBrigade);
+    expect(std::find(bbd.begin(), bbd.end(), Param::bbdSync) != bbd.end()
+           && std::find(bbd.begin(), bbd.end(), Param::bbdDivision) != bbd.end(),
+           "Bucket-brigade preset omitted its tempo settings");
+    const auto tape = cyfrin::effectPresetParameters(Effect::tapeEcho);
+    expect(tape.size() == 8 && tape.back() == Param::tapeDivision, "Tape preset omitted a control or its beat length");
 
     constexpr std::string_view ember = "CyfrinEffect 1\r\ndrive\r\ndrive_tone=25\r\ndrive_level=-1.3\r\ndrive_gain=62";
     const auto imported = cyfrin::decodeEffectPreset(ember);
@@ -1301,7 +1928,11 @@ void effectPresetFiles()
         "CyfrinEffect 1\ndrive\ndrive_gain=nan\ndrive_tone=48\ndrive_level=0\n",
         "CyfrinEffect 1\ndrive\ndrive_gain=101\ndrive_tone=48\ndrive_level=0\n",
         "CyfrinEffect 1\ndrive\ndrive_gain=36x\ndrive_tone=48\ndrive_level=0\n",
-        "CyfrinEffect 1\ndrive\ndrive_gain=36\ndrive_tone=48\ndrive_level=0\noutput=-3\n" })
+        "CyfrinEffect 1\ndrive\ndrive_gain=36\ndrive_tone=48\ndrive_level=0\noutput=-3\n",
+        "CyfrinEffect 1\nvibe\nvibe_rate=1.6\nvibe_depth=72\nvibe_width=35\nvibe_mode=0.5\n",
+        "CyfrinEffect 1\nbucket_brigade\nbbd_time=310\nbbd_feedback=33\nbbd_modulation=18\nbbd_mix=30\nbbd_sync=1\nbbd_division=1.5\n",
+        "CyfrinEffect 1\nping_pong\nping_pong_time=365\nping_pong_feedback=52\nping_pong_start=0.5\n"
+        "ping_pong_mix=32\nping_pong_sync=0\nping_pong_division=0\n" })
         expect(!cyfrin::decodeEffectPreset(invalid), "Invalid module preset was accepted");
     expect(!cyfrin::decodeEffectPreset(std::string(cyfrin::effectPresetByteLimit + 1, 'x')),
            "Oversized effect preset was accepted");
@@ -1315,6 +1946,12 @@ int main()
         convolver();
         bypassAndMeters();
         delayTiming();
+        bucketBrigadeDsp();
+        bucketBrigadeRack();
+        tapeEchoDsp();
+        tapeEchoRack();
+        pingPongDsp();
+        pingPongRack();
         chorusDsp();
         flangerDsp();
         phaserDsp();
@@ -1325,6 +1962,10 @@ int main()
         vibratoDsp();
         vibratoRack();
         rotaryDsp();
+        opticalVibeDsp();
+        opticalVibeRack();
+        autoPanDsp();
+        autoPanRack();
         modulationRack(cyfrin::Effect::chorus, cyfrin::Param::chorusDepth, cyfrin::Param::chorusMix, 672, cyfrin::dualRigSlotCount);
         modulationRack(cyfrin::Effect::flanger, cyfrin::Param::flangerDepth, cyfrin::Param::flangerMix, 144, cyfrin::chorusSlotCount);
         modulationRack(cyfrin::Effect::phaser, cyfrin::Param::phaserDepth, cyfrin::Param::phaserMix, 0, cyfrin::flangerSlotCount);
@@ -1335,7 +1976,9 @@ int main()
             for (const auto effect : { cyfrin::Param::gateOn, cyfrin::Param::compOn, cyfrin::Param::eqOn,
                                        cyfrin::Param::delayOn, cyfrin::Param::reverbOn, cyfrin::Param::chorusOn,
                                        cyfrin::Param::flangerOn, cyfrin::Param::phaserOn, cyfrin::Param::tremoloOn,
-                                       cyfrin::Param::harmonicTremoloOn, cyfrin::Param::vibratoOn, cyfrin::Param::rotaryOn })
+                                       cyfrin::Param::harmonicTremoloOn, cyfrin::Param::vibratoOn,
+                                       cyfrin::Param::rotaryOn, cyfrin::Param::vibeOn, cyfrin::Param::autoPanOn,
+                                       cyfrin::Param::bbdOn, cyfrin::Param::tapeOn, cyfrin::Param::pingPongOn })
                 expect(studio.values[cyfrin::index(effect)] == 0, "Focused preset enabled an effect outside the studio");
             expect(studio.values[cyfrin::index(cyfrin::Param::ampOn)] == 1, "Focused preset bypassed the amplifier");
         }

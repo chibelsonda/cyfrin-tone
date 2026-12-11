@@ -52,6 +52,28 @@ Scroll to **Parallax** in **Gear → Pedals**. **Rate** sets how fast the pitch 
 
 Choose **Turntide** under **Gear → Pedals → Modulation**. **Rate** sets the horn speed, and the bass drum rotates at a lower speed. Both take time to accelerate when Rate increases. **Depth** controls pitch and volume movement, **Width** sets the stereo spread, and **Mix** blends the rotary output with the original signal.
 
+### Use Aureole optical vibe
+
+Choose **Aureole** under **Gear → Pedals → Modulation**. **Rate** sets the speed of the pulse, **Depth** sets how far the phase sweep moves, and **Width** spreads the pulse across the left and right channels. Turn **Mode** toward **Chorus** for a pulsing blend of dry and phase-shifted guitar, or toward **Vibrato** to hear the moving phase signal on its own.
+
+### Use Meridian stereo auto-pan
+
+Choose **Meridian** under **Gear → Pedals → Modulation**. **Rate** sets how often the signal sweeps between sides, and **Depth** sets how far it moves. **Shape** moves from a sine wave at 0% through a triangle at 50% to a softened square at 100%. At full Depth, a centered guitar signal sweeps all the way across the stereo field. At zero Depth, both channels pass through at unity gain.
+
+### Use Driftwood bucket-brigade delay
+
+Choose **Driftwood** under **Gear → Pedals → Delay**. Use **Time** for 35–720 ms manual delay. Longer delays have darker repeats. **Feedback** sets how many repeats you hear, **Mod** adds stereo pitch movement, and **Mix** balances the repeats with the original signal.
+
+Turn on **Sync** to set the delay to quarter notes, eighth notes, dotted eighths, or eighth-note triplets. In the standalone app, click **Tap** on consecutive quarter notes to set the tempo. In a DAW, Sync follows the host tempo. The same timing controls are available on Afterimage.
+
+### Use Windlass tape echo
+
+Choose **Windlass** under **Gear → Pedals → Delay**. Set **Time** from 50 to 900 ms or turn on **Sync** to use a beat division. **Wow** controls the slow pitch drift and **Flutter** controls the faster movement. Raise **Drive** to compress louder repeats, set **Feedback** for repeat length, and use **Mix** to blend the effect with the guitar.
+
+### Use Crosswind ping-pong delay
+
+Choose **Crosswind** under **Gear → Pedals → Delay**. Set **Start** to Left or Right to place the first repeat. Each later repeat moves to the opposite side. **Time** sets the interval from 35 to 1000 ms, and **Sync** locks it to the selected beat division. The pedal sums the stereo input for the echoes and preserves both dry channels. **Feedback** sets the number of repeats, and **Mix** sets their level relative to the dry signal.
+
 ### Run two branches in parallel
 
 Select an effect and click **Split**. The selected effect starts in branch A and branch B carries dry signal from the split. Drag a tile into the other branch, including onto its **Dry** tile, or use the tile's **Move to** menu. Effects before the split and after the join process the common signal.

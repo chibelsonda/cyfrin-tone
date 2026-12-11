@@ -1,0 +1,57 @@
+#pragma once
+
+#include "core/dsp/DspPrimitives.h"
+
+#include <cmath>
+#include <optional>
+#include <utility>
+
+namespace cyfrin
+{
+struct DelayDivision
+{
+    const char* name;
+    float beats;
+};
+
+inline constexpr std::array delayDivisions {
+    DelayDivision { "Quarter", 1.0f }, DelayDivision { "Eighth", 0.5f },
+    DelayDivision { "Dotted eighth", 0.75f }, DelayDivision { "Eighth triplet", 1.0f / 3.0f }
+};
+
+struct DelayTiming
+{
+    Param time, sync, division;
+};
+
+inline constexpr DelayTiming stereoEchoTiming { Param::delayTime, Param::delaySync, Param::delayDivision };
+inline constexpr DelayTiming bucketBrigadeTiming { Param::bbdTime, Param::bbdSync, Param::bbdDivision };
+inline constexpr DelayTiming tapeEchoTiming { Param::tapeTime, Param::tapeSync, Param::tapeDivision };
+inline constexpr DelayTiming pingPongTiming { Param::pingPongTime, Param::pingPongSync, Param::pingPongDivision };
+
+inline constexpr std::array delayTimings {
+    std::pair { Effect::delay, stereoEchoTiming }, std::pair { Effect::bucketBrigade, bucketBrigadeTiming },
+    std::pair { Effect::tapeEcho, tapeEchoTiming }, std::pair { Effect::pingPong, pingPongTiming }
+};
+
+constexpr std::optional<DelayTiming> delayTimingFor(Effect effect) noexcept
+{
+    for (const auto& [device, timing] : delayTimings)
+        if (device == effect)
+            return timing;
+    return std::nullopt;
+}
+
+constexpr bool isDelayDivision(Param id) noexcept
+{
+    return std::ranges::any_of(delayTimings, [id](const auto& entry) { return entry.second.division == id; });
+}
+
+inline float delayMilliseconds(const Values& values, DelayTiming timing, double bpm) noexcept
+{
+    if (param(values, timing.sync) <= 0.5f)
+        return param(values, timing.time);
+    const auto division = static_cast<std::size_t>(std::lround(param(values, timing.division)));
+    return static_cast<float>(60000.0 / bpm) * delayDivisions[division].beats;
+}
+} // namespace cyfrin

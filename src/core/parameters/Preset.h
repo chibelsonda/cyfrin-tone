@@ -10,18 +10,20 @@ namespace cyfrin
 enum class Effect : unsigned
 {
     gate, compressor, drive, amp, cabinet, equalizer, delay, reverb, chorus, flanger, phaser, tremolo, harmonicTremolo,
-    vibrato, rotary, vibe, count
+    vibrato, rotary, vibe, autoPan, bucketBrigade, tapeEcho, pingPong, count
 };
 constexpr auto effectCount = static_cast<std::size_t>(Effect::count);
 using Order = std::array<Effect, effectCount>;
 inline constexpr Order serialOrder { Effect::gate, Effect::compressor, Effect::drive, Effect::amp,
                                     Effect::cabinet, Effect::equalizer, Effect::delay, Effect::reverb, Effect::chorus,
                                     Effect::flanger, Effect::phaser, Effect::tremolo, Effect::harmonicTremolo,
-                                    Effect::vibrato, Effect::rotary, Effect::vibe };
+                                    Effect::vibrato, Effect::rotary, Effect::vibe, Effect::autoPan,
+                                    Effect::bucketBrigade, Effect::tapeEcho, Effect::pingPong };
 inline constexpr std::array effectNames { "Gate", "Compressor", "Overdrive", "Amplifier",
                                           "Cabinet", "Parametric EQ", "Stereo Delay", "Hall Reverb", "Stereo Chorus",
                                           "Stereo Flanger", "Four-Stage Phaser", "Stereo Tremolo", "Harmonic Tremolo",
-                                          "Stereo Vibrato", "Rotary Speaker", "Optical Vibe" };
+                                          "Stereo Vibrato", "Rotary Speaker", "Optical Vibe", "Stereo Auto-Pan",
+                                          "Bucket-Brigade Delay", "Tape Echo", "Ping-Pong Delay" };
 
 enum class Param : unsigned
 {
@@ -43,6 +45,10 @@ enum class Param : unsigned
     vibratoOn, vibratoRate, vibratoDepth, vibratoWidth,
     rotaryOn, rotaryRate, rotaryDepth, rotaryWidth, rotaryMix,
     vibeOn, vibeRate, vibeDepth, vibeWidth, vibeMode,
+    autoPanOn, autoPanRate, autoPanDepth, autoPanShape,
+    bbdOn, bbdTime, bbdFeedback, bbdModulation, bbdMix, bbdSync, bbdDivision,
+    tapeOn, tapeTime, tapeFeedback, tapeWow, tapeFlutter, tapeDrive, tapeMix, tapeSync, tapeDivision,
+    pingPongOn, pingPongTime, pingPongFeedback, pingPongStart, pingPongMix, pingPongSync, pingPongDivision,
     count
 };
 constexpr auto parameterCount = static_cast<std::size_t>(Param::count);
@@ -69,7 +75,11 @@ inline constexpr std::array<EffectControls, effectCount> effectControls {{
     { Param::harmonicTremoloRate, Param::harmonicTremoloWidth },
     { Param::vibratoRate, Param::vibratoWidth },
     { Param::rotaryRate, Param::rotaryMix },
-    { Param::vibeRate, Param::vibeMode }
+    { Param::vibeRate, Param::vibeMode },
+    { Param::autoPanRate, Param::autoPanShape },
+    { Param::bbdTime, Param::bbdMix },
+    { Param::tapeTime, Param::tapeMix },
+    { Param::pingPongTime, Param::pingPongMix }
 }};
 
 struct Parameter

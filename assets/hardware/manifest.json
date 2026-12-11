@@ -879,6 +879,247 @@
         "y": 0.70605,
         "diameter": 0.0165
       }
+    },
+    {
+      "id": "auto_pan",
+      "image": "auto_pan.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "MERIDIAN",
+      "category": "pedal",
+      "panel": "auto_pan_panel.png",
+      "controls": [
+        {
+          "parameter": "auto_pan_rate",
+          "label": "RATE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.35102,
+          "y": 0.4082,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "auto_pan_depth",
+          "label": "DEPTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5,
+          "y": 0.4082,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "auto_pan_shape",
+          "label": "SHAPE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.64898,
+          "y": 0.4082,
+          "diameter": 0.1019
+        }
+      ],
+      "switch": {
+        "parameter": "auto_pan_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "bucket_brigade",
+      "image": "bucket_brigade.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "DRIFTWOOD",
+      "category": "pedal",
+      "panel": "bucket_brigade_panel.png",
+      "controls": [
+        {
+          "parameter": "bbd_time",
+          "label": "TIME",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.40869,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "bbd_feedback",
+          "label": "FEEDBACK",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.59131,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "bbd_modulation",
+          "label": "MOD",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.40869,
+          "y": 0.59375,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "bbd_mix",
+          "label": "MIX",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.59131,
+          "y": 0.59375,
+          "diameter": 0.1019
+        }
+      ],
+      "switch": {
+        "parameter": "bbd_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "tape_echo",
+      "image": "tape_echo.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "WINDLASS",
+      "category": "pedal",
+      "panel": "tape_echo_panel.png",
+      "controls": [
+        {
+          "parameter": "tape_time",
+          "label": "TIME",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.35423,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "tape_feedback",
+          "label": "FEEDBACK",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "tape_wow",
+          "label": "WOW",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.64577,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "tape_flutter",
+          "label": "FLUTTER",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.35423,
+          "y": 0.59375,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "tape_drive",
+          "label": "DRIVE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5,
+          "y": 0.59375,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "tape_mix",
+          "label": "MIX",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.64577,
+          "y": 0.59375,
+          "diameter": 0.1019
+        }
+      ],
+      "switch": {
+        "parameter": "tape_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "ping_pong",
+      "image": "ping_pong.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "CROSSWIND",
+      "category": "pedal",
+      "panel": "ping_pong_panel.png",
+      "controls": [
+        {
+          "parameter": "ping_pong_time",
+          "label": "TIME",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.40869,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "ping_pong_feedback",
+          "label": "FEEDBACK",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.59131,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "ping_pong_start",
+          "label": "START",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.40869,
+          "y": 0.59375,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "ping_pong_mix",
+          "label": "MIX",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.59131,
+          "y": 0.59375,
+          "diameter": 0.1019
+        }
+      ],
+      "switch": {
+        "parameter": "ping_pong_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
     }
   ]
 }

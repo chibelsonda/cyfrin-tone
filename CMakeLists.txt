@@ -29,6 +29,9 @@ add_library(cyfrin_core STATIC
     src/features/amplifiers/ValveAmplifier.cpp
     src/features/cabinets/Cabinet.cpp
     src/features/effects/delay/StereoEcho.cpp
+    src/features/effects/delay/BucketBrigadeDelay.cpp
+    src/features/effects/delay/TapeEcho.cpp
+    src/features/effects/delay/PingPongDelay.cpp
     src/features/effects/drive/EmberDistortion.cpp
     src/features/effects/dynamics/Compressor.cpp
     src/features/effects/dynamics/NoiseGate.cpp
@@ -41,6 +44,7 @@ add_library(cyfrin_core STATIC
     src/features/effects/modulation/StereoVibrato.cpp
     src/features/effects/modulation/RotarySpeaker.cpp
     src/features/effects/modulation/OpticalVibe.cpp
+    src/features/effects/modulation/StereoAutoPan.cpp
     src/features/effects/reverb/Hall.cpp
     src/core/audio/Engine.cpp
     src/features/neural-modeling/NamModel.cpp
@@ -139,6 +143,10 @@ if(CYFRIN_BUILD_DESKTOP)
         assets/hardware/vibrato.png assets/hardware/vibrato_panel.png assets/hardware/vibrato_thumb.png
         assets/hardware/rotary.png assets/hardware/rotary_panel.png assets/hardware/rotary_thumb.png
         assets/hardware/vibe.png assets/hardware/vibe_panel.png assets/hardware/vibe_thumb.png
+        assets/hardware/auto_pan.png assets/hardware/auto_pan_panel.png assets/hardware/auto_pan_thumb.png
+        assets/hardware/bucket_brigade.png assets/hardware/bucket_brigade_panel.png assets/hardware/bucket_brigade_thumb.png
+        assets/hardware/tape_echo.png assets/hardware/tape_echo_panel.png assets/hardware/tape_echo_thumb.png
+        assets/hardware/ping_pong.png assets/hardware/ping_pong_panel.png assets/hardware/ping_pong_thumb.png
         assets/hardware/knob.png assets/hardware/manifest.json)
     set_target_properties(CyfrinHardware PROPERTIES POSITION_INDEPENDENT_CODE ON)
     target_sources(CyfrinTone PRIVATE
@@ -152,6 +160,7 @@ if(CYFRIN_BUILD_DESKTOP)
         src/ui/components/PresetLibrary.cpp
         src/ui/components/SignalChain.cpp
         src/ui/controls/StudioKnob.cpp
+        src/ui/controls/DelayTimingControls.cpp
         src/ui/theme/StudioTheme.cpp
         src/ui/components/StudioToolbar.cpp)
     target_compile_definitions(CyfrinTone PUBLIC

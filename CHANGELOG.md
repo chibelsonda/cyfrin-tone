@@ -31,4 +31,9 @@
 - Added Parallax stereo vibrato with a fully wet pitch sweep, stereo phase control and an independent duplicate slot.
 - Added Turntide rotary speaker with separate horn and drum speed ramps and stereo pickup.
 - Grouped Gear and signal-chain menus by effect type and added a pedal-type filter.
+- Added Aureole optical vibe with a lamp-shaped sweep and a Chorus/Vibrato selector. Presets can store all 32 slots in one branch.
+- Added Meridian stereo auto-pan with equal-power balance and a continuous Shape knob. Rigs can store all 34 slots in one branch.
+- Added Driftwood bucket-brigade-style delay with darker repeats, stereo modulation and crossfaded time changes. Both delay pedals now expose tempo sync, beat divisions and standalone tap tempo.
+- Added Windlass stereo tape echo with independent Wow and Flutter, tape Drive, and tempo sync.
+- Added Crosswind ping-pong delay with a selectable starting side, alternating repeats, and tempo sync.
 - Added a recorded DI-derived fixture, processed reference WAVs, automated checks and native build definitions.

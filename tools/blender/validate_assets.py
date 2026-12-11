@@ -32,7 +32,7 @@ def main():
     assert manifest["version"] == 2
     expected = {"amp", "cabinet", "gate", "compressor", "drive", "equalizer", "delay", "reverb",
                 "chorus", "flanger", "phaser", "tremolo", "harmonic_tremolo", "vibrato", "rotary", "vibe",
-                "knob", "microphone"}
+                "auto_pan", "bucket_brigade", "tape_echo", "ping_pong", "knob", "microphone"}
     included = {entry["id"] for entry in manifest["hardware"]}
     assert included == expected and len(manifest["hardware"]) == len(expected)
     count = 0

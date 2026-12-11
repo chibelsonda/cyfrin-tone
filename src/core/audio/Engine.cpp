@@ -140,6 +140,10 @@ void Engine::prepareRig(double rate, RigAssets assets)
         bank.vibrato.prepare(sampleRate);
         bank.rotary.prepare(sampleRate);
         bank.vibe.prepare(sampleRate);
+        bank.autoPan.prepare(sampleRate);
+        bank.bucketBrigade.prepare(sampleRate);
+        bank.tapeEcho.prepare(sampleRate);
+        bank.pingPong.prepare(sampleRate);
         bank.delay.prepare(sampleRate);
         bank.hall.prepare(sampleRate);
     }
@@ -195,6 +199,10 @@ void Engine::setTargets(const std::array<Values, bankCount>& settings, double bp
         bank.vibrato.configure(controls, immediate);
         bank.rotary.configure(controls, immediate);
         bank.vibe.configure(controls, immediate);
+        bank.autoPan.configure(controls, immediate);
+        bank.bucketBrigade.configure(controls, bpm, immediate);
+        bank.tapeEcho.configure(controls, bpm, immediate);
+        bank.pingPong.configure(controls, bpm, immediate);
         bank.delay.configure(controls, bpm, immediate);
         bank.hall.configure(controls, immediate);
         bank.amp.configure(controls, immediate);
@@ -311,6 +319,10 @@ Stereo Engine::processEffect(Slot slot, Stereo input) noexcept
         case Effect::vibrato: processed = bank.vibrato.process(input); break;
         case Effect::rotary: processed = bank.rotary.process(input); break;
         case Effect::vibe: processed = bank.vibe.process(input); break;
+        case Effect::autoPan: processed = bank.autoPan.process(input); break;
+        case Effect::bucketBrigade: processed = bank.bucketBrigade.process(input); break;
+        case Effect::tapeEcho: processed = bank.tapeEcho.process(input); break;
+        case Effect::pingPong: processed = bank.pingPong.process(input); break;
         case Effect::delay: processed = bank.delay.process(input); break;
         case Effect::reverb: processed = bank.hall.process(input); break;
         case Effect::count: break;

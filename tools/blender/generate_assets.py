@@ -26,6 +26,10 @@ GEAR = {
     "vibrato": ("PARALLAX", "STEREO VIBRATO", (0.29, 0.091, 0.24), "pedal"),
     "rotary": ("TURNTIDE", "ROTARY SPEAKER", (0.40, 0.19, 0.065), "pedal"),
     "vibe": ("AUREOLE", "OPTICAL VIBE", (0.24, 0.13, 0.39), "pedal"),
+    "auto_pan": ("MERIDIAN", "STEREO AUTO-PAN", (0.075, 0.30, 0.47), "pedal"),
+    "bucket_brigade": ("DRIFTWOOD", "BUCKET-BRIGADE DELAY", (0.38, 0.22, 0.085), "pedal"),
+    "tape_echo": ("WINDLASS", "STEREO TAPE ECHO", (0.30, 0.13, 0.105), "pedal"),
+    "ping_pong": ("CROSSWIND", "PING-PONG DELAY", (0.074, 0.32, 0.17), "pedal"),
     "microphone": ("ROOM 41", "VIRTUAL MICROPHONE", (0.15, 0.15, 0.17), "microphone"),
     "knob": ("", "", (0.11, 0.10, 0.10), "knob"),
 }
@@ -52,6 +56,13 @@ PEDAL_CONTROLS = {
     "rotary": [("rotary_rate", "RATE"), ("rotary_depth", "DEPTH"),
                ("rotary_width", "WIDTH"), ("rotary_mix", "MIX")],
     "vibe": [("vibe_rate", "RATE"), ("vibe_depth", "DEPTH"), ("vibe_width", "WIDTH"), ("vibe_mode", "MODE")],
+    "auto_pan": [("auto_pan_rate", "RATE"), ("auto_pan_depth", "DEPTH"), ("auto_pan_shape", "SHAPE")],
+    "bucket_brigade": [("bbd_time", "TIME"), ("bbd_feedback", "FEEDBACK"),
+                       ("bbd_modulation", "MOD"), ("bbd_mix", "MIX")],
+    "tape_echo": [("tape_time", "TIME"), ("tape_feedback", "FEEDBACK"), ("tape_wow", "WOW"),
+                  ("tape_flutter", "FLUTTER"), ("tape_drive", "DRIVE"), ("tape_mix", "MIX")],
+    "ping_pong": [("ping_pong_time", "TIME"), ("ping_pong_feedback", "FEEDBACK"),
+                  ("ping_pong_start", "START"), ("ping_pong_mix", "MIX")],
     "reverb": [("reverb_decay", "DECAY"), ("reverb_damping", "DAMPING"), ("reverb_mix", "MIX")],
 }
 AMP_CONTROLS = [("amp_gain", "GAIN"), ("amp_bass", "BASS"), ("amp_middle", "MID"), ("amp_treble", "TREBLE"),
@@ -60,7 +71,9 @@ SWITCH_IDS = {"gate": "gate_on", "compressor": "comp_on", "drive": "drive_on", "
               "equalizer": "eq_on", "delay": "delay_on", "reverb": "reverb_on", "chorus": "chorus_on",
               "flanger": "flanger_on", "phaser": "phaser_on", "tremolo": "tremolo_on",
               "harmonic_tremolo": "harmonic_tremolo_on", "vibrato": "vibrato_on", "rotary": "rotary_on",
-              "vibe": "vibe_on"}
+              "vibe": "vibe_on", "auto_pan": "auto_pan_on", "bucket_brigade": "bbd_on", "tape_echo": "tape_on",
+              "ping_pong": "ping_pong_on"}
+ROTARY_OPTIONS = {"vibe_mode": ("CHORUS", "VIBRATO"), "ping_pong_start": ("LEFT", "RIGHT")}
 
 
 def material(name, color, metal=0.0, roughness=0.4, grain=0, strength=0.12, weave=False, distance=0.023):
@@ -248,7 +261,8 @@ def control_mount(label, parameter, x, z, face, radius, style):
     black, steel, cream, rubber, faceplate = style
     ring("Machined control bushing", (x, face - 0.018, z), radius * 0.81, radius * 0.045, steel)
     cylinder("Recess around control shaft", (x, face - 0.021, z), radius * 0.77, 0.015, rubber)
-    for step in ((0, 10) if parameter == "vibe_mode" else range(11)):
+    options = ROTARY_OPTIONS.get(parameter)
+    for step in ((0, 10) if options else range(11)):
         angle = math.radians(-135 + step * 27)
         distance = radius * 1.23
         thickness = radius * (0.11 if step in (0, 5, 10) else 0.07)
@@ -256,9 +270,9 @@ def control_mount(label, parameter, x, z, face, radius, style):
                      z + distance * math.cos(angle)), (0.009, 0.004, thickness), cream, 0.002)
         marker.rotation_euler.y = angle
     lettering(label, (x, face - 0.012, z + radius * 1.60), radius * 0.30, cream)
-    if parameter == "vibe_mode":
-        for offset, mode in ((-0.31, "CHORUS"), (0.31, "VIBRATO")):
-            lettering(mode, (x + offset, face - 0.012, z - 0.35), 0.070, cream)
+    if options:
+        for offset, option in zip((-0.31, 0.31), options):
+            lettering(option, (x + offset, face - 0.012, z - 0.35), 0.070, cream)
     visible = []
     axis = Vector((x, face - radius * 0.60, z))
     depth = radius * 0.49
@@ -367,8 +381,11 @@ def pedal(asset_id, title, subtitle, surface, black, steel, gold, cream, cloth, 
 
     controls = []
     for index, (parameter, label) in enumerate(specs):
-        if len(specs) == 4:
-            x, z = (index % 2 - 0.5) * 1.14, (2.91 if index < 2 else 1.94)
+        if len(specs) in (4, 6):
+            columns = len(specs) // 2
+            spacing = 1.14 if columns == 2 else 0.91
+            x = (index % columns - (columns - 1) / 2) * spacing
+            z = 2.91 if index < columns else 1.94
         elif has_second_row:
             x, z = ((index - 1) * 0.91, 2.91) if index < 3 else ((index - 3.5) * 1.03, 1.94)
         else:

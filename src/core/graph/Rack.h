@@ -12,7 +12,7 @@ enum class Slot : unsigned
     gate, compressor, drive, amp, cabinet, equalizer, delay, reverb,
     gate2, compressor2, drive2, equalizer2, delay2, reverb2, amp2, cabinet2, chorus, chorus2, flanger, flanger2,
     phaser, phaser2, tremolo, tremolo2, harmonicTremolo, harmonicTremolo2, vibrato, vibrato2, rotary, rotary2,
-    vibe, vibe2, count
+    vibe, vibe2, autoPan, autoPan2, bucketBrigade, bucketBrigade2, tapeEcho, tapeEcho2, pingPong, pingPong2, count
 };
 
 constexpr auto slotCount = static_cast<std::size_t>(Slot::count);
@@ -25,6 +25,10 @@ constexpr auto tremoloSlotCount = static_cast<std::size_t>(Slot::harmonicTremolo
 constexpr auto harmonicTremoloSlotCount = static_cast<std::size_t>(Slot::vibrato);
 constexpr auto vibratoSlotCount = static_cast<std::size_t>(Slot::rotary);
 constexpr auto rotarySlotCount = static_cast<std::size_t>(Slot::vibe);
+constexpr auto vibeSlotCount = static_cast<std::size_t>(Slot::autoPan);
+constexpr auto autoPanSlotCount = static_cast<std::size_t>(Slot::bucketBrigade);
+constexpr auto bucketBrigadeSlotCount = static_cast<std::size_t>(Slot::tapeEcho);
+constexpr auto tapeEchoSlotCount = static_cast<std::size_t>(Slot::pingPong);
 constexpr std::size_t bankCount = 2;
 using RackOrder = std::array<Slot, slotCount>;
 using SlotMask = std::uint64_t;
@@ -51,7 +55,9 @@ inline constexpr std::array slotsByEffect {
     EffectSlots { Slot::chorus, Slot::chorus2 }, EffectSlots { Slot::flanger, Slot::flanger2 },
     EffectSlots { Slot::phaser, Slot::phaser2 }, EffectSlots { Slot::tremolo, Slot::tremolo2 },
     EffectSlots { Slot::harmonicTremolo, Slot::harmonicTremolo2 }, EffectSlots { Slot::vibrato, Slot::vibrato2 },
-    EffectSlots { Slot::rotary, Slot::rotary2 }, EffectSlots { Slot::vibe, Slot::vibe2 }
+    EffectSlots { Slot::rotary, Slot::rotary2 }, EffectSlots { Slot::vibe, Slot::vibe2 },
+    EffectSlots { Slot::autoPan, Slot::autoPan2 }, EffectSlots { Slot::bucketBrigade, Slot::bucketBrigade2 },
+    EffectSlots { Slot::tapeEcho, Slot::tapeEcho2 }, EffectSlots { Slot::pingPong, Slot::pingPong2 }
 };
 static_assert(slotsByEffect.size() == effectCount && slotCount == bankCount * effectCount);
 

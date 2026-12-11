@@ -8,7 +8,7 @@ namespace cyfrin
 {
 namespace
 {
-constexpr std::string_view slotSymbols = "0123456789abcdefghijklmnopqrstuv";
+constexpr std::string_view slotSymbols = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 static_assert(slotCount <= slotSymbols.size());
 static_assert(slotCount < (std::size_t { 1 } << ParallelSection::fieldBits));
 

@@ -3,6 +3,9 @@
 #include "features/amplifiers/ValveAmplifier.h"
 #include "features/cabinets/Cabinet.h"
 #include "features/effects/delay/StereoEcho.h"
+#include "features/effects/delay/BucketBrigadeDelay.h"
+#include "features/effects/delay/PingPongDelay.h"
+#include "features/effects/delay/TapeEcho.h"
 #include "features/effects/drive/EmberDistortion.h"
 #include "features/effects/dynamics/Compressor.h"
 #include "features/effects/dynamics/NoiseGate.h"
@@ -11,6 +14,7 @@
 #include "features/effects/modulation/HarmonicTremolo.h"
 #include "features/effects/modulation/OpticalVibe.h"
 #include "features/effects/modulation/RotarySpeaker.h"
+#include "features/effects/modulation/StereoAutoPan.h"
 #include "features/effects/modulation/StereoChorus.h"
 #include "features/effects/modulation/StereoFlanger.h"
 #include "features/effects/modulation/StereoTremolo.h"
@@ -119,6 +123,10 @@ private:
         StereoVibrato vibrato;
         RotarySpeaker rotary;
         OpticalVibe vibe;
+        StereoAutoPan autoPan;
+        BucketBrigadeDelay bucketBrigade;
+        TapeEcho tapeEcho;
+        PingPongDelay pingPong;
         StereoEcho delay;
         Hall hall;
         ValveAmplifier amp;
