@@ -92,7 +92,7 @@ void SignalChain::refresh()
     const auto [chain, canUndo, canRedo] = processor.routingState();
     undo.setEnabled(canUndo);
     redo.setEnabled(canRedo);
-    add.setEnabled((chain.included & allEffects) != allEffects);
+    add.setEnabled((chain.included & primarySlotMask) != primarySlotMask);
     parallel.setEnabled(chain.included != 0);
     if (activeChain != chain)
     {
@@ -218,6 +218,7 @@ GearTile* SignalChain::adjacentTile(Slot source, int delta) const
 juce::PopupMenu SignalChain::effectMenu(CatalogAction action, Slot anchor)
 {
     juce::PopupMenu menu;
+    std::array<juce::PopupMenu, deviceCategoryNames.size()> categories;
     const juce::Component::SafePointer<SignalChain> safe(this);
     for (const auto& device : studioDevices)
     {
@@ -225,7 +226,7 @@ juce::PopupMenu SignalChain::effectMenu(CatalogAction action, Slot anchor)
         if (activeChain.contains(effect))
             continue;
         const auto text = String(device.title) + juce::String::fromUTF8(" · ") + device.gearDescription;
-        menu.addItem(text, [safe, action, anchor, effect]
+        categories[index(device.category)].addItem(text, [safe, action, anchor, effect]
         {
             if (safe == nullptr)
                 return;
@@ -239,6 +240,9 @@ juce::PopupMenu SignalChain::effectMenu(CatalogAction action, Slot anchor)
                 safe->onSelect(effect);
         });
     }
+    for (std::size_t i = 0; i < categories.size(); ++i)
+        if (categories[i].getNumItems() > 0)
+            menu.addSubMenu(deviceCategoryNames[i], categories[i]);
     return menu;
 }
 

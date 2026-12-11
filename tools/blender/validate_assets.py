@@ -30,13 +30,17 @@ def main():
     parameter_ids = set(re.findall(r'\{\s*"([a-z][a-z_]+)"\s*,\s*"[^"]+"\s*,\s*"', presets))
     manifest = json.loads((ASSETS / "manifest.json").read_text())
     assert manifest["version"] == 2
-    expected = {"amp", "cabinet", "gate", "compressor", "drive", "equalizer", "delay", "reverb", "knob", "microphone"}
+    expected = {"amp", "cabinet", "gate", "compressor", "drive", "equalizer", "delay", "reverb",
+                "chorus", "flanger", "phaser", "tremolo", "harmonic_tremolo", "vibrato", "rotary", "vibe",
+                "knob", "microphone"}
     included = {entry["id"] for entry in manifest["hardware"]}
     assert included == expected and len(manifest["hardware"]) == len(expected)
     count = 0
     for item in manifest["hardware"]:
         size = (item["width"], item["height"])
         check_png(item["image"], size)
+        if item["category"] in ("amplifier", "pedal"):
+            check_png(f'{item["id"]}_thumb.png')
         if "panel" not in item:
             continue
         check_png(item["panel"], size)

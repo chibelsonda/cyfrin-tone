@@ -27,6 +27,19 @@ struct OnePole
     float value = 0;
 };
 
+struct AllPassLattice
+{
+    float process(float input, float reflection, float transmission) noexcept
+    {
+        // Orthogonal scattering preserves energy while the poles move.
+        const auto output = reflection * input + transmission * memory;
+        memory = keepNormal(transmission * input - reflection * memory);
+        return output;
+    }
+
+    float memory = 0;
+};
+
 inline float param(const Values& values, Param id) noexcept { return values[index(id)]; }
 inline void update(Smoother& smoother, float value, bool immediate) noexcept
 {

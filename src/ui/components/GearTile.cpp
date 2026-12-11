@@ -24,9 +24,20 @@ void GearTile::setActive(bool activeIn)
     }
 }
 
+void GearTile::setInstalled(bool inChain)
+{
+    if (installed != inChain)
+    {
+        installed = inChain;
+        refreshDescription();
+        repaint();
+    }
+}
+
 void GearTile::refreshDescription()
 {
-    setTitle("Show " + getName() + (active ? " (enabled)" : " (bypassed)"));
+    setTitle(installed ? "Show " + getName() + (active ? " (enabled)" : " (bypassed)")
+                       : "Add " + getName() + " to the signal chain");
     setTooltip(style == Style::chain ? getTitle() + ". Drag to reorder. Right-click or Shift+F10 for actions."
                                      : getTitle());
 }
@@ -60,7 +71,10 @@ bool GearTile::keyPressed(const juce::KeyPress& key)
 void GearTile::paintButton(Graphics& graphics, bool hovered, bool pressed)
 {
     if (!image.isValid())
-        image = hardwareImage((String(assetId) + "_png").toRawUTF8());
+    {
+        const auto sidebar = style == Style::browser && effectOf(deviceSlot) != Effect::cabinet;
+        image = hardwareImage((String(assetId) + (sidebar ? "_thumb_png" : "_png")).toRawUTF8());
+    }
     const auto outer = getLocalBounds().toFloat().reduced(0.5f);
     const auto selected = getToggleState();
     const auto focused = hasKeyboardFocus(true);
@@ -99,13 +113,18 @@ void GearTile::drawPreview(Graphics& graphics, Rectangle<int> bounds) const
 {
     if (!image.isValid())
         return;
-    graphics.setOpacity(active ? 1.0f : 0.57f);
+    graphics.setOpacity(!installed || active ? 1.0f : 0.57f);
     graphics.drawImage(image, bounds.toFloat().reduced(2.0f), juce::RectanglePlacement::centred);
     graphics.setOpacity(1.0f);
 }
 
 void GearTile::drawStatus(Graphics& graphics, Rectangle<int> area) const
 {
+    if (!installed)
+    {
+        drawText(graphics, "+ Add to chain", area, 11, accent);
+        return;
+    }
     const auto dot = area.removeFromLeft(10).withSizeKeepingCentre(5, 5);
     graphics.setColour(active ? green : muted);
     graphics.fillEllipse(dot.toFloat());

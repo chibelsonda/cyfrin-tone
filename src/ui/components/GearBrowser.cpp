@@ -23,11 +23,32 @@ GearBrowser::GearBrowser()
         cards.addChildComponent(*tile);
         tiles[index(slot)] = std::move(tile);
     };
-    addTile(Slot::amp);
-    addTile(Slot::amp2);
-    for (const auto slot : defaultRackOrder)
-        if (effectOf(slot) != Effect::amp)
-            addTile(slot);
+    pedalTypes.setTitle("Filter pedals by type");
+    pedalTypes.addItem("All pedal types", 1);
+    for (std::size_t i = 0; i < deviceCategoryNames.size(); ++i)
+    {
+        auto& label = sectionLabels[i];
+        label.setText(deviceCategoryNames[i], juce::dontSendNotification);
+        label.setColour(juce::Label::textColourId, secondary);
+        label.setFont(font(13.0f, true));
+        cards.addChildComponent(label);
+
+        if (isPedalCategory(static_cast<DeviceCategory>(i)))
+            pedalTypes.addItem(deviceCategoryNames[i], static_cast<int>(i) + 2);
+        for (const auto& device : studioDevices)
+            if (index(device.category) == i)
+            {
+                addTile(primarySlot(device.effect));
+                addTile(duplicateSlot(device.effect));
+            }
+    }
+    pedalTypes.setSelectedId(1, juce::dontSendNotification);
+    pedalTypes.onChange = [this]
+    {
+        scroller.setViewPosition(0, 0);
+        refreshCards();
+    };
+    addChildComponent(pedalTypes);
     scroller.setViewedComponent(&cards, false);
     scroller.setScrollBarsShown(true, false);
     scroller.setScrollBarThickness(8);
@@ -39,6 +60,7 @@ void GearBrowser::setFilter(Filter choice)
 {
     filter = choice;
     tabs[static_cast<std::size_t>(filter)].setToggleState(true, juce::dontSendNotification);
+    pedalTypes.setVisible(filter == Filter::pedals);
     scroller.setViewPosition(0, 0);
     refreshCards();
 }
@@ -54,16 +76,17 @@ void GearBrowser::setIncluded(SlotMask mask)
 
 void GearBrowser::refreshCards()
 {
+    const auto chosenType = pedalTypes.getSelectedId();
     for (auto& tile : tiles)
     {
-        if (tile == nullptr)
-            continue;
         const auto slot = tile->slot();
-        const auto effect = effectOf(slot);
-        const auto isAmp = effect == Effect::amp;
-        const auto matches = filter == Filter::all || (filter == Filter::amps && isAmp)
-                                                   || (filter == Filter::pedals && !isAmp && effect != Effect::cabinet);
-        tile->setVisible(matches && (included & slotBit(slot)) != 0);
+        const auto category = studioDevice(slot).category;
+        const auto matchesType = chosenType == 1 || chosenType == static_cast<int>(index(category)) + 2;
+        const auto matches = filter == Filter::all || (filter == Filter::amps && category == DeviceCategory::amps)
+                                                   || (filter == Filter::pedals && isPedalCategory(category) && matchesType);
+        const auto installed = (included & slotBit(slot)) != 0;
+        tile->setInstalled(installed);
+        tile->setVisible(matches && (installed || !isDuplicate(slot)));
     }
     resized();
 }
@@ -121,19 +144,54 @@ void GearBrowser::resized()
     }
 
     area.removeFromTop(9);
+    if (pedalTypes.isVisible())
+    {
+        pedalTypes.setBounds(area.removeFromTop(28));
+        area.removeFromTop(7);
+    }
     scroller.setBounds(area);
-    const auto visible = static_cast<int>(std::count_if(tiles.begin(), tiles.end(),
-        [](const auto& tile) { return tile != nullptr && tile->isVisible(); }));
-    const auto height = visible > 0 ? visible * 84 - 6 : 0;
+    std::array<int, deviceCategoryNames.size()> cardsPerCategory {};
+    int visible = 0;
+    for (const auto& tile : tiles)
+        if (tile->isVisible())
+        {
+            ++cardsPerCategory[index(studioDevice(tile->slot()).category)];
+            ++visible;
+        }
+
+    const auto categories = static_cast<int>(std::ranges::count_if(cardsPerCategory, [](int count) { return count > 0; }));
+    const auto showHeaders = categories > 1;
+    constexpr int headingHeight = 23;
+    constexpr int cardSpacing = 5;
+    const auto headingSpace = showHeaders ? categories * headingHeight : 0;
+    const auto availableHeight = area.getHeight() - std::max(visible - 1, 0) * cardSpacing - headingSpace;
+    const auto cardHeight = std::clamp(availableHeight / std::max(visible, 1), 66, 76);
+    const auto height = headingSpace + std::max(0, visible * (cardHeight + cardSpacing) - cardSpacing);
     const auto width = std::max(0, area.getWidth() - (height > area.getHeight() ? scroller.getScrollBarThickness() : 0));
     cards.setSize(width, height);
     int y = 0;
-    for (auto* tile : cards.getChildren())
+    for (std::size_t i = 0; i < sectionLabels.size(); ++i)
     {
-        if (tile->isVisible())
+        auto& heading = sectionLabels[i];
+        heading.setVisible(showHeaders && cardsPerCategory[i] > 0);
+        if (heading.isVisible())
         {
-            tile->setBounds(0, y, width, 78);
-            y += 84;
+            heading.setBounds(2, y, std::max(0, width - 2), headingHeight);
+            y += headingHeight;
+        }
+        for (const auto& device : studioDevices)
+        {
+            if (index(device.category) != i)
+                continue;
+            for (const auto slot : { primarySlot(device.effect), duplicateSlot(device.effect) })
+            {
+                auto& tile = *tiles[index(slot)];
+                if (tile.isVisible())
+                {
+                    tile.setBounds(0, y, width, cardHeight);
+                    y += cardHeight + cardSpacing;
+                }
+            }
         }
     }
     revealSelection();

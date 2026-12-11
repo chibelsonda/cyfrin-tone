@@ -13,7 +13,8 @@ namespace
 {
 constexpr std::string_view header = "CyfrinEffect 1";
 constexpr std::array<std::string_view, effectCount> effectIds {
-    "gate", "compressor", "drive", "amp", "cabinet", "equalizer", "delay", "reverb"
+    "gate", "compressor", "drive", "amp", "cabinet", "equalizer", "delay", "reverb", "chorus", "flanger", "phaser",
+    "tremolo", "harmonic_tremolo", "vibrato", "rotary", "vibe"
 };
 
 struct ParameterList
@@ -56,7 +57,7 @@ bool validValue(Param id, float value) noexcept
     const auto& parameter = parameters[index(id)];
     return std::isfinite(value) && value >= parameter.minimum && value <= parameter.maximum
         && (!parameter.toggle || value == 0.0f || value == 1.0f)
-        && (id != Param::delayDivision || value == std::trunc(value));
+        && ((id != Param::delayDivision && id != Param::vibeMode) || value == std::trunc(value));
 }
 } // namespace
 

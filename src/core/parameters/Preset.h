@@ -7,13 +7,21 @@
 
 namespace cyfrin
 {
-enum class Effect : unsigned { gate, compressor, drive, amp, cabinet, equalizer, delay, reverb, count };
+enum class Effect : unsigned
+{
+    gate, compressor, drive, amp, cabinet, equalizer, delay, reverb, chorus, flanger, phaser, tremolo, harmonicTremolo,
+    vibrato, rotary, vibe, count
+};
 constexpr auto effectCount = static_cast<std::size_t>(Effect::count);
 using Order = std::array<Effect, effectCount>;
 inline constexpr Order serialOrder { Effect::gate, Effect::compressor, Effect::drive, Effect::amp,
-                                    Effect::cabinet, Effect::equalizer, Effect::delay, Effect::reverb };
+                                    Effect::cabinet, Effect::equalizer, Effect::delay, Effect::reverb, Effect::chorus,
+                                    Effect::flanger, Effect::phaser, Effect::tremolo, Effect::harmonicTremolo,
+                                    Effect::vibrato, Effect::rotary, Effect::vibe };
 inline constexpr std::array effectNames { "Gate", "Compressor", "Overdrive", "Amplifier",
-                                          "Cabinet", "Parametric EQ", "Stereo Delay", "Hall Reverb" };
+                                          "Cabinet", "Parametric EQ", "Stereo Delay", "Hall Reverb", "Stereo Chorus",
+                                          "Stereo Flanger", "Four-Stage Phaser", "Stereo Tremolo", "Harmonic Tremolo",
+                                          "Stereo Vibrato", "Rotary Speaker", "Optical Vibe" };
 
 enum class Param : unsigned
 {
@@ -27,6 +35,14 @@ enum class Param : unsigned
     delayOn, delayTime, delayFeedback, delayMix, delaySync, delayDivision,
     reverbOn, reverbDecay, reverbDamping, reverbMix,
     namInput, namOutput, branchBlend,
+    chorusOn, chorusRate, chorusDepth, chorusWidth, chorusMix,
+    flangerOn, flangerRate, flangerDepth, flangerFeedback, flangerWidth, flangerMix,
+    phaserOn, phaserRate, phaserDepth, phaserFeedback, phaserWidth, phaserMix,
+    tremoloOn, tremoloRate, tremoloDepth, tremoloShape, tremoloWidth,
+    harmonicTremoloOn, harmonicTremoloRate, harmonicTremoloDepth, harmonicTremoloCrossover, harmonicTremoloWidth,
+    vibratoOn, vibratoRate, vibratoDepth, vibratoWidth,
+    rotaryOn, rotaryRate, rotaryDepth, rotaryWidth, rotaryMix,
+    vibeOn, vibeRate, vibeDepth, vibeWidth, vibeMode,
     count
 };
 constexpr auto parameterCount = static_cast<std::size_t>(Param::count);
@@ -45,7 +61,15 @@ inline constexpr std::array<EffectControls, effectCount> effectControls {{
     { Param::cabLowCut, Param::cabHighCut },
     { Param::eqFrequency, Param::eqQ },
     { Param::delayTime, Param::delayMix },
-    { Param::reverbDecay, Param::reverbMix }
+    { Param::reverbDecay, Param::reverbMix },
+    { Param::chorusRate, Param::chorusMix },
+    { Param::flangerRate, Param::flangerMix },
+    { Param::phaserRate, Param::phaserMix },
+    { Param::tremoloRate, Param::tremoloWidth },
+    { Param::harmonicTremoloRate, Param::harmonicTremoloWidth },
+    { Param::vibratoRate, Param::vibratoWidth },
+    { Param::rotaryRate, Param::rotaryMix },
+    { Param::vibeRate, Param::vibeMode }
 }};
 
 struct Parameter

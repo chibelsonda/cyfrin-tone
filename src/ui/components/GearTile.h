@@ -17,6 +17,7 @@ public:
     Slot slot() const noexcept { return deviceSlot; }
     bool isActive() const noexcept { return active; }
     void setActive(bool activeIn);
+    void setInstalled(bool inChain);
     void paintButton(juce::Graphics& graphics, bool hovered, bool pressed) override;
 
     std::function<void(const juce::MouseEvent&)> onDrag;
@@ -36,5 +37,6 @@ private:
     Slot deviceSlot;
     Style style;
     bool active = true;
+    bool installed = true;
 };
 } // namespace cyfrin::ui

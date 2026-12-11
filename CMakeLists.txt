@@ -33,6 +33,14 @@ add_library(cyfrin_core STATIC
     src/features/effects/dynamics/Compressor.cpp
     src/features/effects/dynamics/NoiseGate.cpp
     src/features/effects/filters/Equalizer.cpp
+    src/features/effects/modulation/StereoChorus.cpp
+    src/features/effects/modulation/StereoFlanger.cpp
+    src/features/effects/modulation/FourStagePhaser.cpp
+    src/features/effects/modulation/StereoTremolo.cpp
+    src/features/effects/modulation/HarmonicTremolo.cpp
+    src/features/effects/modulation/StereoVibrato.cpp
+    src/features/effects/modulation/RotarySpeaker.cpp
+    src/features/effects/modulation/OpticalVibe.cpp
     src/features/effects/reverb/Hall.cpp
     src/core/audio/Engine.cpp
     src/features/neural-modeling/NamModel.cpp
@@ -115,14 +123,22 @@ if(CYFRIN_BUILD_DESKTOP)
         LV2URI "urn:cyfrin:tone"
         FORMATS ${formats})
     juce_add_binary_data(CyfrinHardware SOURCES
-        assets/hardware/amp.png assets/hardware/amp_panel.png
+        assets/hardware/amp.png assets/hardware/amp_panel.png assets/hardware/amp_thumb.png
         assets/hardware/cabinet.png
-        assets/hardware/gate.png assets/hardware/gate_panel.png
-        assets/hardware/compressor.png assets/hardware/compressor_panel.png
-        assets/hardware/drive.png assets/hardware/drive_panel.png
-        assets/hardware/equalizer.png assets/hardware/equalizer_panel.png
-        assets/hardware/delay.png assets/hardware/delay_panel.png
-        assets/hardware/reverb.png assets/hardware/reverb_panel.png
+        assets/hardware/gate.png assets/hardware/gate_panel.png assets/hardware/gate_thumb.png
+        assets/hardware/compressor.png assets/hardware/compressor_panel.png assets/hardware/compressor_thumb.png
+        assets/hardware/drive.png assets/hardware/drive_panel.png assets/hardware/drive_thumb.png
+        assets/hardware/equalizer.png assets/hardware/equalizer_panel.png assets/hardware/equalizer_thumb.png
+        assets/hardware/delay.png assets/hardware/delay_panel.png assets/hardware/delay_thumb.png
+        assets/hardware/reverb.png assets/hardware/reverb_panel.png assets/hardware/reverb_thumb.png
+        assets/hardware/chorus.png assets/hardware/chorus_panel.png assets/hardware/chorus_thumb.png
+        assets/hardware/flanger.png assets/hardware/flanger_panel.png assets/hardware/flanger_thumb.png
+        assets/hardware/phaser.png assets/hardware/phaser_panel.png assets/hardware/phaser_thumb.png
+        assets/hardware/tremolo.png assets/hardware/tremolo_panel.png assets/hardware/tremolo_thumb.png
+        assets/hardware/harmonic_tremolo.png assets/hardware/harmonic_tremolo_panel.png assets/hardware/harmonic_tremolo_thumb.png
+        assets/hardware/vibrato.png assets/hardware/vibrato_panel.png assets/hardware/vibrato_thumb.png
+        assets/hardware/rotary.png assets/hardware/rotary_panel.png assets/hardware/rotary_thumb.png
+        assets/hardware/vibe.png assets/hardware/vibe_panel.png assets/hardware/vibe_thumb.png
         assets/hardware/knob.png assets/hardware/manifest.json)
     set_target_properties(CyfrinHardware PROPERTIES POSITION_INDEPENDENT_CODE ON)
     target_sources(CyfrinTone PRIVATE

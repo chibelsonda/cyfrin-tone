@@ -2,6 +2,7 @@
 
 #include "core/graph/SignalRouting.h"
 #include "ui/components/GearTile.h"
+#include "ui/hardware/StudioDevices.h"
 
 #include <array>
 #include <functional>
@@ -28,10 +29,12 @@ private:
     void revealSelection();
 
     std::array<std::unique_ptr<GearTile>, slotCount> tiles;
+    std::array<juce::Label, deviceCategoryNames.size()> sectionLabels;
     juce::Component cards;
     juce::Viewport scroller;
     std::array<juce::TextButton, 3> tabs { juce::TextButton { "All" }, juce::TextButton { "Amps" },
                                           juce::TextButton { "Pedals" } };
+    juce::ComboBox pedalTypes;
     SlotMask included = studioEffects;
     Filter filter = Filter::all;
 };

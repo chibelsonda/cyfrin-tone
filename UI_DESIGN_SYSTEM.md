@@ -1,6 +1,6 @@
 # Studio design
 
-The resizable JUCE editor has full-height Presets and Gear sidebars around three stacked rows. The selected device appears above the cabinet, and the signal chain below them shows all inserted modules in processing order. Selecting a tile in Gear or in the chain opens its device or highlights the cabinet. Gear scrolls when its modules exceed the available height. If the cabinet is removed, the selected device uses its space. Vesper 50 opens by default.
+The resizable JUCE editor has full-height Presets and Gear sidebars around three stacked rows. The selected device appears above the cabinet, and the signal chain below them shows all inserted modules in processing order. Gear groups the catalog and installed copies by category. The Pedals tab has a type filter, and the signal-chain menus use the same categories. Selecting a card marked **+ Add to chain** inserts that device and opens its controls. Selecting an installed tile opens its device or highlights the cabinet. Gear scrolls when the list exceeds the available height. If the cabinet is removed, the selected device uses its space. Vesper 50 opens by default.
 
 Charcoal panels and a warm stage backdrop frame the product photography. Brass marks focus, selection and signal flow. Device and global bypass states include text labels. The footer places input and output levels next to their respective gain controls.
 

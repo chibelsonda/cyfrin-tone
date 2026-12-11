@@ -406,6 +406,479 @@
       "height": 256,
       "title": "",
       "category": "knob"
+    },
+    {
+      "id": "chorus",
+      "image": "chorus.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "TIDELIGHT",
+      "category": "pedal",
+      "panel": "chorus_panel.png",
+      "controls": [
+        {
+          "parameter": "chorus_rate",
+          "label": "RATE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.40869,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "chorus_depth",
+          "label": "DEPTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.59131,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "chorus_width",
+          "label": "WIDTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.40869,
+          "y": 0.59375,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "chorus_mix",
+          "label": "MIX",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.59131,
+          "y": 0.59375,
+          "diameter": 0.1019
+        }
+      ],
+      "switch": {
+        "parameter": "chorus_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "flanger",
+      "image": "flanger.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "SLIPSTREAM",
+      "category": "pedal",
+      "panel": "flanger_panel.png",
+      "controls": [
+        {
+          "parameter": "flanger_rate",
+          "label": "RATE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.35423,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "flanger_depth",
+          "label": "DEPTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "flanger_feedback",
+          "label": "FEEDBACK",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.64577,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "flanger_width",
+          "label": "WIDTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.4175,
+          "y": 0.59375,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "flanger_mix",
+          "label": "MIX",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5825,
+          "y": 0.59375,
+          "diameter": 0.1019
+        }
+      ],
+      "switch": {
+        "parameter": "flanger_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "phaser",
+      "image": "phaser.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "SUNDRIFT",
+      "category": "pedal",
+      "panel": "phaser_panel.png",
+      "controls": [
+        {
+          "parameter": "phaser_rate",
+          "label": "RATE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.35423,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "phaser_depth",
+          "label": "DEPTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "phaser_feedback",
+          "label": "FEEDBACK",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.64577,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "phaser_width",
+          "label": "WIDTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.4175,
+          "y": 0.59375,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "phaser_mix",
+          "label": "MIX",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5825,
+          "y": 0.59375,
+          "diameter": 0.1019
+        }
+      ],
+      "switch": {
+        "parameter": "phaser_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "tremolo",
+      "image": "tremolo.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "LUMENFALL",
+      "category": "pedal",
+      "panel": "tremolo_panel.png",
+      "controls": [
+        {
+          "parameter": "tremolo_rate",
+          "label": "RATE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.40869,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "tremolo_depth",
+          "label": "DEPTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.59131,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "tremolo_shape",
+          "label": "SHAPE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.40869,
+          "y": 0.59375,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "tremolo_width",
+          "label": "WIDTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.59131,
+          "y": 0.59375,
+          "diameter": 0.1019
+        }
+      ],
+      "switch": {
+        "parameter": "tremolo_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "harmonic_tremolo",
+      "image": "harmonic_tremolo.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "SPLITBEAM",
+      "category": "pedal",
+      "panel": "harmonic_tremolo_panel.png",
+      "controls": [
+        {
+          "parameter": "harmonic_tremolo_rate",
+          "label": "RATE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.40869,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "harmonic_tremolo_depth",
+          "label": "DEPTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.59131,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "harmonic_tremolo_crossover",
+          "label": "CROSSOVER",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.40869,
+          "y": 0.59375,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "harmonic_tremolo_width",
+          "label": "WIDTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.59131,
+          "y": 0.59375,
+          "diameter": 0.1019
+        }
+      ],
+      "switch": {
+        "parameter": "harmonic_tremolo_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "vibrato",
+      "image": "vibrato.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "PARALLAX",
+      "category": "pedal",
+      "panel": "vibrato_panel.png",
+      "controls": [
+        {
+          "parameter": "vibrato_rate",
+          "label": "RATE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.35102,
+          "y": 0.4082,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "vibrato_depth",
+          "label": "DEPTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5,
+          "y": 0.4082,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "vibrato_width",
+          "label": "WIDTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.64898,
+          "y": 0.4082,
+          "diameter": 0.1019
+        }
+      ],
+      "switch": {
+        "parameter": "vibrato_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "rotary",
+      "image": "rotary.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "TURNTIDE",
+      "category": "pedal",
+      "panel": "rotary_panel.png",
+      "controls": [
+        {
+          "parameter": "rotary_rate",
+          "label": "RATE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.40869,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "rotary_depth",
+          "label": "DEPTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.59131,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "rotary_width",
+          "label": "WIDTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.40869,
+          "y": 0.59375,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "rotary_mix",
+          "label": "MIX",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.59131,
+          "y": 0.59375,
+          "diameter": 0.1019
+        }
+      ],
+      "switch": {
+        "parameter": "rotary_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "vibe",
+      "image": "vibe.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "AUREOLE",
+      "category": "pedal",
+      "panel": "vibe_panel.png",
+      "controls": [
+        {
+          "parameter": "vibe_rate",
+          "label": "RATE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.40869,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "vibe_depth",
+          "label": "DEPTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.59131,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "vibe_width",
+          "label": "WIDTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.40869,
+          "y": 0.59375,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "vibe_mode",
+          "label": "MODE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.59131,
+          "y": 0.59375,
+          "diameter": 0.1019
+        }
+      ],
+      "switch": {
+        "parameter": "vibe_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
     }
   ]
 }

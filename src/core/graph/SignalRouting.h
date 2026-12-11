@@ -5,19 +5,15 @@
 #include "core/realtime/RealtimeSnapshot.h"
 
 #include <mutex>
+#include <optional>
+#include <string>
+#include <string_view>
 
 namespace cyfrin
 {
-using EffectMask = unsigned;
-
-constexpr EffectMask effectBit(Effect effect) noexcept
-{
-    const auto position = static_cast<unsigned>(effect);
-    return position < effectCount ? 1u << position : 0u;
-}
-
-inline constexpr EffectMask allEffects = (1u << effectCount) - 1u;
-inline constexpr EffectMask studioEffects = effectBit(Effect::drive) | effectBit(Effect::amp) | effectBit(Effect::cabinet);
+inline constexpr auto legacyEffectCount = index(Slot::gate2);
+inline constexpr SlotMask legacyEffectMask = slotMaskFor(legacyEffectCount);
+inline constexpr SlotMask studioEffects = slotBit(Slot::drive) | slotBit(Slot::amp) | slotBit(Slot::cabinet);
 
 struct RackChain
 {
@@ -28,7 +24,7 @@ struct RackChain
     RackChain() = default;
     RackChain(const RackOrder& routing, SlotMask members, ParallelSection section = {}) noexcept
         : order(routing), included(members), parallel(section) {}
-    RackChain(const Order& legacy, EffectMask members) noexcept : RackChain(rackOrder(legacy), members) {}
+    RackChain(const Order& legacy, SlotMask members) noexcept : RackChain(rackOrder(legacy), members) {}
 
     bool contains(Slot slot) const noexcept { return (included & slotBit(slot)) != 0; }
     bool contains(Effect effect) const noexcept { return contains(primarySlot(effect)); }
@@ -64,11 +60,11 @@ public:
     bool undo();
     bool redo();
 
-    // The preset format uses one three-bit effect ID per slot.
-    static unsigned encode(const Order& order) noexcept;
-    static Order decode(unsigned bits) noexcept;
-    static std::uint64_t encodeRack(const RackOrder& order) noexcept;
-    static RackOrder decodeRack(std::uint64_t bits, std::size_t encodedSlots = slotCount) noexcept;
+    static std::string encodeRack(const RackOrder& order);
+    static std::optional<RackOrder> decodeRack(std::string_view text, std::size_t encodedSlots = slotCount) noexcept;
+    static std::optional<SlotMask> decodeMembership(std::string_view text, SlotMask supportedSlots) noexcept;
+    static Order decodeLegacyOrder(unsigned bits) noexcept;
+    static RackOrder decodeLegacyRack(std::uint64_t bits, std::size_t encodedSlots) noexcept;
 
 private:
     void commit(const RackChain& chain);

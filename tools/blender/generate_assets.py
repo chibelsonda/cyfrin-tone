@@ -18,6 +18,14 @@ GEAR = {
     "equalizer": ("VECTOR", "PARAMETRIC EQUALIZER", (0.19, 0.19, 0.23), "pedal"),
     "delay": ("AFTERIMAGE", "STEREO DELAY", (0.088, 0.19, 0.27), "pedal"),
     "reverb": ("ATRIUM", "HALL REVERB", (0.21, 0.13, 0.27), "pedal"),
+    "chorus": ("TIDELIGHT", "STEREO CHORUS", (0.062, 0.36, 0.31), "pedal"),
+    "flanger": ("SLIPSTREAM", "STEREO FLANGER", (0.37, 0.070, 0.115), "pedal"),
+    "phaser": ("SUNDRIFT", "FOUR-STAGE PHASER", (0.37, 0.31, 0.065), "pedal"),
+    "tremolo": ("LUMENFALL", "STEREO TREMOLO", (0.095, 0.23, 0.48), "pedal"),
+    "harmonic_tremolo": ("SPLITBEAM", "HARMONIC TREMOLO", (0.32, 0.45, 0.29), "pedal"),
+    "vibrato": ("PARALLAX", "STEREO VIBRATO", (0.29, 0.091, 0.24), "pedal"),
+    "rotary": ("TURNTIDE", "ROTARY SPEAKER", (0.40, 0.19, 0.065), "pedal"),
+    "vibe": ("AUREOLE", "OPTICAL VIBE", (0.24, 0.13, 0.39), "pedal"),
     "microphone": ("ROOM 41", "VIRTUAL MICROPHONE", (0.15, 0.15, 0.17), "microphone"),
     "knob": ("", "", (0.11, 0.10, 0.10), "knob"),
 }
@@ -30,12 +38,29 @@ PEDAL_CONTROLS = {
     "drive": [("drive_gain", "GAIN"), ("drive_tone", "TONE"), ("drive_level", "LEVEL")],
     "equalizer": [("eq_frequency", "FREQUENCY"), ("eq_gain", "GAIN"), ("eq_q", "Q")],
     "delay": [("delay_time", "TIME"), ("delay_feedback", "FEEDBACK"), ("delay_mix", "MIX")],
+    "chorus": [("chorus_rate", "RATE"), ("chorus_depth", "DEPTH"),
+               ("chorus_width", "WIDTH"), ("chorus_mix", "MIX")],
+    "flanger": [("flanger_rate", "RATE"), ("flanger_depth", "DEPTH"), ("flanger_feedback", "FEEDBACK"),
+                ("flanger_width", "WIDTH"), ("flanger_mix", "MIX")],
+    "phaser": [("phaser_rate", "RATE"), ("phaser_depth", "DEPTH"), ("phaser_feedback", "FEEDBACK"),
+               ("phaser_width", "WIDTH"), ("phaser_mix", "MIX")],
+    "tremolo": [("tremolo_rate", "RATE"), ("tremolo_depth", "DEPTH"),
+                ("tremolo_shape", "SHAPE"), ("tremolo_width", "WIDTH")],
+    "harmonic_tremolo": [("harmonic_tremolo_rate", "RATE"), ("harmonic_tremolo_depth", "DEPTH"),
+                         ("harmonic_tremolo_crossover", "CROSSOVER"), ("harmonic_tremolo_width", "WIDTH")],
+    "vibrato": [("vibrato_rate", "RATE"), ("vibrato_depth", "DEPTH"), ("vibrato_width", "WIDTH")],
+    "rotary": [("rotary_rate", "RATE"), ("rotary_depth", "DEPTH"),
+               ("rotary_width", "WIDTH"), ("rotary_mix", "MIX")],
+    "vibe": [("vibe_rate", "RATE"), ("vibe_depth", "DEPTH"), ("vibe_width", "WIDTH"), ("vibe_mode", "MODE")],
     "reverb": [("reverb_decay", "DECAY"), ("reverb_damping", "DAMPING"), ("reverb_mix", "MIX")],
 }
 AMP_CONTROLS = [("amp_gain", "GAIN"), ("amp_bass", "BASS"), ("amp_middle", "MID"), ("amp_treble", "TREBLE"),
                 ("amp_presence", "PRESENCE"), ("amp_sag", "SAG"), ("amp_master", "MASTER")]
 SWITCH_IDS = {"gate": "gate_on", "compressor": "comp_on", "drive": "drive_on", "amp": "amp_on",
-              "equalizer": "eq_on", "delay": "delay_on", "reverb": "reverb_on"}
+              "equalizer": "eq_on", "delay": "delay_on", "reverb": "reverb_on", "chorus": "chorus_on",
+              "flanger": "flanger_on", "phaser": "phaser_on", "tremolo": "tremolo_on",
+              "harmonic_tremolo": "harmonic_tremolo_on", "vibrato": "vibrato_on", "rotary": "rotary_on",
+              "vibe": "vibe_on"}
 
 
 def material(name, color, metal=0.0, roughness=0.4, grain=0, strength=0.12, weave=False, distance=0.023):
@@ -173,10 +198,11 @@ def port(name, x, y, z, steel, rubber, axis=(0, -1, 0)):
 def cable_part(name, position, axis, radius, depth, surface):
     part = cylinder(name, position, radius, depth, surface, front=False)
     part.rotation_euler = axis.to_track_quat("Z", "Y").to_euler()
+    part["audio_cable"] = True
     return part
 
 
-def audio_cable(name, socket, axis, exit_direction, bends, scale, steel, rubber, jacket):
+def audio_cable(name, socket, axis, exit_direction, bends, scale, steel, rubber, jacket, *, jacket_radius=0.036):
     axis = Vector(axis).normalized()
     direction = Vector(exit_direction).normalized()
     socket = Vector(socket)
@@ -187,7 +213,6 @@ def audio_cable(name, socket, axis, exit_direction, bends, scale, steel, rubber,
     cable_part(f"{name} · shell cap", shell + axis * (0.094 * scale), axis,
                0.137 * scale, 0.029 * scale, steel)
 
-    # The plug and boot support the jacket before it starts to bend.
     boot = shell + direction * (0.19 * scale)
     cable_part(f"{name} · strain relief", boot, direction, 0.072 * scale, 0.153 * scale, rubber)
     for index, radius in enumerate((0.085, 0.078, 0.072)):
@@ -198,16 +223,19 @@ def audio_cable(name, socket, axis, exit_direction, bends, scale, steel, rubber,
     curve = bpy.data.curves.new(f"{name} · jacket", "CURVE")
     curve.dimensions = "3D"
     curve.resolution_u = 24
-    curve.bevel_depth = 0.036 * scale
+    curve.bevel_depth = jacket_radius * scale
     curve.bevel_resolution = 5
     curve.materials.append(jacket)
     spline = curve.splines.new("BEZIER")
-    points = [tip, tip + direction * (0.19 * scale), *(Vector(bend) for bend in bends)]
+    points = [tip, tip + direction * (4.0 if not bends else 0.19 * scale)]
+    points.extend(Vector(bend) for bend in bends)
+    handle = "AUTO" if bends else "VECTOR"
     spline.bezier_points.add(len(points) - 1)
     for point, position in zip(spline.bezier_points, points):
         point.co = position
-        point.handle_left_type = point.handle_right_type = "AUTO"
+        point.handle_left_type = point.handle_right_type = handle
     lead = bpy.data.objects.new(curve.name, curve)
+    lead["audio_cable"] = True
     bpy.context.collection.objects.link(lead)
 
 
@@ -220,7 +248,7 @@ def control_mount(label, parameter, x, z, face, radius, style):
     black, steel, cream, rubber, faceplate = style
     ring("Machined control bushing", (x, face - 0.018, z), radius * 0.81, radius * 0.045, steel)
     cylinder("Recess around control shaft", (x, face - 0.021, z), radius * 0.77, 0.015, rubber)
-    for step in range(11):
+    for step in ((0, 10) if parameter == "vibe_mode" else range(11)):
         angle = math.radians(-135 + step * 27)
         distance = radius * 1.23
         thickness = radius * (0.11 if step in (0, 5, 10) else 0.07)
@@ -228,6 +256,9 @@ def control_mount(label, parameter, x, z, face, radius, style):
                      z + distance * math.cos(angle)), (0.009, 0.004, thickness), cream, 0.002)
         marker.rotation_euler.y = angle
     lettering(label, (x, face - 0.012, z + radius * 1.60), radius * 0.30, cream)
+    if parameter == "vibe_mode":
+        for offset, mode in ((-0.31, "CHORUS"), (0.31, "VIBRATO")):
+            lettering(mode, (x + offset, face - 0.012, z - 0.35), 0.070, cream)
     visible = []
     axis = Vector((x, face - radius * 0.60, z))
     depth = radius * 0.49
@@ -305,7 +336,8 @@ def cabinet(title, subtitle, surface, black, steel, gold, cream, cloth, rubber):
 
 
 def pedal(asset_id, title, subtitle, surface, black, steel, gold, cream, cloth, rubber):
-    has_second_row = len(PEDAL_CONTROLS[asset_id]) > 3
+    specs = PEDAL_CONTROLS[asset_id]
+    has_second_row = len(specs) > 3
     width = 3.45 if has_second_row else 3.11
     top = 4.68
     centre = (top + 0.15) / 2
@@ -321,18 +353,12 @@ def pedal(asset_id, title, subtitle, surface, black, steel, gold, cream, cloth, 
     for x in (-width / 2 + 0.23, width / 2 - 0.23):
         for z in (0.52, 4.32):
             screw((x, -0.504, z), steel, black, x + z)
-    output = port("Output jack", -width / 2 - 0.02, 0.035, 3.42, steel, rubber, axis=(-1, 0, 0))
-    instrument = port("Input jack", width / 2 + 0.02, 0.035, 3.42, steel, rubber, axis=(1, 0, 0))
     jacket = cable_jacket()
-    shoulder = (width - 3.11) / 2
-    audio_cable("Output patch cable", output, (-1, 0, 0), (-0.28, 0, -0.96),
-                [(-2.22 - shoulder, -0.06, 2.61), (-2.71, -0.13, 1.82), (-2.81, -0.26, 1.04),
-                 (-2.62, -0.47, 0.27), (-2.51, -0.64, -0.33)],
-                1.38, steel, rubber, jacket)
-    audio_cable("Input patch cable", instrument, (1, 0, 0), (0.45, 0, -0.89),
-                [(2.38 + shoulder, -0.03, 2.58), (2.84, -0.19, 1.79), (2.99, -0.32, 0.70),
-                 (3.03, -0.38, -0.31)],
-                1.38, steel, rubber, jacket)
+    for name, side in (("Output", -1), ("Input", 1)):
+        axis = (side, 0, 0)
+        socket = port(f"{name} jack", side * (width / 2 + 0.02), 0.035, 3.42, steel, rubber, axis=axis)
+        audio_cable(f"{name} patch cable", socket, axis, (0, 0, -1), (),
+                    1.38, steel, rubber, jacket, jacket_radius=0.048)
     lettering("OUT", (-width / 2 + 0.29, -0.499, 3.54), 0.071, cream)
     lettering("IN", (width / 2 - 0.27, -0.499, 3.54), 0.071, cream)
     cylinder("Barrel jack nut", (0.58, -0.02, top), 0.142, 0.11, black, 48, front=False)
@@ -340,11 +366,13 @@ def pedal(asset_id, title, subtitle, surface, black, steel, gold, cream, cloth, 
     cylinder("Barrel jack recess", (0.58, -0.02, top + 0.060), 0.055, 0.006, rubber, 48, front=False)
 
     controls = []
-    for index, (parameter, label) in enumerate(PEDAL_CONTROLS[asset_id]):
-        if has_second_row:
+    for index, (parameter, label) in enumerate(specs):
+        if len(specs) == 4:
+            x, z = (index % 2 - 0.5) * 1.14, (2.91 if index < 2 else 1.94)
+        elif has_second_row:
             x, z = ((index - 1) * 0.91, 2.91) if index < 3 else ((index - 3.5) * 1.03, 1.94)
         else:
-            x, z = ((index - (len(PEDAL_CONTROLS[asset_id]) - 1) / 2) * 0.93, 2.89)
+            x, z = ((index - (len(specs) - 1) / 2) * 0.93, 2.89)
         controls.append(control_mount(label, parameter, x, z, -0.505, 0.273,
                                       (black, steel, cream, rubber, steel)))
 
@@ -394,7 +422,22 @@ def area(name, location, aim, power, size, color):
     obj.data.color = color
 
 
-def render(asset_id, configuration, output, sources, resolution, samples, device):
+def render_gear_thumbnail(scene, output, asset_id):
+    cables = [obj for obj in scene.objects if obj.get("audio_cable") and not obj.hide_render]
+    for obj in cables:
+        obj.hide_render = True
+    samples = scene.cycles.samples
+    scene.cycles.samples = min(samples, 24)
+    scene.render.resolution_percentage = max(1, min(100, 38400 // scene.render.resolution_x))
+    scene.render.filepath = str(output / f"{asset_id}_thumb.png")
+    bpy.ops.render.render(write_still=True)
+    scene.render.resolution_percentage = 100
+    scene.cycles.samples = samples
+    for obj in cables:
+        obj.hide_render = False
+
+
+def render(asset_id, configuration, output, sources, resolution, samples, device, thumbnails_only=False):
     title, subtitle, color, kind = configuration
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
@@ -464,6 +507,11 @@ def render(asset_id, configuration, output, sources, resolution, samples, device
     layout = model(asset_id, title, subtitle, *surfaces) if kind == "pedal" else model(title, subtitle, *surfaces)
     bpy.context.view_layer.update()
 
+    if kind in ("amplifier", "pedal"):
+        render_gear_thumbnail(scene, output, asset_id)
+    if thumbnails_only:
+        return None
+
     def anchor(location, diameter):
         origin = world_to_camera_view(scene, camera, Vector(location))
         rim = world_to_camera_view(scene, camera, Vector(location) + Vector((diameter * 0.5, 0, 0)))
@@ -504,6 +552,7 @@ def main():
     args.add_argument("--samples", type=int, default=32)
     args.add_argument("--device", choices=("CPU", "CUDA", "OPTIX", "HIP", "METAL", "ONEAPI"), default="CPU")
     args.add_argument("--only", nargs="+", choices=GEAR)
+    args.add_argument("--thumbnails-only", action="store_true", help="Render cable-free Gear thumbnails")
     options = args.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     output = options.output.resolve()
     sources = options.sources.resolve() if options.sources else None
@@ -515,9 +564,14 @@ def main():
     if options.only and manifest_path.exists():
         registry = {entry["id"]: entry for entry in json.loads(manifest_path.read_text())["hardware"]}
     for asset_id in options.only or GEAR:
-        registry[asset_id] = render(asset_id, GEAR[asset_id], output, sources,
-                                    options.resolution, options.samples, options.device)
-        manifest_path.write_text(json.dumps({"version": 2, "hardware": list(registry.values())}, indent=2) + "\n")
+        configuration = GEAR[asset_id]
+        if options.thumbnails_only and configuration[3] not in ("amplifier", "pedal"):
+            continue
+        entry = render(asset_id, configuration, output, sources, options.resolution, options.samples,
+                       options.device, options.thumbnails_only)
+        if entry is not None:
+            registry[asset_id] = entry
+            manifest_path.write_text(json.dumps({"version": 2, "hardware": list(registry.values())}, indent=2) + "\n")
 
 
 if __name__ == "__main__":

@@ -75,6 +75,662 @@ void delayTiming()
         expect(std::abs(output[0] - left) < 0.001f && std::abs(output[1] - right) < 0.001f, "Stereo delay time is incorrect");
     }
 }
+
+void chorusDsp()
+{
+    using namespace cyfrin;
+    DelayLine line;
+    line.prepare(8);
+    for (auto i = 0; i < 21; ++i)
+        line.push(static_cast<float>(i));
+    expect(line.readCubic(2.25f) == 18.75f && line.readCubic(5.5f) == 15.5f,
+           "Cubic delay interpolation did not preserve a linear ramp across the ring wrap");
+
+    auto values = defaults();
+    values[index(Param::chorusDepth)] = 0;
+    values[index(Param::chorusMix)] = 100;
+    StereoChorus fixed;
+    fixed.prepare(48000);
+    fixed.configure(values, true);
+    for (auto i = 0; i < 1500; ++i)
+    {
+        const auto result = fixed.process({ i == 0 ? 0.5f : 0.0f, 0.0f });
+        expect(result[1] == 0, "The chorus leaked left input into its right delay line");
+        if (i < 672)
+            expect(result[0] == 0, "A fixed chorus tap arrived before 14 ms");
+        else if (i == 672)
+            expect(result[0] > 0.2f, "The chorus did not produce its tap at 14 ms");
+    }
+
+    for (const auto rate : { 22050.0, 44100.0, 48000.0, 96000.0, 192000.0 })
+    {
+        StereoChorus mono, stereo;
+        mono.prepare(rate);
+        stereo.prepare(rate);
+        values[index(Param::chorusRate)] = 6;
+        values[index(Param::chorusDepth)] = 100;
+        values[index(Param::chorusWidth)] = 0;
+        mono.configure(values, true);
+        values[index(Param::chorusWidth)] = 100;
+        stereo.configure(values, true);
+        float difference = 0, prior = 0;
+        for (auto i = 0; i < 8192; ++i)
+        {
+            if (i == 4096)
+            {
+                values[index(Param::chorusRate)] = 0.1f;
+                values[index(Param::chorusWidth)] = 7;
+                values[index(Param::chorusDepth)] = 25;
+                stereo.configure(values, false);
+            }
+            const auto source = 0.35f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 257.0 * i / rate));
+            const auto centred = mono.process({ source, source });
+            const auto spread = stereo.process({ source, source });
+            expect(centred[0] == centred[1], "Zero chorus Width did not align the two modulation phases");
+            expect(std::isfinite(spread[0]) && std::isfinite(spread[1]) && std::abs(spread[0] - prior) < 0.15f,
+                   "Modulation or automation produced a discontinuity");
+            if (i < 4096)
+                difference += std::abs(spread[0] - spread[1]);
+            prior = spread[0];
+        }
+        expect(difference > 1.0f, "Full chorus Width did not create stereo motion");
+    }
+}
+
+void flangerDsp()
+{
+    using namespace cyfrin;
+    auto values = defaults();
+    values[index(Param::flangerDepth)] = 0;
+    values[index(Param::flangerMix)] = 100;
+    const auto atFeedback = [&](float feedback)
+    {
+        StereoFlanger flanger;
+        flanger.prepare(48000);
+        values[index(Param::flangerFeedback)] = feedback;
+        flanger.configure(values, true);
+        std::array<float, 400> impulse {};
+        for (std::size_t i = 0; i < impulse.size(); ++i)
+        {
+            const auto output = flanger.process({ i == 0 ? 0.5f : 0.0f, 0.0f });
+            expect(output[1] == 0.0f, "Flanger feedback leaked into the other channel");
+            impulse[i] = output[0];
+        }
+        return impulse;
+    };
+    const auto noFeedback = atFeedback(0);
+    const auto positive = atFeedback(70);
+    const auto negative = atFeedback(-70);
+    expect(std::all_of(noFeedback.begin(), noFeedback.begin() + 144, [](float sample) { return sample == 0.0f; })
+           && noFeedback[144] > 0.2f, "The fixed flanger tap did not arrive at 3 ms");
+    expect(positive[288] > noFeedback[288] + 0.08f && negative[288] < noFeedback[288] - 0.08f,
+           "Flanger regeneration did not follow the feedback sign");
+
+    values[index(Param::flangerMix)] = 50;
+    values[index(Param::flangerFeedback)] = 0;
+    const auto response = [&](double hertz)
+    {
+        StereoFlanger flanger;
+        flanger.prepare(48000);
+        flanger.configure(values, true);
+        double energy = 0;
+        for (int i = 0; i < 12000; ++i)
+        {
+            const auto source = static_cast<float>(0.2 * std::sin(2.0 * std::numbers::pi * hertz * i / 48000.0));
+            const auto output = flanger.process({ source, source })[0];
+            if (i >= 6000)
+                energy += static_cast<double>(output) * output;
+        }
+        return energy;
+    };
+    expect(response(500.0 / 3.0) < response(1000.0 / 3.0) * 0.16,
+           "Equal wet and dry levels did not form the expected comb-filter notch");
+
+    for (const auto rate : { 22050.0, 48000.0, 192000.0 })
+    {
+        StereoFlanger flanger;
+        flanger.prepare(rate);
+        values[index(Param::flangerRate)] = 4;
+        values[index(Param::flangerDepth)] = 100;
+        values[index(Param::flangerWidth)] = 100;
+        values[index(Param::flangerFeedback)] = 70;
+        flanger.configure(values, true);
+        const auto frames = static_cast<int>(rate * 0.25);
+        float stereoEnergy = 0;
+        for (int i = 0; i < 3 * frames; ++i)
+        {
+            if (i == frames / 2)
+            {
+                values[index(Param::flangerFeedback)] = -70;
+                flanger.configure(values, false);
+            }
+            const auto source = i < frames ? static_cast<float>(0.2 * std::sin(0.024 * i)) : 0.0f;
+            const auto output = flanger.process({ source, source });
+            expect(std::isfinite(output[0]) && std::isfinite(output[1])
+                   && std::abs(output[0]) < 1.2f && std::abs(output[1]) < 1.2f,
+                   "Modulated flanger feedback became unstable during automation");
+            if (i < frames)
+                stereoEnergy += std::abs(output[0] - output[1]);
+            if (i >= 2 * frames)
+                expect(std::abs(output[0]) < 0.001f && std::abs(output[1]) < 0.001f,
+                       "Flanger feedback did not decay when the input stopped");
+        }
+        expect(stereoEnergy > 1.0f, "The flanger did not create stereo motion");
+    }
+}
+
+void phaserDsp()
+{
+    using namespace cyfrin;
+    constexpr auto sampleRate = 48000.0;
+    constexpr auto center = 620.0;
+    const auto warpedCenter = std::tan(std::numbers::pi * center / sampleRate);
+    const auto firstNotch = std::atan(warpedCenter * std::tan(std::numbers::pi / 8)) * sampleRate / std::numbers::pi;
+    const auto secondNotch = std::atan(warpedCenter * std::tan(3 * std::numbers::pi / 8)) * sampleRate / std::numbers::pi;
+    auto values = defaults();
+    values[index(Param::phaserDepth)] = 0;
+    values[index(Param::phaserFeedback)] = 0;
+    const auto relativeEnergy = [&](double hertz, float mix)
+    {
+        FourStagePhaser phaser;
+        phaser.prepare(sampleRate);
+        values[index(Param::phaserMix)] = mix;
+        phaser.configure(values, true);
+        double wetEnergy = 0, dryEnergy = 0;
+        for (int i = 0; i < 6000; ++i)
+        {
+            const auto dry = static_cast<float>(0.2 * std::sin(2 * std::numbers::pi * hertz * i / sampleRate));
+            const auto wet = phaser.process({ dry, 0 });
+            expect(wet[1] == 0, "The phaser leaked between channels");
+            if (i >= 3000)
+            {
+                wetEnergy += static_cast<double>(wet[0]) * wet[0];
+                dryEnergy += static_cast<double>(dry) * dry;
+            }
+        }
+        return wetEnergy / dryEnergy;
+    };
+    expect(relativeEnergy(firstNotch, 50) < 1.0e-6 && relativeEnergy(secondNotch, 50) < 1.0e-6
+           && relativeEnergy(center, 50) > 0.99, "The four all-pass stages did not form two notches at equal mix");
+    for (const auto tone : { firstNotch, center, secondNotch })
+        expect(std::abs(relativeEnergy(tone, 100) - 1.0) < 0.01, "The wet-only all-pass cascade changed the tone level");
+
+    for (const auto rate : { 22050.0, 48000.0, 192000.0 })
+    {
+        FourStagePhaser phaser;
+        phaser.prepare(rate);
+        values[index(Param::phaserRate)] = 5;
+        values[index(Param::phaserDepth)] = 100;
+        values[index(Param::phaserFeedback)] = 65;
+        values[index(Param::phaserWidth)] = 100;
+        values[index(Param::phaserMix)] = 50;
+        phaser.configure(values, true);
+        const auto activeFrames = static_cast<int>(rate * 0.10);
+        float channelDifference = 0;
+        for (int i = 0; i < 3 * activeFrames; ++i)
+        {
+            if (i == activeFrames / 2)
+            {
+                values[index(Param::phaserFeedback)] = -65;
+                phaser.configure(values, false);
+            }
+            const auto input = i < activeFrames
+                ? static_cast<float>(0.18 * std::sin(2 * std::numbers::pi * 515 * i / rate)) : 0.0f;
+            const auto output = phaser.process({ input, input });
+            expect(std::isfinite(output[0]) && std::isfinite(output[1]) && std::abs(output[0]) < 1.0f
+                   && std::abs(output[1]) < 1.0f, "Live phaser feedback became unstable");
+            if (i < activeFrames)
+                channelDifference += std::abs(output[0] - output[1]);
+            if (i >= 2 * activeFrames)
+                expect(std::abs(output[0]) < 0.001f && std::abs(output[1]) < 0.001f,
+                       "Phaser feedback did not decay after the input stopped");
+        }
+        expect(channelDifference > 1.0f, "The stereo phaser did not create independent left and right sweeps");
+    }
+}
+
+void tremoloDsp()
+{
+    using namespace cyfrin;
+    constexpr auto sampleRate = 48000.0;
+    constexpr float input = 0.6f;
+    constexpr auto period = 12000; // 4 Hz at 48 kHz.
+    auto values = defaults();
+    values[index(Param::tremoloRate)] = 4;
+    values[index(Param::tremoloDepth)] = 100;
+
+    for (const auto& [shape, crest] : { std::pair { 0.0f, 0.5f + 0.5f * std::sqrt(0.5f) },
+                                      std::pair { 50.0f, 0.75f }, std::pair { 100.0f, 1.0f } })
+    {
+        StereoTremolo inPhase, opposite;
+        inPhase.prepare(sampleRate);
+        opposite.prepare(sampleRate);
+        values[index(Param::tremoloShape)] = shape;
+        values[index(Param::tremoloWidth)] = 0;
+        inPhase.configure(values, true);
+        values[index(Param::tremoloWidth)] = 100;
+        opposite.configure(values, true);
+
+        for (auto i = 0; i <= period; ++i)
+        {
+            const auto centred = inPhase.process({ input, input });
+            const auto spread = opposite.process({ input, input });
+            expect(centred[0] == centred[1] && centred[0] >= 0 && centred[0] <= input,
+                   "Centred tremolo changed stereo balance or boosted the source");
+            expect(std::abs(spread[0] + spread[1] - input) < 2.0e-6f,
+                   "Full tremolo Width did not keep opposite modulation phases");
+            if (i == period / 8)
+                expect(std::abs(centred[0] - input * crest) < 1.0e-5f,
+                       "Tremolo Shape did not reach its expected envelope");
+            if (i == period / 4 || i == 3 * period / 4 || i == period)
+            {
+                const auto target = i == period / 4 ? input : i == period ? input * 0.5f : 0.0f;
+                expect(std::abs(centred[0] - target) < 1.0e-5f, "Tremolo rate or phase wrap was incorrect");
+            }
+        }
+    }
+
+    for (const auto rate : { 22050.0, 48000.0, 192000.0 })
+    {
+        StereoTremolo tremolo;
+        tremolo.prepare(rate);
+        values[index(Param::tremoloRate)] = 12;
+        values[index(Param::tremoloDepth)] = 0;
+        values[index(Param::tremoloShape)] = 0;
+        tremolo.configure(values, true);
+        expect(tremolo.process({ input, 0 }) == Stereo { input, 0 }, "Zero Depth changed the dry signal");
+
+        values[index(Param::tremoloDepth)] = 100;
+        values[index(Param::tremoloShape)] = 100;
+        tremolo.configure(values, false);
+        auto prior = input;
+        for (auto frame = 0; frame < static_cast<int>(rate / 4); ++frame)
+        {
+            const auto output = tremolo.process({ input, 0 });
+            expect(output[0] >= 0 && output[0] <= input && output[1] == 0 && std::abs(output[0] - prior) < 0.02f,
+                   "Live tremolo automation clicked, boosted the signal, or leaked channels");
+            prior = output[0];
+        }
+    }
+}
+
+void tremoloRack()
+{
+    using namespace cyfrin;
+    SignalRouting routing;
+    routing.restore({ defaultRackOrder, 0 });
+    expect(routing.insert(Slot::tremolo) && routing.insert(Slot::tremolo2, Slot::tremolo)
+           && routing.splitBefore(Slot::tremolo) && routing.moveToSection(Slot::tremolo2, ChainSection::branchB),
+           "Tremolo instances could not be placed on separate branches");
+    const auto chain = routing.audioChain();
+    expect(chain.parallel == ParallelSection { 0, 1, 1 } &&
+           SignalRouting::decodeRack(SignalRouting::encodeRack(chain.order)) == chain.order,
+           "Saving the tremolo rig changed the branch layout or slot identities");
+
+    auto original = defaults();
+    original[index(Param::output)] = 0;
+    original[index(Param::tremoloOn)] = 1;
+    original[index(Param::tremoloDepth)] = 0;
+    auto duplicate = original;
+    duplicate[index(Param::tremoloDepth)] = 100;
+    duplicate[index(Param::tremoloShape)] = 100;
+    duplicate[index(Param::tremoloWidth)] = 100;
+
+    for (const auto blend : { 0.0f, 100.0f })
+    {
+        Engine engine;
+        engine.prepare(48000);
+        original[index(Param::branchBlend)] = blend;
+        std::array<float, Engine::latency + 1> left {}, right {};
+        left[0] = right[0] = 0.5f;
+        engine.processRack(left.data(), right.data(), left.size(), chain.renderValues(original), chain.renderValues(duplicate, true),
+                           chain.order, 120, false, chain.renderSection());
+        expect(std::all_of(right.begin(), right.end() - 1, [](float sample) { return sample == 0; })
+               && right.back() == 0.5f && left.back() == (blend == 0.0f ? 0.5f : 0.0f),
+               "The tremolo copy affected the original Depth or changed the rack latency");
+    }
+}
+
+void harmonicTremoloDsp()
+{
+    using namespace cyfrin;
+    auto values = defaults();
+    values[index(Param::harmonicTremoloRate)] = 0.1f;
+    values[index(Param::harmonicTremoloDepth)] = 100;
+    values[index(Param::harmonicTremoloWidth)] = 100;
+    const auto bandEnergy = [&](double frequency, float crossover)
+    {
+        HarmonicTremolo effect;
+        effect.prepare(48000);
+        values[index(Param::harmonicTremoloCrossover)] = crossover;
+        effect.configure(values, true);
+        std::array<double, 2> energy {};
+        for (auto frame = 0; frame < 4800; ++frame)
+        {
+            const auto input = static_cast<float>(0.2 * std::sin(2.0 * std::numbers::pi * frequency * frame / 48000.0));
+            const auto output = effect.process({ input, input });
+            expect(std::abs(output[0] + output[1] - input) < 1.0e-5f,
+                   "The opposite harmonic tremolo phases did not recombine to the input");
+            if (frame < 1200)
+                continue;
+            for (std::size_t channel = 0; channel < energy.size(); ++channel)
+                energy[channel] += static_cast<double>(output[channel]) * output[channel];
+        }
+        return energy;
+    };
+
+    const auto bass = bandEnergy(100, 620);
+    const auto treble = bandEnergy(3500, 620);
+    const auto atCrossover = bandEnergy(620, 620);
+    expect(bass[1] > 24 * bass[0] && treble[0] > 24 * treble[1],
+           "Harmonic tremolo did not alternate between bass and treble bands");
+    expect(atCrossover[0] > 0.98 * atCrossover[1] && atCrossover[0] < 1.02 * atCrossover[1],
+           "Harmonic tremolo did not divide the signal evenly at its crossover frequency");
+    const auto below = bandEnergy(600, 180);
+    const auto above = bandEnergy(600, 1800);
+    expect(below[0] > 8 * below[1] && above[1] > 8 * above[0],
+           "The harmonic tremolo crossover control did not move the band split");
+
+    for (const auto rate : { 22050.0, 48000.0, 192000.0 })
+    {
+        HarmonicTremolo effect;
+        effect.prepare(rate);
+        values[index(Param::harmonicTremoloRate)] = 12;
+        values[index(Param::harmonicTremoloCrossover)] = 180;
+        values[index(Param::harmonicTremoloDepth)] = 0;
+        values[index(Param::harmonicTremoloWidth)] = 0;
+        effect.configure(values, true);
+        expect(effect.process({ 0.4f, -0.3f }) == Stereo { 0.4f, -0.3f }, "Zero harmonic tremolo Depth changed the signal");
+
+        float previous = 0;
+        const auto frames = static_cast<int>(rate * 0.1);
+        for (auto frame = 0; frame < frames; ++frame)
+        {
+            if (frame == frames / 2)
+            {
+                values[index(Param::harmonicTremoloCrossover)] = 1800;
+                values[index(Param::harmonicTremoloDepth)] = 100;
+                values[index(Param::harmonicTremoloWidth)] = 100;
+                effect.configure(values, false);
+            }
+            const auto source = static_cast<float>(0.25 * std::sin(2.0 * std::numbers::pi * 300.0 * frame / rate));
+            const auto output = effect.process({ source, 0 });
+            expect(std::isfinite(output[0]) && std::abs(output[0] - previous) < 0.06f && output[1] == 0,
+                   "Automating the harmonic tremolo created a discontinuity or leaked across channels");
+            previous = output[0];
+        }
+    }
+}
+
+void harmonicTremoloRack()
+{
+    using namespace cyfrin;
+    SignalRouting routing;
+    routing.restore({ defaultRackOrder, 0 });
+    expect(routing.insert(Slot::harmonicTremolo) && routing.insert(Slot::harmonicTremolo2, Slot::harmonicTremolo)
+           && routing.splitBefore(Slot::harmonicTremolo) && routing.moveToSection(Slot::harmonicTremolo2, ChainSection::branchB),
+           "Harmonic tremolo instances could not be placed on separate branches");
+    const auto chain = routing.audioChain();
+    expect(chain.parallel == ParallelSection { 0, 1, 1 } &&
+           SignalRouting::decodeRack(SignalRouting::encodeRack(chain.order)) == chain.order,
+           "Saving the harmonic tremolo rig changed the branch layout or slot identities");
+
+    auto original = defaults();
+    original[index(Param::output)] = 0;
+    original[index(Param::harmonicTremoloOn)] = 1;
+    original[index(Param::harmonicTremoloDepth)] = 0;
+    auto duplicate = original;
+    duplicate[index(Param::harmonicTremoloDepth)] = 100;
+    duplicate[index(Param::harmonicTremoloWidth)] = 100;
+
+    for (const auto blend : { 0.0f, 100.0f })
+    {
+        Engine engine;
+        engine.prepare(48000);
+        original[index(Param::branchBlend)] = blend;
+        std::array<float, 701> left, right;
+        left.fill(0.5f);
+        right.fill(0.5f);
+        engine.processRack(left.data(), right.data(), left.size(), chain.renderValues(original), chain.renderValues(duplicate, true),
+                           chain.order, 120, false, chain.renderSection());
+        expect(std::all_of(right.begin(), right.begin() + Engine::latency, [](float sample) { return sample == 0; }),
+               "The harmonic tremolo changed reported rack latency");
+        if (blend == 0)
+            expect(left.back() == 0.5f && right.back() == 0.5f, "The harmonic tremolo copy affected the original Depth");
+        else
+            expect(left.back() < 0.05f && right.back() > 0.45f,
+                   "The harmonic tremolo copy did not apply its own Depth and Width");
+    }
+}
+
+void vibratoDsp()
+{
+    using namespace cyfrin;
+    constexpr double sampleRate = 48000;
+    constexpr double sourceFrequency = 400;
+    constexpr double modulationRate = 5;
+    auto values = defaults();
+    values[index(Param::vibratoRate)] = static_cast<float>(modulationRate);
+    values[index(Param::vibratoDepth)] = 100;
+    values[index(Param::vibratoWidth)] = 0;
+    StereoVibrato vibrato;
+    vibrato.prepare(sampleRate);
+    vibrato.configure(values, true);
+
+    double previousCrossing = -1, lowestPitch = sourceFrequency, highestPitch = sourceFrequency;
+    float previous = 0;
+    for (auto frame = 0; frame < 20000; ++frame)
+    {
+        const auto source = static_cast<float>(0.3 * std::sin(2 * std::numbers::pi * sourceFrequency * frame / sampleRate));
+        const auto output = vibrato.process({ source, source });
+        expect(output[0] == output[1], "In-phase vibrato changed the stereo balance");
+        if (frame > 500 && previous < 0 && output[0] >= 0)
+        {
+            const auto crossing = frame - 1.0 - previous / (output[0] - previous);
+            if (previousCrossing >= 0)
+            {
+                const auto pitch = sampleRate / (crossing - previousCrossing);
+                lowestPitch = std::min(lowestPitch, pitch);
+                highestPitch = std::max(highestPitch, pitch);
+            }
+            previousCrossing = crossing;
+        }
+        previous = output[0];
+    }
+    // A sinusoidal 2.5 ms tap excursion at 5 Hz moves a 400 Hz source by about 31.4 Hz.
+    expect(lowestPitch > 367 && lowestPitch < 370 && highestPitch > 430 && highestPitch < 433,
+           "Vibrato did not shift pitch above and below the original frequency");
+
+    for (const auto rate : { 22050.0, 48000.0, 192000.0 })
+    {
+        vibrato.prepare(rate);
+        values[index(Param::vibratoRate)] = 0.1f;
+        values[index(Param::vibratoDepth)] = 0;
+        values[index(Param::vibratoWidth)] = 0;
+        vibrato.configure(values, true);
+        previous = 0;
+        for (auto frame = 0; frame < static_cast<int>(rate / 8); ++frame)
+        {
+            if (frame == static_cast<int>(rate / 16))
+            {
+                values[index(Param::vibratoRate)] = 10;
+                values[index(Param::vibratoDepth)] = 100;
+                values[index(Param::vibratoWidth)] = 100;
+                vibrato.configure(values, false);
+            }
+            const auto source = static_cast<float>(0.3 * std::sin(2 * std::numbers::pi * sourceFrequency * frame / rate));
+            const auto output = vibrato.process({ source, 0 });
+            expect(std::isfinite(output[0]) && std::abs(output[0]) < 0.32f && output[1] == 0
+                   && std::abs(output[0] - previous) < 0.05f,
+                   "Vibrato automation made a discontinuity or leaked across channels");
+            previous = output[0];
+        }
+    }
+}
+
+void vibratoRack()
+{
+    using namespace cyfrin;
+    SignalRouting routing;
+    routing.restore({ defaultRackOrder, 0 });
+    expect(routing.insert(Slot::vibrato) && routing.insert(Slot::vibrato2, Slot::vibrato)
+           && routing.splitBefore(Slot::vibrato) && routing.moveToSection(Slot::vibrato2, ChainSection::branchB),
+           "Vibrato instances could not be routed on separate branches");
+    const auto chain = routing.audioChain();
+    expect(chain.parallel == ParallelSection { 0, 1, 1 } &&
+           SignalRouting::decodeRack(SignalRouting::encodeRack(chain.order)) == chain.order,
+           "Vibrato rack state lost a slot or branch");
+
+    auto main = defaults();
+    main[index(Param::output)] = 0;
+    main[index(Param::vibratoOn)] = 1;
+    main[index(Param::vibratoRate)] = 0.1f;
+    main[index(Param::vibratoDepth)] = 0;
+    auto copy = main;
+    copy[index(Param::vibratoDepth)] = 100;
+    copy[index(Param::vibratoWidth)] = 100;
+    for (const auto blend : { 0.0f, 100.0f })
+    {
+        Engine engine;
+        engine.prepare(48000);
+        main[index(Param::branchBlend)] = blend;
+        std::array<float, 800> left {}, right {};
+        left[0] = right[0] = 0.5f;
+        engine.processRack(left.data(), right.data(), left.size(), chain.renderValues(main), chain.renderValues(copy, true),
+                           chain.order, 120, false, chain.renderSection());
+        const auto expectedLeft = blend == 0 ? 192 : 72;
+        const auto expectedRight = blend == 0 ? 192 : 312;
+        expect(std::ranges::max_element(left) == left.begin() + Engine::latency + expectedLeft
+               && std::ranges::max_element(right) == right.begin() + Engine::latency + expectedRight
+               && left[Engine::latency] == 0 && right[Engine::latency] == 0,
+               "Vibrato tap timing, stereo phase, or isolation between slots was incorrect");
+    }
+}
+
+void rotaryDsp()
+{
+    using namespace cyfrin;
+    constexpr int sampleRate = 48000;
+    constexpr int blockSize = 240;
+    constexpr std::array motorRates { 3.9, 5.0 };
+    auto values = defaults();
+    values[index(Param::rotaryRate)] = 5;
+    values[index(Param::rotaryDepth)] = 100;
+    values[index(Param::rotaryWidth)] = 0;
+    RotarySpeaker speaker;
+    speaker.prepare(sampleRate);
+    speaker.configure(values, true);
+
+    // The low band is isolated by a constant input. Measure the right carrier's
+    // power envelope to identify the predominantly high-band rotation.
+    std::array<std::array<double, 2>, 2> lowEnvelope {}, highEnvelope {};
+    for (auto block = 0; block < 10 * sampleRate / blockSize; ++block)
+    {
+        double lowSum = 0, highPower = 0;
+        for (auto i = 0; i < blockSize; ++i)
+        {
+            const auto frame = blockSize * block + i;
+            const auto carrier = static_cast<float>(0.2 * std::sin(2 * std::numbers::pi * 4000 * frame / sampleRate));
+            const auto output = speaker.process({ 0.3f, carrier });
+            lowSum += output[0];
+            highPower += static_cast<double>(output[1]) * output[1];
+        }
+        for (std::size_t rotor = 0; rotor < motorRates.size(); ++rotor)
+        {
+            const auto phase = 2 * std::numbers::pi * motorRates[rotor] * block * blockSize / sampleRate;
+            lowEnvelope[rotor][0] += lowSum * std::cos(phase);
+            lowEnvelope[rotor][1] += lowSum * std::sin(phase);
+            highEnvelope[rotor][0] += highPower * std::cos(phase);
+            highEnvelope[rotor][1] += highPower * std::sin(phase);
+        }
+    }
+    const auto magnitude = [](auto quadratures) { return std::hypot(quadratures[0], quadratures[1]); };
+    expect(magnitude(lowEnvelope[0]) > 1000 && magnitude(lowEnvelope[0]) > 20 * magnitude(lowEnvelope[1])
+           && magnitude(highEnvelope[1]) > 500 && magnitude(highEnvelope[1]) > 3 * magnitude(highEnvelope[0]),
+           "Rotary speaker did not apply distinct drum and horn speeds");
+
+    for (const auto rate : { 22050.0, 48000.0, 192000.0 })
+    {
+        speaker.prepare(rate);
+        values[index(Param::rotaryRate)] = 0.3f;
+        values[index(Param::rotaryDepth)] = 70;
+        values[index(Param::rotaryWidth)] = 0;
+        speaker.configure(values, true);
+        Stereo previous {};
+        double separation = 0;
+        auto frames = static_cast<int>(rate / 5);
+        for (auto i = 0; i < frames; ++i)
+        {
+            if (i == frames / 4)
+            {
+                values[index(Param::rotaryRate)] = 7;
+                values[index(Param::rotaryWidth)] = 100;
+                speaker.configure(values, false);
+            }
+            const auto input = static_cast<float>(0.3 * std::sin(2 * std::numbers::pi * 350 * i / rate));
+            const auto output = speaker.process({ input, input });
+            for (std::size_t channel = 0; channel < output.size(); ++channel)
+                expect(std::isfinite(output[channel]) && std::abs(output[channel]) < 0.4f
+                       && std::abs(output[channel] - previous[channel]) < 0.045f,
+                       "Changing the rotary speed or width created a discontinuity");
+            if (i < frames / 4)
+                expect(output[0] == output[1], "Zero rotary Width shifted the stereo balance");
+            separation += std::abs(output[0] - output[1]);
+            previous = output;
+        }
+        expect(separation > 1.0, "Stereo rotary pickup did not create left and right movement");
+    }
+}
+
+void modulationRack(cyfrin::Effect effect, cyfrin::Param depth, cyfrin::Param mix,
+                    std::size_t tap, std::size_t legacySlots)
+{
+    using namespace cyfrin;
+    const auto original = primarySlot(effect);
+    const auto duplicate = duplicateSlot(effect);
+    SignalRouting routing;
+    routing.restore({ defaultRackOrder, 0 });
+    expect(routing.insert(original) && routing.insert(duplicate, original)
+           && routing.splitBefore(original) && routing.moveToSection(duplicate, ChainSection::branchB),
+           "A modulation pedal and its copy could not be routed to separate branches");
+    const auto chain = routing.audioChain();
+    expect(chain.parallel == ParallelSection { 0, 1, 1 } &&
+           SignalRouting::decodeRack(SignalRouting::encodeRack(chain.order)) == chain.order,
+           "Saving the modulation pedal changed the branch layout or slot IDs");
+    const auto modules = std::to_string(chain.included | studioEffects);
+    expect(SignalRouting::decodeMembership(modules, allSlots) == (chain.included | studioEffects)
+           && !SignalRouting::decodeMembership(modules, (1u << legacySlots) - 1u),
+           "The membership mask did not distinguish the new slots from legacy state");
+
+    auto main = defaults();
+    main[index(Param::output)] = 0;
+    main[index(effectSwitches[static_cast<std::size_t>(effect)])] = 1;
+    main[index(depth)] = 0;
+    auto copy = main;
+    main[index(mix)] = 0;
+    copy[index(mix)] = 100;
+    for (const auto blend : { 0.0f, 100.0f })
+    {
+        Engine engine;
+        engine.prepare(48000);
+        main[index(Param::branchBlend)] = blend;
+        std::array<float, 1200> audio {};
+        audio[0] = 0.5f;
+        engine.processRack(audio.data(), nullptr, audio.size(), chain.renderValues(main), chain.renderValues(copy, true),
+                           chain.order, 120, false, chain.renderSection());
+        if (blend == 0)
+            expect(audio[Engine::latency] == 0.5f && audio[Engine::latency + 1] == 0,
+                   "The dry modulation branch changed the rig's reported latency or inherited the copy's Mix");
+        else if (tap > 0)
+            expect(audio[Engine::latency] == 0 && audio[Engine::latency + tap] > 0.2f,
+                   "The wet modulation copy inherited the primary Mix or got misaligned");
+        else
+            expect(audio[Engine::latency] > 0.1f && audio[Engine::latency] < 0.48f
+                   && std::abs(audio[Engine::latency + 1]) > 0.01f,
+                   "The wet phaser copy did not change phase at the existing rack latency");
+    }
+}
+
 void referenceRigs()
 {
     for (unsigned rate : { 44100u, 48000u, 88200u, 96000u })
@@ -207,9 +863,13 @@ void serialRoutingHistory()
     using cyfrin::Effect;
     using cyfrin::Slot;
     const cyfrin::Order original { Effect::gate, Effect::drive, Effect::compressor, Effect::amp,
-                                   Effect::delay, Effect::cabinet, Effect::equalizer, Effect::reverb };
+                                   Effect::delay, Effect::cabinet, Effect::equalizer, Effect::reverb, Effect::chorus,
+                                   Effect::flanger, Effect::phaser, Effect::tremolo, Effect::harmonicTremolo,
+                                   Effect::vibrato, Effect::rotary };
     const cyfrin::Order moved { Effect::gate, Effect::amp, Effect::compressor, Effect::cabinet,
-                                Effect::delay, Effect::drive, Effect::equalizer, Effect::reverb };
+                                Effect::delay, Effect::drive, Effect::equalizer, Effect::reverb, Effect::chorus,
+                                Effect::flanger, Effect::phaser, Effect::tremolo, Effect::harmonicTremolo,
+                                Effect::vibrato, Effect::rotary };
     cyfrin::SignalRouting routing;
     routing.restore({ original, cyfrin::studioEffects });
     expect(!routing.move(Slot::drive, Slot::drive)
@@ -229,10 +889,8 @@ void serialRoutingHistory()
     while (undoCount < 65 && routing.undo())
         ++undoCount;
     expect(undoCount == 32, "Routing history did not retain its bounded undo window");
-    const auto encoded = cyfrin::SignalRouting::encode(moved);
-    expect(cyfrin::SignalRouting::decode(encoded) == moved, "The saved routing did not round-trip");
-    expect(cyfrin::SignalRouting::encode(cyfrin::serialOrder) == 0xfac688u,
-           "The original preset order encoding changed");
+    expect(cyfrin::SignalRouting::decodeLegacyOrder(0xfac688u) == cyfrin::serialOrder,
+           "The original preset order did not migrate with the chorus slot appended");
 }
 
 void serialRoutingMembership()
@@ -499,13 +1157,30 @@ void dualRigSnapshots()
     expect(routing.audioChain() == parallel, "Audio did not receive the last routing edit");
 
     const auto encoded = SignalRouting::encodeRack(defaultRackOrder);
-    expect(SignalRouting::decodeRack(encoded) == defaultRackOrder && (encoded >> 60u) == index(Slot::cabinet2),
-           "Slot 16 did not survive round-trip in the highest nibble");
+    expect(SignalRouting::decodeRack(encoded) == defaultRackOrder && encoded.ends_with("mnopqrst"),
+           "Expanded rack encoding did not preserve the rotary slots");
+    expect(SignalRouting::decodeRack(encoded.substr(0, chorusSlotCount), chorusSlotCount) == defaultRackOrder,
+           "Version 6 rack order did not migrate with the flanger slots appended");
+    expect(SignalRouting::decodeRack(encoded.substr(0, flangerSlotCount), flangerSlotCount) == defaultRackOrder,
+           "Version 7 rack order did not migrate with the phaser slots appended");
+    expect(SignalRouting::decodeRack(encoded.substr(0, phaserSlotCount), phaserSlotCount) == defaultRackOrder,
+           "Version 8 rack order did not migrate with the tremolo slots appended");
+    expect(SignalRouting::decodeRack(encoded.substr(0, tremoloSlotCount), tremoloSlotCount) == defaultRackOrder,
+           "Version 9 rack order did not migrate with the harmonic tremolo slots appended");
+    expect(SignalRouting::decodeRack(encoded.substr(0, harmonicTremoloSlotCount), harmonicTremoloSlotCount) == defaultRackOrder,
+           "Version 10 rack order did not migrate with the vibrato slots appended");
+    expect(SignalRouting::decodeRack(encoded.substr(0, vibratoSlotCount), vibratoSlotCount) == defaultRackOrder,
+           "Version 11 rack order did not migrate with the rotary slots appended");
     constexpr auto olderOrder = 0xDCBA9876543210ull;
-    expect(SignalRouting::decodeRack(olderOrder, pedalCopySlotCount) == defaultRackOrder &&
+    expect(SignalRouting::decodeLegacyRack(olderOrder, pedalCopySlotCount) == defaultRackOrder &&
+           SignalRouting::decodeLegacyRack(0xFEDCBA9876543210ull, dualRigSlotCount) == defaultRackOrder &&
            ParallelSection::decode(0x221, 4) == ParallelSection { 1, 2, 2 } &&
-           ParallelSection::decode(ParallelSection{ 0, 16, 0 }.encode()) == ParallelSection { 0, 16, 0 },
+           ParallelSection::decode(ParallelSection{ 0, slotCount, 0 }.encode()) == ParallelSection { 0, slotCount, 0 },
            "Legacy topology migration or the full-width branch encoding failed");
+    expect(!SignalRouting::decodeRack(encoded.substr(0, slotCount - 1)) &&
+           !SignalRouting::decodeRack(encoded.substr(0, slotCount - 1) + encoded.front()) &&
+           !SignalRouting::decodeRack(encoded.substr(0, slotCount - 1) + 'x') &&
+           !SignalRouting::decodeRack("0123456789abcdefgi", chorusSlotCount), "Invalid expanded routes were accepted");
 }
 
 void dualRigAudio()
@@ -513,7 +1188,9 @@ void dualRigAudio()
     using namespace cyfrin;
     constexpr RackOrder order { Slot::amp, Slot::cabinet, Slot::amp2, Slot::cabinet2,
         Slot::gate, Slot::compressor, Slot::drive, Slot::equalizer, Slot::delay, Slot::reverb,
-        Slot::gate2, Slot::compressor2, Slot::drive2, Slot::equalizer2, Slot::delay2, Slot::reverb2 };
+        Slot::gate2, Slot::compressor2, Slot::drive2, Slot::equalizer2, Slot::delay2, Slot::reverb2,
+        Slot::chorus, Slot::chorus2, Slot::flanger, Slot::flanger2, Slot::phaser, Slot::phaser2, Slot::tremolo, Slot::tremolo2,
+        Slot::harmonicTremolo, Slot::harmonicTremolo2, Slot::vibrato, Slot::vibrato2, Slot::rotary, Slot::rotary2 };
     const RackChain chain { order, slotBit(Slot::amp) | slotBit(Slot::cabinet) | slotBit(Slot::amp2) | slotBit(Slot::cabinet2),
                             { 0, 2, 2 } };
     expect(chain.valid(), "Dual-rig fixture did not create two complete branches");
@@ -638,11 +1315,27 @@ int main()
         convolver();
         bypassAndMeters();
         delayTiming();
+        chorusDsp();
+        flangerDsp();
+        phaserDsp();
+        tremoloDsp();
+        tremoloRack();
+        harmonicTremoloDsp();
+        harmonicTremoloRack();
+        vibratoDsp();
+        vibratoRack();
+        rotaryDsp();
+        modulationRack(cyfrin::Effect::chorus, cyfrin::Param::chorusDepth, cyfrin::Param::chorusMix, 672, cyfrin::dualRigSlotCount);
+        modulationRack(cyfrin::Effect::flanger, cyfrin::Param::flangerDepth, cyfrin::Param::flangerMix, 144, cyfrin::chorusSlotCount);
+        modulationRack(cyfrin::Effect::phaser, cyfrin::Param::phaserDepth, cyfrin::Param::phaserMix, 0, cyfrin::flangerSlotCount);
+        modulationRack(cyfrin::Effect::rotary, cyfrin::Param::rotaryDepth, cyfrin::Param::rotaryMix, 96, cyfrin::vibratoSlotCount);
         referenceRigs();
         for (const auto& studio : cyfrin::studioPresets())
         {
             for (const auto effect : { cyfrin::Param::gateOn, cyfrin::Param::compOn, cyfrin::Param::eqOn,
-                                       cyfrin::Param::delayOn, cyfrin::Param::reverbOn })
+                                       cyfrin::Param::delayOn, cyfrin::Param::reverbOn, cyfrin::Param::chorusOn,
+                                       cyfrin::Param::flangerOn, cyfrin::Param::phaserOn, cyfrin::Param::tremoloOn,
+                                       cyfrin::Param::harmonicTremoloOn, cyfrin::Param::vibratoOn, cyfrin::Param::rotaryOn })
                 expect(studio.values[cyfrin::index(effect)] == 0, "Focused preset enabled an effect outside the studio");
             expect(studio.values[cyfrin::index(cyfrin::Param::ampOn)] == 1, "Focused preset bypassed the amplifier");
         }

@@ -12,7 +12,7 @@ namespace cyfrin
 {
 namespace
 {
-constexpr int stateVersion = 5;
+constexpr int stateVersion = 13;
 constexpr int stateByteLimit = 64 * 1024;
 
 struct AssetKey { Slot slot; const char* attribute; };
@@ -72,52 +72,95 @@ PreparedAsset prepareAsset(Slot slot, const juce::File& source, double rate)
 }
 
 template<typename Visit>
+void forEachEffectParameter(Effect effect, Visit visit)
+{
+    visit(effectSwitches[static_cast<std::size_t>(effect)]);
+    for (const auto param : effectPresetParameters(effect))
+        visit(param);
+}
+
+template<typename Visit>
 void forEachDuplicateParameter(Visit visit)
 {
-    for (const auto effect : duplicateTypes)
+    for (const auto slot : defaultRackOrder)
     {
-        visit(effect, effectSwitches[static_cast<std::size_t>(effect)]);
-        for (const auto param : effectPresetParameters(effect))
-            visit(effect, param);
+        if (!isDuplicate(slot))
+            continue;
+        const auto effect = effectOf(slot);
+        forEachEffectParameter(effect, [&](Param param) { visit(effect, param); });
+    }
+}
+
+struct StateLayout
+{
+    std::size_t slots, parameterLimit;
+};
+
+StateLayout layoutForVersion(int version) noexcept
+{
+    switch (version)
+    {
+        case 1:
+        case 2: return { legacyEffectCount, index(Param::chorusOn) };
+        case 3:
+        case 4: return { pedalCopySlotCount, index(Param::chorusOn) };
+        case 5: return { dualRigSlotCount, index(Param::chorusOn) };
+        case 6: return { chorusSlotCount, index(Param::flangerOn) };
+        case 7: return { flangerSlotCount, index(Param::phaserOn) };
+        case 8: return { phaserSlotCount, index(Param::tremoloOn) };
+        case 9: return { tremoloSlotCount, index(Param::harmonicTremoloOn) };
+        case 10: return { harmonicTremoloSlotCount, index(Param::vibratoOn) };
+        case 11: return { vibratoSlotCount, index(Param::rotaryOn) };
+        case 12: return { rotarySlotCount, index(Param::vibeOn) };
+        default: return { slotCount, parameterCount };
     }
 }
 
 std::optional<RackChain> readRouting(const juce::XmlElement& document, int version)
 {
-    auto members = allEffects;
-    const auto encodedSlots = version < 5 ? pedalCopySlotCount : slotCount;
+    auto members = legacyEffectMask;
+    const auto encodedSlots = layoutForVersion(version).slots;
     if (version >= 2)
     {
-        const auto modules = document.getStringAttribute("modules");
-        if (modules.isEmpty() || modules.length() > 5 || !modules.containsOnly("0123456789"))
+        const auto parsed = SignalRouting::decodeMembership(document.getStringAttribute("modules").toStdString(),
+                                                             slotMaskFor(encodedSlots));
+        if (!parsed)
             return std::nullopt;
-        members = static_cast<SlotMask>(modules.getIntValue());
-        const auto memberMask = version == 2 ? allEffects : (1u << encodedSlots) - 1u;
-        if ((members & ~memberMask) != 0)
-            return std::nullopt;
+        members = *parsed;
     }
     if (version < 3)
     {
-        const auto defaultOrder = static_cast<int>(SignalRouting::encode(serialOrder));
-        const auto order = SignalRouting::decode(static_cast<unsigned>(document.getIntAttribute("order", defaultOrder)));
+        constexpr int defaultLegacyOrder = 0xfac688;
+        const auto order = SignalRouting::decodeLegacyOrder(static_cast<unsigned>(document.getIntAttribute("order", defaultLegacyOrder)));
         return isValid(order) ? std::optional<RackChain>(RackChain{ order, members }) : std::nullopt;
     }
     const auto encoded = document.getStringAttribute("rackOrder");
-    if (encoded.isEmpty() || encoded.length() > static_cast<int>(encodedSlots)
-        || !encoded.containsOnly("0123456789abcdefABCDEF"))
-        return std::nullopt;
+    RackOrder order;
+    if (version >= 6)
+    {
+        const auto decoded = SignalRouting::decodeRack(encoded.toStdString(), encodedSlots);
+        if (!decoded)
+            return std::nullopt;
+        order = *decoded;
+    }
+    else
+    {
+        if (encoded.isEmpty() || encoded.length() > static_cast<int>(encodedSlots)
+            || !encoded.containsOnly("0123456789abcdefABCDEF"))
+            return std::nullopt;
+        order = SignalRouting::decodeLegacyRack(static_cast<std::uint64_t>(encoded.getHexValue64()), encodedSlots);
+    }
     auto parallel = ParallelSection {};
     if (version >= 4)
     {
         const auto shape = document.getStringAttribute("parallel");
-        const auto width = version == 4 ? 4u : 5u;
-        if (shape.isEmpty() || shape.length() > 5 || !shape.containsOnly("0123456789")
+        const auto width = version == 4 ? 4u : version <= 12 ? 5u : ParallelSection::fieldBits;
+        if (shape.isEmpty() || shape.length() > 6 || !shape.containsOnly("0123456789")
             || shape.getIntValue() >= (1 << (3u * width)))
             return std::nullopt;
         parallel = ParallelSection::decode(static_cast<std::size_t>(shape.getIntValue()), width);
     }
-    const RackChain chain { SignalRouting::decodeRack(static_cast<std::uint64_t>(encoded.getHexValue64()), encodedSlots),
-                              members, parallel };
+    const RackChain chain { order, members, parallel };
     return chain.valid() ? std::optional { chain } : std::nullopt;
 }
 } // namespace
@@ -155,6 +198,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameters(
         else if (param == Param::delayDivision)
             layout.add(std::make_unique<juce::AudioParameterChoice>(id, name,
                 juce::StringArray { "Quarter", "Eighth", "Dotted eighth", "Eighth triplet" }, 0));
+        else if (param == Param::vibeMode)
+            layout.add(std::make_unique<juce::AudioParameterChoice>(id, name,
+                juce::StringArray { "Chorus", "Vibrato" }, static_cast<int>(info.initial)));
         else
         {
             juce::NormalisableRange<float> range { info.minimum, info.maximum, info.step };
@@ -166,24 +212,43 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameters(
     };
     for (std::size_t i = 0; i < index(Param::branchBlend); ++i)
         add(static_cast<Param>(i), juce::ParameterID(parameters[i].id, 1), parameters[i].name);
-    const auto addCopy = [&add](Effect effect, Param param)
+    const auto addCopy = [&add](Effect effect, Param param, int version)
     {
-        const auto isRig = supportsAsset(effect);
-        const auto name = juce::String(effectNames[static_cast<std::size_t>(effect)]) + " 2 " + parameters[index(param)].name;
-        add(param, juce::ParameterID(parameterId(duplicateSlot(effect), param), isRig ? 4 : 2), name);
+        const auto isEnableSwitch = param == effectSwitches[static_cast<std::size_t>(effect)];
+        const auto* control = version >= 5 && isEnableSwitch ? "Enabled" : parameters[index(param)].name;
+        const auto name = juce::String(effectNames[static_cast<std::size_t>(effect)]) + " 2 " + control;
+        add(param, juce::ParameterID(parameterId(duplicateSlot(effect), param), version), name);
     };
     forEachDuplicateParameter([&addCopy](Effect effect, Param param)
     {
-        if (!supportsAsset(effect))
-            addCopy(effect, param);
+        if (effect < Effect::chorus && !supportsAsset(effect))
+            addCopy(effect, param, 2);
     });
     const auto& blend = parameters[index(Param::branchBlend)];
     add(Param::branchBlend, juce::ParameterID(blend.id, 3), blend.name);
     forEachDuplicateParameter([&addCopy](Effect effect, Param param)
     {
         if (supportsAsset(effect))
-            addCopy(effect, param);
+            addCopy(effect, param, 4);
     });
+    const auto addModulation = [&](Effect effect, int version)
+    {
+        const auto prefix = juce::String(effectNames[static_cast<std::size_t>(effect)]) + " ";
+        forEachEffectParameter(effect, [&](Param param)
+        {
+            const auto& info = parameters[index(param)];
+            add(param, juce::ParameterID(info.id, version), prefix + (info.toggle ? "Enabled" : info.name));
+        });
+        forEachEffectParameter(effect, [&](Param param) { addCopy(effect, param, version); });
+    };
+    addModulation(Effect::chorus, 5);
+    addModulation(Effect::flanger, 6);
+    addModulation(Effect::phaser, 7);
+    addModulation(Effect::tremolo, 8);
+    addModulation(Effect::harmonicTremolo, 9);
+    addModulation(Effect::vibrato, 10);
+    addModulation(Effect::rotary, 11);
+    addModulation(Effect::vibe, 12);
     return layout;
 }
 
@@ -483,8 +548,8 @@ void Processor::getStateInformation(juce::MemoryBlock& destination)
     juce::XmlElement root("CyfrinTone");
     root.setAttribute("version", stateVersion);
     const auto chain = routing.state().chain;
-    root.setAttribute("rackOrder", juce::String::toHexString(SignalRouting::encodeRack(chain.order)));
-    root.setAttribute("modules", static_cast<int>(chain.included));
+    root.setAttribute("rackOrder", juce::String(SignalRouting::encodeRack(chain.order)));
+    root.setAttribute("modules", juce::String(static_cast<juce::uint64>(chain.included)));
     root.setAttribute("parallel", static_cast<int>(chain.parallel.encode()));
     root.setAttribute("tempo", static_cast<double>(localTempo.load(std::memory_order_relaxed)));
     {
@@ -525,6 +590,7 @@ bool Processor::importState(const void* data, int bytes)
         return false;
     std::array restored { defaults(), defaults() };
     std::array<std::array<bool, parameterCount>, 2> seen {};
+    const auto parameterLimit = layoutForVersion(version).parameterLimit;
     for (const auto* child : document->getChildIterator())
     {
         if (!child->hasTagName("Parameter") || !child->hasAttribute("value") || child->getNumChildElements() != 0)
@@ -538,7 +604,8 @@ bool Processor::importState(const void* data, int bytes)
             return false;
         const auto position = static_cast<std::size_t>(found - parameters.begin());
         const auto bank = copy ? 1u : 0u;
-        if (seen[bank][position] || (copy && (version < 3 || duplicateParameters[position] == nullptr)))
+        if (seen[bank][position] || position >= parameterLimit
+            || (copy && (version < 3 || duplicateParameters[position] == nullptr)))
             return false;
         const auto numeric = child->getStringAttribute("value");
         if (numeric.isEmpty() || numeric.containsOnly("0123456789.+-eE") == false)

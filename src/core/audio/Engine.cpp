@@ -132,6 +132,14 @@ void Engine::prepareRig(double rate, RigAssets assets)
         bank.compressor.prepare(sampleRate);
         bank.drive.prepare(sampleRate);
         bank.equalizer.prepare(sampleRate);
+        bank.chorus.prepare(sampleRate);
+        bank.flanger.prepare(sampleRate);
+        bank.phaser.prepare(sampleRate);
+        bank.tremolo.prepare(sampleRate);
+        bank.harmonicTremolo.prepare(sampleRate);
+        bank.vibrato.prepare(sampleRate);
+        bank.rotary.prepare(sampleRate);
+        bank.vibe.prepare(sampleRate);
         bank.delay.prepare(sampleRate);
         bank.hall.prepare(sampleRate);
     }
@@ -179,6 +187,14 @@ void Engine::setTargets(const std::array<Values, bankCount>& settings, double bp
         bank.compressor.configure(controls);
         bank.drive.configure(controls, immediate);
         bank.equalizer.configure(controls, immediate);
+        bank.chorus.configure(controls, immediate);
+        bank.flanger.configure(controls, immediate);
+        bank.phaser.configure(controls, immediate);
+        bank.tremolo.configure(controls, immediate);
+        bank.harmonicTremolo.configure(controls, immediate);
+        bank.vibrato.configure(controls, immediate);
+        bank.rotary.configure(controls, immediate);
+        bank.vibe.configure(controls, immediate);
         bank.delay.configure(controls, bpm, immediate);
         bank.hall.configure(controls, immediate);
         bank.amp.configure(controls, immediate);
@@ -287,6 +303,14 @@ Stereo Engine::processEffect(Slot slot, Stereo input) noexcept
             processed = bank.cabinet.process([input](Cabinet& cabinet) { return cabinet.process(input); });
             break;
         case Effect::equalizer: processed = bank.equalizer.process(input); break;
+        case Effect::chorus: processed = bank.chorus.process(input); break;
+        case Effect::flanger: processed = bank.flanger.process(input); break;
+        case Effect::phaser: processed = bank.phaser.process(input); break;
+        case Effect::tremolo: processed = bank.tremolo.process(input); break;
+        case Effect::harmonicTremolo: processed = bank.harmonicTremolo.process(input); break;
+        case Effect::vibrato: processed = bank.vibrato.process(input); break;
+        case Effect::rotary: processed = bank.rotary.process(input); break;
+        case Effect::vibe: processed = bank.vibe.process(input); break;
         case Effect::delay: processed = bank.delay.process(input); break;
         case Effect::reverb: processed = bank.hall.process(input); break;
         case Effect::count: break;

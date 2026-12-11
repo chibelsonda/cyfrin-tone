@@ -32,6 +32,26 @@ Dual rig tests compare both branches against independently rendered amp and cabi
 
 The Linux standalone loaded two different cabinet IRs and a capture on the second amp through the native file pickers. REAPER restored both branches, the three asset paths, and separate automation for the second amp's capture output and the second cabinet's low cut. A version 4 project retained its previous branch assignments, settings and blend automation after migration.
 
+Tidelight tests cover cubic interpolation at the ring wrap, the 14 ms tap, channel isolation, stereo width, and live automation at sample rates from 22.05 to 192 kHz. Independent chorus slots keep their own Mix settings when routed on separate branches. The standalone test added Tidelight, adjusted its mounted Rate knob, changed the copy's Mix and bypassed the copy with its footswitch. All seven existing factory presets still produce byte-identical renders.
+
+REAPER reopened both chorus instances with independent settings and a Rate envelope for the second instance. A version 5 dual rig retained its routing, asset paths and automation after migration. Image checks measured two straight 31-pixel cable jackets in the full and panel renders for all seven pedals.
+
+The Gear browser displayed all seven pedal cards on the starter preset. The standalone test added Tidelight from **Pedals**, selected it again, and checked that undo and redo removed and restored a single instance.
+
+Slipstream tests measure the 3 ms tap, comb-filter notch, channel isolation, signed regeneration and decay after live feedback changes. The standalone test turned the mounted Feedback knob through zero and adjusted the duplicate's Mix independently. REAPER recalled both flanger slots and their independent Feedback settings and automation. A version 6 project retained both chorus slots and its Rate envelope. The Gear thumbnail checks verified cable-free silhouettes for the amp and all eight pedals.
+
+Sundrift tests measure both notches at 50% Mix and the fixed wet-only level at zero Feedback. They check channel isolation, stereo sweep, signed feedback automation and tail decay from 22.05 to 192 kHz. The standalone test turned the mounted Feedback knob through zero and gave the copy its own Mix. REAPER recalled both phaser slots and independent Feedback automation. A version 7 project retained both flanger slots and the existing envelope. All seven earlier factory presets rendered byte-identical WAVs.
+
+Lumenfall tests check pulse timing, all three Shape landmarks, opposite channel phases, smoothed automation and independent Depth on parallel branches. The standalone test selected the triangle with the mounted Shape knob and changed the duplicate's Depth. REAPER recalled both tremolo slots and the copy's Shape automation. A version 8 project retained both phaser slots and its Feedback envelope. All seven factory preset WAVs matched the previous build byte for byte.
+
+Splitbeam tests measure the alternating bass and treble response, crossover accuracy, stereo phase and smoothing from 22.05 to 192 kHz. The standalone test moved the mounted Crossover from 620 Hz to 901 Hz and set the duplicate's Depth to 34% while the original stayed at 65%. REAPER recalled both slots and the copy's Crossover envelope. A version 9 project retained its settings and the second Lumenfall's Shape envelope. All seven factory preset WAVs matched the previous build byte for byte.
+
+Parallax tests measure the pitch excursion of a 400 Hz tone, the 4 ms center tap and the two opposite stereo taps. They check channel isolation and live automation from 22.05 to 192 kHz. The standalone test turned the mounted Rate, changed the copy's Depth and bypassed the copy with its footswitch. REAPER recalled both slots and the copy's Width envelope. A version 10 project retained the two Splitbeam slots and their Crossover values and automation. All seven factory preset WAVs matched the previous build byte for byte.
+
+Turntide tests measure the 3.9 Hz drum and 5 Hz horn envelopes separately. They cover stereo separation, continuous speed and width changes, the 2 ms tap and separate Mix values on parallel branches. The standalone test turned the mounted Rate knob, gave the copy its own Depth and bypassed it with its footswitch. REAPER reopened both copies with separate Mix values and retained both Parallax instances and their Width automation when importing a version 11 project. All seven factory preset WAVs matched the previous build byte for byte.
+
+The category test inserted Afterimage from Gear's Delay filter, appended Atrium through **Add effect → Reverb**, and replaced Afterimage through **Replace with → Reverb**. Exported presets confirmed the resulting chain orders.
+
 ## Standalone audio continuity
 
 Use a named JACK dummy server at 48 kHz and an isolated standalone configuration with input monitoring enabled. Select Vesper Lead. Route a continuous 110 Hz test tone with harmonics to the guitar input and capture both app outputs with a separate JACK client. Run a 60-second idle baseline at 128 frames, then run three minutes at 128 frames and two minutes at 256 frames with repeated Vesper and Ember Gain sweeps. Allow about ten seconds of idle playback before and after the sweeps.

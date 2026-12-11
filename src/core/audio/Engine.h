@@ -7,6 +7,14 @@
 #include "features/effects/dynamics/Compressor.h"
 #include "features/effects/dynamics/NoiseGate.h"
 #include "features/effects/filters/Equalizer.h"
+#include "features/effects/modulation/FourStagePhaser.h"
+#include "features/effects/modulation/HarmonicTremolo.h"
+#include "features/effects/modulation/OpticalVibe.h"
+#include "features/effects/modulation/RotarySpeaker.h"
+#include "features/effects/modulation/StereoChorus.h"
+#include "features/effects/modulation/StereoFlanger.h"
+#include "features/effects/modulation/StereoTremolo.h"
+#include "features/effects/modulation/StereoVibrato.h"
 #include "features/effects/reverb/Hall.h"
 #include "features/neural-modeling/NamModel.h"
 #include "core/realtime/RealtimeSlot.h"
@@ -103,6 +111,14 @@ private:
         Compressor compressor;
         EmberDistortion drive;
         Equalizer equalizer;
+        StereoChorus chorus;
+        StereoFlanger flanger;
+        FourStagePhaser phaser;
+        StereoTremolo tremolo;
+        HarmonicTremolo harmonicTremolo;
+        StereoVibrato vibrato;
+        RotarySpeaker rotary;
+        OpticalVibe vibe;
         StereoEcho delay;
         Hall hall;
         ValveAmplifier amp;

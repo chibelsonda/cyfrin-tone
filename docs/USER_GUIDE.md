@@ -10,7 +10,7 @@ Click the fullscreen icon at the far right of the studio toolbar or press **F11*
 
 ## Shape the tone
 
-Select a device in **Gear** or in the signal chain to show its hardware controls. The **Amps** and **Pedals** tabs filter Gear. **Ember** changes the amount, color and level of distortion. Click its metal footswitch or **Enabled** to bypass it. **Vesper 50** provides gain, bass, mid, treble, presence, sag and master. The **Cabinet** panel beneath the device displays the active impulse response and offers low cut, high cut and cabinet bypass.
+Browse **Gear** by category. Choose **Pedals** and open **All pedal types** to filter by Dynamics, Distortion, EQ, Delay, Reverb, or Modulation. Select a card marked **+ Add to chain** to append that device and open its hardware controls. Select an installed card or a signal-chain tile to open its controls. **Ember** changes the amount, color and level of distortion. Click its metal footswitch or **Enabled** to bypass it. **Vesper 50** provides gain, bass, mid, treble, presence, sag and master. The **Cabinet** panel beneath the device displays the active impulse response and offers low cut, high cut and cabinet bypass.
 
 Drag or scroll a knob. Double-click a knob to reset it. Choose **Parameters** for labeled controls with keyboard adjustment and numeric entry. **Bypass** routes around the whole rig while retaining the same processing latency. **Protection** applies a soft ceiling at the processed output.
 
@@ -18,11 +18,39 @@ Use **Export preset** and **Import preset** at the top of the preset library to 
 
 ## Edit the signal chain
 
-Click **Add effect** to append a module. Right-click a tile, or focus it and press **Shift+F10**, to insert before or after it, replace it, remove it, move it one step or toggle bypass. Drag a tile onto another tile to move it to that position.
+Click **Add effect** and choose a category to append a module. Right-click a tile, or focus it and press **Shift+F10**, to insert before or after it, replace it, remove it, move it one step or toggle bypass. The insert and replace menus use the same categories. Drag a tile onto another tile to move it to that position.
 
 Choose **Duplicate** on a pedal, amp or cabinet to place a second instance immediately after the original. The copy starts with the original's settings, bypass state and any imported asset. It has its own controls and DAW automation parameters. Scroll horizontally to see longer chains.
 
 Selecting a module opens its hardware controls. Other new insertions and replacements start enabled. Removed modules retain their settings, and bypassed modules stay in the chain. **Undo** and **Redo** cover the most recent 32 routing edits. Presets and DAW sessions save module membership, order and settings. Older sessions retain their original automation mappings.
+
+### Use Tidelight stereo chorus
+
+Choose **Tidelight** in **Gear → Pedals** or in **Add effect**. **Rate** sets the modulation speed in hertz, **Depth** sets how far the delays sweep, **Width** spreads the left and right modulation phases, and **Mix** blends the chorus with the dry signal. At 0% Width, the channels modulate together. At 100% Mix, you hear only the modulated signal. Click the pedal's footswitch to bypass it.
+
+### Use Slipstream stereo flanger
+
+Choose **Slipstream** in **Gear → Pedals**. **Rate** sets the sweep speed, **Depth** sets its range, and **Width** spreads the left and right modulation phases. **Feedback** sets how much of the delayed signal returns through the effect. Negative values invert the return. Set **Mix** near 50% to hear the strongest sweep from the interaction of the dry and delayed signals.
+
+### Use Sundrift four-stage phaser
+
+Scroll to **Sundrift** in **Gear → Pedals** and select it. Use **Rate** and **Depth** to set the sweep speed and range, **Feedback** to change how pronounced the sweep sounds, and **Width** to spread it across the stereo field. The two moving notches are strongest near 50% **Mix**. At 100% Mix with Feedback at zero, the effect shifts phase while preserving level.
+
+### Use Lumenfall stereo tremolo
+
+Scroll to **Lumenfall** in **Gear → Pedals**. **Rate** sets the speed of the volume pulsing, and **Depth** sets how far the volume dips. **Shape** moves from a sine wave at 0% through a triangle at 50% to a softened square wave at 100%. **Width** moves from pulsing both channels together at 0% to alternating between them at 100%.
+
+### Use Splitbeam harmonic tremolo
+
+Scroll to **Splitbeam** in **Gear → Pedals**. It brings the bass and treble bands forward in turn. **Crossover** sets where the two bands meet, and **Rate** and **Depth** set the speed and strength of the pulse. **Width** lets the left and right channels alternate which band is louder. At 0% Depth the effect passes the original signal at unity gain.
+
+### Use Parallax stereo vibrato
+
+Scroll to **Parallax** in **Gear → Pedals**. **Rate** sets how fast the pitch rises and falls. **Depth** sets the delay sweep, and **Width** lets the left and right pitch sweeps move together at 0% or in opposite directions at 100%. At 0% Depth the pedal applies a fixed 4 ms delay. Click the footswitch to bypass it.
+
+### Use Turntide rotary speaker
+
+Choose **Turntide** under **Gear → Pedals → Modulation**. **Rate** sets the horn speed, and the bass drum rotates at a lower speed. Both take time to accelerate when Rate increases. **Depth** controls pitch and volume movement, **Width** sets the stereo spread, and **Mix** blends the rotary output with the original signal.
 
 ### Run two branches in parallel
 

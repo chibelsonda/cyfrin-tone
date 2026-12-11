@@ -56,7 +56,8 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
         library.onSelect = [this](int id) { applyPreset(id); };
         library.onSave = [this] { chooseFile(true); };
         library.onLoad = [this] { chooseFile(false); };
-        gear.onSelect = chain.onSelect = [this](Slot effect) { showDevice(effect); };
+        gear.onSelect = [this](Slot effect) { selectGear(effect); };
+        chain.onSelect = [this](Slot effect) { showDevice(effect); };
         chain.onEffectPresetFile = [this](Slot effect, bool forSave) { chooseFile(forSave, effect); };
         chain.onLayoutChange = [this] { resized(); };
         cabinet.onAssetMenu = hardware.onAssetMenu = [this](Slot slot, juce::Component& target)
@@ -208,6 +209,19 @@ private:
         refreshCabinet(processor.routingState().chain);
         gear.setSelected(effect);
         chain.setSelected(effect);
+    }
+
+    void selectGear(Slot effect)
+    {
+        const auto current = processor.routingState().chain;
+        if (!current.contains(effect))
+        {
+            if (!processor.insertEffect(effect))
+                return;
+            refreshMembership(processor.routingState().chain);
+            chain.refresh();
+        }
+        showDevice(effect);
     }
 
     void showHardware(Slot effect)
@@ -439,7 +453,7 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
     juce::File effectPresetDirectory;
     String displayedPreset;
-    SlotMask displayedModules = ~0u;
+    SlotMask displayedModules = ~SlotMask {};
     Slot selectedEffect = Slot::count, selectedHardware = Slot::count;
     int normalTitleBarHeight = 0;
     bool chooserOpen = false;

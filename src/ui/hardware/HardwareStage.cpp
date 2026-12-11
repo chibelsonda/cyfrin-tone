@@ -138,9 +138,11 @@ public:
         value.onTextChange = [this]
         {
             const auto entry = value.getText().trim();
-            if (entry.containsAnyOf("0123456789") && entry.containsOnly("0123456789+-."))
+            const auto* choice = dynamic_cast<const juce::AudioParameterChoice*>(&parameter);
+            const auto option = choice != nullptr ? choice->choices.indexOf(entry, true) : -1;
+            if (option >= 0 || (entry.containsAnyOf("0123456789") && entry.containsOnly("0123456789+-.")))
             {
-                const auto parsed = static_cast<float>(entry.getDoubleValue());
+                const auto parsed = option >= 0 ? static_cast<float>(option) : static_cast<float>(entry.getDoubleValue());
                 if (std::isfinite(parsed))
                 {
                     parameter.beginChangeGesture();

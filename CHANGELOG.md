@@ -21,4 +21,14 @@
 - Rendered every pedal straight-on with audio jacks and cables, grouped code by feature, and split each pedal's DSP into its own source and header.
 - Added a two-branch split, automatic latency compensation, an automatable blend, and undo and redo for branch edits.
 - Added independently controllable second amp and cabinet slots with separate NAM captures and cabinet IRs. Reported latency is fixed at 280 samples.
+- Added Tidelight stereo chorus with a front-facing pedal, four automatable controls, and an independent duplicate slot.
+- Rendered all seven pedals with thicker cables that hang straight down from their input and output plugs.
+- Made Gear show the full catalog with one-click insertion for devices outside the current rig.
+- Added Slipstream stereo flanger with automatable signed feedback and cable-free thumbnails throughout the Gear sidebar.
+- Added Sundrift four-stage phaser with stereo sweep, signed feedback, and independent automation for the duplicate slot.
+- Added Lumenfall stereo tremolo with a continuous Shape control from sine through triangle to softened square.
+- Added Splitbeam harmonic tremolo with alternating bass and treble modulation and an adjustable crossover.
+- Added Parallax stereo vibrato with a fully wet pitch sweep, stereo phase control and an independent duplicate slot.
+- Added Turntide rotary speaker with separate horn and drum speed ramps and stereo pickup.
+- Grouped Gear and signal-chain menus by effect type and added a pedal-type filter.
 - Added a recorded DI-derived fixture, processed reference WAVs, automated checks and native build definitions.

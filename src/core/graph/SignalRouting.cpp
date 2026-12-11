@@ -2,11 +2,16 @@
 
 #include <algorithm>
 #include <bit>
+#include <charconv>
 
 namespace cyfrin
 {
 namespace
 {
+constexpr std::string_view slotSymbols = "0123456789abcdefghijklmnopqrstuv";
+static_assert(slotCount <= slotSymbols.size());
+static_assert(slotCount < (std::size_t { 1 } << ParallelSection::fieldBits));
+
 void moveVisible(RackChain& chain, RackOrder& visible, std::size_t from, std::size_t to,
                  ChainSection destination) noexcept
 {
@@ -73,35 +78,54 @@ Values RackChain::renderValues(Values values, bool duplicates) const noexcept
     return values;
 }
 
-unsigned SignalRouting::encode(const Order& order) noexcept
+std::string SignalRouting::encodeRack(const RackOrder& order)
 {
-    unsigned bits = 0;
-    for (std::size_t i = 0; i < order.size(); ++i)
-        bits |= static_cast<unsigned>(order[i]) << (i * 3u);
-    return bits;
+    std::string text;
+    text.reserve(slotCount);
+    for (auto slot : order)
+        text += slotSymbols[index(slot)];
+    return text;
 }
 
-Order SignalRouting::decode(unsigned bits) noexcept
+std::optional<RackOrder> SignalRouting::decodeRack(std::string_view text, std::size_t encodedSlots) noexcept
 {
-    Order order {};
-    for (std::size_t i = 0; i < order.size(); ++i)
+    if (text.size() != encodedSlots || encodedSlots > slotCount)
+        return std::nullopt;
+    auto order = defaultRackOrder;
+    for (std::size_t i = 0; i < encodedSlots; ++i)
+    {
+        const auto slot = slotSymbols.find(text[i]);
+        if (slot >= encodedSlots)
+            return std::nullopt;
+        order[i] = static_cast<Slot>(slot);
+    }
+    return isValid(order) ? std::optional { order } : std::nullopt;
+}
+
+std::optional<SlotMask> SignalRouting::decodeMembership(std::string_view text, SlotMask supportedSlots) noexcept
+{
+    if (text.empty())
+        return std::nullopt;
+    SlotMask mask = 0;
+    const auto* end = text.data() + text.size();
+    const auto result = std::from_chars(text.data(), end, mask);
+    if (result.ec != std::errc{} || result.ptr != end || (mask & ~supportedSlots) != 0)
+        return std::nullopt;
+    return mask;
+}
+
+Order SignalRouting::decodeLegacyOrder(unsigned bits) noexcept
+{
+    auto order = serialOrder;
+    for (std::size_t i = 0; i < legacyEffectCount; ++i)
         order[i] = static_cast<Effect>((bits >> (i * 3u)) & 7u);
     return order;
 }
 
-std::uint64_t SignalRouting::encodeRack(const RackOrder& order) noexcept
-{
-    static_assert(slotCount * 4u <= 64u);
-    std::uint64_t bits = 0;
-    for (std::size_t i = 0; i < order.size(); ++i)
-        bits |= static_cast<std::uint64_t>(order[i]) << (i * 4u);
-    return bits;
-}
-
-RackOrder SignalRouting::decodeRack(std::uint64_t bits, std::size_t encodedSlots) noexcept
+RackOrder SignalRouting::decodeLegacyRack(std::uint64_t bits, std::size_t encodedSlots) noexcept
 {
     auto order = defaultRackOrder;
-    for (std::size_t i = 0; i < std::min(encodedSlots, order.size()); ++i)
+    for (std::size_t i = 0; i < std::min(encodedSlots, dualRigSlotCount); ++i)
         order[i] = static_cast<Slot>((bits >> (i * 4u)) & 15u);
     return order;
 }
