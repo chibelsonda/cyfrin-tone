@@ -13,4 +13,12 @@
 - Added bounded WAV IR import and mono LSTM NAM loading, with audio-thread-safe asset handoff.
 - Created original editable Blender scenes, layered Cycles renders, aligned physical knobs and footswitches, plus a precise parameter view.
 - Rendered audio plugs and cables for Ember and Vesper 50 and applied a charcoal and warm brass palette to the studio.
+- Added drag-and-drop serial routing, keyboard-accessible tile actions, and undo and redo for chain moves.
+- Switched studio text to regular and medium weights for clearer fullscreen typography.
+- Added serial effect insertion, removal and replacement, and wired the gate, compressor, EQ, delay and reverb into the studio.
+- Added per-effect clipboard transfer and portable `.cyfrinfx` preset files.
+- Added a second instance of each pedal with independent automation and session recall.
+- Rendered every pedal straight-on with audio jacks and cables, grouped code by feature, and split each pedal's DSP into its own source and header.
+- Added a two-branch split, automatic latency compensation, an automatable blend, and undo and redo for branch edits.
+- Added independently controllable second amp and cabinet slots with separate NAM captures and cabinet IRs. Reported latency is fixed at 280 samples.
 - Added a recorded DI-derived fixture, processed reference WAVs, automated checks and native build definitions.

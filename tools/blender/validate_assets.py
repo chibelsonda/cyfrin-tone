@@ -26,7 +26,7 @@ def check_anchor(anchor):
 
 
 def main():
-    presets = (ROOT / "src" / "core" / "Preset.cpp").read_text()
+    presets = (ROOT / "src" / "core" / "parameters" / "Preset.cpp").read_text()
     parameter_ids = set(re.findall(r'\{\s*"([a-z][a-z_]+)"\s*,\s*"[^"]+"\s*,\s*"', presets))
     manifest = json.loads((ASSETS / "manifest.json").read_text())
     assert manifest["version"] == 2

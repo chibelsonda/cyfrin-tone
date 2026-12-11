@@ -8,7 +8,9 @@ build/core/cyfrin-render --bench singing-lead
 
 The initial run recorded approximately 74 µs p50, 81 µs p95 and 96 µs p99. The maximum was 259 µs. Zero blocks exceeded the 1,333 µs buffer deadline in that run. Re-run under representative workloads and audio driver settings to establish capacity and underrun behavior.
 
-Engine latency is 140 samples, or approximately 2.92 ms at 48 kHz. Hardware round-trip latency requires a physical loopback test. Host buffering, audio interface converters and driver settings contribute additional delay.
+Engine latency is 280 samples, or approximately 5.83 ms at 48 kHz. It reserves 128 samples for each cabinet and six samples for each amplifier and Ember stage. The fixed budget keeps DAW compensation stable as slots move between serial and parallel routing. Earlier measurements used 140 or 146 samples. Hardware round-trip latency requires a physical loopback test. Host buffering, converters and drivers contribute additional delay.
+
+After adding the duplicate slots, the Vesper Lead DSP-only benchmark processed 12,000 blocks at 48 kHz and 128 frames. Its p99 was 109 µs and its maximum was 190 µs, with zero blocks over the 2,667 µs deadline.
 
 ## Standalone playback under control changes
 

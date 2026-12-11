@@ -21,12 +21,24 @@ if(CYFRIN_SANITIZE AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 add_library(cyfrin_core STATIC
-    src/core/Convolver.cpp
-    src/core/Effects.cpp
-    src/core/Engine.cpp
-    src/core/NamModel.cpp
-    src/core/Preset.cpp
-    src/core/Wave.cpp)
+    src/core/dsp/Convolver.cpp
+    src/core/dsp/DelayLine.cpp
+    src/core/dsp/DspPrimitives.cpp
+    src/core/dsp/OversampledWaveshaper.cpp
+    src/features/presets/EffectPreset.cpp
+    src/features/amplifiers/ValveAmplifier.cpp
+    src/features/cabinets/Cabinet.cpp
+    src/features/effects/delay/StereoEcho.cpp
+    src/features/effects/drive/EmberDistortion.cpp
+    src/features/effects/dynamics/Compressor.cpp
+    src/features/effects/dynamics/NoiseGate.cpp
+    src/features/effects/filters/Equalizer.cpp
+    src/features/effects/reverb/Hall.cpp
+    src/core/audio/Engine.cpp
+    src/features/neural-modeling/NamModel.cpp
+    src/core/parameters/Preset.cpp
+    src/core/graph/SignalRouting.cpp
+    src/core/serialization/Wave.cpp)
 target_include_directories(cyfrin_core PUBLIC src)
 set_target_properties(cyfrin_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(MSVC)
@@ -39,8 +51,9 @@ add_executable(cyfrin-render tools/audio-analysis/Render.cpp)
 target_link_libraries(cyfrin-render PRIVATE cyfrin_core)
 include(CTest)
 if(BUILD_TESTING)
-    add_executable(cyfrin-dsp-tests tests/DspTests.cpp)
-    target_link_libraries(cyfrin-dsp-tests PRIVATE cyfrin_core)
+    find_package(Threads REQUIRED)
+    add_executable(cyfrin-dsp-tests tests/dsp/DspTests.cpp)
+    target_link_libraries(cyfrin-dsp-tests PRIVATE cyfrin_core Threads::Threads)
     add_test(NAME dsp COMMAND cyfrin-dsp-tests)
 endif()
 
@@ -104,24 +117,30 @@ if(CYFRIN_BUILD_DESKTOP)
     juce_add_binary_data(CyfrinHardware SOURCES
         assets/hardware/amp.png assets/hardware/amp_panel.png
         assets/hardware/cabinet.png
+        assets/hardware/gate.png assets/hardware/gate_panel.png
+        assets/hardware/compressor.png assets/hardware/compressor_panel.png
         assets/hardware/drive.png assets/hardware/drive_panel.png
+        assets/hardware/equalizer.png assets/hardware/equalizer_panel.png
+        assets/hardware/delay.png assets/hardware/delay_panel.png
+        assets/hardware/reverb.png assets/hardware/reverb_panel.png
         assets/hardware/knob.png assets/hardware/manifest.json)
     set_target_properties(CyfrinHardware PROPERTIES POSITION_INDEPENDENT_CODE ON)
     target_sources(CyfrinTone PRIVATE
-        src/juce/Processor.cpp
-        src/juce/Editor.cpp
-        src/juce/ui/CabinetPanel.cpp
-        src/juce/ui/GearBrowser.cpp
-        src/juce/ui/GearTile.cpp
-        src/juce/ui/HardwareStage.cpp
-        src/juce/ui/MonitorView.cpp
-        src/juce/ui/PresetLibrary.cpp
-        src/juce/ui/SignalChain.cpp
-        src/juce/ui/StudioKnob.cpp
-        src/juce/ui/StudioTheme.cpp
-        src/juce/ui/StudioToolbar.cpp)
+        apps/plugin/Processor.cpp
+        src/ui/screens/Editor.cpp
+        src/ui/hardware/CabinetPanel.cpp
+        src/ui/components/GearBrowser.cpp
+        src/ui/components/GearTile.cpp
+        src/ui/hardware/HardwareStage.cpp
+        src/ui/components/MonitorView.cpp
+        src/ui/components/PresetLibrary.cpp
+        src/ui/components/SignalChain.cpp
+        src/ui/controls/StudioKnob.cpp
+        src/ui/theme/StudioTheme.cpp
+        src/ui/components/StudioToolbar.cpp)
     target_compile_definitions(CyfrinTone PUBLIC
         JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+    target_include_directories(CyfrinTone PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CYFRIN_ENABLE_JACK)
         find_path(CYFRIN_JACK_INCLUDE jack/jack.h)
         if(CYFRIN_JACK_INCLUDE)
@@ -133,7 +152,8 @@ if(CYFRIN_BUILD_DESKTOP)
         cyfrin_core CyfrinHardware juce::juce_audio_utils juce::juce_dsp
         PUBLIC juce::juce_recommended_config_flags)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        target_sources(CyfrinTone_Standalone PRIVATE src/juce/Standalone.cpp)
+        target_sources(CyfrinTone_Standalone PRIVATE apps/standalone/Standalone.cpp)
+        target_include_directories(CyfrinTone_Standalone PRIVATE src)
         target_compile_definitions(CyfrinTone_Standalone PRIVATE JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1)
     endif()
     set(artefacts "${CMAKE_CURRENT_BINARY_DIR}/CyfrinTone_artefacts/$<CONFIG>")

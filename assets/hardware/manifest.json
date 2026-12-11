@@ -91,7 +91,7 @@
     {
       "id": "gate",
       "image": "gate.png",
-      "width": 884,
+      "width": 1457,
       "height": 1195,
       "title": "HUSH",
       "category": "pedal",
@@ -102,36 +102,36 @@
           "label": "THRESHOLD",
           "type": "rotary",
           "sprite": "knob.png",
-          "x": 0.3622,
-          "y": 0.43051,
-          "diameter": 0.16715
+          "x": 0.42551,
+          "y": 0.4082,
+          "diameter": 0.1019
         },
         {
           "parameter": "gate_release",
           "label": "RELEASE",
           "type": "rotary",
           "sprite": "knob.png",
-          "x": 0.60658,
-          "y": 0.43384,
-          "diameter": 0.16715
+          "x": 0.57449,
+          "y": 0.4082,
+          "diameter": 0.1019
         }
       ],
       "switch": {
         "parameter": "gate_on",
-        "x": 0.48257,
-        "y": 0.82223,
-        "diameter": 0.14978
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
       },
       "indicator": {
-        "x": 0.48723,
-        "y": 0.72062,
-        "diameter": 0.02707
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
       }
     },
     {
       "id": "compressor",
       "image": "compressor.png",
-      "width": 884,
+      "width": 1457,
       "height": 1195,
       "title": "RELAY",
       "category": "pedal",
@@ -142,57 +142,57 @@
           "label": "THRESHOLD",
           "type": "rotary",
           "sprite": "knob.png",
-          "x": 0.24526,
-          "y": 0.42508,
-          "diameter": 0.16715
+          "x": 0.35423,
+          "y": 0.4043,
+          "diameter": 0.1019
         },
         {
           "parameter": "comp_ratio",
           "label": "RATIO",
           "type": "rotary",
           "sprite": "knob.png",
-          "x": 0.48439,
-          "y": 0.42834,
-          "diameter": 0.16715
+          "x": 0.5,
+          "y": 0.4043,
+          "diameter": 0.1019
         },
         {
           "parameter": "comp_attack",
           "label": "ATTACK",
           "type": "rotary",
           "sprite": "knob.png",
-          "x": 0.72352,
-          "y": 0.43159,
-          "diameter": 0.16715
+          "x": 0.64577,
+          "y": 0.4043,
+          "diameter": 0.1019
         },
         {
           "parameter": "comp_release",
           "label": "RELEASE",
           "type": "rotary",
           "sprite": "knob.png",
-          "x": 0.34906,
-          "y": 0.61255,
-          "diameter": 0.16715
+          "x": 0.4175,
+          "y": 0.59375,
+          "diameter": 0.1019
         },
         {
           "parameter": "comp_makeup",
           "label": "MAKEUP",
           "type": "rotary",
           "sprite": "knob.png",
-          "x": 0.61972,
-          "y": 0.61623,
-          "diameter": 0.16715
+          "x": 0.5825,
+          "y": 0.59375,
+          "diameter": 0.1019
         }
       ],
       "switch": {
         "parameter": "comp_on",
-        "x": 0.48257,
-        "y": 0.82223,
-        "diameter": 0.14978
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
       },
       "indicator": {
-        "x": 0.48723,
-        "y": 0.72062,
-        "diameter": 0.02707
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
       }
     },
     {
@@ -247,7 +247,7 @@
     {
       "id": "equalizer",
       "image": "equalizer.png",
-      "width": 884,
+      "width": 1457,
       "height": 1195,
       "title": "VECTOR",
       "category": "pedal",
@@ -258,45 +258,45 @@
           "label": "FREQUENCY",
           "type": "rotary",
           "sprite": "knob.png",
-          "x": 0.24001,
-          "y": 0.42885,
-          "diameter": 0.16715
+          "x": 0.35102,
+          "y": 0.4082,
+          "diameter": 0.1019
         },
         {
           "parameter": "eq_gain",
           "label": "GAIN",
           "type": "rotary",
           "sprite": "knob.png",
-          "x": 0.48439,
-          "y": 0.43217,
-          "diameter": 0.16715
+          "x": 0.5,
+          "y": 0.4082,
+          "diameter": 0.1019
         },
         {
           "parameter": "eq_q",
           "label": "Q",
           "type": "rotary",
           "sprite": "knob.png",
-          "x": 0.72878,
-          "y": 0.4355,
-          "diameter": 0.16715
+          "x": 0.64898,
+          "y": 0.4082,
+          "diameter": 0.1019
         }
       ],
       "switch": {
         "parameter": "eq_on",
-        "x": 0.48257,
-        "y": 0.82223,
-        "diameter": 0.14978
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
       },
       "indicator": {
-        "x": 0.48723,
-        "y": 0.72062,
-        "diameter": 0.02707
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
       }
     },
     {
       "id": "delay",
       "image": "delay.png",
-      "width": 884,
+      "width": 1457,
       "height": 1195,
       "title": "AFTERIMAGE",
       "category": "pedal",
@@ -307,45 +307,45 @@
           "label": "TIME",
           "type": "rotary",
           "sprite": "knob.png",
-          "x": 0.24001,
-          "y": 0.42885,
-          "diameter": 0.16715
+          "x": 0.35102,
+          "y": 0.4082,
+          "diameter": 0.1019
         },
         {
           "parameter": "delay_feedback",
           "label": "FEEDBACK",
           "type": "rotary",
           "sprite": "knob.png",
-          "x": 0.48439,
-          "y": 0.43217,
-          "diameter": 0.16715
+          "x": 0.5,
+          "y": 0.4082,
+          "diameter": 0.1019
         },
         {
           "parameter": "delay_mix",
           "label": "MIX",
           "type": "rotary",
           "sprite": "knob.png",
-          "x": 0.72878,
-          "y": 0.4355,
-          "diameter": 0.16715
+          "x": 0.64898,
+          "y": 0.4082,
+          "diameter": 0.1019
         }
       ],
       "switch": {
         "parameter": "delay_on",
-        "x": 0.48257,
-        "y": 0.82223,
-        "diameter": 0.14978
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
       },
       "indicator": {
-        "x": 0.48723,
-        "y": 0.72062,
-        "diameter": 0.02707
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
       }
     },
     {
       "id": "reverb",
       "image": "reverb.png",
-      "width": 884,
+      "width": 1457,
       "height": 1195,
       "title": "ATRIUM",
       "category": "pedal",
@@ -356,39 +356,39 @@
           "label": "DECAY",
           "type": "rotary",
           "sprite": "knob.png",
-          "x": 0.24001,
-          "y": 0.42885,
-          "diameter": 0.16715
+          "x": 0.35102,
+          "y": 0.4082,
+          "diameter": 0.1019
         },
         {
           "parameter": "reverb_damping",
           "label": "DAMPING",
           "type": "rotary",
           "sprite": "knob.png",
-          "x": 0.48439,
-          "y": 0.43217,
-          "diameter": 0.16715
+          "x": 0.5,
+          "y": 0.4082,
+          "diameter": 0.1019
         },
         {
           "parameter": "reverb_mix",
           "label": "MIX",
           "type": "rotary",
           "sprite": "knob.png",
-          "x": 0.72878,
-          "y": 0.4355,
-          "diameter": 0.16715
+          "x": 0.64898,
+          "y": 0.4082,
+          "diameter": 0.1019
         }
       ],
       "switch": {
         "parameter": "reverb_on",
-        "x": 0.48257,
-        "y": 0.82223,
-        "diameter": 0.14978
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
       },
       "indicator": {
-        "x": 0.48723,
-        "y": 0.72062,
-        "diameter": 0.02707
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
       }
     },
     {

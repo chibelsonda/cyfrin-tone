@@ -1,0 +1,48 @@
+#pragma once
+
+#include "core/parameters/Preset.h"
+
+#include <algorithm>
+#include <array>
+
+namespace cyfrin
+{
+using Stereo = std::array<float, 2>;
+
+float dbToGain(float decibels) noexcept;
+float timeCoefficient(float milliseconds, double rate) noexcept;
+float lowpassCoefficient(float frequency, double rate) noexcept;
+float keepNormal(float sample) noexcept;
+
+struct Smoother
+{
+    void setImmediate(float value) noexcept { current = target = value; }
+    float next() noexcept;
+    float current = 0, target = 0, coefficient = 0.005f;
+};
+
+struct OnePole
+{
+    float process(float input, float coefficient) noexcept;
+    float value = 0;
+};
+
+inline float param(const Values& values, Param id) noexcept { return values[index(id)]; }
+inline void update(Smoother& smoother, float value, bool immediate) noexcept
+{
+    smoother.target = value;
+    if (immediate)
+        smoother.setImmediate(value);
+}
+inline void setSpeed(Smoother& smoother, float milliseconds, double rate) noexcept
+{
+    smoother.coefficient = timeCoefficient(milliseconds, rate);
+}
+
+inline float saturate(float value) noexcept
+{
+    const auto limited = std::clamp(value, -3.0f, 3.0f);
+    const auto square = limited * limited;
+    return limited * (27.0f + square) / (27.0f + 9.0f * square);
+}
+} // namespace cyfrin

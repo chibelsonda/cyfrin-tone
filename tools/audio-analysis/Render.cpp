@@ -1,5 +1,5 @@
-#include "core/Engine.h"
-#include "core/Wave.h"
+#include "core/audio/Engine.h"
+#include "core/serialization/Wave.h"
 
 #include <algorithm>
 #include <array>

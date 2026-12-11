@@ -323,16 +323,16 @@ def pedal(asset_id, title, subtitle, surface, black, steel, gold, cream, cloth, 
             screw((x, -0.504, z), steel, black, x + z)
     output = port("Output jack", -width / 2 - 0.02, 0.035, 3.42, steel, rubber, axis=(-1, 0, 0))
     instrument = port("Input jack", width / 2 + 0.02, 0.035, 3.42, steel, rubber, axis=(1, 0, 0))
-    if asset_id == "drive":
-        jacket = cable_jacket()
-        audio_cable("Output patch cable", output, (-1, 0, 0), (-0.28, 0, -0.96),
-                    [(-2.22, -0.06, 2.61), (-2.71, -0.13, 1.82), (-2.81, -0.26, 1.04),
-                     (-2.62, -0.47, 0.27), (-2.51, -0.64, -0.33)],
-                    1.38, steel, rubber, jacket)
-        audio_cable("Input patch cable", instrument, (1, 0, 0), (0.45, 0, -0.89),
-                    [(2.38, -0.03, 2.58), (2.84, -0.19, 1.79), (2.99, -0.32, 0.70),
-                     (3.03, -0.38, -0.31)],
-                    1.38, steel, rubber, jacket)
+    jacket = cable_jacket()
+    shoulder = (width - 3.11) / 2
+    audio_cable("Output patch cable", output, (-1, 0, 0), (-0.28, 0, -0.96),
+                [(-2.22 - shoulder, -0.06, 2.61), (-2.71, -0.13, 1.82), (-2.81, -0.26, 1.04),
+                 (-2.62, -0.47, 0.27), (-2.51, -0.64, -0.33)],
+                1.38, steel, rubber, jacket)
+    audio_cable("Input patch cable", instrument, (1, 0, 0), (0.45, 0, -0.89),
+                [(2.38 + shoulder, -0.03, 2.58), (2.84, -0.19, 1.79), (2.99, -0.32, 0.70),
+                 (3.03, -0.38, -0.31)],
+                1.38, steel, rubber, jacket)
     lettering("OUT", (-width / 2 + 0.29, -0.499, 3.54), 0.071, cream)
     lettering("IN", (width / 2 - 0.27, -0.499, 3.54), 0.071, cream)
     cylinder("Barrel jack nut", (0.58, -0.02, top), 0.142, 0.11, black, 48, front=False)
@@ -430,7 +430,7 @@ def render(asset_id, configuration, output, sources, resolution, samples, device
         camera_spot = (0, -12, 0)
     elif kind == "pedal":
         height = int(resolution * 0.83)
-        width = int(height * (1.22 if asset_id == "drive" else 0.74))
+        width = int(height * 1.22)
         aim = (0, -0.06, 2.42)
         camera_spot = (0, -14, 2.42)
     else:
@@ -443,8 +443,8 @@ def render(asset_id, configuration, output, sources, resolution, samples, device
     camera = bpy.context.object
     camera.rotation_euler = (Vector(aim) - camera.location).to_track_quat("-Z", "Y").to_euler()
     camera.data.type = "ORTHO"
-    # Ember's landscape frame adds room beside the jacks at the same vertical scale.
-    camera.data.ortho_scale = widths[kind] * (width / height if asset_id == "drive" else 1.0)
+    # The wider pedal frame adds room beside the jacks at the same vertical scale.
+    camera.data.ortho_scale = widths[kind] * (width / height if kind == "pedal" else 1.0)
     scene.camera = camera
     area("Broad key", (-4.8, -5.4, 7.0), aim, 1460, 4.1, (1, 0.86, 0.71))
     area("Cool fill", (3.8, -3.3, 3.1), aim, 440, 4.8, (0.72, 0.82, 1))

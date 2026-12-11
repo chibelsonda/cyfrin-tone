@@ -14,6 +14,24 @@ Manual acceptance includes the hardware knob and footswitch hit areas, parameter
 
 The stacked layout was exercised at default and compact window sizes and at 2560×1440 fullscreen. The standalone check covers preset search and navigation, exclusive Gear filters, device selection, Vesper Gain, Ember bypass, cabinet bypass and Low cut, and restoring the compact window with Esc.
 
+The serial routing checks cover moving visible modules around hidden effects, undo and redo bounds, compatibility with existing preset order encoding, and the DSP transition while changing order. The Linux standalone check exercised drag-and-drop, undo, redo, tile bypass, keyboard access and factory reset. The VST3 regained the reordered chain after a Linux REAPER project was saved and reopened in an isolated profile.
+
+Module editing tests cover membership, anchored insertion, in-place replacement, removal, duplicate rejection and dry-path latency with an empty chain. The standalone UI smoke test added Relay, replaced Ember with Afterimage, removed the cabinet, and used undo and redo. The compact view was checked with all eight modules inserted. An isolated REAPER project recalled a newly inserted delay, and a legacy project preserved its order and parameter values when saved in the new format.
+
+Effect preset tests cover all eight module types, text round-trips, misplaced, missing and duplicate parameters, invalid values, unknown versions and the file size limit. The standalone test used the system clipboard and native dialogs to copy and paste Ember, reject a cross-type paste and save and load a `.cyfrinfx` file. It compared the resulting settings and confirmed that Ember stayed bypassed.
+
+Duplicate slot tests check separate echo timing, fixed latency, reordering and undo. The standalone test duplicated Ember, changed the copy's Gain and checked both slots by copying their settings before and after a drag. The isolated Linux REAPER check created an automation envelope for Ember 2, saved and reopened that project, and migrated version 1 and 2 sessions. The five new pedal renders were checked for front-facing controls, plugs and both cable paths.
+
+All seven factory presets produced byte-identical WAV renders of the reference DI before and after the per-pedal source split.
+
+Parallel tests round-trip the supported branch shapes and check edit history, branch insertion and replacement, dry branches and joining. Stereo impulses verify that unequal branch latencies stay aligned to 280 samples at 0%, 50% and 100% blend. Separate delays produce two echoes without an extra serial echo. A test that changes the topology while processing audio checks that the fade and warm-up preserve dry alignment.
+
+The standalone test split the chain, dragged the cabinet to branch B, changed the blend and checked undo, redo and join in exported presets. REAPER reopened a saved split with its blend value and automation envelope. A version 3 project reopened as a serial rig with its original order, module membership and parameter values. All seven serial factory presets rendered byte-identical audio with parallel routing available.
+
+Dual rig tests compare both branches against independently rendered amp and cabinet chains, check the 50% blend, replace the second cabinet's IR during processing, and verify the second amp's NAM output trim. A concurrent writer and reader exercise the routing handoff. The seven serial preset renders stayed byte-identical after compensating for the new reported latency.
+
+The Linux standalone loaded two different cabinet IRs and a capture on the second amp through the native file pickers. REAPER restored both branches, the three asset paths, and separate automation for the second amp's capture output and the second cabinet's low cut. A version 4 project retained its previous branch assignments, settings and blend automation after migration.
+
 ## Standalone audio continuity
 
 Use a named JACK dummy server at 48 kHz and an isolated standalone configuration with input monitoring enabled. Select Vesper Lead. Route a continuous 110 Hz test tone with harmonics to the guitar input and capture both app outputs with a separate JACK client. Run a 60-second idle baseline at 128 frames, then run three minutes at 128 frames and two minutes at 256 frames with repeated Vesper and Ember Gain sweeps. Allow about ten seconds of idle playback before and after the sweeps.

@@ -8,9 +8,9 @@ blender -b -t 8 --python-exit-code 1 --python tools/blender/generate_assets.py -
 python3 tools/blender/validate_assets.py
 ```
 
-Ember and Vesper 50 use orthographic cameras aimed straight at their control faces. The generator saves an editable, assembled scene for each design. The assembled renders show the complete unit. Panel layers omit moving knobs so the runtime can draw the centered knob sprite with a live pointer. The same camera generates normalized knob, footswitch, and indicator coordinates in `assets/hardware/manifest.json`. JUCE uses the matching Ember and Vesper panel layers. The precision controls appear below the same active hardware.
+All six pedals and Vesper 50 use orthographic cameras aimed straight at their control faces. The generator saves an editable, assembled scene for each design. The assembled renders show the complete unit. Panel layers omit moving knobs so the runtime can draw the centered knob sprite with a live pointer. The same camera generates normalized knob, footswitch, and indicator coordinates in `assets/hardware/manifest.json`. JUCE uses the matching panel layers. The precision controls appear below the active hardware.
 
-Ember has right-angle plugs in its input and output jacks. Vesper 50 has a front instrument plug and a speaker lead from the rear. The plugs, strain reliefs and cable curves render into both layers. Ember's wider camera frame accommodates its cables at the same vertical scale. The cables represent the physical connections visually.
+Each pedal has right-angle plugs in its input and output jacks. Vesper 50 has a front instrument plug and a speaker lead from the rear. The plugs, strain reliefs and cable curves render into both layers. A wider frame accommodates the pedal cables at the same vertical scale. The cables represent the physical connections visually.
 
 Use `--only drive amp --output out/previews` for focused iterations. `microphone.png` and its scene are available as original hardware artwork. Microphone positioning requires a validated acoustic implementation.
 
