@@ -4,8 +4,8 @@
     {
       "id": "amp",
       "image": "amp.png",
-      "width": 1440,
-      "height": 604,
+      "width": 1120,
+      "height": 470,
       "title": "VESPER 50",
       "category": "amplifier",
       "panel": "amp_panel.png",
@@ -13,71 +13,88 @@
         {
           "parameter": "amp_gain",
           "label": "GAIN",
-          "type": "rotary",
-          "sprite": "knob.png",
           "x": 0.23587,
-          "y": 0.68658,
-          "diameter": 0.058
+          "y": 0.68649,
+          "diameter": 0.05394,
+          "type": "rotary",
+          "sprite": "knob.png"
         },
         {
           "parameter": "amp_bass",
           "label": "BASS",
+          "x": 0.30978,
+          "y": 0.68649,
+          "diameter": 0.05394,
           "type": "rotary",
-          "sprite": "knob.png",
-          "x": 0.32174,
-          "y": 0.68658,
-          "diameter": 0.058
+          "sprite": "knob.png"
         },
         {
           "parameter": "amp_middle",
           "label": "MID",
+          "x": 0.3837,
+          "y": 0.68649,
+          "diameter": 0.05394,
           "type": "rotary",
-          "sprite": "knob.png",
-          "x": 0.40761,
-          "y": 0.68658,
-          "diameter": 0.058
+          "sprite": "knob.png"
         },
         {
           "parameter": "amp_treble",
           "label": "TREBLE",
+          "x": 0.45761,
+          "y": 0.68649,
+          "diameter": 0.05394,
           "type": "rotary",
-          "sprite": "knob.png",
-          "x": 0.49348,
-          "y": 0.68658,
-          "diameter": 0.058
+          "sprite": "knob.png"
         },
         {
           "parameter": "amp_presence",
           "label": "PRESENCE",
+          "x": 0.53152,
+          "y": 0.68649,
+          "diameter": 0.05394,
           "type": "rotary",
-          "sprite": "knob.png",
-          "x": 0.57935,
-          "y": 0.68658,
-          "diameter": 0.058
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_depth",
+          "label": "DEPTH",
+          "x": 0.60543,
+          "y": 0.68649,
+          "diameter": 0.05394,
+          "type": "rotary",
+          "sprite": "knob.png"
         },
         {
           "parameter": "amp_sag",
           "label": "SAG",
+          "x": 0.67935,
+          "y": 0.68649,
+          "diameter": 0.05394,
           "type": "rotary",
-          "sprite": "knob.png",
-          "x": 0.66522,
-          "y": 0.68658,
-          "diameter": 0.058
+          "sprite": "knob.png"
         },
         {
           "parameter": "amp_master",
           "label": "MASTER",
+          "x": 0.75326,
+          "y": 0.68649,
+          "diameter": 0.05394,
           "type": "rotary",
-          "sprite": "knob.png",
-          "x": 0.75109,
-          "y": 0.68658,
-          "diameter": 0.058
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_on",
+          "label": "POWER",
+          "x": 0.82717,
+          "y": 0.68649,
+          "diameter": 0.04674,
+          "type": "toggle"
         }
       ],
       "indicator": {
-        "x": 0.85543,
-        "y": 0.67103,
-        "diameter": 0.01739
+        "x": 0.88261,
+        "y": 0.68649,
+        "diameter": 0.01239
       }
     },
     {
@@ -3004,6 +3021,839 @@
         "y": 0.70605,
         "diameter": 0.01649
       }
+    },
+    {
+      "id": "harbor_amp",
+      "image": "harbor_amp.png",
+      "width": 1120,
+      "height": 470,
+      "title": "HARBOR 40",
+      "category": "amplifier",
+      "panel": "harbor_amp_panel.png",
+      "controls": [
+        {
+          "parameter": "amp_gain",
+          "label": "GAIN",
+          "x": 0.5915,
+          "y": 0.37229,
+          "diameter": 0.05665,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_bass",
+          "label": "BASS",
+          "x": 0.6817,
+          "y": 0.37229,
+          "diameter": 0.05665,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_middle",
+          "label": "MID",
+          "x": 0.77059,
+          "y": 0.37229,
+          "diameter": 0.05665,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_treble",
+          "label": "TREBLE",
+          "x": 0.86078,
+          "y": 0.37229,
+          "diameter": 0.05665,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_presence",
+          "label": "PRESENCE",
+          "x": 0.5915,
+          "y": 0.6651,
+          "diameter": 0.05665,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_sag",
+          "label": "SAG",
+          "x": 0.77059,
+          "y": 0.6651,
+          "diameter": 0.05665,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_master",
+          "label": "MASTER",
+          "x": 0.86078,
+          "y": 0.6651,
+          "diameter": 0.05665,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_headroom",
+          "label": "HEADROOM",
+          "x": 0.6817,
+          "y": 0.6651,
+          "diameter": 0.05665,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_on",
+          "label": "POWER",
+          "x": 0.80065,
+          "y": 0.25703,
+          "diameter": 0.05621,
+          "type": "toggle"
+        }
+      ],
+      "indicator": {
+        "x": 0.85817,
+        "y": 0.21342,
+        "diameter": 0.01359
+      }
+    },
+    {
+      "id": "sterling_amp",
+      "image": "sterling_amp.png",
+      "width": 1120,
+      "height": 470,
+      "title": "STERLING 65",
+      "category": "amplifier",
+      "panel": "sterling_amp_panel.png",
+      "controls": [
+        {
+          "parameter": "amp_gain",
+          "label": "GAIN",
+          "x": 0.23913,
+          "y": 0.36531,
+          "diameter": 0.05217,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_bright",
+          "label": "BRIGHT",
+          "x": 0.31304,
+          "y": 0.36531,
+          "diameter": 0.04674,
+          "type": "toggle"
+        },
+        {
+          "parameter": "amp_bass",
+          "label": "BASS",
+          "x": 0.38696,
+          "y": 0.36531,
+          "diameter": 0.05217,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_middle",
+          "label": "MID",
+          "x": 0.46087,
+          "y": 0.36531,
+          "diameter": 0.05217,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_treble",
+          "label": "TREBLE",
+          "x": 0.53478,
+          "y": 0.36531,
+          "diameter": 0.05217,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_presence",
+          "label": "PRESENCE",
+          "x": 0.6087,
+          "y": 0.36531,
+          "diameter": 0.05217,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_sag",
+          "label": "SAG",
+          "x": 0.68261,
+          "y": 0.36531,
+          "diameter": 0.05217,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_master",
+          "label": "MASTER",
+          "x": 0.75652,
+          "y": 0.36531,
+          "diameter": 0.05217,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_on",
+          "label": "POWER",
+          "x": 0.83043,
+          "y": 0.36531,
+          "diameter": 0.04674,
+          "type": "toggle"
+        }
+      ],
+      "indicator": {
+        "x": 0.88152,
+        "y": 0.36531,
+        "diameter": 0.01141
+      }
+    },
+    {
+      "id": "fieldnote_amp",
+      "image": "fieldnote_amp.png",
+      "width": 1120,
+      "height": 470,
+      "title": "FIELDNOTE 25",
+      "category": "amplifier",
+      "panel": "fieldnote_amp_panel.png",
+      "controls": [
+        {
+          "parameter": "amp_gain",
+          "label": "GAIN",
+          "x": 0.20435,
+          "y": 0.55439,
+          "diameter": 0.05572,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_bass",
+          "label": "BASS",
+          "x": 0.28261,
+          "y": 0.55439,
+          "diameter": 0.05572,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_middle",
+          "label": "MID",
+          "x": 0.36087,
+          "y": 0.55439,
+          "diameter": 0.05572,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_treble",
+          "label": "TREBLE",
+          "x": 0.43913,
+          "y": 0.55439,
+          "diameter": 0.05572,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_presence",
+          "label": "PRESENCE",
+          "x": 0.51739,
+          "y": 0.55439,
+          "diameter": 0.05572,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_sag",
+          "label": "SAG",
+          "x": 0.59565,
+          "y": 0.55439,
+          "diameter": 0.05572,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_bias",
+          "label": "BIAS",
+          "x": 0.67391,
+          "y": 0.55439,
+          "diameter": 0.05572,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_master",
+          "label": "MASTER",
+          "x": 0.75217,
+          "y": 0.55439,
+          "diameter": 0.05572,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_on",
+          "label": "POWER",
+          "x": 0.82609,
+          "y": 0.55439,
+          "diameter": 0.04674,
+          "type": "toggle"
+        }
+      ],
+      "indicator": {
+        "x": 0.88913,
+        "y": 0.55439,
+        "diameter": 0.0112
+      }
+    },
+    {
+      "id": "amp_toggle_on",
+      "image": "amp_toggle_on.png",
+      "width": 256,
+      "height": 256,
+      "title": "Metal toggle on",
+      "category": "toggle"
+    },
+    {
+      "id": "amp_toggle_off",
+      "image": "amp_toggle_off.png",
+      "width": 256,
+      "height": 256,
+      "title": "Metal toggle off",
+      "category": "toggle"
+    },
+    {
+      "id": "ironwake_amp",
+      "image": "ironwake_amp.png",
+      "width": 1440,
+      "height": 604,
+      "title": "IRONWAKE 100",
+      "category": "amplifier",
+      "panel": "ironwake_amp_panel.png",
+      "controls": [
+        {
+          "parameter": "amp_gain",
+          "label": "GAIN",
+          "x": 0.3837,
+          "y": 0.46113,
+          "diameter": 0.06078,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_bass",
+          "label": "BASS",
+          "x": 0.49674,
+          "y": 0.46113,
+          "diameter": 0.06078,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_middle",
+          "label": "MID",
+          "x": 0.60978,
+          "y": 0.46113,
+          "diameter": 0.06078,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_treble",
+          "label": "TREBLE",
+          "x": 0.72283,
+          "y": 0.46113,
+          "diameter": 0.06078,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_presence",
+          "label": "PRESENCE",
+          "x": 0.3837,
+          "y": 0.68917,
+          "diameter": 0.06078,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_resonance",
+          "label": "RESONANCE",
+          "x": 0.49674,
+          "y": 0.68917,
+          "diameter": 0.06078,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_sag",
+          "label": "SAG",
+          "x": 0.60978,
+          "y": 0.68917,
+          "diameter": 0.06078,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_master",
+          "label": "MASTER",
+          "x": 0.72283,
+          "y": 0.68917,
+          "diameter": 0.06078,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_tight",
+          "label": "TIGHT",
+          "x": 0.84348,
+          "y": 0.46113,
+          "diameter": 0.04674,
+          "type": "toggle"
+        },
+        {
+          "parameter": "amp_on",
+          "label": "POWER",
+          "x": 0.84348,
+          "y": 0.68917,
+          "diameter": 0.04674,
+          "type": "toggle"
+        }
+      ],
+      "indicator": {
+        "x": 0.84348,
+        "y": 0.76692,
+        "diameter": 0.01196
+      }
+    },
+    {
+      "id": "crownline_amp",
+      "image": "crownline_amp.png",
+      "width": 1440,
+      "height": 604,
+      "title": "CROWNLINE 30",
+      "category": "amplifier",
+      "panel": "crownline_amp_panel.png",
+      "controls": [
+        {
+          "parameter": "amp_gain",
+          "label": "GAIN",
+          "x": 0.22609,
+          "y": 0.38598,
+          "diameter": 0.05597,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_bass",
+          "label": "BASS",
+          "x": 0.3,
+          "y": 0.38598,
+          "diameter": 0.05597,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_middle",
+          "label": "MID",
+          "x": 0.37391,
+          "y": 0.38598,
+          "diameter": 0.05597,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_treble",
+          "label": "TREBLE",
+          "x": 0.44783,
+          "y": 0.38598,
+          "diameter": 0.05597,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_presence",
+          "label": "PRESENCE",
+          "x": 0.52174,
+          "y": 0.38598,
+          "diameter": 0.05597,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_cut",
+          "label": "CUT",
+          "x": 0.59565,
+          "y": 0.38598,
+          "diameter": 0.05597,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_sag",
+          "label": "SAG",
+          "x": 0.66957,
+          "y": 0.38598,
+          "diameter": 0.05597,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_master",
+          "label": "MASTER",
+          "x": 0.74348,
+          "y": 0.38598,
+          "diameter": 0.05597,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_chime",
+          "label": "CHIME",
+          "x": 0.8087,
+          "y": 0.38598,
+          "diameter": 0.04674,
+          "type": "toggle"
+        },
+        {
+          "parameter": "amp_on",
+          "label": "POWER",
+          "x": 0.87391,
+          "y": 0.38598,
+          "diameter": 0.04674,
+          "type": "toggle"
+        }
+      ],
+      "indicator": {
+        "x": 0.87391,
+        "y": 0.46113,
+        "diameter": 0.01152
+      }
+    },
+    {
+      "id": "rookwell_amp",
+      "image": "rookwell_amp.png",
+      "width": 1440,
+      "height": 604,
+      "title": "ROOKWELL 45",
+      "category": "amplifier",
+      "panel": "rookwell_amp_panel.png",
+      "controls": [
+        {
+          "parameter": "amp_gain",
+          "label": "GAIN",
+          "x": 0.25217,
+          "y": 0.66326,
+          "diameter": 0.05572,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_bass",
+          "label": "BASS",
+          "x": 0.3312,
+          "y": 0.66326,
+          "diameter": 0.05572,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_middle",
+          "label": "MID",
+          "x": 0.41022,
+          "y": 0.66326,
+          "diameter": 0.05572,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_treble",
+          "label": "TREBLE",
+          "x": 0.48924,
+          "y": 0.66326,
+          "diameter": 0.05572,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_presence",
+          "label": "PRESENCE",
+          "x": 0.56826,
+          "y": 0.66326,
+          "diameter": 0.05572,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_channel_mix",
+          "label": "CH. MIX",
+          "x": 0.64728,
+          "y": 0.66326,
+          "diameter": 0.05572,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_sag",
+          "label": "SAG",
+          "x": 0.7263,
+          "y": 0.66326,
+          "diameter": 0.05572,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_master",
+          "label": "MASTER",
+          "x": 0.80533,
+          "y": 0.66326,
+          "diameter": 0.05572,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "amp_on",
+          "label": "POWER",
+          "x": 0.1163,
+          "y": 0.66326,
+          "diameter": 0.04674,
+          "type": "toggle"
+        },
+        {
+          "parameter": "amp_boost",
+          "label": "BOOST",
+          "x": 0.87935,
+          "y": 0.66326,
+          "diameter": 0.04674,
+          "type": "toggle"
+        }
+      ],
+      "indicator": {
+        "x": 0.1163,
+        "y": 0.75655,
+        "diameter": 0.01152
+      }
+    },
+    {
+      "id": "northwick_amp",
+      "image": "northwick_amp.png",
+      "width": 1440,
+      "height": 604,
+      "title": "NORTHWICK 80",
+      "category": "amplifier",
+      "panel": "northwick_amp_panel.png",
+      "controls": [
+        {
+          "parameter": "amp_gain",
+          "label": "GAIN",
+          "x": 0.16522,
+          "y": 0.43262,
+          "diameter": 0.05749,
+          "type": "rotary",
+          "sprite": "knob_brass.png"
+        },
+        {
+          "parameter": "amp_bass",
+          "label": "BASS",
+          "x": 0.26413,
+          "y": 0.43262,
+          "diameter": 0.05749,
+          "type": "rotary",
+          "sprite": "knob_brass.png"
+        },
+        {
+          "parameter": "amp_middle",
+          "label": "MID",
+          "x": 0.36304,
+          "y": 0.43262,
+          "diameter": 0.05749,
+          "type": "rotary",
+          "sprite": "knob_brass.png"
+        },
+        {
+          "parameter": "amp_treble",
+          "label": "TREBLE",
+          "x": 0.46196,
+          "y": 0.43262,
+          "diameter": 0.05749,
+          "type": "rotary",
+          "sprite": "knob_brass.png"
+        },
+        {
+          "parameter": "amp_presence",
+          "label": "PRESENCE",
+          "x": 0.16522,
+          "y": 0.69436,
+          "diameter": 0.05749,
+          "type": "rotary",
+          "sprite": "knob_brass.png"
+        },
+        {
+          "parameter": "amp_damping",
+          "label": "DAMPING",
+          "x": 0.26413,
+          "y": 0.69436,
+          "diameter": 0.05749,
+          "type": "rotary",
+          "sprite": "knob_brass.png"
+        },
+        {
+          "parameter": "amp_sag",
+          "label": "SAG",
+          "x": 0.36304,
+          "y": 0.69436,
+          "diameter": 0.05749,
+          "type": "rotary",
+          "sprite": "knob_brass.png"
+        },
+        {
+          "parameter": "amp_master",
+          "label": "MASTER",
+          "x": 0.46196,
+          "y": 0.69436,
+          "diameter": 0.05749,
+          "type": "rotary",
+          "sprite": "knob_brass.png"
+        },
+        {
+          "parameter": "amp_lead",
+          "label": "LEAD",
+          "x": 0.6837,
+          "y": 0.69436,
+          "diameter": 0.04674,
+          "type": "toggle"
+        },
+        {
+          "parameter": "amp_on",
+          "label": "POWER",
+          "x": 0.8,
+          "y": 0.69436,
+          "diameter": 0.04674,
+          "type": "toggle"
+        }
+      ],
+      "indicator": {
+        "x": 0.87283,
+        "y": 0.69436,
+        "diameter": 0.01196
+      },
+      "powered_panel": "northwick_amp_panel_lit.png"
+    },
+    {
+      "id": "knob_brass",
+      "image": "knob_brass.png",
+      "width": 256,
+      "height": 256,
+      "title": "Brushed brass control",
+      "category": "knob"
+    },
+    {
+      "id": "loxley_amp",
+      "image": "loxley_amp.png",
+      "width": 1440,
+      "height": 604,
+      "title": "LOXLEY 90",
+      "category": "amplifier",
+      "panel": "loxley_amp_panel.png",
+      "controls": [
+        {
+          "parameter": "amp_gain",
+          "label": "GAIN",
+          "x": 0.2087,
+          "y": 0.39375,
+          "diameter": 0.05496,
+          "type": "rotary",
+          "sprite": "knob_brass.png"
+        },
+        {
+          "parameter": "amp_bass",
+          "label": "BASS",
+          "x": 0.28707,
+          "y": 0.39375,
+          "diameter": 0.05496,
+          "type": "rotary",
+          "sprite": "knob_brass.png"
+        },
+        {
+          "parameter": "amp_middle",
+          "label": "MID",
+          "x": 0.36543,
+          "y": 0.39375,
+          "diameter": 0.05496,
+          "type": "rotary",
+          "sprite": "knob_brass.png"
+        },
+        {
+          "parameter": "amp_treble",
+          "label": "TREBLE",
+          "x": 0.4438,
+          "y": 0.39375,
+          "diameter": 0.05496,
+          "type": "rotary",
+          "sprite": "knob_brass.png"
+        },
+        {
+          "parameter": "amp_focus",
+          "label": "FOCUS",
+          "x": 0.52217,
+          "y": 0.39375,
+          "diameter": 0.05496,
+          "type": "rotary",
+          "sprite": "knob_brass.png"
+        },
+        {
+          "parameter": "amp_presence",
+          "label": "PRESENCE",
+          "x": 0.60054,
+          "y": 0.39375,
+          "diameter": 0.05496,
+          "type": "rotary",
+          "sprite": "knob_brass.png"
+        },
+        {
+          "parameter": "amp_sag",
+          "label": "SAG",
+          "x": 0.67891,
+          "y": 0.39375,
+          "diameter": 0.05496,
+          "type": "rotary",
+          "sprite": "knob_brass.png"
+        },
+        {
+          "parameter": "amp_master",
+          "label": "MASTER",
+          "x": 0.75728,
+          "y": 0.39375,
+          "diameter": 0.05496,
+          "type": "rotary",
+          "sprite": "knob_brass.png"
+        },
+        {
+          "parameter": "amp_cascade",
+          "label": "CASCADE",
+          "x": 0.82717,
+          "y": 0.39375,
+          "diameter": 0.04674,
+          "type": "toggle"
+        },
+        {
+          "parameter": "amp_on",
+          "label": "POWER",
+          "x": 0.88587,
+          "y": 0.39375,
+          "diameter": 0.04674,
+          "type": "toggle"
+        }
+      ],
+      "indicator": {
+        "x": 0.88587,
+        "y": 0.46631,
+        "diameter": 0.01141
+      },
+      "powered_panel": "loxley_amp_panel_lit.png"
     }
   ]
 }

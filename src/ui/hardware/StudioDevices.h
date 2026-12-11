@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/graph/Rack.h"
+#include "features/amplifiers/AmpModel.h"
 
 #include <juce_core/juce_core.h>
 
@@ -73,13 +74,35 @@ inline constexpr std::array<StudioDevice, effectCount> studioDevices {{
     { Effect::acousticSimulator, DeviceCategory::eq, "acoustic_simulator", "Larkspur", "Acoustic simulator", "Acoustic simulator" }
 }};
 
-inline const StudioDevice& studioDevice(Slot slot)
+inline constexpr std::array ampDevices {
+    studioDevices[static_cast<std::size_t>(Effect::amp)],
+    StudioDevice { Effect::amp, DeviceCategory::amps, "harbor_amp", ampModelNames[index(AmpModel::harbor)],
+                   "American vintage clean amplifier", "American vintage clean" },
+    StudioDevice { Effect::amp, DeviceCategory::amps, "sterling_amp", ampModelNames[index(AmpModel::sterling)],
+                   "American black-panel clean amplifier", "American black-panel clean" },
+    StudioDevice { Effect::amp, DeviceCategory::amps, "fieldnote_amp", ampModelNames[index(AmpModel::fieldnote)],
+                   "American tweed amplifier", "American tweed" },
+    StudioDevice { Effect::amp, DeviceCategory::amps, "ironwake_amp", ampModelNames[index(AmpModel::ironwake)],
+                   "American modern high-gain amplifier", "American modern high gain" },
+    StudioDevice { Effect::amp, DeviceCategory::amps, "crownline_amp", ampModelNames[index(AmpModel::crownline)],
+                   "British Class A amplifier", "British Class A" },
+    StudioDevice { Effect::amp, DeviceCategory::amps, "rookwell_amp", ampModelNames[index(AmpModel::rookwell)],
+                   "British vintage crunch amplifier", "British vintage crunch" },
+    StudioDevice { Effect::amp, DeviceCategory::amps, "northwick_amp", ampModelNames[index(AmpModel::northwick)],
+                   "British classic rock amplifier", "British classic rock" },
+    StudioDevice { Effect::amp, DeviceCategory::amps, "loxley_amp", ampModelNames[index(AmpModel::loxley)],
+                   "British hot-rodded lead amplifier", "British hot-rodded lead" }
+};
+static_assert(ampDevices.size() == ampModelNames.size());
+
+inline const StudioDevice& studioDevice(Slot slot, AmpModel model = AmpModel::vesper)
 {
-    return studioDevices[static_cast<std::size_t>(effectOf(slot))];
+    const auto effect = effectOf(slot);
+    return effect == Effect::amp ? ampDevices[index(model)] : studioDevices[static_cast<std::size_t>(effect)];
 }
 
-inline juce::String slotTitle(Slot slot)
+inline juce::String slotTitle(Slot slot, AmpModel model = AmpModel::vesper)
 {
-    return juce::String(studioDevice(slot).title) + (isDuplicate(slot) ? " 2" : "");
+    return juce::String(studioDevice(slot, model).title) + (isDuplicate(slot) ? " 2" : "");
 }
 } // namespace cyfrin::ui

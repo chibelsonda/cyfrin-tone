@@ -26,7 +26,7 @@ void drawMeter(Graphics& graphics, Rectangle<int> area, float peak, float rms)
     for (auto i = 0; i < segmentCount; ++i)
     {
         const auto floorDb = -60.0f + 60.0f * static_cast<float>(i) / static_cast<float>(segmentCount);
-        const auto level = rmsDb > floorDb ? green : peakDb > floorDb ? accent : inactive;
+        const auto level = rmsDb > floorDb ? (floorDb >= -12.0f ? accent : green) : peakDb > floorDb ? accent : inactive;
         graphics.setColour(clipping && i == segmentCount - 1 ? Colour(0xfff08973) : level);
         graphics.fillRoundedRectangle(rail.withX(rail.getX() + static_cast<float>(i) * step)
                                              .withWidth(std::max(0.0f, step - 2)), 1.4f);
@@ -87,9 +87,7 @@ void MonitorView::resized()
 
 void MonitorView::paint(Graphics& graphics)
 {
-    drawChrome(graphics, getLocalBounds());
-    graphics.setColour(border);
-    graphics.fillRect(getLocalBounds().removeFromTop(1));
+    drawChrome(graphics, getLocalBounds(), true);
     drawMeter(graphics, inputMeter, levels.inputPeak, levels.inputRms);
     drawMeter(graphics, outputMeter, levels.outputPeak, levels.outputRms);
     drawText(graphics, String(static_cast<int>(Engine::latency)) + " samples DSP latency", latency,

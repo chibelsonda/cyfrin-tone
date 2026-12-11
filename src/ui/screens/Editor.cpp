@@ -58,6 +58,7 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
         library.onSave = [this] { chooseFile(true); };
         library.onLoad = [this] { chooseFile(false); };
         gear.onSelect = [this](Slot effect) { selectGear(effect); };
+        gear.onAmpSelect = [this](AmpModel model) { selectAmp(model); };
         chain.onSelect = [this](Slot effect) { showDevice(effect); };
         chain.onEffectPresetFile = [this](Slot effect, bool forSave) { chooseFile(forSave, effect); };
         chain.onLayoutChange = [this] { resized(); };
@@ -190,6 +191,8 @@ private:
         processor.setValues(selected.values);
         processor.setPresetName(selected.name);
         processor.resetRouting();
+        if (ampModelFor(param(selected.values, Param::ampModel)) != AmpModel::vesper)
+            processor.requestAsset(Slot::amp, {});
         refreshPreset();
     }
 
@@ -223,6 +226,25 @@ private:
             chain.refresh();
         }
         showDevice(effect);
+    }
+
+    Slot ampTarget(const RackChain& routing) const noexcept
+    {
+        if (effectOf(selectedEffect) == Effect::amp && routing.contains(selectedEffect))
+            return selectedEffect;
+        return !routing.contains(Slot::amp) && routing.contains(Slot::amp2) ? Slot::amp2 : Slot::amp;
+    }
+
+    void selectAmp(AmpModel model)
+    {
+        const auto routing = processor.routingState().chain;
+        const auto target = ampTarget(routing);
+        if (!routing.contains(target) && !processor.insertEffect(target))
+            return;
+        processor.selectAmpModel(target, model);
+        refreshMembership(processor.routingState().chain);
+        showDevice(target);
+        timerCallback();
     }
 
     void showHardware(Slot effect)
@@ -348,7 +370,17 @@ private:
     {
         refreshPreset();
         toolbar.refresh();
-        refreshMembership(processor.routingState().chain);
+        const auto routing = processor.routingState().chain;
+        refreshMembership(routing);
+        for (const auto slot : { Slot::amp, Slot::amp2 })
+        {
+            const auto model = processor.ampModel(slot);
+            gear.setAmpModel(slot, model);
+            chain.setAmpModel(slot, model);
+        }
+        const auto target = ampTarget(routing);
+        gear.setAmpTarget(processor.ampModel(target), routing.contains(target) && !processor.assetStatus(target).custom,
+                          processor.effectEnabled(target));
         hardware.refresh();
         cabinet.refresh();
         for (const auto slot : defaultRackOrder)
@@ -373,7 +405,7 @@ private:
             ? effectPresetDirectory : juce::File::getSpecialLocation(juce::File::userDocumentsDirectory);
         if (forSave)
         {
-            const auto name = effectPreset ? ui::slotTitle(effect)
+            const auto name = effectPreset ? ui::slotTitle(effect, processor.ampModel(effect))
                                            : processor.presetName();
             suggestedFile = suggestedFile.getChildFile(juce::File::createLegalFileName(name) + extension);
         }

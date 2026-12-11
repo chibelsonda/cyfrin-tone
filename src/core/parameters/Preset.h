@@ -98,6 +98,8 @@ enum class Param : unsigned
     envelopeFilterAttack, envelopeFilterRelease, envelopeFilterMode,
     resonantFilterOn, resonantFilterFrequency, resonantFilterResonance, resonantFilterMix, resonantFilterMode,
     acousticSimulatorOn, acousticSimulatorBody, acousticSimulatorAir, acousticSimulatorMix, acousticSimulatorVoice,
+    ampModel, ampDepth, ampHeadroom, ampBright, ampBias, ampResonance, ampTight, ampCut, ampChime,
+    ampChannelMix, ampBoost, ampDamping, ampLead, ampFocus, ampCascade,
     count
 };
 constexpr auto parameterCount = static_cast<std::size_t>(Param::count);

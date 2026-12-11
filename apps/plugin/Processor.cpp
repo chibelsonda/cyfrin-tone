@@ -13,7 +13,49 @@ namespace cyfrin
 {
 namespace
 {
-constexpr int stateVersion = 40;
+constexpr int stateVersion = 48;
+// Existing DAW envelopes store normalized coordinates rather than circuit IDs.
+constexpr std::array hostAmpOrder { AmpModel::vesper, AmpModel::loxley, AmpModel::fieldnote, AmpModel::northwick,
+                                    AmpModel::sterling, AmpModel::crownline, AmpModel::ironwake, AmpModel::rookwell, AmpModel::harbor };
+constexpr std::array hostAmpPositions { 0.0f, 0.125f, 0.25f, 0.375f, 0.5f, 0.625f, 0.75f, 0.875f, 1.0f };
+static_assert(hostAmpOrder.size() == ampModelNames.size() && hostAmpPositions.size() == hostAmpOrder.size());
+
+constexpr std::array ampControlIntroductions { Param::ampDepth, Param::ampBias, Param::ampResonance,
+                                               Param::ampCut, Param::ampChannelMix, Param::ampDamping, Param::ampFocus };
+constexpr int firstAmpControlVersion = 41;
+static_assert(std::is_sorted(ampControlIntroductions.begin(), ampControlIntroductions.end()));
+
+juce::NormalisableRange<float> ampModelRange()
+{
+    constexpr auto last = static_cast<float>(hostAmpPositions.size() - 1);
+    return { 0.0f, last,
+        [](float, float end, float normalized)
+        {
+            const auto upper = std::upper_bound(hostAmpPositions.begin(), hostAmpPositions.end(), normalized);
+            if (upper == hostAmpPositions.end())
+                return end;
+            const auto i = static_cast<std::size_t>(upper - hostAmpPositions.begin() - 1);
+            return static_cast<float>(i) + (normalized - hostAmpPositions[i])
+                                           / (hostAmpPositions[i + 1] - hostAmpPositions[i]);
+        },
+        [](float, float, float fraction)
+        {
+            const auto i = std::min(static_cast<std::size_t>(fraction), hostAmpPositions.size() - 2);
+            return std::lerp(hostAmpPositions[i], hostAmpPositions[i + 1], fraction - static_cast<float>(i));
+        },
+        [](float start, float end, float value) { return std::round(std::clamp(value, start, end)); }
+    };
+}
+
+constexpr AmpModel ampModelFromHost(float choice) noexcept
+{
+    return hostAmpOrder[index(ampModelFor(choice))];
+}
+
+float hostValueForAmpModel(AmpModel model) noexcept
+{
+    return static_cast<float>(std::find(hostAmpOrder.begin(), hostAmpOrder.end(), model) - hostAmpOrder.begin());
+}
 constexpr int multiwordRackVersion = 30;
 constexpr int stateByteLimit = 64 * 1024;
 
@@ -44,7 +86,7 @@ juce::String factoryAssetTitle(Slot slot)
     {
         case Effect::cabinet: return juce::String::fromUTF8("Foundry 4×12 · Factory IR");
         case Effect::convolutionReverb: return "Factory Chamber IR";
-        default: return juce::String::fromUTF8("Vesper 50 · Circuit model");
+        default: return "Circuit model";
     }
 }
 
@@ -161,6 +203,9 @@ struct StateLayout
 
 StateLayout layoutForVersion(int version) noexcept
 {
+    const auto ampRevision = version - firstAmpControlVersion;
+    if (ampRevision >= 0 && static_cast<std::size_t>(ampRevision) < ampControlIntroductions.size())
+        return { slotCount, index(ampControlIntroductions[static_cast<std::size_t>(ampRevision)]) };
     switch (version)
     {
         case 1:
@@ -202,6 +247,7 @@ StateLayout layoutForVersion(int version) noexcept
         case 37: return { autoWahSlotCount, index(Param::envelopeFilterOn) };
         case 38: return { envelopeFilterSlotCount, index(Param::resonantFilterOn) };
         case 39: return { resonantFilterSlotCount, index(Param::acousticSimulatorOn) };
+        case 40: return { slotCount, index(Param::ampModel) };
         default: return { slotCount, parameterCount };
     }
 }
@@ -311,6 +357,27 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameters(
                 names.add(mode);
             layout.add(std::make_unique<juce::AudioParameterChoice>(id, name, names, static_cast<int>(info.initial)));
         }
+        else if (param == Param::ampModel)
+        {
+            const auto names = juce::AudioParameterFloatAttributes{}
+                .withStringFromValueFunction([](float choice, int length)
+                {
+                    const juce::String title(ampModelNames[index(ampModelFromHost(choice))]);
+                    return length > 0 ? title.substring(0, length) : title;
+                })
+                .withValueFromStringFunction([](const juce::String& text)
+                {
+                    for (const auto model : hostAmpOrder)
+                        if (text.trim().equalsIgnoreCase(ampModelNames[index(model)]))
+                            return hostValueForAmpModel(model);
+                    return 0.0f;
+                });
+            layout.add(std::make_unique<juce::AudioParameterFloat>(id, name, ampModelRange(), info.initial, names));
+        }
+        else if (param == Param::ampBright || param == Param::ampTight || param == Param::ampChime
+                 || param == Param::ampBoost || param == Param::ampLead || param == Param::ampCascade)
+            layout.add(std::make_unique<juce::AudioParameterChoice>(id, name,
+                juce::StringArray { "Off", "On" }, static_cast<int>(info.initial)));
         else if (param == Param::acousticSimulatorVoice)
         {
             juce::StringArray names;
@@ -350,7 +417,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameters(
     add(Param::branchBlend, juce::ParameterID(blend.id, 3), blend.name);
     forEachDuplicateParameter([&addCopy](Effect effect, Param param)
     {
-        if (effect == Effect::amp || effect == Effect::cabinet)
+        if ((effect == Effect::amp || effect == Effect::cabinet) && index(param) < index(Param::ampModel))
             addCopy(effect, param, 4);
     });
     const auto addEffect = [&](Effect effect, int version)
@@ -399,6 +466,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameters(
     addEffect(Effect::envelopeFilter, 37);
     addEffect(Effect::resonantFilter, 38);
     addEffect(Effect::acousticSimulator, 39);
+    add(Param::ampModel, juce::ParameterID("amp_model", 40), "Amp Model");
+    addCopy(Effect::amp, Param::ampModel, 40);
+    for (const auto& [control, model] : ampModelControls)
+    {
+        const auto& info = parameters[index(control)];
+        const auto nextRelease = std::upper_bound(ampControlIntroductions.begin(), ampControlIntroductions.end(), control);
+        const auto introduced = firstAmpControlVersion - 1 + static_cast<int>(nextRelease - ampControlIntroductions.begin());
+        add(control, juce::ParameterID(info.id, introduced), "Amplifier " + juce::String(info.name));
+        addCopy(Effect::amp, control, introduced);
+    }
     return layout;
 }
 
@@ -494,6 +571,8 @@ Values Processor::values() const noexcept
     Values result {};
     for (std::size_t i = 0; i < result.size(); ++i)
         result[i] = rawParameters[i]->load(std::memory_order_relaxed);
+    auto& model = result[index(Param::ampModel)];
+    model = static_cast<float>(index(ampModelFromHost(model)));
     return result;
 }
 
@@ -503,6 +582,8 @@ Values Processor::duplicateValues() const noexcept
     for (std::size_t i = 0; i < result.size(); ++i)
         if (const auto* value = duplicateParameters[i])
             result[i] = value->load(std::memory_order_relaxed);
+    auto& model = result[index(Param::ampModel)];
+    model = static_cast<float>(index(ampModelFromHost(model)));
     return result;
 }
 
@@ -522,7 +603,8 @@ void Processor::setDuplicateValues(const Values& settings)
 void Processor::setParameterValue(Param id, float value, bool duplicate)
 {
     auto& parameter = *state.getParameter(parameterKey(id, duplicate));
-    const auto normalized = parameter.convertTo0to1(value);
+    const auto hostValue = id == Param::ampModel ? hostValueForAmpModel(ampModelFor(value)) : value;
+    const auto normalized = parameter.convertTo0to1(hostValue);
     if (parameter.getValue() != normalized)
     {
         parameter.beginChangeGesture();
@@ -631,6 +713,20 @@ bool Processor::effectEnabled(Slot slot) const noexcept
     return live[param]->load(std::memory_order_relaxed) >= 0.5f;
 }
 
+AmpModel Processor::ampModel(Slot slot) const noexcept
+{
+    const auto& live = isDuplicate(slot) ? duplicateParameters : rawParameters;
+    return ampModelFromHost(live[index(Param::ampModel)]->load(std::memory_order_relaxed));
+}
+
+void Processor::selectAmpModel(Slot slot, AmpModel model)
+{
+    if (effectOf(slot) != Effect::amp)
+        return;
+    setParameterValue(Param::ampModel, static_cast<float>(index(model)), isDuplicate(slot));
+    requestAsset(slot, {});
+}
+
 std::string Processor::exportEffectPreset(Slot slot) const
 {
     if (!routing.state().chain.contains(slot))
@@ -640,7 +736,8 @@ std::string Processor::exportEffectPreset(Slot slot) const
     EffectPreset preset { effect };
     const auto ids = effectPresetParameters(effect);
     for (std::size_t i = 0; i < ids.size(); ++i)
-        preset.settings[i] = live[index(ids[i])]->load(std::memory_order_relaxed);
+        preset.settings[i] = ids[i] == Param::ampModel ? static_cast<float>(index(ampModel(slot)))
+                                                       : live[index(ids[i])]->load(std::memory_order_relaxed);
     return encodeEffectPreset(preset);
 }
 

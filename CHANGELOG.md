@@ -62,4 +62,16 @@
 - Added Kestrel envelope filter with low-pass, band-pass, and high-pass modes, signed sweep depth, and a live cutoff plot. Rigs can store up to 82 slots.
 - Added Aperture resonant filter with low-pass, band-pass, high-pass, and notch modes plus dry/wet mix. Rigs can store up to 84 slots.
 - Added Larkspur acoustic simulator with Concert and Jumbo body voicings, Body and Air controls, and dry/wet mix. Rigs can store up to 86 slots.
+- Added Harbor 40, an original American vintage clean amp, with the Harbor Clean preset. Each amp slot can select its own circuit model in the Gear browser.
+- Added Sterling 65, an original American black-panel clean amp, and the Sterling Clean preset.
+- Gave the three amps distinct enclosures with one or two horizontal control rows. Added Depth to Vesper 50, Headroom to Harbor 40, and Bright to Sterling 65.
+- Added Fieldnote 25, an American tweed model with adjustable Bias and the Fieldnote Breakup preset.
+- Added clickable metal Power toggles to all four amps and converted Sterling’s Bright control to a matching physical toggle.
+- Added Ironwake 100, an American modern high-gain amp with a metal Tight switch, a Resonance knob, and the Ironwake Rhythm preset.
+- Added Crownline 30, a British Class A-inspired amp with a metal Chime switch, a passive-style Cut control, and the Crownline Chime preset.
+- Flattened studio panels, Gear rows, and controls with solid fills, finer dividers, and amber focus outlines.
+- Added Rookwell 45, a British vintage crunch amp with a Normal/Bright channel blend, a metal Boost toggle, and the Rookwell Crunch preset.
+- Added Northwick 80, a British classic rock amp with a Lead toggle, power-stage Damping, and the Northwick Rock preset.
+- Added a photographic studio stage, powered valve lighting on Northwick, and scrollable preset rows for shorter windows.
+- Added Loxley 90, a British hot-rodded lead amp with a preamp Focus knob, a metal Cascade switch, and the Loxley Lead preset.
 - Added a recorded DI-derived fixture, processed reference WAVs, automated checks and native build definitions.

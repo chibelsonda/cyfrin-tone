@@ -11,6 +11,7 @@ class OversampledWaveshaper
 public:
     static constexpr std::size_t latency = 6;
     void prepare(double sampleRate) noexcept;
+    void reset() noexcept { channels = {}; }
 
     template<typename Shape>
     Stereo process(Stereo samples, float outputLevel, Shape shape) noexcept

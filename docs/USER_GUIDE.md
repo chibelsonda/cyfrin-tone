@@ -4,17 +4,37 @@
 
 Open the standalone app and choose **Options → Audio/MIDI Settings**. Select your audio interface, guitar input channel and outputs. Start at 48 kHz and 128 samples. Use an instrument-level input. The standalone wrapper initially guards against microphone feedback with input muting. Enable software monitoring in its audio settings when your guitar and monitoring setup are ready.
 
-Choose **Vesper Lead**, **Vesper Clean** or **Ember Crunch** from the preset library or the toolbar. Use the library search to filter by name or category. Watch the meters in the footer and adjust input and output gain there. If you hear dry and processed guitar together, disable hardware direct monitoring on that interface channel. In a DAW, use its audio device and monitoring settings.
+Choose a factory preset from the preset library or the toolbar. Use the library search to filter by name or category. Watch the meters in the footer and adjust input and output gain there. If you hear dry and processed guitar together, disable hardware direct monitoring on that interface channel. In a DAW, use its audio device and monitoring settings.
 
 Click the fullscreen icon at the far right of the studio toolbar or press **F11** in the standalone app. On Linux, you can also click the square button between minimize and close. To restore the previous window size and position, click the fullscreen icon again or press **F11** or **Esc**.
 
 ## Shape the tone
 
-Browse **Gear** by category. Choose **Pedals** and open **All pedal types** to filter by Dynamics, Distortion, EQ, Delay, Reverb, or Modulation. Select a card marked **+ Add to chain** to append that device and open its hardware controls. Select an installed card or a signal-chain tile to open its controls. **Ember** changes the amount, color and level of distortion. Click its metal footswitch or **Enabled** to bypass it. **Vesper 50** provides gain, bass, mid, treble, presence, sag and master. The **Cabinet** panel beneath the device displays the active impulse response and offers low cut, high cut and cabinet bypass.
+Browse **Gear** by category. Choose **Pedals** and open **All pedal types** to filter by Dynamics, Distortion, EQ, Delay, Reverb, or Modulation. Select a card marked **+ Add to chain** to append that device and open its hardware controls. Select an installed card or a signal-chain tile to open its controls. **Ember** changes the amount, color and level of distortion. Click its metal footswitch or **Enabled** to bypass it. The circuit amps provide Gain, Bass, Mid, Treble, Presence, Sag, and Master controls. The **Cabinet** panel beneath the device displays the active impulse response and offers low cut, high cut and cabinet bypass.
 
 Drag or scroll a knob. Double-click a knob to reset it. Choose **Parameters** for labeled controls with keyboard adjustment and numeric entry. **Bypass** routes around the whole rig while retaining the same processing latency. **Protection** applies a soft ceiling at the processed output.
 
 Use **Export preset** and **Import preset** at the top of the preset library to save or open a `.cyfrin` preset. A DAW also saves the rig in its session.
+
+## Choose an amplifier
+
+Open **Gear → Amps** to choose an amplifier. The catalog changes the selected amp slot and opens its controls. If the rig has no amp, choosing a model adds one. Select an amp tile first to change its model in a dual-amp rig. Each amp slot retains its own model and controls.
+
+- **Vesper 50** is voiced for sustained lead tones. Raise **Depth** to add up to 9 dB of low-frequency weight. Its knobs sit in one row below the grille.
+- **Harbor 40** is an American vintage clean model that breaks up gently. Lower **Headroom** for earlier power-stage breakup or raise it for more room on hard-picked notes. Its eight controls sit in two straight rows on the right.
+- **Sterling 65** is an American black-panel clean model with a mid scoop. Turn **Bright** on for more string attack at low gain. The effect tapers off as Gain rises. Its controls sit in one row above the silver grille.
+- **Fieldnote 25** is an American tweed model with a mid-forward voice and soft power-stage compression. Turn **Bias** away from the centre for more asymmetric breakup. Its controls run along the centre of the tweed cabinet.
+- **Ironwake 100** is an American modern high-gain amp with two rows of controls. Turn **Tight** on to reduce bass before the gain stages for more defined palm mutes. Raise **Resonance** to reinforce the low end after those stages. **Ironwake Rhythm** starts with Tight on and Ember bypassed.
+- **Crownline 30** is a British Class A-inspired amp with a single row of controls. Switch **Chime** on for more high-frequency drive into the preamp. Turn up **Cut** to soften the highs after the power stage. **Crownline Chime** pairs it with the Foundry cabinet and starts with Ember bypassed.
+- **Rookwell 45** is a British vintage crunch amp. Turn **Ch. Mix** toward **Normal** for a fuller voicing or toward **Bright** for leaner lows and more high-frequency bite. Switch **Boost** on to drive the shared gain stage harder. **Rookwell Crunch** starts at 42% Bright with Boost and Ember bypassed.
+- **Northwick 80** is a British classic rock amp. Switch **Lead** on for extra preamp gain and a tighter low end. Turn up **Damping** to increase low-frequency feedback in the power stage. The valve window follows the amp's Power switch. **Northwick Rock** starts with Lead and Ember bypassed.
+- **Loxley 90** is a British hot-rodded lead amp. Turn up **Focus** to push upper mids into the gain stages. Switch **Cascade** on for more compression and sustain. The four valves light when Power is on. **Loxley Lead** starts with Cascade on, Focus at 48%, and Ember bypassed.
+
+Click the metal **Power** toggle on an amp to enable or bypass that amp slot. The indicator lights when the amp is enabled. **Power** uses the same setting as the on-screen bypass control, including for a loaded NAM capture.
+
+Load **Harbor Clean**, **Sterling Clean**, or **Fieldnote Breakup** to start with the Foundry cabinet and Ember bypassed. **Master** sets the amp output level.
+
+Choosing a model in Gear switches that slot to its circuit amp. Use **Capture** to load a NAM file into the slot. A loaded capture uses its own input and output trims. In a DAW, **Amp Model** selects the first circuit amp and **Amplifier 2 Amp Model** selects its copy.
 
 ## Edit the signal chain
 

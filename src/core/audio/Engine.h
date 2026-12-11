@@ -1,6 +1,6 @@
 #pragma once
 
-#include "features/amplifiers/ValveAmplifier.h"
+#include "features/amplifiers/CircuitAmplifier.h"
 #include "features/cabinets/Cabinet.h"
 #include "features/effects/delay/StereoEcho.h"
 #include "features/effects/delay/BucketBrigadeDelay.h"
@@ -189,7 +189,7 @@ private:
         AssetVoice<ConvolutionReverb, ConvolutionReverb::latency> convolution;
         StereoEcho delay;
         Hall hall;
-        ValveAmplifier amp;
+        CircuitAmplifier amp;
         AssetVoice<Cabinet, Convolver::partitionSize> cabinet;
         AssetVoice<NamModel, OversampledWaveshaper::latency> model;
     };

@@ -8,6 +8,14 @@ The stereo processor uses single-precision samples and limits imported data befo
 | Relay | Stereo-linked VCA compressor with configurable threshold, ratio, attack, release and makeup |
 | Ember | Frequency-dependent asymmetric saturation with fixed 4× interpolation and decimation |
 | Vesper 50 | Two nonlinear stages with dynamic sag, voicing bands, independent presence and a master trim |
+| Harbor 40 | High-headroom preamp, scooped three-band voicing, soft power-stage breakup and supply sag |
+| Sterling 65 | High-headroom preamp, 530 Hz mid scoop, gain-dependent bright path and fast supply response |
+| Fieldnote 25 | Mid-forward tweed voicing with adjustable nonlinear bias and slower supply recovery |
+| Ironwake 100 | Cascaded high-gain preamp, switchable input bass cut, and adjustable power-stage resonance |
+| Crownline 30 | British Class A-inspired asymmetric power stage, switchable Chime boost, and passive-style Cut |
+| Rookwell 45 | Blended Normal and Bright preamp channels, switchable interstage Boost, and supply-dependent power compression |
+| Northwick 80 | Mid-forward cascaded preamp, switchable Lead voicing, and frequency-selective power-stage feedback |
+| Loxley 90 | 950 Hz pre-clipping Focus, switchable third preamp stage, and supply-dependent power compression |
 | Foundry 4×12 | 128-sample uniform partitions, 256-point FFT, overlap-add and adjustable post-convolution cuts |
 | Vector | Peaking biquad with smoothed normalized coefficients and a live response plot |
 | Airlock | Two- or four-pole stereo Butterworth high-pass with a live cutoff plot |
@@ -117,6 +125,24 @@ Kestrel uses Glint's stereo-linked peak detector. It offsets the base cutoff by 
 Aperture shares Kestrel’s stereo state-variable stage. It uses an automatable frequency and a Q range of 0.7–6. The notch sums the low-pass and high-pass outputs to cancel at the selected frequency. Frequency, damping, mode weights and Mix smooth with a 14 ms time constant. The response plot evaluates the complex dry/wet sum, including its phase, using the selected settings.
 
 Larkspur filters the direct pickup signal through a 62 Hz high-pass, three shaping bands and a 9.7 kHz low-pass. Three parallel damped modes model the main air, soundboard and back resonances of each voicing. Concert uses centres at 109, 212 and 385 Hz. Jumbo uses centres at 91, 166 and 306 Hz with stronger low resonance. Body scales the modal contribution. Air changes the 5.1 kHz shaping band. The stages preserve independent left and right histories. Body, Air, Mix and voice transitions smooth over 14 ms. The graph calculates the complex response of the selected voice and the dry/wet mix. The simulator adds no fixed processing delay.
+
+Harbor 40 uses a high-pass coupling stage, a lightly biased preamp, a three-band tone stack with a gentle mid scoop, and a separate power saturation stage. A smoothed envelope reduces the power-stage drive as the simulated supply sags. Presence shapes the final high band before oversampled decimation. The Headroom control changes the power-stage clipping threshold while keeping its small-signal gain steady. Vesper’s Depth adds up to 9 dB in a low band from the power stage.
+
+Sterling 65 shapes the input with a 43 Hz coupling cut and an optional bright path around 1.73 kHz. The bright contribution decreases as Gain rises. Its three-band tone stack uses a 530 Hz mid filter, and its power stage uses a faster supply envelope for a firmer attack.
+
+Fieldnote 25 uses a 53 Hz coupling filter, a mid-forward passive-style voicing, and a power stage with a 6.2 Hz supply envelope. Bias changes the preamp asymmetry and applies a smaller offset to the power stage. Centre bias gives symmetric clipping, and moving away from centre adds even harmonics. The oversampled DC blocker removes the output offset.
+
+Ironwake 100 uses a biased first clipping stage, an AC-coupled second stage, and a power stage with a fast supply envelope. Tight blends in a 165 Hz input bass cut before clipping. Resonance boosts a broad low-frequency band centered near 107 Hz after the power stage. Both controls smooth changes during playback.
+
+Crownline 30 uses a 59 Hz input coupling filter, an optional 2.45 kHz Chime path into a biased preamp, and a power stage with load-dependent bias and supply sag. Cut blends the power-stage signal with a 1.9 kHz series RC wave digital filter. The capacitor reflection is stored between oversampled steps, and the series adaptor uses a prewarped port ratio. This retains the bass while progressively reducing the high end. Chime and Cut smooth their changes during playback.
+
+Rookwell 45 blends separate Normal and Bright preamp channels before the shared driver. Normal uses a 41 Hz coupling filter and a 3.15 kHz roll-off. Bright uses a 138 Hz coupling filter and a high shelf starting near 1.31 kHz. Both stages clip asymmetrically with different bias points. Boost adds about 5.6 dB ahead of the driver saturation, and the power stage uses an 8.3 Hz supply envelope to compress sustained input. Channel mix and Boost smooth their changes during playback.
+
+Northwick 80 uses a 67 Hz coupling filter, a biased driver stage, and a mid-forward tone stack. Lead increases drive in both preamp stages and adds a 210 Hz shelf that trims bass before clipping. Damping returns a 395 Hz low-pass version of the power-stage output to the next oversampled step as negative feedback, reducing low-frequency gain while retaining the upper range. The power stage responds to a 14.5 Hz supply envelope. Lead and Damping smooth changes during playback.
+
+Loxley 90 high-passes the input at 78 Hz and uses a 950 Hz state-variable band-pass for Focus. It adds that band before two asymmetrically biased clipping stages. Cascade blends in a third stage with a 136 Hz coupling filter and a 6.8 kHz low-pass. Its filter state stays current as the switch crossfades. The power stage compresses sustained signals with a 9.5 Hz supply envelope.
+
+All nine circuits use the same 4× oversampling and six-sample alignment. Each amp slot crossfades between the audible circuits over a 14 ms time constant and resets an inactive circuit's history when it enters the fade.
 
 The NAM adapter loads supported mono LSTM configurations at the capture sample rate. It sends each audio channel through an independent recurrent state. Capture input and output are external gain trims. A small build-time adaptation keeps recurrent Eigen calculations in preallocated storage. Models and IRs are prepared and freed outside processing.
 

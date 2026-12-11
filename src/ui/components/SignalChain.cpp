@@ -14,11 +14,8 @@ constexpr int branchGutter = 24;
 
 void drawEndpoint(Graphics& graphics, Rectangle<int> bounds, const char* name)
 {
-    const auto shape = bounds.toFloat().reduced(0.5f);
     graphics.setColour(raised);
-    graphics.fillRoundedRectangle(shape, 4.0f);
-    graphics.setColour(border);
-    graphics.drawRoundedRectangle(shape, 4.0f, 1.0f);
+    graphics.fillRoundedRectangle(bounds.toFloat(), controlRadius);
     drawText(graphics, name, bounds, 11, secondary, juce::Justification::centred);
 }
 } // namespace
@@ -215,6 +212,11 @@ GearTile* SignalChain::adjacentTile(Slot source, int delta) const
     return nullptr;
 }
 
+void SignalChain::setAmpModel(Slot slot, AmpModel model)
+{
+    tiles[index(slot)]->setAmpModel(model);
+}
+
 juce::PopupMenu SignalChain::effectMenu(CatalogAction action, Slot anchor)
 {
     juce::PopupMenu menu;
@@ -225,7 +227,8 @@ juce::PopupMenu SignalChain::effectMenu(CatalogAction action, Slot anchor)
         const auto effect = primarySlot(device.effect);
         if (activeChain.contains(effect))
             continue;
-        const auto text = String(device.title) + juce::String::fromUTF8(" · ") + device.gearDescription;
+        const auto& displayed = studioDevice(effect, device.effect == Effect::amp ? processor.ampModel(effect) : AmpModel::vesper);
+        const auto text = String(displayed.title) + juce::String::fromUTF8(" · ") + displayed.gearDescription;
         categories[index(device.category)].addItem(text, [safe, action, anchor, effect]
         {
             if (safe == nullptr)

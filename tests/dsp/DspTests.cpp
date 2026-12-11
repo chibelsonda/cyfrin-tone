@@ -3974,6 +3974,408 @@ void dualRigAudio()
     expect(difference > 1.0f, "Distinct amp and cabinet settings produced indistinguishable branches");
 }
 
+void vintageCleanAmplifier()
+{
+    using namespace cyfrin;
+    constexpr auto rate = 48000u;
+    auto settings = defaults();
+    settings[index(Param::ampGain)] = 15.0f;
+    settings[index(Param::ampSag)] = 10.0f;
+    settings[index(Param::ampMaster)] = 0.0f;
+    const auto measure = [&](const Values& values, double frequency, float amplitude)
+    {
+        VintageCleanAmplifier amp;
+        amp.prepare(rate);
+        amp.configure(values, true);
+        double square = 0.0;
+        for (unsigned frame = 0; frame < rate / 4; ++frame)
+        {
+            const auto tone = amplitude * static_cast<float>(std::sin(2.0 * std::numbers::pi * frequency * frame / rate));
+            const auto output = amp.process({ tone, 0.0f });
+            expect(output[1] == 0.0f, "Harbor leaked into the other stereo channel");
+            if (frame >= rate / 8)
+                square += output[0] * output[0];
+        }
+        return std::sqrt(square / (rate / 8));
+    };
+    const auto clean = measure(settings, 440.0, 0.03f);
+    expect(clean > 0.009 && clean < 0.035, "Harbor's low-gain response lost headroom or audibility");
+    const auto loud = measure(settings, 440.0, 0.12f);
+    expect(loud > clean * 3.8 && loud < clean * 4.1, "Harbor did not retain clean picking dynamics");
+    auto changed = settings;
+    changed[index(Param::ampGain)] = 100.0f;
+    expect(measure(changed, 440.0, 0.03f) > clean * 2.5, "Harbor's Gain control did not drive the preamp");
+    const auto driven = measure(changed, 440.0, 0.55f);
+    changed[index(Param::ampSag)] = 100.0f;
+    expect(measure(changed, 440.0, 0.55f) < driven * 0.90, "Harbor's Sag control did not compress sustained peaks");
+    changed = settings;
+    changed[index(Param::ampMaster)] = -6.0f;
+    expect(std::abs(measure(changed, 440.0, 0.03f) / clean - dbToGain(-6.0f)) < 0.001,
+           "Harbor's Master trim did not match the specified gain");
+    for (const auto [control, frequency] : { std::pair { Param::ampBass, 110.0 }, { Param::ampMiddle, 780.0 },
+                                             { Param::ampTreble, 5700.0 }, { Param::ampPresence, 7700.0 } })
+    {
+        changed = settings;
+        changed[index(control)] = 9.0f;
+        expect(measure(changed, frequency, 0.03f) > measure(settings, frequency, 0.03f) * 1.20,
+               "A Harbor tone control did not shape its active band");
+    }
+
+    settings[index(Param::ampOn)] = 1;
+    settings[index(Param::input)] = settings[index(Param::output)] = settings[index(Param::protection)] = 0;
+    SignalRouting routing;
+    routing.restore({ defaultRackOrder, slotBit(Slot::amp) });
+    const auto playback = routing.audioPlayback();
+    Engine amp;
+    amp.prepare(rate);
+    auto renderBlock = [&](unsigned start, Values values)
+    {
+        std::array<float, 256> samples {};
+        for (unsigned i = 0; i < samples.size(); ++i)
+            samples[i] = 0.08f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 320.0 * (start + i) / rate));
+        amp.processRack(samples.data(), nullptr, samples.size(), values, values, playback, 120.0, false);
+        return samples;
+    };
+    float last = 0;
+    std::array<float, ampModelNames.size() + 1> modelSequence {};
+    for (std::size_t i = 0; i < ampModelNames.size(); ++i)
+        modelSequence[i] = static_cast<float>(i);
+    for (unsigned block = 0; block < modelSequence.size() * 8; ++block)
+    {
+        settings[index(Param::ampModel)] = modelSequence[block / 8];
+        for (const auto sample : renderBlock(block * 256, settings))
+        {
+            expect(std::isfinite(sample) && std::abs(sample - last) < 0.03f, "An amp model switch caused a discontinuity");
+            last = sample;
+        }
+    }
+}
+
+void ampVoicingControls()
+{
+    using namespace cyfrin;
+    const auto measure = [](auto amp, const Values& values, double rate, float frequency, float amplitude)
+    {
+        amp.prepare(rate);
+        amp.configure(values, true);
+        double square = 0.0;
+        const auto frames = static_cast<unsigned>(rate / 5);
+        for (unsigned i = 0; i < frames; ++i)
+        {
+            const auto phase = 2.0 * std::numbers::pi * frequency * i / rate;
+            const auto output = amp.process({ amplitude * static_cast<float>(std::sin(phase)), 0.0f });
+            expect(output[1] == 0.0f, "An amp voicing control leaked into the opposite channel");
+            if (i >= frames / 2)
+                square += output[0] * output[0];
+        }
+        return std::sqrt(square / (frames / 2));
+    };
+
+    auto flat = defaults();
+    for (const auto parameter : { Param::ampBass, Param::ampMiddle, Param::ampTreble, Param::ampPresence,
+                                  Param::ampSag, Param::ampMaster })
+        flat[index(parameter)] = 0.0f;
+    flat[index(Param::ampGain)] = 12.0f;
+    for (const auto rate : { 44100.0, 48000.0, 96000.0 })
+    {
+        auto shaped = flat;
+        shaped[index(Param::ampDepth)] = 9.0f;
+        expect(measure(ValveAmplifier {}, shaped, rate, 100.0f, 0.03f)
+               > measure(ValveAmplifier {}, flat, rate, 100.0f, 0.03f) * 1.75,
+               "Vesper Depth did not add low-end weight");
+        expect(measure(ValveAmplifier {}, shaped, rate, 3600.0f, 0.03f)
+               < measure(ValveAmplifier {}, flat, rate, 3600.0f, 0.03f) * 1.03,
+               "Vesper Depth changed the high band");
+
+        auto soft = flat;
+        soft[index(Param::ampHeadroom)] = 0.0f;
+        shaped = flat;
+        shaped[index(Param::ampHeadroom)] = 100.0f;
+        const auto quietRatio = measure(VintageCleanAmplifier {}, soft, rate, 220.0f, 0.018f)
+                                / measure(VintageCleanAmplifier {}, shaped, rate, 220.0f, 0.018f);
+        expect(std::abs(quietRatio - 1.0) < 0.001, "Harbor Headroom changed the clean gain");
+        soft[index(Param::ampGain)] = shaped[index(Param::ampGain)] = 80.0f;
+        expect(measure(VintageCleanAmplifier {}, soft, rate, 220.0f, 0.72f)
+               < measure(VintageCleanAmplifier {}, shaped, rate, 220.0f, 0.72f) * 0.85,
+               "Harbor Headroom did not change power-stage clipping");
+
+        auto dark = flat;
+        dark[index(Param::ampBright)] = 0.0f;
+        expect(measure(BlackPanelAmplifier {}, flat, rate, 4700.0f, 0.035f)
+               > measure(BlackPanelAmplifier {}, dark, rate, 4700.0f, 0.035f) * 1.22,
+               "Sterling Bright did not lift the high band at low gain");
+        expect(measure(BlackPanelAmplifier {}, flat, rate, 100.0f, 0.035f)
+               < measure(BlackPanelAmplifier {}, dark, rate, 100.0f, 0.035f) * 1.02,
+               "Sterling Bright changed the low band");
+        const auto middle = measure(BlackPanelAmplifier {}, dark, rate, 530.0f, 0.035f);
+        expect(middle < measure(BlackPanelAmplifier {}, dark, rate, 160.0f, 0.035f) * 0.75,
+               "Sterling lost its mid scoop");
+        auto pushed = dark;
+        pushed[index(Param::ampGain)] = 100.0f;
+        const auto highGain = measure(BlackPanelAmplifier {}, pushed, rate, 4700.0f, 0.035f);
+        pushed[index(Param::ampBright)] = 1.0f;
+        expect(measure(BlackPanelAmplifier {}, pushed, rate, 4700.0f, 0.035f) == highGain,
+               "Sterling Bright did not taper out as gain increased");
+
+        shaped = flat;
+        shaped[index(Param::ampChime)] = 1.0f;
+        const auto crownlineLow = measure(ClassAAmplifier {}, flat, rate, 145.0f, 0.025f);
+        const auto crownlineHigh = measure(ClassAAmplifier {}, flat, rate, 6100.0f, 0.025f);
+        const auto chimeHigh = measure(ClassAAmplifier {}, shaped, rate, 6100.0f, 0.025f);
+        expect(chimeHigh > crownlineHigh * 1.65 && measure(ClassAAmplifier {}, shaped, rate, 145.0f, 0.025f) < crownlineLow * 1.02,
+               "Crownline Chime did not selectively increase high-frequency gain");
+        shaped[index(Param::ampCut)] = 100.0f;
+        expect(measure(ClassAAmplifier {}, shaped, rate, 6100.0f, 0.025f) < chimeHigh * 0.34
+               && measure(ClassAAmplifier {}, shaped, rate, 145.0f, 0.025f) > crownlineLow * 0.98,
+               "Crownline Cut did not reduce the high band with Chime on while preserving bass");
+
+        ClassAAmplifier classA;
+        classA.prepare(rate);
+        classA.configure(shaped, true);
+        float previous = 0.0f;
+        for (unsigned i = 0; i < static_cast<unsigned>(rate / 8); ++i)
+        {
+            if (i % 619 == 0)
+            {
+                shaped[index(Param::ampChime)] = 1.0f - shaped[index(Param::ampChime)];
+                shaped[index(Param::ampCut)] = shaped[index(Param::ampChime)] * 100.0f;
+                classA.configure(shaped, false);
+            }
+            const auto phase = 2.0 * std::numbers::pi * 440.0 * i / rate;
+            const auto output = classA.process({ 0.14f * static_cast<float>(std::sin(phase)), 0.0f });
+            expect(std::abs(output[0] - previous) < 0.035f, "Crownline voicing automation caused a discontinuity");
+            previous = output[0];
+        }
+
+        auto brightChannel = flat;
+        brightChannel[index(Param::ampChannelMix)] = 100.0f;
+        auto blendedChannels = flat;
+        blendedChannels[index(Param::ampChannelMix)] = 50.0f;
+        const auto normalTop = measure(VintageCrunchAmplifier {}, flat, rate, 5400.0f, 0.024f);
+        const auto brightTop = measure(VintageCrunchAmplifier {}, brightChannel, rate, 5400.0f, 0.024f);
+        const auto blendTop = measure(VintageCrunchAmplifier {}, blendedChannels, rate, 5400.0f, 0.024f);
+        expect(brightTop > normalTop * 2.0 && blendTop > normalTop * 1.2 && blendTop < brightTop * 0.90,
+               "Rookwell did not blend both input channels across the Channel mix range");
+        expect(measure(VintageCrunchAmplifier {}, brightChannel, rate, 100.0f, 0.024f)
+               < measure(VintageCrunchAmplifier {}, flat, rate, 100.0f, 0.024f) * 0.80,
+               "The Rookwell Bright channel did not reduce the lows relative to Normal");
+
+        auto boosted = blendedChannels;
+        boosted[index(Param::ampBoost)] = 1.0f;
+        const auto gainAtLowLevel = measure(VintageCrunchAmplifier {}, boosted, rate, 440.0f, 0.015f)
+                                  / measure(VintageCrunchAmplifier {}, blendedChannels, rate, 440.0f, 0.015f);
+        const auto gainAtHighLevel = measure(VintageCrunchAmplifier {}, boosted, rate, 440.0f, 0.75f)
+                                   / measure(VintageCrunchAmplifier {}, blendedChannels, rate, 440.0f, 0.75f);
+        expect(gainAtLowLevel > 1.75 && gainAtHighLevel > 1.0 && gainAtHighLevel < gainAtLowLevel * 0.83,
+               "Rookwell Boost did not drive the nonlinear stage before Master");
+
+        VintageCrunchAmplifier crunch;
+        crunch.prepare(rate);
+        crunch.configure(blendedChannels, true);
+        previous = 0.0f;
+        for (unsigned i = 0; i < static_cast<unsigned>(rate / 8); ++i)
+        {
+            if (i % 619 == 0)
+            {
+                blendedChannels[index(Param::ampBoost)] = 1.0f - blendedChannels[index(Param::ampBoost)];
+                blendedChannels[index(Param::ampChannelMix)] = 100.0f * blendedChannels[index(Param::ampBoost)];
+                crunch.configure(blendedChannels, false);
+            }
+            const auto phase = 2.0 * std::numbers::pi * 440.0 * i / rate;
+            const auto output = crunch.process({ 0.12f * static_cast<float>(std::sin(phase)), 0.0f });
+            expect(std::abs(output[0] - previous) < 0.045f, "Rookwell voicing automation caused a discontinuity");
+            previous = output[0];
+        }
+
+        auto damped = flat;
+        damped[index(Param::ampDamping)] = 100.0f;
+        const auto bassAtMax = measure(ClassicRockAmplifier {}, damped, rate, 105.0f, 0.021f);
+        const auto bassAtMin = measure(ClassicRockAmplifier {}, flat, rate, 105.0f, 0.021f);
+        const auto trebleAtMax = measure(ClassicRockAmplifier {}, damped, rate, 5100.0f, 0.021f);
+        const auto trebleAtMin = measure(ClassicRockAmplifier {}, flat, rate, 5100.0f, 0.021f);
+        expect(bassAtMax < bassAtMin * 0.68 && bassAtMax > bassAtMin * 0.50
+               && std::abs(trebleAtMax / trebleAtMin - 1.0) < 0.035,
+               "Northwick Damping did not apply frequency-selective negative feedback");
+
+        auto lead = flat;
+        lead[index(Param::ampLead)] = 1.0f;
+        const auto leadBass = measure(ClassicRockAmplifier {}, lead, rate, 82.0f, 0.019f)
+                            / measure(ClassicRockAmplifier {}, flat, rate, 82.0f, 0.019f);
+        const auto leadMid = measure(ClassicRockAmplifier {}, lead, rate, 950.0f, 0.019f)
+                           / measure(ClassicRockAmplifier {}, flat, rate, 950.0f, 0.019f);
+        expect(leadMid > 1.95 && leadMid > leadBass * 1.6,
+               "Northwick Lead did not concentrate the added gain above the bass range");
+
+        ClassicRockAmplifier rock;
+        rock.prepare(rate);
+        rock.configure(damped, true);
+        previous = 0.0f;
+        for (unsigned i = 0; i < static_cast<unsigned>(rate / 8); ++i)
+        {
+            if (i % 619 == 0)
+            {
+                damped[index(Param::ampLead)] = 1.0f - damped[index(Param::ampLead)];
+                damped[index(Param::ampDamping)] = 100.0f * damped[index(Param::ampLead)];
+                rock.configure(damped, false);
+            }
+            const auto phase = 2.0 * std::numbers::pi * 440.0 * i / rate;
+            const auto output = rock.process({ 0.12f * static_cast<float>(std::sin(phase)), 0.0f });
+            expect(std::abs(output[0] - previous) < 0.05f, "Northwick voicing automation caused a discontinuity");
+            previous = output[0];
+        }
+
+        auto focused = flat;
+        focused[index(Param::ampFocus)] = 100.0f;
+        const auto focusLift = [&](float frequency)
+        {
+            return measure(HotRoddedLeadAmplifier {}, focused, rate, frequency, 0.008f)
+                 / measure(HotRoddedLeadAmplifier {}, flat, rate, frequency, 0.008f);
+        };
+        const auto midLift = focusLift(950.0f);
+        expect(midLift > 2.15 && midLift > 1.75 * std::max(focusLift(100.0f), focusLift(5600.0f)),
+               "Loxley Focus did not concentrate the gain around 950 Hz");
+
+        auto stacked = flat;
+        stacked[index(Param::ampCascade)] = 1.0f;
+        const auto cascadeLift = [&](float amplitude)
+        {
+            return measure(HotRoddedLeadAmplifier {}, stacked, rate, 440.0f, amplitude)
+                 / measure(HotRoddedLeadAmplifier {}, flat, rate, 440.0f, amplitude);
+        };
+        const auto softLift = cascadeLift(0.009f);
+        expect(softLift > 1.9 && cascadeLift(0.44f) < 0.8 * softLift,
+               "Loxley Cascade did not increase gain and compress stronger signals");
+
+        HotRoddedLeadAmplifier loxley;
+        loxley.prepare(rate);
+        loxley.configure(flat, true);
+        previous = 0.0f;
+        for (unsigned i = 0; i < static_cast<unsigned>(rate / 8); ++i)
+        {
+            if (i % 619 == 0)
+                loxley.configure(i % 1238 == 0 ? stacked : focused, false);
+            const auto phase = 2.0 * std::numbers::pi * 440.0 * i / rate;
+            const auto output = loxley.process({ 0.12f * static_cast<float>(std::sin(phase)), 0.0f });
+            expect(std::abs(output[0] - previous) < 0.06f && output[1] == 0.0f,
+                   "Loxley voicing automation caused a discontinuity or leaked across channels");
+            previous = output[0];
+        }
+    }
+}
+
+void tweedAmplifier()
+{
+    using namespace cyfrin;
+    auto settings = defaults();
+    settings[index(Param::ampGain)] = 70.0f;
+    settings[index(Param::ampMaster)] = -3.0f;
+    settings[index(Param::ampSag)] = 20.0f;
+    for (const auto rate : { 44100u, 48000u, 96000u })
+    {
+        const auto measure = [&](float amount, float bias)
+        {
+            TweedAmplifier amp;
+            amp.prepare(rate);
+            settings[index(Param::ampBias)] = bias;
+            amp.configure(settings, true);
+            std::array<std::complex<double>, 3> sums {};
+            const auto window = rate / 2;
+            for (unsigned i = 0; i < window + rate / 4; ++i)
+            {
+                const auto phase = 2.0 * std::numbers::pi * 220.0 * i / rate;
+                const auto sample = amp.process({ amount * static_cast<float>(std::sin(phase)), 0.0f });
+                expect(std::abs(sample[0]) <= 1.0f && sample[1] == 0.0f,
+                       "Fieldnote produced a non-finite output or leaked between channels");
+                if (i < rate / 4)
+                    continue;
+                for (std::size_t h = 0; h < sums.size(); ++h)
+                    sums[h] += static_cast<double>(sample[0]) * std::polar(1.0, -(static_cast<double>(h) + 1.0) * phase);
+            }
+            std::array<double, 3> levels {};
+            std::transform(sums.begin(), sums.end(), levels.begin(),
+                           [window](auto value) { return 2.0 * std::abs(value) / window; });
+            return levels;
+        };
+
+        const auto neutral = measure(0.24f, 50.0f);
+        const auto offset = measure(0.24f, 100.0f);
+        const auto quiet = measure(0.05f, 50.0f);
+        expect(neutral[0] > 0.15 && neutral[2] > quiet[2] * 30.0,
+               "Fieldnote's breakup did not respond to playing level");
+        expect(neutral[1] < 0.00001 && offset[1] > 0.004 && std::abs(offset[0] / neutral[0] - 1.0) < 0.22,
+               "Fieldnote Bias did not add controlled even-harmonic asymmetry");
+    }
+}
+
+void modernGainAmplifier()
+{
+    using namespace cyfrin;
+    auto flat = defaults();
+    for (const auto parameter : { Param::ampGain, Param::ampBass, Param::ampMiddle, Param::ampTreble, Param::ampPresence,
+                                  Param::ampSag, Param::ampMaster, Param::ampResonance, Param::ampTight })
+        flat[index(parameter)] = 0.0f;
+    flat[index(Param::ampMaster)] = -8.0f;
+    for (const auto rate : { 44100.0, 48000.0, 96000.0 })
+    {
+        const auto measure = [rate](const Values& settings, float frequency, float amplitude)
+        {
+            ModernGainAmplifier amp;
+            amp.prepare(rate);
+            amp.configure(settings, true);
+            const auto frames = static_cast<unsigned>(rate / 5);
+            double energy = 0.0;
+            for (unsigned i = 0; i < frames; ++i)
+            {
+                const auto phase = 2.0 * std::numbers::pi * frequency * i / rate;
+                const auto output = amp.process({ amplitude * static_cast<float>(std::sin(phase)), 0.0f });
+                expect(std::isfinite(output[0]) && output[1] == 0.0f,
+                       "Ironwake produced nonfinite audio or leaked between channels");
+                if (i >= frames / 2)
+                    energy += output[0] * output[0];
+            }
+            return std::sqrt(energy / (frames / 2));
+        };
+
+        auto shaped = flat;
+        shaped[index(Param::ampTight)] = 1.0f;
+        expect(measure(shaped, 82.0f, 0.02f) < measure(flat, 82.0f, 0.02f) * 0.66
+               && measure(shaped, 2400.0f, 0.02f) > measure(flat, 2400.0f, 0.02f) * 0.97,
+               "Ironwake Tight did not selectively cut the input bass");
+        shaped = flat;
+        shaped[index(Param::ampResonance)] = 9.0f;
+        expect(measure(shaped, 107.0f, 0.02f) > measure(flat, 107.0f, 0.02f) * 2.4
+               && measure(shaped, 4300.0f, 0.02f) < measure(flat, 4300.0f, 0.02f) * 1.06,
+               "Ironwake Resonance did not selectively reinforce the bass");
+
+        shaped = flat;
+        shaped[index(Param::ampGain)] = 78.0f;
+        const auto quiet = measure(shaped, 440.0f, 0.015f);
+        const auto loud = measure(shaped, 440.0f, 0.24f);
+        expect(quiet > measure(flat, 440.0f, 0.015f) * 8.0 && loud > quiet && loud < quiet * 3.5,
+               "Ironwake did not deliver both high gain and deliberate compression");
+        shaped[index(Param::ampSag)] = 100.0f;
+        expect(measure(shaped, 440.0f, 0.24f) < loud * 0.75, "Ironwake Sag did not affect sustained notes");
+
+        ModernGainAmplifier amp;
+        amp.prepare(rate);
+        amp.configure(shaped, true);
+        float previous = 0.0f;
+        for (unsigned i = 0; i < static_cast<unsigned>(rate / 7); ++i)
+        {
+            if (i % 733 == 0)
+            {
+                shaped[index(Param::ampTight)] = 1.0f - shaped[index(Param::ampTight)];
+                shaped[index(Param::ampResonance)] = shaped[index(Param::ampTight)] * 9.0f;
+                amp.configure(shaped, false);
+            }
+            const auto phase = 2.0 * std::numbers::pi * 82.0 * i / rate;
+            const auto output = amp.process({ 0.21f * static_cast<float>(std::sin(phase)), 0.0f });
+            expect(std::abs(output[0] - previous) < 0.09f, "Ironwake voicing automation produced a discontinuity");
+            previous = output[0];
+        }
+    }
+}
+
 void effectPresetFiles()
 {
     using cyfrin::Effect;
@@ -3995,6 +4397,81 @@ void effectPresetFiles()
     }
     const auto amp = cyfrin::effectPresetParameters(Effect::amp);
     expect(std::find(amp.begin(), amp.end(), Param::namOutput) != amp.end(), "Amp preset omitted the capture trim");
+    const auto positionOf = [amp](Param parameter)
+    {
+        const auto found = std::ranges::find(amp, parameter);
+        expect(found != amp.end(), "Amp preset omitted its model or controls");
+        return static_cast<std::size_t>(found - amp.begin());
+    };
+    const auto model = positionOf(Param::ampModel);
+    cyfrin::EffectPreset ampPreset { Effect::amp };
+    for (std::size_t i = 0; i < amp.size(); ++i)
+        ampPreset.settings[i] = defaults[cyfrin::index(amp[i])];
+    ampPreset.settings[model] = 1.0f;
+    const auto emitted = cyfrin::encodeEffectPreset(ampPreset);
+    const auto preModel = cyfrin::decodeEffectPreset(emitted.substr(0, emitted.find("amp_model=")));
+    const auto harbor = cyfrin::decodeEffectPreset(emitted.substr(0, emitted.find("amp_depth=")));
+    expect(preModel && preModel->settings[model] == 0.0f, "Old amp preset did not select Vesper");
+    expect(harbor && harbor->settings[model] == 1.0f, "Version 41 amp preset did not retain Harbor");
+    ampPreset.settings[model] = 2.0f;
+    ampPreset.settings[positionOf(Param::ampBright)] = 0.0f;
+    const auto sterlingAmp = cyfrin::encodeEffectPreset(ampPreset);
+    const auto oldSterling = cyfrin::decodeEffectPreset(sterlingAmp.substr(0, sterlingAmp.find("amp_bias=")));
+    expect(oldSterling && oldSterling->settings == ampPreset.settings, "Version 42 amp preset lost Sterling or its Bright setting");
+    ampPreset.settings[model] = 3.0f;
+    ampPreset.settings[positionOf(Param::ampBias)] = 70.0f;
+    const auto fieldnote = cyfrin::encodeEffectPreset(ampPreset);
+    const auto oldFieldnote = cyfrin::decodeEffectPreset(fieldnote.substr(0, fieldnote.find("amp_resonance=")));
+    expect(oldFieldnote && oldFieldnote->settings == ampPreset.settings, "Version 43 amp preset lost Fieldnote or its Bias setting");
+    ampPreset.settings[model] = 4.0f;
+    ampPreset.settings[positionOf(Param::ampResonance)] = 5.3f;
+    ampPreset.settings[positionOf(Param::ampTight)] = 1.0f;
+    const auto ironwake = cyfrin::encodeEffectPreset(ampPreset);
+    const auto modernAmp = cyfrin::decodeEffectPreset(ironwake);
+    expect(modernAmp && modernAmp->settings == ampPreset.settings, "New amp preset lost Ironwake or its voicing controls");
+    expect(!cyfrin::decodeEffectPreset(ironwake.substr(0, ironwake.find("amp_tight="))),
+           "Incomplete Ironwake preset was accepted");
+    const auto oldIronwake = cyfrin::decodeEffectPreset(ironwake.substr(0, ironwake.find("amp_cut=")));
+    expect(oldIronwake && oldIronwake->settings == ampPreset.settings, "Version 44 amp preset lost Ironwake or its settings");
+    ampPreset.settings[model] = 5.0f;
+    ampPreset.settings[positionOf(Param::ampCut)] = 29.0f;
+    ampPreset.settings[positionOf(Param::ampChime)] = 1.0f;
+    const auto crownline = cyfrin::encodeEffectPreset(ampPreset);
+    const auto classA = cyfrin::decodeEffectPreset(crownline);
+    expect(classA && classA->settings == ampPreset.settings, "New amp preset lost Crownline or its voicing controls");
+    expect(!cyfrin::decodeEffectPreset(crownline.substr(0, crownline.find("amp_chime="))),
+           "Incomplete Crownline preset was accepted");
+    const auto oldCrownline = cyfrin::decodeEffectPreset(crownline.substr(0, crownline.find("amp_channel_mix=")));
+    expect(oldCrownline && oldCrownline->settings == ampPreset.settings, "Version 45 amp preset lost Crownline or its settings");
+    ampPreset.settings[model] = 6.0f;
+    ampPreset.settings[positionOf(Param::ampChannelMix)] = 46.0f;
+    ampPreset.settings[positionOf(Param::ampBoost)] = 1.0f;
+    const auto rookwell = cyfrin::encodeEffectPreset(ampPreset);
+    const auto vintageCrunch = cyfrin::decodeEffectPreset(rookwell);
+    expect(vintageCrunch && vintageCrunch->settings == ampPreset.settings, "New amp preset lost Rookwell or its voicing controls");
+    expect(!cyfrin::decodeEffectPreset(rookwell.substr(0, rookwell.find("amp_boost="))),
+           "Incomplete Rookwell preset was accepted");
+    const auto oldRookwell = cyfrin::decodeEffectPreset(rookwell.substr(0, rookwell.find("amp_damping=")));
+    expect(oldRookwell && oldRookwell->settings == ampPreset.settings, "Version 46 amp preset lost the Rookwell settings");
+    ampPreset.settings[model] = 7.0f;
+    ampPreset.settings[positionOf(Param::ampDamping)] = 58.0f;
+    ampPreset.settings[positionOf(Param::ampLead)] = 1.0f;
+    const auto northwick = cyfrin::encodeEffectPreset(ampPreset);
+    const auto classicRock = cyfrin::decodeEffectPreset(northwick);
+    expect(classicRock && classicRock->settings == ampPreset.settings, "New amp preset lost Northwick or its voicing controls");
+    expect(!cyfrin::decodeEffectPreset(northwick.substr(0, northwick.find("amp_lead="))),
+           "Incomplete Northwick preset was accepted");
+    const auto oldNorthwick = cyfrin::decodeEffectPreset(northwick.substr(0, northwick.find("amp_focus=")));
+    expect(oldNorthwick && oldNorthwick->settings == ampPreset.settings, "Version 47 amp preset lost the Northwick settings");
+    ampPreset.settings[model] = static_cast<float>(cyfrin::index(cyfrin::AmpModel::loxley));
+    ampPreset.settings[positionOf(Param::ampFocus)] = 48.0f;
+    ampPreset.settings[positionOf(Param::ampCascade)] = 1.0f;
+    const auto loxley = cyfrin::encodeEffectPreset(ampPreset);
+    const auto hotRoddedLead = cyfrin::decodeEffectPreset(loxley);
+    expect(hotRoddedLead && hotRoddedLead->settings == ampPreset.settings, "Loxley amp preset lost its voicing controls");
+    const auto incompleteLoxley = loxley.substr(0, loxley.find("amp_cascade="));
+    expect(!cyfrin::decodeEffectPreset(incompleteLoxley), "Incomplete Loxley preset was accepted");
+    expect(!cyfrin::decodeEffectPreset(incompleteLoxley + "amp_cascade=0.5\n"), "Fractional Cascade switch value was accepted");
     const auto delay = cyfrin::effectPresetParameters(Effect::delay);
     expect(std::find(delay.begin(), delay.end(), Param::delayDivision) != delay.end(),
            "Delay preset omitted the tempo division");
@@ -4123,6 +4600,10 @@ int main()
         parallelRoutingAudio();
         dualRigSnapshots();
         dualRigAudio();
+        vintageCleanAmplifier();
+        ampVoicingControls();
+        tweedAmplifier();
+        modernGainAmplifier();
         effectPresetFiles();
         auto invalid = cyfrin::serialOrder;
         invalid[0] = invalid[1];

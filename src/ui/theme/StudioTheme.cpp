@@ -26,6 +26,13 @@ StudioTypeface findStudioTypeface()
     }
     return { juce::Font::getDefaultSansSerifFontName(), "Regular" };
 }
+
+void fillStudioSurface(Graphics& graphics, Rectangle<float> bounds, float radius, Colour base, float warmth)
+{
+    graphics.setGradientFill(juce::ColourGradient(base.interpolatedWith(accent, warmth), bounds.getTopLeft(),
+                                                 base, bounds.getBottomLeft(), false));
+    graphics.fillRoundedRectangle(bounds, radius);
+}
 } // namespace
 
 juce::Font font(float height, bool emphasized)
@@ -53,27 +60,57 @@ juce::Image hardwareImage(const char* id)
 
 void drawPanel(Graphics& graphics, Rectangle<int> bounds)
 {
-    graphics.setColour(panel);
-    graphics.fillRoundedRectangle(bounds.toFloat(), 8.0f);
-    graphics.setColour(border);
-    graphics.drawRoundedRectangle(bounds.toFloat().reduced(0.5f), 8.0f, 1.0f);
+    const auto surface = bounds.toFloat();
+    fillStudioSurface(graphics, surface, panelRadius, panel, 0.026f);
+    drawOutline(graphics, surface, panelRadius, foreground.withAlpha(0.09f));
 }
 
-void drawChrome(Graphics& graphics, Rectangle<int> bounds)
+void drawDivider(Graphics& graphics, float left, float right, float y)
 {
-    graphics.setGradientFill(juce::ColourGradient(raised, bounds.getTopLeft().toFloat(),
-                                                 panel, bounds.getBottomLeft().toFloat(), false));
-    graphics.fillRect(bounds);
+    graphics.setColour(border);
+    graphics.fillRect(left, y, std::max(0.0f, right - left), dividerThickness);
 }
 
-StudioLook::StudioLook() : knob(hardwareImage("knob_png")), wahTreadle(hardwareImage("wah_treadle_png"))
+void drawOutline(Graphics& graphics, Rectangle<float> bounds, float radius, Colour colour, float thickness)
+{
+    graphics.setColour(colour);
+    graphics.drawRoundedRectangle(bounds.reduced(thickness * 0.5f), radius, thickness);
+}
+
+void drawChrome(Graphics& graphics, Rectangle<int> bounds, bool dividerAtTop)
+{
+    const auto strip = bounds.toFloat();
+    fillStudioSurface(graphics, strip, 0.0f, panel, 0.038f);
+    const auto y = dividerAtTop ? strip.getY() : strip.getBottom() - dividerThickness;
+    drawDivider(graphics, strip.getX(), strip.getRight(), y);
+}
+
+void drawHardwareBackdrop(Graphics& graphics, Rectangle<float> bounds)
+{
+    graphics.setColour(stageBackdrop);
+    graphics.fillRoundedRectangle(bounds, controlRadius);
+    static const auto backdrop = hardwareImage("studio_stage_png");
+    if (!backdrop.isValid())
+        return;
+    {
+        const Graphics::ScopedSaveState saved(graphics);
+        juce::Path clip;
+        clip.addRoundedRectangle(bounds, controlRadius);
+        graphics.reduceClipRegion(clip);
+        graphics.setOpacity(0.76f);
+        graphics.drawImage(backdrop, bounds, juce::RectanglePlacement::stretchToFit);
+    }
+    drawOutline(graphics, bounds, controlRadius, foreground.withAlpha(0.09f));
+}
+
+StudioLook::StudioLook() : knob(hardwareImage("knob_png")), brassKnob(hardwareImage("knob_brass_png")),
+                           wahTreadle(hardwareImage("wah_treadle_png"))
 {
     setColour(juce::TextButton::buttonColourId, raised);
     setColour(juce::TextButton::buttonOnColourId, amberDark);
     setColour(juce::TextButton::textColourOffId, foreground);
     setColour(juce::TextButton::textColourOnId, accent);
     setColour(juce::ComboBox::backgroundColourId, raised);
-    setColour(juce::ComboBox::outlineColourId, border);
     setColour(juce::ComboBox::textColourId, foreground);
     setColour(juce::ComboBox::arrowColourId, secondary);
     setColour(juce::PopupMenu::backgroundColourId, panel);
@@ -88,7 +125,7 @@ StudioLook::StudioLook() : knob(hardwareImage("knob_png")), wahTreadle(hardwareI
     setColour(juce::TextEditor::focusedOutlineColourId, accent);
     setColour(juce::Slider::textBoxTextColourId, foreground);
     setColour(juce::Slider::textBoxBackgroundColourId, background);
-    setColour(juce::Slider::textBoxOutlineColourId, border);
+    setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
     setColour(juce::AlertWindow::backgroundColourId, panel);
     setColour(juce::AlertWindow::textColourId, foreground);
     setColour(juce::AlertWindow::outlineColourId, border);
@@ -97,12 +134,48 @@ StudioLook::StudioLook() : knob(hardwareImage("knob_png")), wahTreadle(hardwareI
 void StudioLook::drawButtonBackground(Graphics& graphics, juce::Button& button, const Colour& colour,
                           bool highlighted, bool down)
 {
-    const auto bounds = button.getLocalBounds().toFloat().reduced(0.5f);
+    const auto bounds = button.getLocalBounds().toFloat();
     const auto base = down ? colour.brighter(0.13f) : highlighted ? colour.brighter(0.08f) : colour;
-    graphics.setColour(base);
-    graphics.fillRoundedRectangle(bounds, 5.0f);
-    graphics.setColour(button.hasKeyboardFocus(true) ? accent : border);
-    graphics.drawRoundedRectangle(bounds, 5.0f, 1.0f);
+    fillStudioSurface(graphics, bounds, controlRadius, base, button.getToggleState() ? 0.055f : 0.018f);
+    if (button.hasKeyboardFocus(true))
+        drawOutline(graphics, bounds, controlRadius, accent, focusThickness);
+}
+
+void StudioLook::drawComboBox(Graphics& graphics, int width, int height, bool pressed,
+                              int, int, int, int, juce::ComboBox& box)
+{
+    const Rectangle<float> bounds(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height));
+    const auto fill = box.findColour(juce::ComboBox::backgroundColourId);
+    graphics.setColour(pressed ? fill.brighter(0.12f) : fill);
+    graphics.fillRoundedRectangle(bounds, controlRadius);
+    if (box.hasKeyboardFocus(true))
+        drawOutline(graphics, bounds, controlRadius, accent, focusThickness);
+
+    const auto x = bounds.getRight() - 20.0f;
+    const auto y = bounds.getCentreY();
+    juce::Path arrow;
+    arrow.startNewSubPath(x - 6.0f, y - 2.0f);
+    arrow.lineTo(x, y + 2.5f);
+    arrow.lineTo(x + 6.0f, y - 2.0f);
+    graphics.setColour(box.findColour(juce::ComboBox::arrowColourId).withMultipliedAlpha(box.isEnabled() ? 1.0f : 0.4f));
+    graphics.strokePath(arrow, juce::PathStrokeType(1.35f));
+}
+
+void StudioLook::drawTextEditorOutline(Graphics& graphics, int width, int height, juce::TextEditor& editor)
+{
+    if (!editor.isEnabled())
+        return;
+    const auto focused = editor.hasKeyboardFocus(true) && !editor.isReadOnly();
+    const Rectangle<float> bounds(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height));
+    drawOutline(graphics, bounds, 0.0f,
+                editor.findColour(focused ? juce::TextEditor::focusedOutlineColourId : juce::TextEditor::outlineColourId),
+                focused ? focusThickness : dividerThickness);
+}
+
+void StudioLook::drawPopupMenuBackground(Graphics& graphics, int width, int height)
+{
+    graphics.fillAll(findColour(juce::PopupMenu::backgroundColourId));
+    drawOutline(graphics, { 0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height) }, 0.0f, border);
 }
 
 juce::Font StudioLook::getTextButtonFont(juce::TextButton&, int height) { return font(height < 23 ? 11.0f : 13.0f); }
@@ -195,10 +268,11 @@ void StudioLook::drawRotarySlider(Graphics& graphics, int x, int y, int width, i
 
     const auto scale = mounted ? 1.99f : 1.64f;
     const auto knobBounds = Rectangle<float>(radius * scale, radius * scale).withCentre(centre);
-    if (knob.isValid())
+    const auto& cap = mounted && brassKnob.isValid() && static_cast<bool>(slider.getProperties()["brassKnob"]) ? brassKnob : knob;
+    if (cap.isValid())
     {
         graphics.setOpacity(alpha);
-        graphics.drawImage(knob, knobBounds);
+        graphics.drawImage(cap, knobBounds);
         graphics.setOpacity(1);
     }
     else

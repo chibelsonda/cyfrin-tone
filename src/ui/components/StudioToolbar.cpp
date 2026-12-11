@@ -136,9 +136,7 @@ void StudioToolbar::refresh()
 
 void StudioToolbar::paint(Graphics& graphics)
 {
-    drawChrome(graphics, getLocalBounds());
-    graphics.setColour(border);
-    graphics.fillRect(getLocalBounds().removeFromBottom(1));
+    drawChrome(graphics, getLocalBounds(), false);
 
     const auto compact = getWidth() < compactToolbarWidth;
     const Rectangle<float> mark(19, 12, 34, 34);

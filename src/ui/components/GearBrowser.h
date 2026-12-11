@@ -17,10 +17,13 @@ public:
     void setIncluded(SlotMask mask);
     void setSelected(Slot slot);
     void setActive(Slot slot, bool active);
+    void setAmpModel(Slot slot, AmpModel model);
+    void setAmpTarget(AmpModel model, bool installed, bool active);
     void paint(juce::Graphics& graphics) override;
     void resized() override;
 
     std::function<void(Slot)> onSelect;
+    std::function<void(AmpModel)> onAmpSelect;
 
 private:
     enum class Filter { all, amps, pedals };
@@ -29,6 +32,7 @@ private:
     void revealSelection();
 
     std::array<std::unique_ptr<GearTile>, slotCount> tiles;
+    std::array<std::unique_ptr<GearTile>, ampModelNames.size()> ampTiles;
     std::array<juce::Label, deviceCategoryNames.size()> sectionLabels;
     juce::Component cards;
     juce::Viewport scroller;

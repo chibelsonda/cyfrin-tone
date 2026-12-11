@@ -34,6 +34,15 @@ add_library(cyfrin_core STATIC
     src/core/dsp/OversampledWaveshaper.cpp
     src/features/presets/EffectPreset.cpp
     src/features/amplifiers/ValveAmplifier.cpp
+    src/features/amplifiers/VintageCleanAmplifier.cpp
+    src/features/amplifiers/BlackPanelAmplifier.cpp
+    src/features/amplifiers/TweedAmplifier.cpp
+    src/features/amplifiers/ModernGainAmplifier.cpp
+    src/features/amplifiers/ClassAAmplifier.cpp
+    src/features/amplifiers/VintageCrunchAmplifier.cpp
+    src/features/amplifiers/ClassicRockAmplifier.cpp
+    src/features/amplifiers/HotRoddedLeadAmplifier.cpp
+    src/features/amplifiers/CircuitAmplifier.cpp
     src/features/cabinets/Cabinet.cpp
     src/features/effects/delay/StereoEcho.cpp
     src/features/effects/delay/BucketBrigadeDelay.cpp
@@ -99,6 +108,9 @@ if(BUILD_TESTING)
     add_executable(cyfrin-dsp-tests tests/dsp/DspTests.cpp)
     target_link_libraries(cyfrin-dsp-tests PRIVATE cyfrin_core Threads::Threads)
     add_test(NAME dsp COMMAND cyfrin-dsp-tests)
+    add_executable(cyfrin-amp-response-tests tests/dsp/AmpResponseTests.cpp)
+    target_link_libraries(cyfrin-amp-response-tests PRIVATE cyfrin_core)
+    add_test(NAME amp-playing-response COMMAND cyfrin-amp-response-tests)
 endif()
 
 target_compile_definitions(cyfrin_core PRIVATE CYFRIN_ENABLE_NAM=$<BOOL:${CYFRIN_ENABLE_NAM}>)
@@ -160,6 +172,17 @@ if(CYFRIN_BUILD_DESKTOP)
         FORMATS ${formats})
     juce_add_binary_data(CyfrinHardware SOURCES
         assets/hardware/amp.png assets/hardware/amp_panel.png assets/hardware/amp_thumb.png
+        assets/hardware/harbor_amp.png assets/hardware/harbor_amp_panel.png assets/hardware/harbor_amp_thumb.png
+        assets/hardware/sterling_amp.png assets/hardware/sterling_amp_panel.png assets/hardware/sterling_amp_thumb.png
+        assets/hardware/fieldnote_amp.png assets/hardware/fieldnote_amp_panel.png assets/hardware/fieldnote_amp_thumb.png
+        assets/hardware/ironwake_amp.png assets/hardware/ironwake_amp_panel.png assets/hardware/ironwake_amp_thumb.png
+        assets/hardware/crownline_amp.png assets/hardware/crownline_amp_panel.png assets/hardware/crownline_amp_thumb.png
+        assets/hardware/rookwell_amp.png assets/hardware/rookwell_amp_panel.png assets/hardware/rookwell_amp_thumb.png
+        assets/hardware/northwick_amp.png assets/hardware/northwick_amp_panel.png assets/hardware/northwick_amp_thumb.png
+        assets/hardware/northwick_amp_panel_lit.png assets/hardware/studio_stage.png assets/hardware/knob_brass.png
+        assets/hardware/loxley_amp.png assets/hardware/loxley_amp_panel.png assets/hardware/loxley_amp_panel_lit.png
+        assets/hardware/loxley_amp_thumb.png
+        assets/hardware/amp_toggle_on.png assets/hardware/amp_toggle_off.png
         assets/hardware/cabinet.png
         assets/hardware/gate.png assets/hardware/gate_panel.png assets/hardware/gate_thumb.png
         assets/hardware/compressor.png assets/hardware/compressor_panel.png assets/hardware/compressor_thumb.png

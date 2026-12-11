@@ -83,16 +83,12 @@ void CabinetPanel::paint(Graphics& graphics)
 {
     drawPanel(graphics, getLocalBounds());
     if (selected)
-    {
-        graphics.setColour(accent.withAlpha(0.7f));
-        graphics.drawRoundedRectangle(getLocalBounds().toFloat().reduced(0.5f), 8.0f, 1.0f);
-    }
+        drawOutline(graphics, getLocalBounds().toFloat(), panelRadius, accent.withAlpha(0.75f));
 
     drawText(graphics, slotTitle(slot), getLocalBounds().reduced(12, 5).removeFromTop(28).removeFromLeft(89),
              15.0f, foreground, juce::Justification::centredLeft, true);
 
-    graphics.setColour(recessed);
-    graphics.fillRoundedRectangle(preview.toFloat(), 5.0f);
+    drawHardwareBackdrop(graphics, preview.toFloat());
     if (image.isValid())
     {
         const Graphics::ScopedSaveState scoped(graphics);
@@ -101,13 +97,6 @@ void CabinetPanel::paint(Graphics& graphics)
         graphics.drawImage(image, preview.toFloat(), juce::RectanglePlacement::fillDestination
                                                      | juce::RectanglePlacement::xMid
                                                      | juce::RectanglePlacement::yTop);
-    }
-    for (const auto bay : { lowBay, highBay })
-    {
-        graphics.setColour(raised);
-        graphics.fillRoundedRectangle(bay.toFloat(), 5.0f);
-        graphics.setColour(border);
-        graphics.drawRoundedRectangle(bay.toFloat().reduced(0.5f), 5.0f, 1.0f);
     }
 }
 

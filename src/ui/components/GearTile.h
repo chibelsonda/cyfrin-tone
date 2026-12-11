@@ -18,6 +18,8 @@ public:
     bool isActive() const noexcept { return active; }
     void setActive(bool activeIn);
     void setInstalled(bool inChain);
+    void setAmpModel(AmpModel model);
+    void setAmpCatalogTile();
     void paintButton(juce::Graphics& graphics, bool hovered, bool pressed) override;
 
     std::function<void(const juce::MouseEvent&)> onDrag;
@@ -36,6 +38,7 @@ private:
     juce::String description;
     Slot deviceSlot;
     Style style;
+    bool ampCatalogTile = false;
     bool active = true;
     bool installed = true;
 };

@@ -21,8 +21,12 @@ public:
     std::function<void()> onLoad;
 
 private:
+    void revealCurrent();
+
     juce::TextEditor search;
     juce::TextButton save { "Export preset" }, load { "Import preset" };
+    juce::Component list;
+    juce::Viewport scroller;
     std::vector<std::unique_ptr<juce::Button>> rows;
     bool emptyResult = false;
 };

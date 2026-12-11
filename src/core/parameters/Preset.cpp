@@ -1,5 +1,7 @@
 #include "core/parameters/Preset.h"
 
+#include "features/amplifiers/AmpModel.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -307,7 +309,22 @@ const std::array<Parameter, parameterCount> parameters {{
     { "acoustic_simulator_body", "Body", "%", 0, 100, 65, 0.1f },
     { "acoustic_simulator_air", "Air", "%", 0, 100, 60, 0.1f },
     { "acoustic_simulator_mix", "Mix", "%", 0, 100, 100, 0.1f },
-    { "acoustic_simulator_voice", "Voice", "", 0, 1, 0, 1 }
+    { "acoustic_simulator_voice", "Voice", "", 0, 1, 0, 1 },
+    { "amp_model", "Amp Model", "", 0, static_cast<float>(ampModelNames.size() - 1), 0, 1 },
+    { "amp_depth", "Depth", "dB", 0, 9, 0, 0.1f },
+    { "amp_headroom", "Headroom", "%", 0, 100, 50, 0.1f },
+    { "amp_bright", "Bright", "", 0, 1, 1, 1 },
+    { "amp_bias", "Bias", "%", 0, 100, 50, 0.1f },
+    { "amp_resonance", "Resonance", "dB", 0, 9, 0, 0.1f },
+    { "amp_tight", "Tight", "", 0, 1, 0, 1 },
+    { "amp_cut", "Cut", "%", 0, 100, 0, 0.1f },
+    { "amp_chime", "Chime", "", 0, 1, 0, 1 },
+    { "amp_channel_mix", "Channel mix", "%", 0, 100, 0, 0.1f },
+    { "amp_boost", "Boost", "", 0, 1, 0, 1 },
+    { "amp_damping", "Damping", "%", 0, 100, 0, 0.1f },
+    { "amp_lead", "Lead", "", 0, 1, 0, 1 },
+    { "amp_focus", "Focus", "%", 0, 100, 0, 0.1f },
+    { "amp_cascade", "Cascade", "", 0, 1, 0, 1 }
 }};
 
 const std::array<Param, effectCount> effectSwitches { Param::gateOn, Param::compOn, Param::driveOn, Param::ampOn,
@@ -391,10 +408,99 @@ std::span<const Preset> studioPresets()
         crunch[index(Param::driveTone)] = 57;
         crunch[index(Param::ampGain)] = 58;
         crunch[index(Param::ampMaster)] = -8;
+        auto harbor = clean;
+        harbor[index(Param::ampModel)] = static_cast<float>(index(AmpModel::harbor));
+        harbor[index(Param::ampGain)] = 25;
+        harbor[index(Param::ampBass)] = 2;
+        harbor[index(Param::ampMiddle)] = -1;
+        harbor[index(Param::ampTreble)] = 2;
+        harbor[index(Param::ampPresence)] = 1;
+        harbor[index(Param::ampSag)] = 12;
+        harbor[index(Param::ampMaster)] = 0;
+        auto sterling = clean;
+        sterling[index(Param::ampModel)] = static_cast<float>(index(AmpModel::sterling));
+        sterling[index(Param::ampGain)] = 19;
+        sterling[index(Param::ampBass)] = 2;
+        sterling[index(Param::ampMiddle)] = 0;
+        sterling[index(Param::ampTreble)] = 2;
+        sterling[index(Param::ampPresence)] = 0;
+        sterling[index(Param::ampSag)] = 7;
+        sterling[index(Param::ampMaster)] = -1;
+        auto fieldnote = clean;
+        fieldnote[index(Param::ampModel)] = static_cast<float>(index(AmpModel::fieldnote));
+        fieldnote[index(Param::ampGain)] = 66;
+        fieldnote[index(Param::ampBass)] = 1;
+        fieldnote[index(Param::ampMiddle)] = 1;
+        fieldnote[index(Param::ampTreble)] = 1;
+        fieldnote[index(Param::ampPresence)] = 2;
+        fieldnote[index(Param::ampSag)] = 41;
+        fieldnote[index(Param::ampBias)] = 68;
+        fieldnote[index(Param::ampMaster)] = -2;
+        auto ironwake = clean;
+        ironwake[index(Param::ampModel)] = static_cast<float>(index(AmpModel::ironwake));
+        ironwake[index(Param::ampGain)] = 67;
+        ironwake[index(Param::ampBass)] = 1;
+        ironwake[index(Param::ampMiddle)] = -2;
+        ironwake[index(Param::ampTreble)] = 1;
+        ironwake[index(Param::ampPresence)] = 1;
+        ironwake[index(Param::ampSag)] = 10;
+        ironwake[index(Param::ampResonance)] = 3;
+        ironwake[index(Param::ampTight)] = 1;
+        ironwake[index(Param::ampMaster)] = -8;
+        auto crownline = clean;
+        crownline[index(Param::ampModel)] = static_cast<float>(index(AmpModel::crownline));
+        crownline[index(Param::ampGain)] = 53;
+        crownline[index(Param::ampBass)] = -1;
+        crownline[index(Param::ampMiddle)] = 1;
+        crownline[index(Param::ampTreble)] = 2;
+        crownline[index(Param::ampPresence)] = 1;
+        crownline[index(Param::ampSag)] = 32;
+        crownline[index(Param::ampCut)] = 24;
+        crownline[index(Param::ampChime)] = 1;
+        crownline[index(Param::ampMaster)] = -4;
+        auto rookwell = clean;
+        rookwell[index(Param::ampModel)] = static_cast<float>(index(AmpModel::rookwell));
+        rookwell[index(Param::ampGain)] = 61;
+        rookwell[index(Param::ampBass)] = 1;
+        rookwell[index(Param::ampMiddle)] = 2;
+        rookwell[index(Param::ampTreble)] = 0;
+        rookwell[index(Param::ampPresence)] = 1;
+        rookwell[index(Param::ampSag)] = 36;
+        rookwell[index(Param::ampChannelMix)] = 42;
+        rookwell[index(Param::ampMaster)] = -6;
+        auto northwick = clean;
+        northwick[index(Param::ampModel)] = static_cast<float>(index(AmpModel::northwick));
+        northwick[index(Param::ampGain)] = 56;
+        northwick[index(Param::ampBass)] = 1;
+        northwick[index(Param::ampMiddle)] = 3;
+        northwick[index(Param::ampTreble)] = 0;
+        northwick[index(Param::ampPresence)] = 1;
+        northwick[index(Param::ampSag)] = 26;
+        northwick[index(Param::ampDamping)] = 48;
+        northwick[index(Param::ampMaster)] = -6;
+        auto loxley = clean;
+        loxley[index(Param::ampModel)] = static_cast<float>(index(AmpModel::loxley));
+        loxley[index(Param::ampGain)] = 62;
+        loxley[index(Param::ampBass)] = 0;
+        loxley[index(Param::ampMiddle)] = 2;
+        loxley[index(Param::ampTreble)] = 0;
+        loxley[index(Param::ampPresence)] = 1;
+        loxley[index(Param::ampSag)] = 27;
+        loxley[index(Param::ampFocus)] = 48;
+        loxley[index(Param::ampCascade)] = 1;
+        loxley[index(Param::ampMaster)] = -7;
         return std::array {
             Preset { "vesper-lead", "Vesper Lead", "Lead", lead },
             Preset { "vesper-clean", "Vesper Clean", "Clean", clean },
-            Preset { "ember-crunch", "Ember Crunch", "Distortion", crunch }
+            Preset { "ember-crunch", "Ember Crunch", "Distortion", crunch },
+            Preset { "harbor-clean", "Harbor Clean", "Vintage clean", harbor },
+            Preset { "sterling-clean", "Sterling Clean", "Black panel clean", sterling },
+            Preset { "fieldnote-breakup", "Fieldnote Breakup", "Tweed", fieldnote },
+            Preset { "ironwake-rhythm", "Ironwake Rhythm", "High gain", ironwake },
+            Preset { "crownline-chime", "Crownline Chime", "British class A", crownline },
+            Preset { "rookwell-crunch", "Rookwell Crunch", "British vintage crunch", rookwell },
+            Preset { "northwick-rock", "Northwick Rock", "British classic rock", northwick },
+            Preset { "loxley-lead", "Loxley Lead", "British hot-rodded lead", loxley }
         };
     }();
     return presets;

@@ -1,0 +1,198 @@
+#include "features/amplifiers/CircuitAmplifier.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <iostream>
+#include <numbers>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace
+{
+using namespace cyfrin;
+constexpr auto turn = 2.0 * std::numbers::pi;
+constexpr auto duration = 0.75;
+
+struct ResponseTest
+{
+    AmpModel model;
+    unsigned rate;
+
+    void expect(bool condition, std::string_view message) const
+    {
+        if (!condition)
+            throw std::runtime_error(std::string(ampModelNames[index(model)]) + " at "
+                                     + std::to_string(rate) + " Hz: " + std::string(message));
+    }
+
+    std::size_t frames(double seconds) const { return static_cast<std::size_t>(std::lround(seconds * rate)); }
+
+    auto window(const std::vector<float>& output, double start, double end) const
+    {
+        return std::span(output).subspan(frames(start), frames(end) - frames(start));
+    }
+
+    template<typename Input>
+    std::vector<float> render(Input input) const
+    {
+        CircuitAmplifier amp;
+        amp.prepare(rate);
+        auto values = defaults();
+        values[index(Param::ampModel)] = static_cast<float>(index(model));
+        values[index(Param::ampGain)] = 68.0f;
+        values[index(Param::ampMaster)] = -9.0f;
+        amp.configure(values, true);
+
+        std::vector<float> output(frames(duration));
+        for (std::size_t i = 0; i < output.size() + OversampledWaveshaper::latency; ++i)
+        {
+            const auto sample = amp.process({ static_cast<float>(input(static_cast<double>(i) / rate)), 0.0f });
+            expect(std::abs(sample[0]) < 1.0f, "output clipped or became nonfinite");
+            expect(sample[1] == 0.0f, "left channel leaked to the right");
+            if (i >= OversampledWaveshaper::latency)
+                output[i - OversampledWaveshaper::latency] = sample[0];
+        }
+        return output;
+    }
+
+    template<typename Phase>
+    double component(std::span<const float> samples, double start, Phase phase) const
+    {
+        double real = 0.0, imaginary = 0.0, weight = 0.0;
+        for (std::size_t i = 0; i < samples.size(); ++i)
+        {
+            const auto angle = phase(start + static_cast<double>(i) / rate);
+            const auto taper = 0.5 - 0.5 * std::cos(turn * static_cast<double>(i) / static_cast<double>(samples.size()));
+            real += samples[i] * taper * std::cos(angle);
+            imaginary += samples[i] * taper * std::sin(angle);
+            weight += taper;
+        }
+        return 2.0 * std::hypot(real, imaginary) / weight;
+    }
+
+    double tone(std::span<const float> samples, double frequency) const
+    {
+        return component(samples, 0, [frequency](double time) { return turn * frequency * time; });
+    }
+};
+
+double rms(std::span<const float> samples)
+{
+    double square = 0;
+    for (const auto sample : samples)
+        square += static_cast<double>(sample) * sample;
+    return std::sqrt(square / static_cast<double>(samples.size()));
+}
+
+void playingDynamics(const ResponseTest& test)
+{
+    const auto rollOff = test.render([](double time)
+    {
+        const auto gain = std::lerp(0.17, 0.006, std::clamp((time - 0.18) / 0.34, 0.0, 1.0));
+        return gain * std::sin(turn * 220.0 * time);
+    });
+    const auto strong = test.window(rollOff, 0.06, 0.16);
+    const auto middle = test.window(rollOff, 0.37, 0.45);
+    const auto soft = test.window(rollOff, 0.57, 0.72);
+    test.expect(rms(strong) > rms(middle) * 1.05 && rms(middle) > rms(soft) * 1.8,
+                "reducing the input level did not progressively reduce output");
+    const auto distortion = [&test](std::span<const float> samples)
+    {
+        return std::hypot(test.tone(samples, 440.0), test.tone(samples, 660.0)) / test.tone(samples, 220.0);
+    };
+    test.expect(distortion(strong) > distortion(soft) * 1.5, "rolling off input volume did not reduce distortion");
+
+    const auto pluck = [&test](double decay)
+    {
+        return test.render([decay](double time)
+        {
+            const auto phase = turn * 82.4 * time;
+            const auto attack = std::min(time / 0.004, 1.0);
+            return 0.16 * attack * std::exp(-time / decay) * (std::sin(phase) + 0.35 * std::sin(2.0 * phase));
+        });
+    };
+    const auto muted = pluck(0.048);
+    const auto sustained = pluck(0.49);
+    const auto attack = rms(test.window(muted, 0.012, 0.047));
+    const auto tail = rms(test.window(muted, 0.34, 0.46));
+    test.expect(attack > 0.003 && tail < attack * 0.06, "a short muted note lost its attack or left a prolonged tail");
+    test.expect(rms(test.window(sustained, 0.52, 0.70)) > attack * 0.22, "an open note lost its sustain");
+}
+
+void pitchAndVoicing(const ResponseTest& test)
+{
+    constexpr std::array chord { 110.0, 138.59, 164.81 };
+    const auto played = test.render([chord](double time)
+    {
+        double value = 0.0;
+        for (const auto note : chord)
+            value += std::sin(turn * note * time);
+        return 0.035 * value;
+    });
+    const auto held = test.window(played, 0.15, 0.70);
+    for (const auto note : chord)
+        test.expect(test.tone(held, note) > 0.30 * rms(held), "a note disappeared from the chord");
+
+    // A matched fundamental with two different input spectra checks response to pickup voicing.
+    const auto pickupSpectrum = [&test](double overtone)
+    {
+        return test.render([overtone](double time)
+        {
+            const auto phase = turn * 330.0 * time;
+            return 0.005 * (std::sin(phase) + overtone * std::sin(3.0 * phase));
+        });
+    };
+    const auto dark = pickupSpectrum(0.06);
+    const auto bright = pickupSpectrum(0.42);
+    const auto darkNote = test.window(dark, 0.15, 0.70);
+    const auto brightNote = test.window(bright, 0.15, 0.70);
+    test.expect(test.tone(brightNote, 990.0) / test.tone(brightNote, 330.0)
+                > 3.0 * test.tone(darkNote, 990.0) / test.tone(darkNote, 330.0),
+                "a change in pickup-like spectral balance was lost");
+
+    const auto bend = [](double time)
+    {
+        const auto ramp = std::clamp(time - 0.20, 0.0, 0.20);
+        return turn * (330.0 * time + 100.0 * ramp * ramp + 40.0 * std::max(time - 0.40, 0.0));
+    };
+    const auto bent = test.render([bend](double time) { return 0.07 * std::sin(bend(time)); });
+    const auto before = test.window(bent, 0.07, 0.19);
+    const auto after = test.window(bent, 0.45, 0.71);
+    test.expect(test.tone(before, 330.0) > test.tone(before, 370.0) * 8.0
+                && test.tone(after, 370.0) > test.tone(after, 330.0) * 8.0,
+                "a pitch bend lost its original or final pitch");
+
+    const auto vibrato = [](double time) { return turn * 440.0 * time + 2.0 * (1.0 - std::cos(turn * 5.0 * time)); };
+    const auto vibrating = test.render([vibrato](double time) { return 0.07 * std::sin(vibrato(time)); });
+    const auto phrase = test.window(vibrating, 0.09, 0.71);
+    test.expect(test.component(phrase, 0.09, vibrato) > 2.5 * test.tone(phrase, 440.0),
+                "vibrato modulation was lost");
+}
+} // namespace
+
+int main()
+{
+    try
+    {
+        for (std::size_t i = 0; i < ampModelNames.size(); ++i)
+        {
+            for (const auto rate : { 44100u, 48000u, 96000u })
+            {
+                const ResponseTest test { static_cast<AmpModel>(i), rate };
+                playingDynamics(test);
+                pitchAndVoicing(test);
+            }
+            std::cout << ampModelNames[i] << " passed at 44.1, 48, and 96 kHz\n";
+        }
+    }
+    catch (const std::exception& error)
+    {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}

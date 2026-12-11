@@ -42,6 +42,16 @@ GearBrowser::GearBrowser()
                 addTile(duplicateSlot(device.effect));
             }
     }
+    for (std::size_t i = 0; i < ampTiles.size(); ++i)
+    {
+        const auto model = static_cast<AmpModel>(i);
+        auto tile = std::make_unique<GearTile>(Slot::amp, GearTile::Style::browser);
+        tile->setAmpCatalogTile();
+        tile->setAmpModel(model);
+        tile->onClick = [this, model] { if (onAmpSelect) onAmpSelect(model); };
+        cards.addChildComponent(*tile);
+        ampTiles[i] = std::move(tile);
+    }
     pedalTypes.setSelectedId(1, juce::dontSendNotification);
     pedalTypes.onChange = [this]
     {
@@ -76,14 +86,15 @@ void GearBrowser::setIncluded(SlotMask mask)
 
 void GearBrowser::refreshCards()
 {
+    for (auto& tile : ampTiles)
+        tile->setVisible(filter == Filter::amps);
     const auto chosenType = pedalTypes.getSelectedId();
     for (auto& tile : tiles)
     {
         const auto slot = tile->slot();
         const auto category = studioDevice(slot).category;
         const auto matchesType = chosenType == 1 || chosenType == static_cast<int>(index(category)) + 2;
-        const auto matches = filter == Filter::all || (filter == Filter::amps && category == DeviceCategory::amps)
-                                                   || (filter == Filter::pedals && isPedalCategory(category) && matchesType);
+        const auto matches = filter == Filter::all || (filter == Filter::pedals && isPedalCategory(category) && matchesType);
         const auto installed = included.test(index(slot));
         tile->setInstalled(installed);
         tile->setVisible(matches && (installed || !isDuplicate(slot)));
@@ -101,13 +112,18 @@ void GearBrowser::setSelected(Slot slot)
 
 void GearBrowser::revealSelection()
 {
-    const auto selected = std::find_if(tiles.begin(), tiles.end(), [](const auto& tile)
+    const auto findSelection = [](const auto& items) -> const GearTile*
     {
-        return tile != nullptr && tile->isVisible() && tile->getToggleState();
-    });
-    if (selected == tiles.end())
+        const auto selected = std::ranges::find_if(items, [](const auto& tile)
+        {
+            return tile != nullptr && tile->isVisible() && tile->getToggleState();
+        });
+        return selected == items.end() ? nullptr : selected->get();
+    };
+    const auto* selected = filter == Filter::amps ? findSelection(ampTiles) : findSelection(tiles);
+    if (selected == nullptr)
         return;
-    const auto bounds = (*selected)->getBounds();
+    const auto bounds = selected->getBounds();
     const auto top = scroller.getViewPositionY();
     const auto height = scroller.getViewHeight();
     if (bounds.getY() < top)
@@ -120,6 +136,22 @@ void GearBrowser::setActive(Slot slot, bool active)
 {
     if (const auto position = index(slot); position < tiles.size() && tiles[position] != nullptr)
         tiles[position]->setActive(active);
+}
+
+void GearBrowser::setAmpModel(Slot slot, AmpModel model)
+{
+    tiles[index(slot)]->setAmpModel(model);
+}
+
+void GearBrowser::setAmpTarget(AmpModel model, bool installed, bool active)
+{
+    for (std::size_t i = 0; i < ampTiles.size(); ++i)
+    {
+        const auto selected = installed && i == index(model);
+        ampTiles[i]->setInstalled(selected);
+        ampTiles[i]->setActive(selected && active);
+        ampTiles[i]->setToggleState(selected, juce::dontSendNotification);
+    }
 }
 
 void GearBrowser::paint(Graphics& graphics)
@@ -150,6 +182,23 @@ void GearBrowser::resized()
         area.removeFromTop(7);
     }
     scroller.setBounds(area);
+    if (filter == Filter::amps)
+    {
+        constexpr int height = 76, spacing = 5;
+        for (auto& heading : sectionLabels)
+            heading.setVisible(false);
+        const auto contentsHeight = static_cast<int>(ampTiles.size()) * (height + spacing) - spacing;
+        const auto width = std::max(0, area.getWidth() - (contentsHeight > area.getHeight() ? scroller.getScrollBarThickness() : 0));
+        cards.setSize(width, contentsHeight);
+        int y = 0;
+        for (auto& tile : ampTiles)
+        {
+            tile->setBounds(0, y, width, height);
+            y += height + spacing;
+        }
+        revealSelection();
+        return;
+    }
     std::array<int, deviceCategoryNames.size()> cardsPerCategory {};
     int visible = 0;
     for (const auto& tile : tiles)

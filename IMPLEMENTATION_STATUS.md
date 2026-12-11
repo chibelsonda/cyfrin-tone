@@ -2,7 +2,7 @@
 
 ## Current studio
 
-The editor places the selected device, cabinet and signal chain between the preset library and Gear browser. The full-width footer shows input and output levels. The three studio presets use Ember distortion, Vesper 50 and the Foundry cabinet. Hardware knobs, numeric controls and cabinet filters use the same parameter state for standalone and plug-in builds.
+The editor places the selected device, cabinet and signal chain between the preset library and Gear browser. The full-width footer shows input and output levels. Eleven studio presets pair the nine circuit amps with the Foundry cabinet. Ember is available in the focused rig. Hardware knobs, numeric controls and cabinet filters use the same parameter state for standalone and plug-in builds.
 
 | Area | State | Evidence or remaining gate |
 | --- | --- | --- |
@@ -11,6 +11,16 @@ The editor places the selected device, cabinet and signal chain between the pres
 | Serial chain editing | Tested | 43 built-in modules support insertion, removal, replacement, reordering and routing undo and redo. The Gear browser and the insert and replace menus group modules by type. |
 | Duplicate pedal instances | Tested | Each of the 41 pedals has one independent copy. REAPER saved and reopened Ember 2 with its own Gain automation. Version 1 and 2 test sessions migrated with their original routing and parameter values. |
 | Parallel chain editing | Tested | Two stereo branches with dry paths, an automatable blend and a fixed 280-sample latency. Impulse tests cover unequal branch latencies, independent echoes and live routing edits. |
+| Vintage clean amplifier | Tested | Harbor 40 has an oversampled circuit and a Headroom control for power-stage breakup. Its clean preset uses the Foundry cabinet. |
+| Black-panel clean amplifier | Tested | Sterling 65 has an oversampled clean circuit, a fixed mid scoop, a Bright selector and a factory preset. Each amp slot supports independent model selection. |
+| Tweed amplifier | Tested | Fieldnote 25 has an oversampled tweed circuit and an automatable Bias control. The Fieldnote Breakup preset pairs it with the Foundry cabinet. |
+| Modern high-gain amplifier | Tested | Ironwake 100 uses cascaded preamp clipping, a Tight switch, and power-stage Resonance. Standalone controls and REAPER automation passed. |
+| British Class A amplifier | Tested | Crownline 30 has an asymmetric power stage, a switchable Chime boost, and a Cut control built around a wave digital RC filter. Standalone controls and REAPER automation passed. |
+| British vintage crunch amplifier | Tested | Rookwell 45 blends independent Normal and Bright preamp paths and has a physical Boost switch. Standalone controls and REAPER automation passed. |
+| British classic rock amplifier | Tested | Northwick 80 combines a mid-forward circuit with a Lead toggle, low-band power-stage Damping, and a valve window linked to Power. |
+| British hot-rodded lead amplifier | Tested | Loxley 90 adds a 950 Hz Focus control and a switchable third gain stage with Cascade. The Loxley Lead preset pairs it with Foundry. |
+| Amp playing response | DSP tested | All nine amps passed dynamics, chord, pitch, sustain, and stereo checks at 44.1, 48, and 96 kHz. Recorded DI renders are available for human listening. |
+| Amp hardware switches | Tested | Each Power toggle controls the bypass state of its amp slot. Sterling, Ironwake, Crownline, Rookwell, Northwick, and Loxley also have physical voicing switches. |
 | Dual amps and cabinets | Tested | Both branches can contain an independent amp and cabinet. Tests verify separate IRs, cabinet replacement, the second amp's NAM capture and its output trim, and sample-aligned blending. |
 | Stereo chorus | Tested | Tidelight exposes Rate, Depth, Width and Mix. Tests cover its fixed tap, stereo phase, smoothed automation and independent instances from 22.05 to 192 kHz. |
 | Stereo flanger | Tested | Slipstream exposes Rate, Depth, signed Feedback, Width and Mix. Tests cover comb filtering, channel isolation and bounded feedback during live changes. |
@@ -49,7 +59,7 @@ The editor places the selected device, cabinet and signal chain between the pres
 | Resonant filter | Tested | Aperture offers four filter modes, adjustable resonance, and dry/wet mix. Tests verify the filter response, notch depth, and independent mode automation. |
 | Acoustic simulator | Tested | Larkspur gives recorded electric-guitar DI two modeled body voicings with adjustable Body, Air, and Mix. Measured response matches the plot, and each instance supports independent automation. |
 | Tail spillover | Tested | The nine delays, Stillroom, Silverline, Twangline, Glasshouse, Highvault, Nightbloom, Prismveil, Backwash, and Stonefield retain their tails on pedal bypass and clear their history when removed. A standalone JACK loopback captured both behaviors with Crosswind. |
-| Individual effect presets | Tested | All thirty-two types round-trip their settings. The Linux standalone copied and pasted Ember controls, rejected their use on Vesper 50, and saved and loaded `.cyfrinfx` files while preserving Ember bypass. |
+| Individual effect presets | Tested | All 43 module types round-trip their settings, including circuit model selection for the amp. The Linux standalone copied and pasted Ember controls, rejected their use on Vesper 50, and saved and loaded `.cyfrinfx` files while preserving Ember bypass. |
 | Shared real-time engine | Tested | 44.1/48/88.2/96 kHz, changing block sizes, latency-aligned bypass, finite stereo output and meters |
 | Standalone virtual I/O | Tested | At 48 kHz, five minutes of playback with amp and pedal Gain sweeps across 128- and 256-frame buffers produced zero JACK xruns. A separate 60-second idle baseline at 128 frames recorded a single 128-frame gap. See [performance](PERFORMANCE.md). |
 | VST3 | Validated | Tracktion pluginval strictness level 5 passed on Linux. |

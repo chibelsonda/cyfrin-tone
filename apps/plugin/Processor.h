@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/audio/Engine.h"
+#include "features/amplifiers/AmpModel.h"
 #include "core/graph/SignalRouting.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -57,6 +58,8 @@ public:
     void removeEffect(Slot effect);
     void setEffectEnabled(Slot effect, bool enabled);
     bool effectEnabled(Slot effect) const noexcept;
+    AmpModel ampModel(Slot slot) const noexcept;
+    void selectAmpModel(Slot slot, AmpModel model);
     std::string exportEffectPreset(Slot effect) const;
     bool importEffectPreset(Slot effect, std::string_view text);
     static juce::String parameterId(Slot slot, Param parameter);

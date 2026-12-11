@@ -1,5 +1,6 @@
 #include "features/presets/EffectPreset.h"
 
+#include "features/amplifiers/AmpModel.h"
 #include "features/effects/delay/DelayTiming.h"
 
 #include <algorithm>
@@ -41,6 +42,9 @@ constexpr auto presetParameters = []
     auto& amp = lists[static_cast<std::size_t>(Effect::amp)];
     amp.add(Param::namInput);
     amp.add(Param::namOutput);
+    amp.add(Param::ampModel);
+    for (const auto& [id, model] : ampModelControls)
+        amp.add(id);
     for (std::size_t i = 0; i < lists.size(); ++i)
         if (const auto timing = delayTimingFor(static_cast<Effect>(i)))
         {
@@ -65,7 +69,7 @@ bool validValue(Param id, float value) noexcept
     const auto& parameter = parameters[index(id)];
     const auto discrete = isDelayDivision(id) || id == Param::vibeMode || id == Param::pingPongStart
         || id == Param::highPassSlope || id == Param::lowPassSlope || id == Param::envelopeFilterMode || id == Param::resonantFilterMode
-        || id == Param::acousticSimulatorVoice;
+        || id == Param::acousticSimulatorVoice || id == Param::ampModel || id == Param::ampBright || id == Param::ampCascade;
     return std::isfinite(value) && value >= parameter.minimum && value <= parameter.maximum
         && (!parameter.toggle || value == 0.0f || value == 1.0f)
         && (!discrete || value == std::trunc(value));
@@ -118,7 +122,7 @@ std::optional<EffectPreset> decodeEffectPreset(std::string_view text)
     EffectPreset preset { static_cast<Effect>(effect - effectIds.begin()) };
     const auto ids = effectPresetParameters(preset.effect);
     std::array<bool, maxEffectSettings> seen {};
-    for (std::size_t i = 0; i < ids.size(); ++i)
+    for (std::size_t i = 0; i < ids.size() && !text.empty(); ++i)
     {
         const auto line = takeLine(text);
         const auto separator = line.find('=');
@@ -140,6 +144,40 @@ std::optional<EffectPreset> decodeEffectPreset(std::string_view text)
             return std::nullopt;
         seen[position] = true;
     }
-    return text.empty() ? std::optional { preset } : std::nullopt;
+    if (!text.empty())
+        return std::nullopt;
+    const auto isAmp = preset.effect == Effect::amp;
+    const auto legacyAmp = isAmp
+        && std::ranges::none_of(std::span(seen).first(ids.size()).last(ampModelControls.size()),
+                                [](bool present) { return present; });
+    const auto positionOf = [ids](Param param)
+    {
+        return static_cast<std::size_t>(std::ranges::find(ids, param) - ids.begin());
+    };
+    const auto optionalAmpControl = [&](Param control)
+    {
+        if (control < Param::ampResonance)
+            return control == Param::ampBias || (legacyAmp && control >= Param::ampModel);
+        const auto owner = std::ranges::find_if(ampModelControls, [control](const auto& binding)
+        {
+            return binding.first == control;
+        });
+        if (owner == ampModelControls.end() || ampModelFor(preset.settings[positionOf(Param::ampModel)]) == owner->second)
+            return false;
+        return std::ranges::none_of(ampModelControls, [&](const auto& binding)
+        {
+            return binding.second == owner->second && seen[positionOf(binding.first)];
+        });
+    };
+    for (std::size_t i = 0; i < ids.size(); ++i)
+    {
+        if (seen[i])
+            continue;
+        const auto control = ids[i];
+        if (!isAmp || !optionalAmpControl(control))
+            return std::nullopt;
+        preset.settings[i] = parameters[index(control)].initial;
+    }
+    return preset;
 }
 } // namespace cyfrin

@@ -21,6 +21,7 @@ namespace
 struct Anchor
 {
     float x = 0, y = 0, width = 0, travel = 0, height = 0;
+    bool brass = false;
     bool valid() const noexcept { return width > 0; }
     StudioControl::Style style() const noexcept
     {
@@ -45,6 +46,7 @@ struct PanelLayout
 {
     std::array<Anchor, parameterCount> controls {};
     Anchor footswitch, indicator;
+    juce::Image poweredPanel;
     bool mounted = false;
 };
 
@@ -67,7 +69,9 @@ Anchor readAnchor(const juce::var& value)
     const auto fits = [y](float extent) { return extent > 0 && y - extent * 0.5f > 0 && y + extent * 0.5f < 1; };
     if ((fader && !fits(travel)) || (treadle && !fits(height)))
         return {};
-    return x > 0 && x < 1 && y > 0 && y < 1 && width > 0 && width < 0.3f ? Anchor { x, y, width, travel, height } : Anchor {};
+    const auto brass = value.getProperty("sprite", {}).toString() == "knob_brass.png";
+    return x > 0 && x < 1 && y > 0 && y < 1 && width > 0 && width < 0.3f
+        ? Anchor { x, y, width, travel, height, brass } : Anchor {};
 }
 
 PanelLayout readLayout(std::string_view assetId)
@@ -87,6 +91,9 @@ PanelLayout readLayout(std::string_view assetId)
                 continue;
             panel.indicator = readAnchor(item.getProperty("indicator", {}));
             panel.footswitch = readAnchor(item.getProperty("switch", {}));
+            const auto poweredPanel = item.getProperty("powered_panel", {}).toString();
+            if (poweredPanel.isNotEmpty())
+                panel.poweredPanel = hardwareImage(poweredPanel.replaceCharacter('.', '_').toRawUTF8());
             const auto controls = item.getProperty("controls", {});
             if (const auto* mountedControls = controls.getArray())
             {
@@ -95,7 +102,7 @@ PanelLayout readLayout(std::string_view assetId)
                     const auto parameter = control.getProperty("parameter", {}).toString();
                     const auto found = std::find_if(parameters.begin(), parameters.end(),
                         [&parameter](const Parameter& entry) { return parameter == entry.id; });
-                    if (found != parameters.end() && !found->toggle)
+                    if (found != parameters.end() && (!found->toggle || control.getProperty("type", {}).toString() == "toggle"))
                     {
                         auto& target = panel.controls[static_cast<std::size_t>(found - parameters.begin())];
                         target = readAnchor(control);
@@ -112,17 +119,27 @@ PanelLayout readLayout(std::string_view assetId)
 class PhysicalSwitch final : public juce::Button
 {
 public:
-    PhysicalSwitch() : Button("Effect footswitch")
+    PhysicalSwitch(String label, String tooltip, bool isLever = false)
+        : Button(label), lever(isLever)
     {
         setClickingTogglesState(true);
+        setWantsKeyboardFocus(true);
         setMouseCursor(juce::MouseCursor::PointingHandCursor);
-        setTitle("Enable or bypass selected effect");
-        setTooltip("Click the footswitch to enable or bypass this effect");
+        setTitle(label);
+        setTooltip(tooltip);
+        if (lever)
+        {
+            off = hardwareImage("amp_toggle_off_png");
+            on = hardwareImage("amp_toggle_on_png");
+        }
     }
 
     void paintButton(Graphics& graphics, bool hovered, bool down) override
     {
         const auto area = getLocalBounds().toFloat().reduced(1.5f);
+        if (lever)
+            graphics.drawImage(getToggleState() ? on : off, getLocalBounds().toFloat().reduced(4),
+                               juce::RectanglePlacement::stretchToFit);
         if (down)
         {
             graphics.setColour(juce::Colours::black.withAlpha(0.18f));
@@ -134,6 +151,9 @@ public:
             graphics.drawEllipse(area, 1.0f);
         }
     }
+private:
+    bool lever;
+    juce::Image off, on;
 };
 
 class NumericField final : public juce::Component
@@ -154,7 +174,6 @@ public:
         value.setEditable(true);
         value.setWantsKeyboardFocus(true);
         value.setColour(juce::Label::backgroundColourId, background);
-        value.setColour(juce::Label::outlineColourId, border);
         value.setColour(juce::Label::textColourId, foreground);
         value.onTextChange = [this]
         {
@@ -202,6 +221,15 @@ using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
 
 class HardwareStage::DeviceView final : public juce::Component
 {
+    struct VoicingToggle
+    {
+        VoicingToggle(Param id, const char* label, const char* tooltip) : param(id), button(label, tooltip, true) {}
+
+        Param param;
+        PhysicalSwitch button;
+        std::unique_ptr<juce::ParameterAttachment> attachment;
+    };
+
 public:
     DeviceView(HardwareStage& parent, Slot slot)
         : processor(parent.processor), deviceSlot(slot), name(slotTitle(slot)), description(studioDevice(slot).stageDescription),
@@ -234,10 +262,29 @@ public:
             assetStatus.setMinimumHorizontalScale(0.8f);
             addAndMakeVisible(assetStatus);
         }
-        if (layout.footswitch.valid())
+        if (isAmp)
+        {
+            addChildComponent(ampPower);
+            powerLink = std::make_unique<ButtonAttachment>(processor.automation(), switchId, ampPower);
+            for (auto& toggle : voicingToggles)
+            {
+                addChildComponent(toggle.button);
+                auto& parameter = *processor.automation().getParameter(Processor::parameterId(slot, toggle.param));
+                toggle.attachment = std::make_unique<juce::ParameterAttachment>(parameter, [&toggle](float value)
+                {
+                    toggle.button.setToggleState(value >= 0.5f, juce::dontSendNotification);
+                });
+                toggle.button.onClick = [&toggle]
+                {
+                    toggle.attachment->setValueAsCompleteGesture(toggle.button.getToggleState() ? 1.0f : 0.0f);
+                };
+                toggle.attachment->sendInitialUpdate();
+            }
+        }
+        else if (layout.footswitch.valid())
         {
             addChildComponent(footswitch);
-            footswitchLink = std::make_unique<ButtonAttachment>(processor.automation(), switchId, footswitch);
+            powerLink = std::make_unique<ButtonAttachment>(processor.automation(), switchId, footswitch);
         }
         if (const auto delayTiming = delayTimingFor(effectOf(slot)))
         {
@@ -268,18 +315,29 @@ public:
         if (isAmp)
             for (const auto param : { Param::namInput, Param::namOutput })
                 addNumeric(param);
-        for (auto i = index(controls.first); i <= index(controls.last); ++i)
+        const auto addControl = [&](Param param)
         {
+            const auto i = index(param);
             auto control = std::make_unique<StudioControl>(parameters[i], layout.controls[i].style());
-            const auto id = Processor::parameterId(slot, static_cast<Param>(i));
+            const auto id = Processor::parameterId(slot, param);
             addChildComponent(control->title);
             addChildComponent(control->slider);
             control->attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
                 processor.automation(), id, control->slider);
             mountedControls[i] = std::move(control);
-            addNumeric(static_cast<Param>(i));
-            ++controlCount;
-        }
+            addNumeric(param);
+        };
+        for (auto i = index(controls.first); i <= index(controls.last); ++i)
+            addControl(static_cast<Param>(i));
+        if (isAmp)
+            for (const auto& [param, model] : ampModelControls)
+            {
+                if (voicingToggleFor(param) != nullptr)
+                    addNumeric(param);
+                else
+                    addControl(param);
+            }
+        controlCount = static_cast<int>(index(controls.last) - index(controls.first) + 1);
         refresh();
     }
 
@@ -296,7 +354,25 @@ public:
             timing->refresh();
         if (assetButton.isVisible())
         {
-            const auto [message, custom] = processor.assetStatus(deviceSlot);
+            if (effectOf(deviceSlot) == Effect::amp)
+            {
+                const auto model = processor.ampModel(deviceSlot);
+                if (model != shownAmp)
+                {
+                    shownAmp = model;
+                    const auto& device = studioDevice(deviceSlot, model);
+                    name = slotTitle(deviceSlot, model);
+                    setTitle(name + " " + device.stageDescription);
+                    layout = readLayout(device.assetId);
+                    assembled = hardwareImage((String(device.assetId) + "_png").toRawUTF8());
+                    panelArt = hardwareImage((String(device.assetId) + "_panel_png").toRawUTF8());
+                    resized();
+                    repaint();
+                }
+            }
+            auto [message, custom] = processor.assetStatus(deviceSlot);
+            if (message.startsWith("Circuit model"))
+                message = name + String::fromUTF8(" · ") + message;
             if (assetStatus.getText() != message)
             {
                 assetStatus.setText(message, juce::dontSendNotification);
@@ -352,12 +428,8 @@ public:
         drawText(graphics, name, title, 19.0f, foreground, juce::Justification::centredLeft, true);
 
         const auto stageBounds = stage.toFloat();
-        const auto glow = juce::Point<float>(stageBounds.getCentreX(), stageBounds.getY() + stageBounds.getHeight() * 0.44f);
-        graphics.setGradientFill(juce::ColourGradient(stageGlow, glow, recessed, stageBounds.getTopLeft(), true));
-        graphics.fillRoundedRectangle(stageBounds, 6);
-        graphics.setColour(border.withAlpha(0.68f));
-        graphics.drawRoundedRectangle(stageBounds.reduced(0.5f), 6, 1);
-        const auto& art = physical() ? panelArt : assembled;
+        drawHardwareBackdrop(graphics, stageBounds);
+        const auto& art = displayedArt();
         if (art.isValid())
         {
             graphics.setOpacity(active ? 1.0f : 0.62f);
@@ -405,7 +477,7 @@ public:
             response->setBounds(plotBounds.withSizeKeepingCentre(plotBounds.getWidth(), std::min(226, plotBounds.getHeight())));
         }
 
-        const auto& art = physical() ? panelArt : assembled;
+        const auto& art = displayedArt();
         const auto insetX = static_cast<float>(std::clamp(stage.getWidth() / 80, 3, 16));
         const auto insetY = static_cast<float>(std::clamp(stage.getHeight() / 65, 2, 8));
         imageBounds = hardwareBounds.toFloat().reduced(insetX, 0.0f).withTrimmedTop(insetY);
@@ -416,11 +488,21 @@ public:
             imageBounds = dimensions.transformedBy(fit.getTransformToFit(dimensions, imageBounds));
         }
 
-        footswitch.setVisible(physical() && layout.footswitch.valid());
-        if (footswitch.isVisible())
-            footswitch.setBounds(layout.footswitch.bounds(imageBounds).toNearestInt().expanded(4));
+        const auto placeSwitch = [&](PhysicalSwitch& control, Anchor anchor, bool visible)
+        {
+            control.setVisible(visible && anchor.valid());
+            if (control.isVisible())
+                control.setBounds(anchor.bounds(imageBounds).toNearestInt().expanded(4));
+        };
+        placeSwitch(footswitch, layout.footswitch, physical());
+        placeSwitch(ampPower, layout.controls[index(Param::ampOn)], panelArt.isValid());
+        for (auto& toggle : voicingToggles)
+            placeSwitch(toggle.button, layout.controls[index(toggle.param)], physical());
 
-        const auto visibleControls = usingCapture ? 2 : controlCount;
+        const auto isAmp = effectOf(deviceSlot) == Effect::amp;
+        const auto extraCount = isAmp ? std::ranges::count_if(ampModelControls,
+            [this](const auto& binding) { return binding.second == shownAmp; }) : 0;
+        const auto visibleControls = usingCapture ? 2 : controlCount + static_cast<int>(extraCount);
         const auto width = std::min(104, shelf.getWidth() / visibleControls);
         shelf = shelf.withSizeKeepingCentre(width * visibleControls, shelf.getHeight());
         for (const auto param : { Param::namInput, Param::namOutput })
@@ -433,14 +515,24 @@ public:
         for (std::size_t i = 0; i < mountedControls.size(); ++i)
         {
             auto& control = mountedControls[i];
-            if (control == nullptr)
+            const auto* toggle = voicingToggleFor(static_cast<Param>(i));
+            if (numeric[i] == nullptr || (control == nullptr && toggle == nullptr))
                 continue;
             const auto anchor = layout.controls[i];
-            const auto mounted = physical() && anchor.valid();
-            control->show(mounted);
-            if (mounted)
-                control->mount(anchor.bounds(imageBounds).toNearestInt(), active);
-            const auto showField = !usingCapture && (precision || !mounted);
+            const auto relevant = !isAmp || i < index(Param::ampDepth)
+                || std::ranges::any_of(ampModelControls, [i, this](const auto& binding)
+                   { return index(binding.first) == i && binding.second == shownAmp; });
+            const auto mounted = toggle != nullptr ? toggle->button.isVisible() : relevant && physical() && anchor.valid();
+            if (control != nullptr)
+            {
+                control->show(mounted);
+                if (mounted)
+                {
+                    control->slider.getProperties().set("brassKnob", anchor.brass);
+                    control->mount(anchor.bounds(imageBounds).toNearestInt(), active);
+                }
+            }
+            const auto showField = relevant && !usingCapture && (precision || !mounted);
             numeric[i]->setVisible(showField);
             if (showField)
                 numeric[i]->setBounds(shelf.removeFromLeft(width));
@@ -448,25 +540,47 @@ public:
     }
 
 private:
+    const VoicingToggle* voicingToggleFor(Param param) const noexcept
+    {
+        const auto found = std::ranges::find(voicingToggles, param, &VoicingToggle::param);
+        return found == voicingToggles.end() ? nullptr : &*found;
+    }
+
     Rectangle<int> contentBounds() const noexcept { return getLocalBounds().reduced(7, 6); }
     bool isCompact() const noexcept { return getHeight() < 300; }
     int headerHeight() const noexcept { return isCompact() ? 34 : 38; }
     bool physical() const noexcept { return !usingCapture && layout.mounted && panelArt.isValid(); }
+    const juce::Image& displayedArt() const noexcept
+    {
+        if (active && layout.poweredPanel.isValid())
+            return layout.poweredPanel;
+        return panelArt.isValid() && (physical() || effectOf(deviceSlot) == Effect::amp) ? panelArt : assembled;
+    }
 
     Processor& processor;
     Slot deviceSlot;
+    AmpModel shownAmp = AmpModel::vesper;
     String name, description;
     PanelLayout layout;
     juce::Image assembled, panelArt;
     juce::TextButton enable { "Enabled" };
     juce::TextButton assetButton;
     juce::Label assetStatus;
-    PhysicalSwitch footswitch;
+    PhysicalSwitch footswitch { "Effect footswitch", "Enable or bypass this effect" };
+    PhysicalSwitch ampPower { "Amp Power", "Switch this amplifier on or off", true };
+    std::array<VoicingToggle, 6> voicingToggles {{
+        { Param::ampBright, "Bright", "Switch the Sterling Bright circuit on or off" },
+        { Param::ampTight, "Tight", "Reduce low frequencies before the Ironwake gain stages" },
+        { Param::ampChime, "Chime", "Lift high frequencies before the Crownline gain stage" },
+        { Param::ampBoost, "Boost", "Increase drive after the Rookwell channel blend" },
+        { Param::ampLead, "Lead", "Add preamp gain and tighten the bass on Northwick" },
+        { Param::ampCascade, "Cascade", "Engage an additional preamp saturation stage on Loxley" }
+    }};
     std::unique_ptr<DelayTimingControls> timing;
     std::unique_ptr<EqResponse> response;
     std::array<std::unique_ptr<StudioControl>, parameterCount> mountedControls;
     std::array<std::unique_ptr<NumericField>, parameterCount> numeric;
-    std::unique_ptr<ButtonAttachment> enableLink, footswitchLink;
+    std::unique_ptr<ButtonAttachment> enableLink, powerLink;
     Rectangle<int> stage;
     Rectangle<float> imageBounds;
     int controlCount = 0;

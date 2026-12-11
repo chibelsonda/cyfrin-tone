@@ -34,10 +34,29 @@ void GearTile::setInstalled(bool inChain)
     }
 }
 
+void GearTile::setAmpModel(AmpModel model)
+{
+    const auto& device = studioDevice(deviceSlot, model);
+    if (assetId == device.assetId)
+        return;
+    assetId = device.assetId;
+    description = device.gearDescription;
+    setName(slotTitle(deviceSlot, model));
+    image = {};
+    refreshDescription();
+    repaint();
+}
+
+void GearTile::setAmpCatalogTile()
+{
+    ampCatalogTile = true;
+    refreshDescription();
+}
+
 void GearTile::refreshDescription()
 {
     setTitle(installed ? "Show " + getName() + (active ? " (enabled)" : " (bypassed)")
-                       : "Add " + getName() + " to the signal chain");
+                       : ampCatalogTile ? "Select " + getName() : "Add " + getName() + " to the signal chain");
     setTooltip(style == Style::chain ? getTitle() + ". Drag to reorder. Right-click or Shift+F10 for actions."
                                      : getTitle());
 }
@@ -75,16 +94,29 @@ void GearTile::paintButton(Graphics& graphics, bool hovered, bool pressed)
         const auto sidebar = style == Style::browser && effectOf(deviceSlot) != Effect::cabinet;
         image = hardwareImage((String(assetId) + (sidebar ? "_thumb_png" : "_png")).toRawUTF8());
     }
-    const auto outer = getLocalBounds().toFloat().reduced(0.5f);
+    const auto outer = getLocalBounds().toFloat();
     const auto selected = getToggleState();
     const auto focused = hasKeyboardFocus(true);
-    graphics.setColour(pressed ? amberDark.brighter(0.11f) : selected ? amberDark : hovered ? raised : recessed);
-    graphics.fillRoundedRectangle(outer, 6.0f);
-    graphics.setColour(focused || selected ? accent.withAlpha(focused ? 1.0f : 0.75f) : border);
-    graphics.drawRoundedRectangle(outer, 6.0f, 1.0f);
+    const auto browser = style == Style::browser;
+    if (pressed || selected || hovered || !browser)
+    {
+        if (selected)
+        {
+            const auto highlight = pressed ? amberDark.brighter(0.15f) : amberDark.brighter(0.06f);
+            graphics.setGradientFill(juce::ColourGradient(highlight, outer.getTopLeft(), amberDark, outer.getBottomLeft(), false));
+        }
+        else
+            graphics.setColour(pressed || hovered ? raised : recessed);
+        graphics.fillRoundedRectangle(outer, controlRadius);
+    }
+    if (focused || selected)
+        drawOutline(graphics, outer, controlRadius, accent.withAlpha(focused ? 1.0f : 0.7f),
+                    focused ? focusThickness : dividerThickness);
+    else if (browser && !hovered && !pressed)
+        drawDivider(graphics, outer.getX() + 8.0f, outer.getRight() - 8.0f, outer.getBottom() - dividerThickness);
 
     auto area = getLocalBounds().reduced(getWidth() < 66 ? 3 : 8, 6);
-    if (style == Style::browser)
+    if (browser)
     {
         auto preview = area.removeFromLeft(std::clamp(area.getWidth() * 46 / 100, 46, 104));
         drawPreview(graphics, preview);
@@ -122,7 +154,7 @@ void GearTile::drawStatus(Graphics& graphics, Rectangle<int> area) const
 {
     if (!installed)
     {
-        drawText(graphics, "+ Add to chain", area, 11, accent);
+        drawText(graphics, ampCatalogTile ? "Select model" : "+ Add to chain", area, 11, accent);
         return;
     }
     const auto dot = area.removeFromLeft(10).withSizeKeepingCentre(5, 5);

@@ -3,6 +3,8 @@
 #include "core/parameters/Preset.h"
 #include "ui/theme/StudioTheme.h"
 
+#include <algorithm>
+
 namespace cyfrin::ui
 {
 namespace
@@ -18,18 +20,15 @@ public:
 
     void paintButton(Graphics& graphics, bool hovered, bool down) override
     {
-        auto bounds = getLocalBounds().toFloat().reduced(0.5f);
+        const auto bounds = getLocalBounds().toFloat();
         const auto selected = getToggleState();
         if (selected || hovered || down)
         {
             graphics.setColour(selected ? amberDark : raised);
-            graphics.fillRoundedRectangle(bounds, 5.0f);
+            graphics.fillRoundedRectangle(bounds, controlRadius);
         }
-        if (selected || hasKeyboardFocus(true))
-        {
-            graphics.setColour(hasKeyboardFocus(true) ? accent : copperEdge);
-            graphics.drawRoundedRectangle(bounds, 5.0f, 1.0f);
-        }
+        if (hasKeyboardFocus(true))
+            drawOutline(graphics, bounds, controlRadius, accent, focusThickness);
         if (selected)
         {
             graphics.setColour(accent);
@@ -61,8 +60,18 @@ PresetLibrary::PresetLibrary()
     search.setTextToShowWhenEmpty("Search presets", muted);
     search.setFont(font(13.0f));
     search.setIndents(9, 6);
-    search.onTextChange = [this] { resized(); repaint(); };
+    search.onTextChange = [this]
+    {
+        scroller.setViewPosition(0, 0);
+        resized();
+        repaint();
+    };
     addAndMakeVisible(search);
+
+    scroller.setViewedComponent(&list, false);
+    scroller.setScrollBarsShown(true, false);
+    scroller.setScrollBarThickness(6);
+    addAndMakeVisible(scroller);
 
     const auto presets = studioPresets();
     for (std::size_t i = 0; i < presets.size(); ++i)
@@ -73,7 +82,7 @@ PresetLibrary::PresetLibrary()
             if (onSelect)
                 onSelect(static_cast<int>(i + 1));
         };
-        addAndMakeVisible(*row);
+        list.addAndMakeVisible(*row);
         rows.push_back(std::move(row));
     }
 }
@@ -82,6 +91,23 @@ void PresetLibrary::setCurrent(const String& name)
 {
     for (auto& row : rows)
         row->setToggleState(row->getName() == name, juce::dontSendNotification);
+    revealCurrent();
+}
+
+void PresetLibrary::revealCurrent()
+{
+    for (const auto& row : rows)
+    {
+        if (!row->isVisible() || !row->getToggleState())
+            continue;
+        const auto top = scroller.getViewPositionY();
+        const auto height = scroller.getViewHeight();
+        if (row->getY() < top)
+            scroller.setViewPosition(0, row->getY());
+        else if (row->getBottom() > top + height)
+            scroller.setViewPosition(0, row->getBottom() - height);
+        break;
+    }
 }
 
 void PresetLibrary::paint(Graphics& graphics)
@@ -90,8 +116,7 @@ void PresetLibrary::paint(Graphics& graphics)
     auto body = getLocalBounds().reduced(12, 8);
     drawText(graphics, "Presets", body.removeFromTop(30), 19, foreground,
              juce::Justification::centredLeft, true);
-    graphics.setColour(border);
-    graphics.fillRect(1, search.getY() - 7, getWidth() - 2, 1);
+    drawDivider(graphics, 9.0f, static_cast<float>(getWidth()) - 9.0f, static_cast<float>(search.getY()) - 7.0f);
     body.setY(search.getBottom() + 12);
     const auto label = emptyResult ? "No matching presets" : "Factory presets";
     drawText(graphics, label, body.removeFromTop(18), 12.0f, secondary,
@@ -110,7 +135,8 @@ void PresetLibrary::resized()
     body.removeFromTop(34);
     const auto query = search.getText().trim();
     const auto presets = studioPresets();
-    emptyResult = true;
+    constexpr auto rowHeight = 36;
+    int contentsHeight = 0;
     for (std::size_t i = 0; i < rows.size(); ++i)
     {
         const auto matches = query.isEmpty() || String(presets[i].name).containsIgnoreCase(query)
@@ -118,9 +144,16 @@ void PresetLibrary::resized()
         rows[i]->setVisible(matches);
         if (matches)
         {
-            rows[i]->setBounds(body.removeFromTop(36).reduced(0, 1));
-            emptyResult = false;
+            rows[i]->setTopLeftPosition(0, contentsHeight + 1);
+            contentsHeight += rowHeight;
         }
     }
+    emptyResult = contentsHeight == 0;
+    const auto width = std::max(0, body.getWidth() - (contentsHeight > body.getHeight() ? scroller.getScrollBarThickness() : 0));
+    scroller.setBounds(body);
+    list.setSize(width, contentsHeight);
+    for (const auto& row : rows)
+        row->setSize(width, rowHeight - 2);
+    revealCurrent();
 }
 } // namespace cyfrin::ui

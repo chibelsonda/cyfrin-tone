@@ -38,3 +38,15 @@ A DSP-only test on the Ryzen 9 9900X processed two enabled Stonefield instances 
 | 192 kHz | 128 frames | 0.509 ms | 0.534 ms | 0.667 ms |
 
 At 192 kHz with two maximum-length responses, 128 frames provided more processing headroom in this test. Native driver scheduling and the other effects in a rig will affect the usable buffer size.
+
+The Harbor Clean preset at 48 kHz processed 12,000 stereo blocks per run. The 64-frame run measured 126.4 µs at p99 against a 1,333.3 µs block deadline. The 256-frame run measured 404.0 µs at p99 against a 5,333.3 µs deadline. Both runs had zero blocks over the deadline on the Linux test machine.
+
+The Sterling Clean preset ran 12,000 stereo blocks at 48 kHz for each buffer size. The 64-frame run measured 142.3 µs at p99 against a 1,333.3 µs deadline. The 256-frame run measured 461.1 µs against a 5,333.3 µs deadline. Neither run exceeded its block deadline.
+
+The Fieldnote Breakup preset processed 12,000 stereo blocks at 48 kHz for each buffer size. The 64-frame run measured 129.3 µs at p99 against a 1,333.3 µs deadline. The 256-frame run measured 410.7 µs at p99 against a 5,333.3 µs deadline. Both runs had zero blocks over the deadline.
+
+The Crownline Chime preset processed 12,000 stereo blocks at 48 kHz for each buffer size. The 64-frame run measured 141.3 µs at p99 against a 1,333.3 µs deadline. The 256-frame run measured 486.1 µs at p99 against a 5,333.3 µs deadline. Both runs had zero blocks over the deadline.
+
+The Rookwell Crunch preset processed 12,000 stereo blocks at 48 kHz for each buffer size. The 64-frame run measured 143.7 µs at p99 against a 1,333.3 µs deadline. The 256-frame run measured 461.3 µs at p99 against a 5,333.3 µs deadline. Both runs had zero blocks over the deadline.
+
+The Northwick Rock preset processed 12,000 stereo blocks at 48 kHz for each buffer size. The 64-frame run measured 156.9 µs at p99 against a 1,333.3 µs deadline. The 256-frame run measured 500.9 µs at p99 against a 5,333.3 µs deadline. Both runs had zero blocks over the deadline.
