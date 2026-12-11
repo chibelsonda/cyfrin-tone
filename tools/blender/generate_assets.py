@@ -154,16 +154,66 @@ def ring(name, position, radius, thickness, surface):
     return obj
 
 
-def port(name, x, y, z, steel, rubber, side=None):
+def port(name, x, y, z, steel, rubber, axis=(0, -1, 0)):
     lug = cylinder(name + " hex nut", (x, y, z), 0.158, 0.100, steel, 6)
     insert = cylinder(name + " insulator", (x, y - 0.060, z), 0.108, 0.041, rubber)
     lip = ring(name + " contact lip", (x, y - 0.086, z), 0.071, 0.014, steel)
     bore = cylinder(name + " socket opening", (x, y - 0.086, z), 0.060, 0.003, rubber)
-    if side is not None:
+    center = Vector((x, y, z))
+    direction = Vector(axis)
+    if axis != (0, -1, 0):
+        orientation = direction.to_track_quat("Z", "Y").to_euler()
         for part in (lug, insert, lip, bore):
             offset = y - part.location.y
-            part.location = (x + side * offset, y, z)
-            part.rotation_euler = (0, side * math.pi / 2, 0)
+            part.location = center + direction * offset
+            part.rotation_euler = orientation
+    return center + direction * 0.099
+
+
+def cable_part(name, position, axis, radius, depth, surface):
+    part = cylinder(name, position, radius, depth, surface, front=False)
+    part.rotation_euler = axis.to_track_quat("Z", "Y").to_euler()
+    return part
+
+
+def audio_cable(name, socket, axis, exit_direction, bends, scale, steel, rubber, jacket):
+    axis = Vector(axis).normalized()
+    direction = Vector(exit_direction).normalized()
+    socket = Vector(socket)
+    shell = socket + axis * (0.18 * scale)
+    cable_part(f"{name} · plug collar", socket + axis * (0.043 * scale), axis,
+               0.109 * scale, 0.094 * scale, steel)
+    cable_part(f"{name} · plug shell", shell, axis, 0.144 * scale, 0.208 * scale, rubber)
+    cable_part(f"{name} · shell cap", shell + axis * (0.094 * scale), axis,
+               0.137 * scale, 0.029 * scale, steel)
+
+    # The plug and boot support the jacket before it starts to bend.
+    boot = shell + direction * (0.19 * scale)
+    cable_part(f"{name} · strain relief", boot, direction, 0.072 * scale, 0.153 * scale, rubber)
+    for index, radius in enumerate((0.085, 0.078, 0.072)):
+        cable_part(f"{name} · boot rib", boot + direction * ((index - 1) * 0.049 * scale),
+                   direction, radius * scale, 0.021 * scale, rubber)
+    tip = boot + direction * (0.068 * scale)
+
+    curve = bpy.data.curves.new(f"{name} · jacket", "CURVE")
+    curve.dimensions = "3D"
+    curve.resolution_u = 24
+    curve.bevel_depth = 0.036 * scale
+    curve.bevel_resolution = 5
+    curve.materials.append(jacket)
+    spline = curve.splines.new("BEZIER")
+    points = [tip, tip + direction * (0.19 * scale), *(Vector(bend) for bend in bends)]
+    spline.bezier_points.add(len(points) - 1)
+    for point, position in zip(spline.bezier_points, points):
+        point.co = position
+        point.handle_left_type = point.handle_right_type = "AUTO"
+    lead = bpy.data.objects.new(curve.name, curve)
+    bpy.context.collection.objects.link(lead)
+
+
+def cable_jacket():
+    return material("Graphite instrument cable jacket", (0.049, 0.041, 0.039), 0.0, 0.35, 89, 0.14,
+                    distance=0.008)
 
 
 def control_mount(label, parameter, x, z, face, radius, style):
@@ -216,8 +266,17 @@ def amplifier(title, subtitle, surface, black, steel, gold, cream, cloth, rubber
     lettering(title, (0, -1.027, 2.065), 0.29, cream)
     lettering(subtitle, (0, -1.027, 1.905), 0.091, cream)
     lettering("CYFRIN", (-3.14, -0.987, 1.14), 0.099, cream)
-    port("Instrument input", -3.16, -1.006, 0.78, steel, rubber)
+    instrument = port("Instrument input", -3.16, -1.006, 0.78, steel, rubber)
     lettering("INPUT", (-3.16, -0.989, 0.53), 0.083, cream)
+    jacket = cable_jacket()
+    audio_cable("Instrument input cable", instrument, (0, -1, 0), (-0.93, 0, -0.37),
+                [(-3.78, -1.33, 0.45), (-4.08, -1.40, 0.05), (-4.14, -1.39, -0.56)],
+                1.25, steel, rubber, jacket)
+    # The speaker jack faces back. Only the hanging lead appears on the front view.
+    speaker = port("Rear speaker output", 3.74, 0.931, 0.69, steel, rubber, axis=(0, 1, 0))
+    audio_cable("Speaker lead", speaker, (0, 1, 0), (0.67, 0, -0.74),
+                [(4.13, 1.31, 0.23), (4.26, 1.07, -0.06), (4.32, 0.92, -0.55)],
+                1.32, steel, rubber, jacket)
     lens = material("Amber glass", (0.20, 0.049, 0.012), 0.12, 0.21)
     ring("Power jewel holder", (3.27, -1.022, 0.91), 0.134, 0.032, gold)
     cylinder("Power jewel", (3.27, -1.028, 0.91), 0.101, 0.076, lens)
@@ -262,8 +321,18 @@ def pedal(asset_id, title, subtitle, surface, black, steel, gold, cream, cloth, 
     for x in (-width / 2 + 0.23, width / 2 - 0.23):
         for z in (0.52, 4.32):
             screw((x, -0.504, z), steel, black, x + z)
-    port("Output jack", -width / 2 - 0.02, 0.035, 3.42, steel, rubber, side=-1)
-    port("Input jack", width / 2 + 0.02, 0.035, 3.42, steel, rubber, side=1)
+    output = port("Output jack", -width / 2 - 0.02, 0.035, 3.42, steel, rubber, axis=(-1, 0, 0))
+    instrument = port("Input jack", width / 2 + 0.02, 0.035, 3.42, steel, rubber, axis=(1, 0, 0))
+    if asset_id == "drive":
+        jacket = cable_jacket()
+        audio_cable("Output patch cable", output, (-1, 0, 0), (-0.28, 0, -0.96),
+                    [(-2.22, -0.06, 2.61), (-2.71, -0.13, 1.82), (-2.81, -0.26, 1.04),
+                     (-2.62, -0.47, 0.27), (-2.51, -0.64, -0.33)],
+                    1.38, steel, rubber, jacket)
+        audio_cable("Input patch cable", instrument, (1, 0, 0), (0.45, 0, -0.89),
+                    [(2.38, -0.03, 2.58), (2.84, -0.19, 1.79), (2.99, -0.32, 0.70),
+                     (3.03, -0.38, -0.31)],
+                    1.38, steel, rubber, jacket)
     lettering("OUT", (-width / 2 + 0.29, -0.499, 3.54), 0.071, cream)
     lettering("IN", (width / 2 - 0.27, -0.499, 3.54), 0.071, cream)
     cylinder("Barrel jack nut", (0.58, -0.02, top), 0.142, 0.11, black, 48, front=False)
@@ -361,7 +430,7 @@ def render(asset_id, configuration, output, sources, resolution, samples, device
         camera_spot = (0, -12, 0)
     elif kind == "pedal":
         height = int(resolution * 0.83)
-        width = int(height * 0.74)
+        width = int(height * (1.22 if asset_id == "drive" else 0.74))
         aim = (0, -0.06, 2.42)
         camera_spot = (0, -14, 2.42)
     else:
@@ -374,7 +443,8 @@ def render(asset_id, configuration, output, sources, resolution, samples, device
     camera = bpy.context.object
     camera.rotation_euler = (Vector(aim) - camera.location).to_track_quat("-Z", "Y").to_euler()
     camera.data.type = "ORTHO"
-    camera.data.ortho_scale = widths[kind]
+    # Ember's landscape frame adds room beside the jacks at the same vertical scale.
+    camera.data.ortho_scale = widths[kind] * (width / height if asset_id == "drive" else 1.0)
     scene.camera = camera
     area("Broad key", (-4.8, -5.4, 7.0), aim, 1460, 4.1, (1, 0.86, 0.71))
     area("Cool fill", (3.8, -3.3, 3.1), aim, 440, 4.8, (0.72, 0.82, 1))

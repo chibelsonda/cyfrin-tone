@@ -65,6 +65,7 @@ private:
         unsigned request = 0;
         bool active = false;
     };
+    static constexpr auto factoryCabinetStatus = "Foundry 4×12 · Factory IR";
     void loadAsset(AssetKind kind, juce::File file, bool restoring);
     void updateAsset(AssetKind kind, const juce::File& source, unsigned request, bool restoring);
 
@@ -77,7 +78,7 @@ private:
 
     mutable std::mutex assets;
     double rate = 0;
-    AssetState cabinetAsset { {}, "Foundry 4×12 · Factory IR" };
+    AssetState cabinetAsset { {}, juce::String::fromUTF8(factoryCabinetStatus) };
     AssetState modelAsset { {}, "Vesper 50 · Circuit model" };
     juce::String name { "Vesper Lead" };
     juce::ThreadPool assetWorker { 1 };

@@ -3,6 +3,7 @@
 #include <juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h>
 
 #include "Editor.h"
+#include "ui/StudioTheme.h"
 
 namespace cyfrin
 {
@@ -25,7 +26,7 @@ public:
             graphics.fillRoundedRectangle(bounds.reduced(2.0f), 3.0f);
         }
 
-        graphics.setColour(juce::Colour(0xffd3d6d9));
+        graphics.setColour(ui::foreground);
         graphics.drawRect(bounds.withSizeKeepingCentre(10.0f, 10.0f), 1.2f);
     }
 };
@@ -33,6 +34,12 @@ public:
 class WindowLook final : public juce::LookAndFeel_V4
 {
 public:
+    WindowLook()
+        : LookAndFeel_V4(ColourScheme(ui::background, ui::panel, ui::raised, ui::border, ui::foreground,
+                                      ui::accent, ui::foreground, ui::amberDark, ui::foreground))
+    {
+    }
+
     juce::Button* createDocumentWindowButton(int buttonType) override
     {
         if (buttonType == juce::DocumentWindow::maximiseButton)
@@ -45,7 +52,7 @@ class StandaloneWindow final : public juce::StandaloneFilterWindow
 {
 public:
     StandaloneWindow(const juce::String& title, std::unique_ptr<juce::StandalonePluginHolder> holder)
-        : StandaloneFilterWindow(title, juce::Colour(0xff101113), std::move(holder))
+        : StandaloneFilterWindow(title, ui::background, std::move(holder))
     {
         setLookAndFeel(&look);
         setTitleBarButtonsRequired(minimiseButton | maximiseButton | closeButton, false);

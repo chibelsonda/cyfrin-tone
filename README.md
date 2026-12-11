@@ -1,8 +1,10 @@
 # Cyfrin Tone
 
-Cyfrin Tone is a native guitar effects studio. The current app puts **Ember**, a tube-style distortion pedal, and **Vesper 50**, a boutique valve amplifier, together on one screen. Turn the hardware knobs directly, click Ember's footswitch, or open **Parameters** to enter precise values while keeping the hardware controls active.
+Cyfrin Tone is a native guitar effects studio with a searchable preset library, a hardware workspace and a signal chain. Select **Ember**, a tube-style distortion pedal, or **Vesper 50**, a boutique valve amplifier, from Gear or the signal chain. Turn the hardware knobs directly, click Ember's footswitch, or open **Parameters** to enter precise values while keeping the hardware controls active.
 
 Choose Vesper Lead, Vesper Clean or Ember Crunch to get started. The bottom panel shows live input and output levels and provides gain controls and output protection. Use **Options → Audio/MIDI Settings** in the standalone app to choose your audio interface. A DAW handles audio devices in plug-in mode.
+
+The cabinet panel below the selected device shows the active impulse response and provides cabinet bypass and low and high cut controls.
 
 ## Build
 

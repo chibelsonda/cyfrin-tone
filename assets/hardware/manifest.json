@@ -198,7 +198,7 @@
     {
       "id": "drive",
       "image": "drive.png",
-      "width": 884,
+      "width": 1457,
       "height": 1195,
       "title": "EMBER",
       "category": "pedal",
@@ -209,9 +209,9 @@
           "label": "GAIN",
           "type": "rotary",
           "sprite": "knob.png",
-          "x": 0.25446,
+          "x": 0.35102,
           "y": 0.4082,
-          "diameter": 0.16794
+          "diameter": 0.1019
         },
         {
           "parameter": "drive_tone",
@@ -220,28 +220,28 @@
           "sprite": "knob.png",
           "x": 0.5,
           "y": 0.4082,
-          "diameter": 0.16794
+          "diameter": 0.1019
         },
         {
           "parameter": "drive_level",
           "label": "LEVEL",
           "type": "rotary",
           "sprite": "knob.png",
-          "x": 0.74554,
+          "x": 0.64898,
           "y": 0.4082,
-          "diameter": 0.16794
+          "diameter": 0.1019
         }
       ],
       "switch": {
         "parameter": "drive_on",
         "x": 0.5,
         "y": 0.80273,
-        "diameter": 0.15049
+        "diameter": 0.09131
       },
       "indicator": {
         "x": 0.5,
         "y": 0.70605,
-        "diameter": 0.02719
+        "diameter": 0.0165
       }
     },
     {

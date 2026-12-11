@@ -2,14 +2,14 @@
 
 ## Current studio
 
-The focused editor displays Ember distortion and Vesper 50 simultaneously. The three studio presets use these devices and the amplifier's fixed cabinet voicing. Hardware and numeric controls edit the same DSP parameters. The monitor, device settings, program state, individual bypass and global bypass work through the shared audio processor.
+The editor places the selected device, cabinet and signal chain between the preset library and Gear browser. The full-width footer shows input and output levels. The three studio presets use Ember distortion, Vesper 50 and the Foundry cabinet. Hardware knobs, numeric controls and cabinet filters use the same parameter state for standalone and plug-in builds.
 
 | Area | State | Evidence or remaining gate |
 | --- | --- | --- |
 | Linux standalone, VST3 and LV2 | Built | GCC 13.3/JUCE 8.0.12 on Ubuntu 24.04 x64 |
 | Two-device studio | Tested | Inspected front-facing hardware and parameter screenshots. Dragging Ember gain changed 36 to 50 and dragging Vesper gain changed 45 to 59. The footswitch bypassed Ember. |
 | Shared real-time engine | Tested | 44.1/48/88.2/96 kHz, changing block sizes, latency-aligned bypass, finite stereo output and meters |
-| Standalone virtual I/O | Tested | Routed a mono test signal through the app at 48 kHz/128 frames with JACK dummy input and captured both outputs. The non-realtime JACK server reported xruns during the broader smoke session. |
+| Standalone virtual I/O | Tested | At 48 kHz, five minutes of playback with amp and pedal Gain sweeps across 128- and 256-frame buffers produced zero JACK xruns. A separate 60-second idle baseline at 128 frames recorded a single 128-frame gap. See [performance](PERFORMANCE.md). |
 | VST3 | Validated | Tracktion pluginval strictness level 5 passed on Linux. |
 | Physical audio and sound quality | Pending | USB interfaces, physical round-trip measurement and human listening |
 | Windows/macOS | Configured | Native builds, packages, signing and DAW tests require their corresponding environments |

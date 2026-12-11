@@ -96,12 +96,13 @@ void Processor::prepareToPlay(double sampleRate, int)
     {
         impulse = readImpulse(cabinetAsset.file, sampleRate);
         cabinetAsset.active = cabinetAsset.file != juce::File();
-        cabinetAsset.message = cabinetAsset.active ? cabinetAsset.file.getFileName() : "Foundry 4×12 · Factory IR";
+        cabinetAsset.message = cabinetAsset.active ? cabinetAsset.file.getFileName()
+                                                 : juce::String::fromUTF8(factoryCabinetStatus);
     }
     catch (const std::exception& error)
     {
         cabinetAsset.active = false;
-        cabinetAsset.message = "Factory IR active · " + juce::String(error.what());
+        cabinetAsset.message = juce::String::fromUTF8("Factory IR active · ") + juce::String(error.what());
     }
     try
     {
@@ -328,7 +329,8 @@ void Processor::loadAsset(AssetKind kind, juce::File file, bool restoring)
         request = ++asset.request;
         if (restoring)
             asset.file = file;
-        asset.message = kind == AssetKind::cabinet ? "Preparing cabinet IR…" : "Preparing neural capture…";
+        asset.message = juce::String::fromUTF8(kind == AssetKind::cabinet ? "Preparing cabinet IR…"
+                                                                          : "Preparing neural capture…");
     }
     assetWorker.addJob(std::function<void()>([this, kind, file = std::move(file), request, restoring]
     {
@@ -340,7 +342,7 @@ void Processor::updateAsset(AssetKind kind, const juce::File& source, unsigned r
 {
     const auto isCabinet = kind == AssetKind::cabinet;
     auto& asset = isCabinet ? cabinetAsset : modelAsset;
-    const auto fallback = isCabinet ? "Foundry 4×12 · Factory IR" : "Vesper 50 · Circuit model";
+    const auto fallback = juce::String::fromUTF8(isCabinet ? factoryCabinetStatus : "Vesper 50 · Circuit model");
     try
     {
         for (;;)
@@ -355,7 +357,7 @@ void Processor::updateAsset(AssetKind kind, const juce::File& source, unsigned r
             const auto targetRate = currentRate > 0 ? currentRate : 48000.0;
             std::unique_ptr<Cabinet> preparedCabinet;
             std::unique_ptr<NamModel> preparedModel;
-            auto title = source == juce::File() ? juce::String(fallback) : source.getFileName();
+            auto title = source == juce::File() ? fallback : source.getFileName();
             if (isCabinet)
                 preparedCabinet = Engine::prepareCabinet(targetRate, readImpulse(source, targetRate));
             else
@@ -398,7 +400,8 @@ void Processor::updateAsset(AssetKind kind, const juce::File& source, unsigned r
                     engine.publishModel(std::make_unique<NamModel>());
             }
         }
-        asset.message = (restoring ? juce::String(fallback) + " · " : juce::String("Import failed · "))
+        asset.message = (restoring ? fallback + juce::String::fromUTF8(" · ")
+                                   : juce::String::fromUTF8("Import failed · "))
                         + juce::String(error.what());
     }
 }

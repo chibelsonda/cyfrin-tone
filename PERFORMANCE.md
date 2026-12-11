@@ -9,3 +9,17 @@ build/core/cyfrin-render --bench singing-lead
 The initial run recorded approximately 74 µs p50, 81 µs p95 and 96 µs p99. The maximum was 259 µs. Zero blocks exceeded the 1,333 µs buffer deadline in that run. Re-run under representative workloads and audio driver settings to establish capacity and underrun behavior.
 
 Engine latency is 140 samples, or approximately 2.92 ms at 48 kHz. Hardware round-trip latency requires a physical loopback test. Host buffering, audio interface converters and driver settings contribute additional delay.
+
+## Standalone playback under control changes
+
+The Linux release standalone ran Vesper Lead at 48 kHz on JACK 1.9.21 with the dummy driver and non-realtime scheduling. The test fed a continuous harmonic signal into the guitar input and captured the two app outputs. The active runs covered 308 hardware Gain drags across Vesper 50 and Ember.
+
+| Workload | Frames per buffer | Duration | JACK xrun notifications | Skipped frames |
+| --- | ---: | ---: | ---: | ---: |
+| Idle controls | 128 | 60 s | 3 | 128 |
+| Amp and pedal Gain sweeps | 128 | 180 s | 0 | 0 |
+| Amp and pedal Gain sweeps | 256 | 120 s | 0 | 0 |
+
+All three idle-run notifications arrived in the same second, with one 128-frame gap in JACK's frame clock. The server reported the app and both test clients still pending on that cycle. None of the three runs contained a full buffer of near-silence in the captured audio, a nonfinite sample, or a full-scale sample. The active captures peaked at −10.03 dBFS and their per-second RMS varied by about 3.6 dB.
+
+In a separate DSP-only run, `build/desktop/cyfrin-render --bench vesper-lead 128` processed 12,000 blocks at 48 kHz. The p99 was 111 µs and the maximum was 197 µs against a 2,667 µs deadline. The virtual playback runs leave the cause of the idle xrun and physical interface stability open.

@@ -1,0 +1,132 @@
+#include "juce/ui/StudioTheme.h"
+
+#include <BinaryData.h>
+
+#include <algorithm>
+#include <cmath>
+
+namespace cyfrin::ui
+{
+juce::Font font(float height, bool bold)
+{
+    return juce::Font(juce::FontOptions(height, bold ? juce::Font::bold : juce::Font::plain));
+}
+
+void drawText(Graphics& graphics, String content, Rectangle<int> bounds, float size,
+              Colour colour, int justification, bool bold)
+{
+    graphics.setColour(colour);
+    graphics.setFont(font(size, bold));
+    graphics.drawFittedText(content, bounds, justification, 1);
+}
+
+juce::Image hardwareImage(const char* id)
+{
+    int size = 0;
+    const auto* data = BinaryData::getNamedResource(id, size);
+    if (data != nullptr)
+        return juce::ImageCache::getFromMemory(data, size);
+    return {};
+}
+
+void drawPanel(Graphics& graphics, Rectangle<int> bounds)
+{
+    graphics.setColour(panel);
+    graphics.fillRoundedRectangle(bounds.toFloat(), 8.0f);
+    graphics.setColour(border);
+    graphics.drawRoundedRectangle(bounds.toFloat().reduced(0.5f), 8.0f, 1.0f);
+}
+
+void drawChrome(Graphics& graphics, Rectangle<int> bounds)
+{
+    graphics.setGradientFill(juce::ColourGradient(raised, bounds.getTopLeft().toFloat(),
+                                                 panel, bounds.getBottomLeft().toFloat(), false));
+    graphics.fillRect(bounds);
+}
+
+StudioLook::StudioLook() : knob(hardwareImage("knob_png"))
+{
+    setColour(juce::TextButton::buttonColourId, raised);
+    setColour(juce::TextButton::buttonOnColourId, amberDark);
+    setColour(juce::TextButton::textColourOffId, foreground);
+    setColour(juce::TextButton::textColourOnId, accent);
+    setColour(juce::ComboBox::backgroundColourId, raised);
+    setColour(juce::ComboBox::outlineColourId, border);
+    setColour(juce::ComboBox::textColourId, foreground);
+    setColour(juce::ComboBox::arrowColourId, secondary);
+    setColour(juce::PopupMenu::backgroundColourId, panel);
+    setColour(juce::PopupMenu::textColourId, foreground);
+    setColour(juce::PopupMenu::highlightedBackgroundColourId, amberDark);
+    setColour(juce::PopupMenu::highlightedTextColourId, accent);
+    setColour(juce::TextEditor::backgroundColourId, background);
+    setColour(juce::TextEditor::textColourId, foreground);
+    setColour(juce::TextEditor::outlineColourId, border);
+    setColour(juce::TextEditor::focusedOutlineColourId, accent);
+    setColour(juce::Slider::textBoxTextColourId, foreground);
+    setColour(juce::Slider::textBoxBackgroundColourId, background);
+    setColour(juce::Slider::textBoxOutlineColourId, border);
+    setColour(juce::AlertWindow::backgroundColourId, panel);
+    setColour(juce::AlertWindow::textColourId, foreground);
+    setColour(juce::AlertWindow::outlineColourId, border);
+}
+
+void StudioLook::drawButtonBackground(Graphics& graphics, juce::Button& button, const Colour& colour,
+                          bool highlighted, bool down)
+{
+    const auto bounds = button.getLocalBounds().toFloat().reduced(0.5f);
+    const auto base = down ? colour.brighter(0.13f) : highlighted ? colour.brighter(0.08f) : colour;
+    graphics.setColour(base);
+    graphics.fillRoundedRectangle(bounds, 5.0f);
+    graphics.setColour(button.hasKeyboardFocus(true) ? accent : border);
+    graphics.drawRoundedRectangle(bounds, 5.0f, 1.0f);
+}
+
+juce::Font StudioLook::getTextButtonFont(juce::TextButton&, int) { return font(13, true); }
+
+void StudioLook::drawRotarySlider(Graphics& graphics, int x, int y, int width, int height, float position,
+                      float startAngle, float endAngle, juce::Slider& slider)
+{
+    const auto centre = Rectangle<float>(static_cast<float>(x), static_cast<float>(y),
+                                         static_cast<float>(width), static_cast<float>(height)).getCentre();
+    const auto mounted = static_cast<bool>(slider.getProperties()["mounted"]);
+    const auto radius = std::max(3.0f, juce::jmin(static_cast<float>(width), static_cast<float>(height))
+                                              * (mounted ? 0.49f : 0.46f));
+    const auto angle = juce::jmap(position, startAngle, endAngle);
+    const auto colour = slider.isEnabled() ? accent : muted;
+    const auto alpha = slider.isEnabled() ? 1.0f : 0.5f;
+
+    if (!mounted || slider.hasKeyboardFocus(true))
+    {
+        juce::Path track;
+        track.addCentredArc(centre.x, centre.y, radius, radius, 0.0f, startAngle, endAngle, true);
+        const juce::PathStrokeType stroke(2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+        graphics.setColour(border);
+        graphics.strokePath(track, stroke);
+        juce::Path value;
+        value.addCentredArc(centre.x, centre.y, radius, radius, 0.0f, startAngle, angle, true);
+        graphics.setColour(colour);
+        graphics.strokePath(value, stroke);
+    }
+
+    const auto scale = mounted ? 1.99f : 1.64f;
+    const auto knobBounds = Rectangle<float>(radius * scale, radius * scale).withCentre(centre);
+    if (knob.isValid())
+    {
+        graphics.setOpacity(alpha);
+        graphics.drawImage(knob, knobBounds);
+        graphics.setOpacity(1);
+    }
+    else
+    {
+        graphics.setGradientFill(juce::ColourGradient(raised.brighter(0.4f), knobBounds.getTopLeft(),
+            background, knobBounds.getBottomRight(), false));
+        graphics.fillEllipse(knobBounds);
+        graphics.setColour(border);
+        graphics.drawEllipse(knobBounds, 1.0f);
+    }
+    juce::Path pointer;
+    pointer.addRoundedRectangle(-0.9f, -radius * 0.64f, 1.8f, radius * 0.30f, 0.9f);
+    graphics.setColour(foreground.withAlpha(alpha));
+    graphics.fillPath(pointer, juce::AffineTransform::rotation(angle).translated(centre.x, centre.y));
+}
+} // namespace cyfrin::ui

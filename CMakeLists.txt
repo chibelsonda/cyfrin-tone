@@ -103,10 +103,23 @@ if(CYFRIN_BUILD_DESKTOP)
         FORMATS ${formats})
     juce_add_binary_data(CyfrinHardware SOURCES
         assets/hardware/amp.png assets/hardware/amp_panel.png
+        assets/hardware/cabinet.png
         assets/hardware/drive.png assets/hardware/drive_panel.png
         assets/hardware/knob.png assets/hardware/manifest.json)
     set_target_properties(CyfrinHardware PROPERTIES POSITION_INDEPENDENT_CODE ON)
-    target_sources(CyfrinTone PRIVATE src/juce/Processor.cpp src/juce/Editor.cpp)
+    target_sources(CyfrinTone PRIVATE
+        src/juce/Processor.cpp
+        src/juce/Editor.cpp
+        src/juce/ui/CabinetPanel.cpp
+        src/juce/ui/GearBrowser.cpp
+        src/juce/ui/GearTile.cpp
+        src/juce/ui/HardwareStage.cpp
+        src/juce/ui/MonitorView.cpp
+        src/juce/ui/PresetLibrary.cpp
+        src/juce/ui/SignalChain.cpp
+        src/juce/ui/StudioKnob.cpp
+        src/juce/ui/StudioTheme.cpp
+        src/juce/ui/StudioToolbar.cpp)
     target_compile_definitions(CyfrinTone PUBLIC
         JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CYFRIN_ENABLE_JACK)
