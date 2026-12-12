@@ -4,8 +4,8 @@
     {
       "id": "amp",
       "image": "amp.png",
-      "width": 1120,
-      "height": 470,
+      "width": 1938,
+      "height": 812,
       "title": "VESPER 50",
       "category": "amplifier",
       "panel": "amp_panel.png",
@@ -13,8 +13,8 @@
         {
           "parameter": "amp_gain",
           "label": "GAIN",
-          "x": 0.23587,
-          "y": 0.68649,
+          "x": 0.23566,
+          "y": 0.68842,
           "diameter": 0.05394,
           "type": "rotary",
           "sprite": "knob.png"
@@ -22,8 +22,8 @@
         {
           "parameter": "amp_bass",
           "label": "BASS",
-          "x": 0.30978,
-          "y": 0.68649,
+          "x": 0.31008,
+          "y": 0.68842,
           "diameter": 0.05394,
           "type": "rotary",
           "sprite": "knob.png"
@@ -31,8 +31,8 @@
         {
           "parameter": "amp_middle",
           "label": "MID",
-          "x": 0.3837,
-          "y": 0.68649,
+          "x": 0.38501,
+          "y": 0.68842,
           "diameter": 0.05394,
           "type": "rotary",
           "sprite": "knob.png"
@@ -40,8 +40,8 @@
         {
           "parameter": "amp_treble",
           "label": "TREBLE",
-          "x": 0.45761,
-          "y": 0.68649,
+          "x": 0.45995,
+          "y": 0.68842,
           "diameter": 0.05394,
           "type": "rotary",
           "sprite": "knob.png"
@@ -49,8 +49,8 @@
         {
           "parameter": "amp_presence",
           "label": "PRESENCE",
-          "x": 0.53152,
-          "y": 0.68649,
+          "x": 0.53488,
+          "y": 0.68842,
           "diameter": 0.05394,
           "type": "rotary",
           "sprite": "knob.png"
@@ -58,8 +58,8 @@
         {
           "parameter": "amp_depth",
           "label": "DEPTH",
-          "x": 0.60543,
-          "y": 0.68649,
+          "x": 0.6093,
+          "y": 0.68842,
           "diameter": 0.05394,
           "type": "rotary",
           "sprite": "knob.png"
@@ -67,8 +67,8 @@
         {
           "parameter": "amp_sag",
           "label": "SAG",
-          "x": 0.67935,
-          "y": 0.68649,
+          "x": 0.68424,
+          "y": 0.68842,
           "diameter": 0.05394,
           "type": "rotary",
           "sprite": "knob.png"
@@ -76,8 +76,8 @@
         {
           "parameter": "amp_master",
           "label": "MASTER",
-          "x": 0.75326,
-          "y": 0.68649,
+          "x": 0.75866,
+          "y": 0.68842,
           "diameter": 0.05394,
           "type": "rotary",
           "sprite": "knob.png"
@@ -85,34 +85,41 @@
         {
           "parameter": "amp_on",
           "label": "POWER",
-          "x": 0.82717,
-          "y": 0.68649,
+          "x": 0.83411,
+          "y": 0.68842,
           "diameter": 0.04674,
           "type": "toggle"
         }
       ],
       "indicator": {
-        "x": 0.88261,
-        "y": 0.68649,
-        "diameter": 0.01239
-      }
+        "x": 0.88889,
+        "y": 0.68842,
+        "diameter": 0.016
+      },
+      "source": "imagegen",
+      "panel_size": [
+        1935,
+        812
+      ],
+      "thumbnail": "amp.png"
     },
     {
       "id": "cabinet",
       "image": "cabinet.png",
-      "width": 979,
-      "height": 675,
+      "width": 1510,
+      "height": 1041,
       "title": "FOUNDRY 4\u00d712",
-      "category": "cabinet"
+      "category": "cabinet",
+      "source": "imagegen"
     },
     {
       "id": "gate",
-      "image": "gate.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_narrow.png",
+      "width": 1385,
+      "height": 1136,
       "title": "HUSH",
       "category": "pedal",
-      "panel": "gate_panel.png",
+      "panel": "pedal_chassis_narrow.png",
       "controls": [
         {
           "parameter": "gate_threshold",
@@ -136,23 +143,31 @@
       "switch": {
         "parameter": "gate_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.801,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.7025,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_narrow.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.232,
+        0.019,
+        0.768,
+        0.957
+      ]
     },
     {
       "id": "compressor",
-      "image": "compressor.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "RELAY",
       "category": "pedal",
-      "panel": "compressor_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "comp_threshold",
@@ -203,20 +218,28 @@
       "switch": {
         "parameter": "comp_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "drive",
       "image": "drive.png",
-      "width": 1457,
-      "height": 1195,
+      "width": 1115,
+      "height": 1410,
       "title": "EMBER",
       "category": "pedal",
       "panel": "drive_panel.png",
@@ -226,8 +249,8 @@
           "label": "GAIN",
           "type": "rotary",
           "sprite": "knob.png",
-          "x": 0.35102,
-          "y": 0.4082,
+          "x": 0.34874,
+          "y": 0.40757,
           "diameter": 0.1019
         },
         {
@@ -235,8 +258,8 @@
           "label": "TONE",
           "type": "rotary",
           "sprite": "knob.png",
-          "x": 0.5,
-          "y": 0.4082,
+          "x": 0.49892,
+          "y": 0.40757,
           "diameter": 0.1019
         },
         {
@@ -244,31 +267,37 @@
           "label": "LEVEL",
           "type": "rotary",
           "sprite": "knob.png",
-          "x": 0.64898,
-          "y": 0.4082,
+          "x": 0.65054,
+          "y": 0.40757,
           "diameter": 0.1019
         }
       ],
       "switch": {
         "parameter": "drive_on",
-        "x": 0.5,
-        "y": 0.80273,
+        "x": 0.49892,
+        "y": 0.8037,
         "diameter": 0.09131
       },
       "indicator": {
-        "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "x": 0.49892,
+        "y": 0.70423,
+        "diameter": 0.022
+      },
+      "source": "imagegen",
+      "panel_size": [
+        1385,
+        1136
+      ],
+      "thumbnail": "drive.png"
     },
     {
       "id": "equalizer",
-      "image": "equalizer.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_narrow.png",
+      "width": 1385,
+      "height": 1136,
       "title": "VECTOR",
       "category": "pedal",
-      "panel": "equalizer_panel.png",
+      "panel": "pedal_chassis_narrow.png",
       "controls": [
         {
           "parameter": "eq_frequency",
@@ -301,23 +330,31 @@
       "switch": {
         "parameter": "eq_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.801,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.7025,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_narrow.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.232,
+        0.019,
+        0.768,
+        0.957
+      ]
     },
     {
       "id": "delay",
-      "image": "delay.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_narrow.png",
+      "width": 1385,
+      "height": 1136,
       "title": "AFTERIMAGE",
       "category": "pedal",
-      "panel": "delay_panel.png",
+      "panel": "pedal_chassis_narrow.png",
       "controls": [
         {
           "parameter": "delay_time",
@@ -350,23 +387,31 @@
       "switch": {
         "parameter": "delay_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.801,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.7025,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_narrow.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.232,
+        0.019,
+        0.768,
+        0.957
+      ]
     },
     {
       "id": "reverb",
-      "image": "reverb.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_narrow.png",
+      "width": 1385,
+      "height": 1136,
       "title": "ATRIUM",
       "category": "pedal",
-      "panel": "reverb_panel.png",
+      "panel": "pedal_chassis_narrow.png",
       "controls": [
         {
           "parameter": "reverb_decay",
@@ -399,14 +444,22 @@
       "switch": {
         "parameter": "reverb_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.801,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.7025,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_narrow.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.232,
+        0.019,
+        0.768,
+        0.957
+      ]
     },
     {
       "id": "microphone",
@@ -426,12 +479,12 @@
     },
     {
       "id": "chorus",
-      "image": "chorus.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "TIDELIGHT",
       "category": "pedal",
-      "panel": "chorus_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "chorus_rate",
@@ -473,23 +526,31 @@
       "switch": {
         "parameter": "chorus_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "flanger",
-      "image": "flanger.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "SLIPSTREAM",
       "category": "pedal",
-      "panel": "flanger_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "flanger_rate",
@@ -540,23 +601,31 @@
       "switch": {
         "parameter": "flanger_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "phaser",
-      "image": "phaser.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "SUNDRIFT",
       "category": "pedal",
-      "panel": "phaser_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "phaser_rate",
@@ -607,23 +676,31 @@
       "switch": {
         "parameter": "phaser_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "tremolo",
-      "image": "tremolo.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "LUMENFALL",
       "category": "pedal",
-      "panel": "tremolo_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "tremolo_rate",
@@ -665,23 +742,31 @@
       "switch": {
         "parameter": "tremolo_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "harmonic_tremolo",
-      "image": "harmonic_tremolo.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "SPLITBEAM",
       "category": "pedal",
-      "panel": "harmonic_tremolo_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "harmonic_tremolo_rate",
@@ -723,23 +808,31 @@
       "switch": {
         "parameter": "harmonic_tremolo_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "vibrato",
-      "image": "vibrato.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_narrow.png",
+      "width": 1385,
+      "height": 1136,
       "title": "PARALLAX",
       "category": "pedal",
-      "panel": "vibrato_panel.png",
+      "panel": "pedal_chassis_narrow.png",
       "controls": [
         {
           "parameter": "vibrato_rate",
@@ -772,23 +865,31 @@
       "switch": {
         "parameter": "vibrato_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.801,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.7025,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_narrow.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.232,
+        0.019,
+        0.768,
+        0.957
+      ]
     },
     {
       "id": "rotary",
-      "image": "rotary.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "TURNTIDE",
       "category": "pedal",
-      "panel": "rotary_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "rotary_rate",
@@ -830,23 +931,31 @@
       "switch": {
         "parameter": "rotary_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "vibe",
-      "image": "vibe.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "AUREOLE",
       "category": "pedal",
-      "panel": "vibe_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "vibe_rate",
@@ -882,29 +991,41 @@
           "sprite": "knob.png",
           "x": 0.59131,
           "y": 0.59375,
-          "diameter": 0.1019
+          "diameter": 0.1019,
+          "options": [
+            "CHORUS",
+            "VIBRATO"
+          ]
         }
       ],
       "switch": {
         "parameter": "vibe_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "auto_pan",
-      "image": "auto_pan.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_narrow.png",
+      "width": 1385,
+      "height": 1136,
       "title": "MERIDIAN",
       "category": "pedal",
-      "panel": "auto_pan_panel.png",
+      "panel": "pedal_chassis_narrow.png",
       "controls": [
         {
           "parameter": "auto_pan_rate",
@@ -937,23 +1058,31 @@
       "switch": {
         "parameter": "auto_pan_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.801,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.7025,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_narrow.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.232,
+        0.019,
+        0.768,
+        0.957
+      ]
     },
     {
       "id": "bucket_brigade",
-      "image": "bucket_brigade.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "DRIFTWOOD",
       "category": "pedal",
-      "panel": "bucket_brigade_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "bbd_time",
@@ -995,23 +1124,31 @@
       "switch": {
         "parameter": "bbd_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "tape_echo",
-      "image": "tape_echo.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "WINDLASS",
       "category": "pedal",
-      "panel": "tape_echo_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "tape_time",
@@ -1071,23 +1208,31 @@
       "switch": {
         "parameter": "tape_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "ping_pong",
-      "image": "ping_pong.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "CROSSWIND",
       "category": "pedal",
-      "panel": "ping_pong_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "ping_pong_time",
@@ -1114,7 +1259,11 @@
           "sprite": "knob.png",
           "x": 0.40869,
           "y": 0.59375,
-          "diameter": 0.1019
+          "diameter": 0.1019,
+          "options": [
+            "LEFT",
+            "RIGHT"
+          ]
         },
         {
           "parameter": "ping_pong_mix",
@@ -1129,23 +1278,31 @@
       "switch": {
         "parameter": "ping_pong_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "reverse_delay",
-      "image": "reverse_delay.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "UNDERTOW",
       "category": "pedal",
-      "panel": "reverse_delay_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "reverse_time",
@@ -1187,23 +1344,31 @@
       "switch": {
         "parameter": "reverse_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "multi_tap",
-      "image": "multi_tap.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "WAYPOINT",
       "category": "pedal",
-      "panel": "multi_tap_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "multi_tap_time",
@@ -1245,23 +1410,31 @@
       "switch": {
         "parameter": "multi_tap_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "ducking_delay",
-      "image": "ducking_delay.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "BREAKWATER",
       "category": "pedal",
-      "panel": "ducking_delay_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "ducking_time",
@@ -1312,23 +1485,31 @@
       "switch": {
         "parameter": "ducking_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "modulated_delay",
-      "image": "modulated_delay.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "MOONWAKE",
       "category": "pedal",
-      "panel": "modulated_delay_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "mod_delay_time",
@@ -1379,23 +1560,31 @@
       "switch": {
         "parameter": "mod_delay_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "shimmer_delay",
-      "image": "shimmer_delay.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "STARFALL",
       "category": "pedal",
-      "panel": "shimmer_delay_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "shimmer_time",
@@ -1437,23 +1626,31 @@
       "switch": {
         "parameter": "shimmer_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "room_reverb",
-      "image": "room_reverb.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_wide.png",
+      "width": 1385,
+      "height": 1136,
       "title": "STILLROOM",
       "category": "pedal",
-      "panel": "room_reverb_panel.png",
+      "panel": "pedal_chassis_wide.png",
       "controls": [
         {
           "parameter": "room_pre_delay",
@@ -1549,23 +1746,31 @@
       "switch": {
         "parameter": "room_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.802,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.72266,
-        "diameter": 0.0165
-      }
+        "y": 0.722,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_wide.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.173,
+        0.019,
+        0.826,
+        0.958
+      ]
     },
     {
       "id": "plate_reverb",
-      "image": "plate_reverb.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_wide.png",
+      "width": 1385,
+      "height": 1136,
       "title": "SILVERLINE",
       "category": "pedal",
-      "panel": "plate_reverb_panel.png",
+      "panel": "pedal_chassis_wide.png",
       "controls": [
         {
           "parameter": "plate_pre_delay",
@@ -1661,23 +1866,31 @@
       "switch": {
         "parameter": "plate_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.802,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.72266,
-        "diameter": 0.0165
-      }
+        "y": 0.722,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_wide.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.173,
+        0.019,
+        0.826,
+        0.958
+      ]
     },
     {
       "id": "spring_reverb",
-      "image": "spring_reverb.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_wide.png",
+      "width": 1385,
+      "height": 1136,
       "title": "TWANGLINE",
       "category": "pedal",
-      "panel": "spring_reverb_panel.png",
+      "panel": "pedal_chassis_wide.png",
       "controls": [
         {
           "parameter": "spring_pre_delay",
@@ -1773,23 +1986,31 @@
       "switch": {
         "parameter": "spring_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.802,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.72266,
-        "diameter": 0.0165
-      }
+        "y": 0.722,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_wide.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.173,
+        0.019,
+        0.826,
+        0.958
+      ]
     },
     {
       "id": "chamber_reverb",
-      "image": "chamber_reverb.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_wide.png",
+      "width": 1385,
+      "height": 1136,
       "title": "GLASSHOUSE",
       "category": "pedal",
-      "panel": "chamber_reverb_panel.png",
+      "panel": "pedal_chassis_wide.png",
       "controls": [
         {
           "parameter": "chamber_pre_delay",
@@ -1885,23 +2106,31 @@
       "switch": {
         "parameter": "chamber_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.802,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.72266,
-        "diameter": 0.0165
-      }
+        "y": 0.722,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_wide.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.173,
+        0.019,
+        0.826,
+        0.958
+      ]
     },
     {
       "id": "cathedral_reverb",
-      "image": "cathedral_reverb.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_wide.png",
+      "width": 1385,
+      "height": 1136,
       "title": "HIGHVAULT",
       "category": "pedal",
-      "panel": "cathedral_reverb_panel.png",
+      "panel": "pedal_chassis_wide.png",
       "controls": [
         {
           "parameter": "cathedral_pre_delay",
@@ -1997,23 +2226,31 @@
       "switch": {
         "parameter": "cathedral_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.802,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.72266,
-        "diameter": 0.0165
-      }
+        "y": 0.722,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_wide.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.173,
+        0.019,
+        0.826,
+        0.958
+      ]
     },
     {
       "id": "ambient_reverb",
-      "image": "ambient_reverb.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_wide.png",
+      "width": 1385,
+      "height": 1136,
       "title": "NIGHTBLOOM",
       "category": "pedal",
-      "panel": "ambient_reverb_panel.png",
+      "panel": "pedal_chassis_wide.png",
       "controls": [
         {
           "parameter": "ambient_pre_delay",
@@ -2109,23 +2346,31 @@
       "switch": {
         "parameter": "ambient_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.802,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.72266,
-        "diameter": 0.0165
-      }
+        "y": 0.722,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_wide.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.173,
+        0.019,
+        0.826,
+        0.958
+      ]
     },
     {
       "id": "shimmer_reverb",
-      "image": "shimmer_reverb.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_wide.png",
+      "width": 1385,
+      "height": 1136,
       "title": "PRISMVEIL",
       "category": "pedal",
-      "panel": "shimmer_reverb_panel.png",
+      "panel": "pedal_chassis_wide.png",
       "controls": [
         {
           "parameter": "shimmer_reverb_pre_delay",
@@ -2230,23 +2475,31 @@
       "switch": {
         "parameter": "shimmer_reverb_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.802,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.72266,
-        "diameter": 0.0165
-      }
+        "y": 0.722,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_wide.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.173,
+        0.019,
+        0.826,
+        0.958
+      ]
     },
     {
       "id": "reverse_reverb",
-      "image": "reverse_reverb.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_wide.png",
+      "width": 1385,
+      "height": 1136,
       "title": "BACKWASH",
       "category": "pedal",
-      "panel": "reverse_reverb_panel.png",
+      "panel": "pedal_chassis_wide.png",
       "controls": [
         {
           "parameter": "reverse_reverb_pre_delay",
@@ -2351,23 +2604,31 @@
       "switch": {
         "parameter": "reverse_reverb_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.802,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.72266,
-        "diameter": 0.0165
-      }
+        "y": 0.722,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_wide.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.173,
+        0.019,
+        0.826,
+        0.958
+      ]
     },
     {
       "id": "convolution_reverb",
-      "image": "convolution_reverb.png",
-      "width": 1133,
-      "height": 929,
+      "image": "pedal_chassis_wide.png",
+      "width": 1385,
+      "height": 1136,
       "title": "STONEFIELD",
       "category": "pedal",
-      "panel": "convolution_reverb_panel.png",
+      "panel": "pedal_chassis_wide.png",
       "controls": [
         {
           "parameter": "convolution_reverb_pre_delay",
@@ -2463,20 +2724,28 @@
       "switch": {
         "parameter": "convolution_reverb_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09128
+        "y": 0.802,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.72266,
-        "diameter": 0.01649
-      }
+        "y": 0.722,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_wide.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.173,
+        0.019,
+        0.826,
+        0.958
+      ]
     },
     {
       "id": "graphic_eq",
-      "image": "graphic_eq.png",
-      "width": 1133,
-      "height": 929,
+      "image": "graphic_eq_panel.png",
+      "width": 1385,
+      "height": 1136,
       "title": "TERRACE",
       "category": "pedal",
       "panel": "graphic_eq_panel.png",
@@ -2485,65 +2754,72 @@
           "parameter": "graphic_eq_low",
           "label": "100",
           "x": 0.29501,
-          "y": 0.49023,
+          "y": 0.491,
           "diameter": 0.09288,
           "type": "vertical_fader",
-          "travel": 0.27734
+          "travel": 0.292
         },
         {
           "parameter": "graphic_eq_low_mid",
           "label": "250",
           "x": 0.39751,
-          "y": 0.49023,
+          "y": 0.491,
           "diameter": 0.09288,
           "type": "vertical_fader",
-          "travel": 0.27734
+          "travel": 0.292
         },
         {
           "parameter": "graphic_eq_mid",
           "label": "630",
           "x": 0.5,
-          "y": 0.49023,
+          "y": 0.491,
           "diameter": 0.09288,
           "type": "vertical_fader",
-          "travel": 0.27734
+          "travel": 0.292
         },
         {
           "parameter": "graphic_eq_high_mid",
           "label": "1.6k",
           "x": 0.60249,
-          "y": 0.49023,
+          "y": 0.491,
           "diameter": 0.09288,
           "type": "vertical_fader",
-          "travel": 0.27734
+          "travel": 0.292
         },
         {
           "parameter": "graphic_eq_high",
           "label": "4k",
           "x": 0.70499,
-          "y": 0.49023,
+          "y": 0.491,
           "diameter": 0.09288,
           "type": "vertical_fader",
-          "travel": 0.27734
+          "travel": 0.292
         }
       ],
       "switch": {
         "parameter": "graphic_eq_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09128
+        "y": 0.795,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.01649
-      }
+        "y": 0.698,
+        "diameter": 0.022
+      },
+      "source": "imagegen",
+      "photo_crop": [
+        0.209,
+        0.018,
+        0.79,
+        0.957
+      ]
     },
     {
       "id": "ten_band_eq",
-      "image": "ten_band_eq.png",
-      "width": 1495,
-      "height": 929,
+      "image": "ten_band_eq_panel.png",
+      "width": 1591,
+      "height": 989,
       "title": "RIDGELINE",
       "category": "pedal",
       "panel": "ten_band_eq_panel.png",
@@ -2552,113 +2828,120 @@
           "parameter": "ten_band_eq_31",
           "label": "31",
           "x": 0.22146,
-          "y": 0.49023,
+          "y": 0.491,
           "diameter": 0.05583,
           "type": "vertical_fader",
-          "travel": 0.27734
+          "travel": 0.263
         },
         {
           "parameter": "ten_band_eq_62",
           "label": "63",
           "x": 0.28336,
-          "y": 0.49023,
+          "y": 0.491,
           "diameter": 0.05583,
           "type": "vertical_fader",
-          "travel": 0.27734
+          "travel": 0.263
         },
         {
           "parameter": "ten_band_eq_125",
           "label": "125",
           "x": 0.34526,
-          "y": 0.49023,
+          "y": 0.491,
           "diameter": 0.05583,
           "type": "vertical_fader",
-          "travel": 0.27734
+          "travel": 0.263
         },
         {
           "parameter": "ten_band_eq_250",
           "label": "250",
           "x": 0.40715,
-          "y": 0.49023,
+          "y": 0.491,
           "diameter": 0.05583,
           "type": "vertical_fader",
-          "travel": 0.27734
+          "travel": 0.263
         },
         {
           "parameter": "ten_band_eq_500",
           "label": "500",
           "x": 0.46905,
-          "y": 0.49023,
+          "y": 0.491,
           "diameter": 0.05583,
           "type": "vertical_fader",
-          "travel": 0.27734
+          "travel": 0.263
         },
         {
           "parameter": "ten_band_eq_1k",
           "label": "1k",
           "x": 0.53095,
-          "y": 0.49023,
+          "y": 0.491,
           "diameter": 0.05583,
           "type": "vertical_fader",
-          "travel": 0.27734
+          "travel": 0.263
         },
         {
           "parameter": "ten_band_eq_2k",
           "label": "2k",
           "x": 0.59285,
-          "y": 0.49023,
+          "y": 0.491,
           "diameter": 0.05583,
           "type": "vertical_fader",
-          "travel": 0.27734
+          "travel": 0.263
         },
         {
           "parameter": "ten_band_eq_4k",
           "label": "4k",
           "x": 0.65474,
-          "y": 0.49023,
+          "y": 0.491,
           "diameter": 0.05583,
           "type": "vertical_fader",
-          "travel": 0.27734
+          "travel": 0.263
         },
         {
           "parameter": "ten_band_eq_8k",
           "label": "8k",
           "x": 0.71664,
-          "y": 0.49023,
+          "y": 0.491,
           "diameter": 0.05583,
           "type": "vertical_fader",
-          "travel": 0.27734
+          "travel": 0.263
         },
         {
           "parameter": "ten_band_eq_16k",
           "label": "16k",
           "x": 0.77854,
-          "y": 0.49023,
+          "y": 0.491,
           "diameter": 0.05583,
           "type": "vertical_fader",
-          "travel": 0.27734
+          "travel": 0.263
         }
       ],
       "switch": {
         "parameter": "ten_band_eq_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.06918
+        "y": 0.808,
+        "diameter": 0.074
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.72266,
-        "diameter": 0.0125
-      }
+        "y": 0.719,
+        "diameter": 0.022
+      },
+      "source": "imagegen",
+      "photo_crop": [
+        0.137,
+        0.017,
+        0.863,
+        0.958
+      ]
     },
     {
       "id": "high_pass",
-      "image": "high_pass.png",
-      "width": 1133,
-      "height": 929,
+      "image": "pedal_chassis_narrow.png",
+      "width": 1385,
+      "height": 1136,
       "title": "AIRLOCK",
       "category": "pedal",
-      "panel": "high_pass_panel.png",
+      "panel": "pedal_chassis_narrow.png",
       "controls": [
         {
           "parameter": "high_pass_cutoff",
@@ -2676,29 +2959,41 @@
           "y": 0.4082,
           "diameter": 0.10187,
           "type": "rotary",
-          "sprite": "knob.png"
+          "sprite": "knob.png",
+          "options": [
+            "12",
+            "24"
+          ]
         }
       ],
       "switch": {
         "parameter": "high_pass_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09128
+        "y": 0.801,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.01649
-      }
+        "y": 0.7025,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_narrow.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.232,
+        0.019,
+        0.768,
+        0.957
+      ]
     },
     {
       "id": "low_pass",
-      "image": "low_pass.png",
-      "width": 1133,
-      "height": 929,
+      "image": "pedal_chassis_narrow.png",
+      "width": 1385,
+      "height": 1136,
       "title": "DUSK",
       "category": "pedal",
-      "panel": "low_pass_panel.png",
+      "panel": "pedal_chassis_narrow.png",
       "controls": [
         {
           "parameter": "low_pass_cutoff",
@@ -2716,26 +3011,38 @@
           "y": 0.4082,
           "diameter": 0.10187,
           "type": "rotary",
-          "sprite": "knob.png"
+          "sprite": "knob.png",
+          "options": [
+            "12",
+            "24"
+          ]
         }
       ],
       "switch": {
         "parameter": "low_pass_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09128
+        "y": 0.801,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.01649
-      }
+        "y": 0.7025,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_narrow.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.232,
+        0.019,
+        0.768,
+        0.957
+      ]
     },
     {
       "id": "wah",
-      "image": "wah.png",
-      "width": 1133,
-      "height": 929,
+      "image": "wah_panel.png",
+      "width": 1385,
+      "height": 1136,
       "title": "CINDER",
       "category": "pedal",
       "panel": "wah_panel.png",
@@ -2743,7 +3050,7 @@
         {
           "parameter": "wah_position",
           "label": "Position",
-          "x": 0.5,
+          "x": 0.497,
           "y": 0.41797,
           "diameter": 0.29467,
           "type": "treadle",
@@ -2753,24 +3060,31 @@
       ],
       "switch": {
         "parameter": "wah_on",
-        "x": 0.5,
-        "y": 0.80859,
-        "diameter": 0.09128
+        "x": 0.496,
+        "y": 0.828,
+        "diameter": 0.098
       },
       "indicator": {
-        "x": 0.60089,
-        "y": 0.80859,
-        "diameter": 0.01649
-      }
+        "x": 0.598,
+        "y": 0.829,
+        "diameter": 0.019
+      },
+      "source": "imagegen",
+      "photo_crop": [
+        0.254,
+        0.018,
+        0.742,
+        0.958
+      ]
     },
     {
       "id": "auto_wah",
-      "image": "auto_wah.png",
-      "width": 1133,
-      "height": 929,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "GLINT",
       "category": "pedal",
-      "panel": "auto_wah_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "auto_wah_sensitivity",
@@ -2812,23 +3126,31 @@
       "switch": {
         "parameter": "auto_wah_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09128
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.01649
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "envelope_filter",
-      "image": "envelope_filter.png",
-      "width": 1133,
-      "height": 929,
+      "image": "pedal_chassis_wide.png",
+      "width": 1385,
+      "height": 1136,
       "title": "KESTREL",
       "category": "pedal",
-      "panel": "envelope_filter_panel.png",
+      "panel": "pedal_chassis_wide.png",
       "controls": [
         {
           "parameter": "envelope_filter_cutoff",
@@ -2891,29 +3213,42 @@
           "y": 0.59375,
           "diameter": 0.10187,
           "type": "rotary",
-          "sprite": "knob.png"
+          "sprite": "knob.png",
+          "options": [
+            "LP",
+            "BP",
+            "HP"
+          ]
         }
       ],
       "switch": {
         "parameter": "envelope_filter_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09128
+        "y": 0.802,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.01649
-      }
+        "y": 0.722,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_wide.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.173,
+        0.019,
+        0.826,
+        0.958
+      ]
     },
     {
       "id": "resonant_filter",
-      "image": "resonant_filter.png",
-      "width": 1133,
-      "height": 929,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "APERTURE",
       "category": "pedal",
-      "panel": "resonant_filter_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "resonant_filter_frequency",
@@ -2949,29 +3284,43 @@
           "y": 0.59375,
           "diameter": 0.10187,
           "type": "rotary",
-          "sprite": "knob.png"
+          "sprite": "knob.png",
+          "options": [
+            "LP",
+            "BP",
+            "HP",
+            "NT"
+          ]
         }
       ],
       "switch": {
         "parameter": "resonant_filter_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09128
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.01649
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "acoustic_simulator",
-      "image": "acoustic_simulator.png",
-      "width": 1133,
-      "height": 929,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "LARKSPUR",
       "category": "pedal",
-      "panel": "acoustic_simulator_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "acoustic_simulator_body",
@@ -3007,26 +3356,38 @@
           "y": 0.59375,
           "diameter": 0.10187,
           "type": "rotary",
-          "sprite": "knob.png"
+          "sprite": "knob.png",
+          "options": [
+            "CONCERT",
+            "JUMBO"
+          ]
         }
       ],
       "switch": {
         "parameter": "acoustic_simulator_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09128
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.01649
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "harbor_amp",
       "image": "harbor_amp.png",
-      "width": 1120,
-      "height": 470,
+      "width": 1937,
+      "height": 812,
       "title": "HARBOR 40",
       "category": "amplifier",
       "panel": "harbor_amp_panel.png",
@@ -3116,13 +3477,19 @@
         "x": 0.85817,
         "y": 0.21342,
         "diameter": 0.01359
-      }
+      },
+      "panel_size": [
+        1937,
+        812
+      ],
+      "source": "imagegen",
+      "thumbnail": "harbor_amp.png"
     },
     {
       "id": "sterling_amp",
       "image": "sterling_amp.png",
-      "width": 1120,
-      "height": 470,
+      "width": 1937,
+      "height": 812,
       "title": "STERLING 65",
       "category": "amplifier",
       "panel": "sterling_amp_panel.png",
@@ -3211,13 +3578,19 @@
         "x": 0.88152,
         "y": 0.36531,
         "diameter": 0.01141
-      }
+      },
+      "panel_size": [
+        1937,
+        812
+      ],
+      "source": "imagegen",
+      "thumbnail": "sterling_amp.png"
     },
     {
       "id": "fieldnote_amp",
       "image": "fieldnote_amp.png",
-      "width": 1120,
-      "height": 470,
+      "width": 1937,
+      "height": 812,
       "title": "FIELDNOTE 25",
       "category": "amplifier",
       "panel": "fieldnote_amp_panel.png",
@@ -3307,7 +3680,13 @@
         "x": 0.88913,
         "y": 0.55439,
         "diameter": 0.0112
-      }
+      },
+      "panel_size": [
+        1938,
+        812
+      ],
+      "source": "imagegen",
+      "thumbnail": "fieldnote_amp.png"
     },
     {
       "id": "amp_toggle_on",
@@ -3328,8 +3707,8 @@
     {
       "id": "ironwake_amp",
       "image": "ironwake_amp.png",
-      "width": 1440,
-      "height": 604,
+      "width": 1937,
+      "height": 812,
       "title": "IRONWAKE 100",
       "category": "amplifier",
       "panel": "ironwake_amp_panel.png",
@@ -3427,13 +3806,19 @@
         "x": 0.84348,
         "y": 0.76692,
         "diameter": 0.01196
-      }
+      },
+      "panel_size": [
+        1937,
+        812
+      ],
+      "source": "imagegen",
+      "thumbnail": "ironwake_amp.png"
     },
     {
       "id": "crownline_amp",
       "image": "crownline_amp.png",
-      "width": 1440,
-      "height": 604,
+      "width": 1938,
+      "height": 812,
       "title": "CROWNLINE 30",
       "category": "amplifier",
       "panel": "crownline_amp_panel.png",
@@ -3531,13 +3916,19 @@
         "x": 0.87391,
         "y": 0.46113,
         "diameter": 0.01152
-      }
+      },
+      "panel_size": [
+        1935,
+        812
+      ],
+      "source": "imagegen",
+      "thumbnail": "crownline_amp.png"
     },
     {
       "id": "rookwell_amp",
       "image": "rookwell_amp.png",
-      "width": 1440,
-      "height": 604,
+      "width": 1937,
+      "height": 812,
       "title": "ROOKWELL 45",
       "category": "amplifier",
       "panel": "rookwell_amp_panel.png",
@@ -3635,13 +4026,19 @@
         "x": 0.1163,
         "y": 0.75655,
         "diameter": 0.01152
-      }
+      },
+      "panel_size": [
+        1935,
+        812
+      ],
+      "source": "imagegen",
+      "thumbnail": "rookwell_amp.png"
     },
     {
       "id": "northwick_amp",
       "image": "northwick_amp.png",
-      "width": 1440,
-      "height": 604,
+      "width": 1937,
+      "height": 812,
       "title": "NORTHWICK 80",
       "category": "amplifier",
       "panel": "northwick_amp_panel.png",
@@ -3740,7 +4137,17 @@
         "y": 0.69436,
         "diameter": 0.01196
       },
-      "powered_panel": "northwick_amp_panel_lit.png"
+      "powered_panel": "northwick_amp_panel_lit.png",
+      "panel_size": [
+        1935,
+        812
+      ],
+      "powered_size": [
+        1938,
+        812
+      ],
+      "source": "imagegen",
+      "thumbnail": "northwick_amp.png"
     },
     {
       "id": "knob_brass",
@@ -3753,8 +4160,8 @@
     {
       "id": "loxley_amp",
       "image": "loxley_amp.png",
-      "width": 1440,
-      "height": 604,
+      "width": 1938,
+      "height": 812,
       "title": "LOXLEY 90",
       "category": "amplifier",
       "panel": "loxley_amp_panel.png",
@@ -3853,13 +4260,23 @@
         "y": 0.46631,
         "diameter": 0.01141
       },
-      "powered_panel": "loxley_amp_panel_lit.png"
+      "powered_panel": "loxley_amp_panel_lit.png",
+      "panel_size": [
+        1935,
+        812
+      ],
+      "powered_size": [
+        1937,
+        812
+      ],
+      "source": "imagegen",
+      "thumbnail": "loxley_amp.png"
     },
     {
       "id": "juniper_amp",
       "image": "juniper_amp.png",
-      "width": 1440,
-      "height": 604,
+      "width": 1937,
+      "height": 812,
       "title": "JUNIPER 35",
       "category": "amplifier",
       "panel": "juniper_amp_panel.png",
@@ -3957,13 +4374,19 @@
         "x": 0.87391,
         "y": 0.75525,
         "diameter": 0.01
-      }
+      },
+      "panel_size": [
+        1937,
+        812
+      ],
+      "source": "imagegen",
+      "thumbnail": "juniper_amp.png"
     },
     {
       "id": "orison_amp",
       "image": "orison_amp.png",
-      "width": 1440,
-      "height": 604,
+      "width": 1937,
+      "height": 812,
       "title": "ORISON 55",
       "category": "amplifier",
       "panel": "orison_amp_panel.png",
@@ -4061,13 +4484,19 @@
         "x": 0.7337,
         "y": 0.71742,
         "diameter": 0.01076
-      }
+      },
+      "panel_size": [
+        1935,
+        812
+      ],
+      "source": "imagegen",
+      "thumbnail": "orison_amp.png"
     },
     {
       "id": "strata_amp",
       "image": "strata_amp.png",
-      "width": 1440,
-      "height": 604,
+      "width": 1935,
+      "height": 812,
       "title": "STRATA 120",
       "category": "amplifier",
       "panel": "strata_amp_panel.png",
@@ -4165,13 +4594,19 @@
         "x": 0.89565,
         "y": 0.70187,
         "diameter": 0.00989
-      }
+      },
+      "panel_size": [
+        1935,
+        812
+      ],
+      "source": "imagegen",
+      "thumbnail": "strata_amp.png"
     },
     {
       "id": "marlow_amp",
       "image": "marlow_amp.png",
-      "width": 1440,
-      "height": 604,
+      "width": 1935,
+      "height": 812,
       "title": "MARLOW 80",
       "category": "amplifier",
       "panel": "marlow_amp_panel.png",
@@ -4269,13 +4704,19 @@
         "x": 0.53478,
         "y": 0.75033,
         "diameter": 0.01
-      }
+      },
+      "panel_size": [
+        1935,
+        812
+      ],
+      "source": "imagegen",
+      "thumbnail": "marlow_amp.png"
     },
     {
       "id": "alder_preamp",
       "image": "alder_preamp.png",
-      "width": 1440,
-      "height": 604,
+      "width": 1937,
+      "height": 812,
       "title": "ALDER DI",
       "category": "amplifier",
       "panel": "alder_preamp_panel.png",
@@ -4373,13 +4814,19 @@
         "x": 0.78696,
         "y": 0.72442,
         "diameter": 0.01
-      }
+      },
+      "panel_size": [
+        1935,
+        812
+      ],
+      "source": "imagegen",
+      "thumbnail": "alder_preamp.png"
     },
     {
       "id": "trestle_amp",
       "image": "trestle_amp.png",
-      "width": 1440,
-      "height": 604,
+      "width": 1937,
+      "height": 812,
       "title": "TRESTLE 300",
       "category": "amplifier",
       "panel": "trestle_amp_panel.png",
@@ -4477,63 +4924,76 @@
         "x": 0.86304,
         "y": 0.4759,
         "diameter": 0.01033
-      }
+      },
+      "panel_size": [
+        1937,
+        812
+      ],
+      "source": "imagegen",
+      "thumbnail": "trestle_amp.png"
     },
     {
       "id": "bedrock_cabinet",
       "image": "bedrock_cabinet.png",
-      "width": 864,
-      "height": 1296,
+      "width": 1024,
+      "height": 1536,
       "title": "BEDROCK 8\u00d710",
-      "category": "cabinet"
+      "category": "cabinet",
+      "source": "imagegen"
     },
     {
       "id": "bramble_cabinet",
       "image": "bramble_cabinet.png",
-      "width": 1007,
-      "height": 825,
+      "width": 1386,
+      "height": 1135,
       "title": "BRAMBLE 1\u00d712",
-      "category": "cabinet"
+      "category": "cabinet",
+      "source": "imagegen"
     },
     {
       "id": "anvil_cabinet",
       "image": "anvil_cabinet.png",
-      "width": 1137,
-      "height": 659,
+      "width": 1647,
+      "height": 955,
       "title": "ANVIL 2\u00d712",
-      "category": "cabinet"
+      "category": "cabinet",
+      "source": "imagegen"
     },
     {
       "id": "windrow_cabinet",
       "image": "windrow_cabinet.png",
-      "width": 907,
-      "height": 1170,
+      "width": 1105,
+      "height": 1424,
       "title": "WINDROW 2\u00d710",
-      "category": "cabinet"
+      "category": "cabinet",
+      "source": "imagegen"
     },
     {
       "id": "kindling_cabinet",
       "image": "kindling_cabinet.png",
-      "width": 936,
-      "height": 842,
+      "width": 1323,
+      "height": 1189,
       "title": "KINDLING 1\u00d78",
-      "category": "cabinet"
+      "category": "cabinet",
+      "source": "imagegen"
     },
     {
       "id": "lark_cabinet",
       "image": "lark_cabinet.png",
-      "width": 1065,
-      "height": 809,
+      "width": 1439,
+      "height": 1093,
       "title": "LARK 1\u00d710",
-      "category": "cabinet"
+      "category": "cabinet",
+      "source": "imagegen"
     },
     {
       "id": "crossbeam_cabinet",
       "image": "crossbeam_cabinet.png",
-      "width": 1036,
-      "height": 973,
+      "width": 1293,
+      "height": 1216,
       "title": "CROSSBEAM 4\u00d710",
-      "category": "cabinet"
+      "category": "cabinet",
+      "source": "imagegen"
     },
     {
       "id": "coil_d1_crossbeam",
@@ -4635,12 +5095,12 @@
     },
     {
       "id": "transparent_overdrive",
-      "image": "transparent_overdrive.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "LUCENT",
       "category": "pedal",
-      "panel": "transparent_overdrive_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "transparent_gain",
@@ -4682,23 +5142,31 @@
       "switch": {
         "parameter": "transparent_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "blues_overdrive",
-      "image": "blues_overdrive.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "BRIAR",
       "category": "pedal",
-      "panel": "blues_overdrive_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "blues_gain",
@@ -4740,23 +5208,31 @@
       "switch": {
         "parameter": "blues_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "mid_boost_overdrive",
-      "image": "mid_boost_overdrive.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "KEYSTONE",
       "category": "pedal",
-      "panel": "mid_boost_overdrive_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "mid_boost_drive",
@@ -4798,23 +5274,31 @@
       "switch": {
         "parameter": "mid_boost_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "british_distortion",
-      "image": "british_distortion.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "REDCREST",
       "category": "pedal",
-      "panel": "british_distortion_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "british_drive",
@@ -4856,23 +5340,31 @@
       "switch": {
         "parameter": "british_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "hard_clip_distortion",
-      "image": "hard_clip_distortion.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "RIVET",
       "category": "pedal",
-      "panel": "hard_clip_distortion_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "hard_clip_drive",
@@ -4914,23 +5406,31 @@
       "switch": {
         "parameter": "hard_clip_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "modern_distortion",
-      "image": "modern_distortion.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "GRAVEMARK",
       "category": "pedal",
-      "panel": "modern_distortion_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "modern_drive",
@@ -4981,23 +5481,31 @@
       "switch": {
         "parameter": "modern_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "metal_distortion",
-      "image": "metal_distortion.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "SLAGLINE",
       "category": "pedal",
-      "panel": "metal_distortion_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "metal_drive",
@@ -5057,23 +5565,31 @@
       "switch": {
         "parameter": "metal_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "silicon_fuzz",
-      "image": "silicon_fuzz.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "QUILL",
       "category": "pedal",
-      "panel": "silicon_fuzz_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "silicon_fuzz_drive",
@@ -5115,23 +5631,31 @@
       "switch": {
         "parameter": "silicon_fuzz_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "germanium_fuzz",
-      "image": "germanium_fuzz.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "PATINA",
       "category": "pedal",
-      "panel": "germanium_fuzz_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "germanium_fuzz_drive",
@@ -5173,23 +5697,31 @@
       "switch": {
         "parameter": "germanium_fuzz_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "octave_fuzz",
-      "image": "octave_fuzz.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "HALATION",
       "category": "pedal",
-      "panel": "octave_fuzz_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "octave_fuzz_drive",
@@ -5231,23 +5763,31 @@
       "switch": {
         "parameter": "octave_fuzz_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "tube_saturation",
-      "image": "tube_saturation.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "FILAMENT",
       "category": "pedal",
-      "panel": "tube_saturation_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "tube_saturation_drive",
@@ -5298,23 +5838,31 @@
       "switch": {
         "parameter": "tube_saturation_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "tape_saturation",
-      "image": "tape_saturation.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "OXIDE",
       "category": "pedal",
-      "panel": "tape_saturation_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "tape_saturation_drive",
@@ -5356,23 +5904,31 @@
       "switch": {
         "parameter": "tape_saturation_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "clean_crunch",
-      "image": "clean_crunch.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "DAYBREAK",
       "category": "pedal",
-      "panel": "clean_crunch_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "clean_crunch_drive",
@@ -5414,23 +5970,31 @@
       "switch": {
         "parameter": "clean_crunch_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "optical_compressor",
-      "image": "optical_compressor.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "PHOSPHOR",
       "category": "pedal",
-      "panel": "optical_compressor_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "opto_threshold",
@@ -5472,23 +6036,31 @@
       "switch": {
         "parameter": "opto_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "fet_compressor",
-      "image": "fet_compressor.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "LATCH",
       "category": "pedal",
-      "panel": "fet_compressor_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "fet_threshold",
@@ -5548,23 +6120,31 @@
       "switch": {
         "parameter": "fet_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "guitar_sustainer",
-      "image": "guitar_sustainer.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "LONGLEAF",
       "category": "pedal",
-      "panel": "guitar_sustainer_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "sustainer_sustain",
@@ -5606,23 +6186,31 @@
       "switch": {
         "parameter": "sustainer_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "noise_suppressor",
-      "image": "noise_suppressor.png",
-      "width": 1457,
-      "height": 1195,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "STILLWIRE",
       "category": "pedal",
-      "panel": "noise_suppressor_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "suppress_hiss",
@@ -5640,7 +6228,12 @@
           "y": 0.4043,
           "diameter": 0.1019,
           "type": "rotary",
-          "sprite": "knob.png"
+          "sprite": "knob.png",
+          "options": [
+            "OFF",
+            "50",
+            "60"
+          ]
         },
         {
           "parameter": "suppress_floor",
@@ -5664,20 +6257,28 @@
       "switch": {
         "parameter": "suppress_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.09131
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "volume_pedal",
-      "image": "volume_pedal.png",
-      "width": 1295,
-      "height": 1062,
+      "image": "volume_pedal_panel.png",
+      "width": 1385,
+      "height": 1136,
       "title": "HEADLAND",
       "category": "pedal",
       "panel": "volume_pedal_panel.png",
@@ -5696,23 +6297,30 @@
       "switch": {
         "parameter": "volume_pedal_on",
         "x": 0.5,
-        "y": 0.80859,
-        "diameter": 0.0913
+        "y": 0.811,
+        "diameter": 0.098
       },
       "indicator": {
-        "x": 0.60091,
-        "y": 0.80859,
-        "diameter": 0.0165
-      }
+        "x": 0.601,
+        "y": 0.809,
+        "diameter": 0.019
+      },
+      "source": "imagegen",
+      "photo_crop": [
+        0.246,
+        0.019,
+        0.755,
+        0.957
+      ]
     },
     {
       "id": "expander",
-      "image": "expander.png",
-      "width": 1295,
-      "height": 1062,
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
       "title": "BREAKLINE",
       "category": "pedal",
-      "panel": "expander_panel.png",
+      "panel": "pedal_chassis_standard.png",
       "controls": [
         {
           "parameter": "expander_threshold",
@@ -5763,14 +6371,22 @@
       "switch": {
         "parameter": "expander_on",
         "x": 0.5,
-        "y": 0.80273,
-        "diameter": 0.0913
+        "y": 0.803,
+        "diameter": 0.091
       },
       "indicator": {
         "x": 0.5,
-        "y": 0.70605,
-        "diameter": 0.0165
-      }
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
     },
     {
       "id": "limiter",

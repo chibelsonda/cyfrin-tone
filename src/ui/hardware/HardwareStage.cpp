@@ -1,4 +1,5 @@
 #include "ui/hardware/HardwareStage.h"
+#include "ui/hardware/PedalArtwork.h"
 
 #include "apps/plugin/Processor.h"
 #include "ui/hardware/StudioDevices.h"
@@ -109,6 +110,12 @@ PanelLayout readLayout(std::string_view assetId)
         }
     }
     return panel;
+}
+
+juce::Image panelArtwork(const StudioDevice& device)
+{
+    auto image = renderPedalArtwork(device, PedalArtwork::panel);
+    return image.isValid() ? image : hardwareImage((String(device.assetId) + "_panel_png").toRawUTF8());
 }
 
 class PhysicalSwitch final : public juce::Button
@@ -327,7 +334,7 @@ public:
         : processor(parent.processor), deviceSlot(slot), name(slotTitle(slot)), description(studioDevice(slot).stageDescription),
           layout(readLayout(studioDevice(slot).assetId)),
           assembled(hardwareImage((String(studioDevice(slot).assetId) + "_png").toRawUTF8())),
-          panelArt(hardwareImage((String(studioDevice(slot).assetId) + "_panel_png").toRawUTF8()))
+          panelArt(panelArtwork(studioDevice(slot)))
     {
         setTitle(name + " " + description);
         addAndMakeVisible(enable);
@@ -566,7 +573,7 @@ public:
             {
                 auto& slider = mountedControls[i]->slider;
                 slider.setEnabled(available);
-                slider.setAlpha(enabled && available ? 1.0f : 0.55f);
+                slider.setAlpha(available ? 1.0f : 0.55f);
                 slider.setTooltip(String(parameters[i].name) + (available
                     ? " · " + slider.getTextFromValue(slider.getValue())
                     : " · Unavailable at the current sample rate"));
@@ -718,7 +725,7 @@ public:
                 if (mounted)
                 {
                     control->slider.getProperties().set("brassKnob", anchor.brass);
-                    control->mount(anchor.bounds(imageBounds).toNearestInt(), active);
+                    control->mount(anchor.bounds(imageBounds).toNearestInt());
                 }
             }
             const auto showField = relevant && !usingCapture && (precision || !mounted);

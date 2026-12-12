@@ -40,12 +40,11 @@ void StudioControl::place(Rectangle<int> area)
     slider.setBounds(area.reduced(2, 1));
 }
 
-void StudioControl::mount(Rectangle<int> area, bool enabled)
+void StudioControl::mount(Rectangle<int> area)
 {
     setMounted(true);
     title.setVisible(false);
     slider.setVisible(true);
-    slider.setAlpha(enabled ? 1.0f : 0.48f);
     slider.setBounds(area);
 }
 

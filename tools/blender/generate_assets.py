@@ -2199,6 +2199,8 @@ def main():
         existing = json.loads(manifest_path.read_text())["hardware"]
         registry = {entry["id"]: entry for entry in existing if options.only or entry.get("source") == "imagegen"}
     for asset_id in options.only or GEAR:
+        if registry.get(asset_id, {}).get("source") == "imagegen":
+            continue
         configuration = GEAR[asset_id]
         if options.thumbnails_only and configuration[3] not in ("amplifier", "pedal"):
             continue

@@ -13,7 +13,7 @@ struct StudioControl
     enum class Style { rotary, fader, treadle };
     explicit StudioControl(const Parameter& parameter, Style style = Style::rotary, const juce::String& treadleSprite = {});
     void place(juce::Rectangle<int> area);
-    void mount(juce::Rectangle<int> area, bool enabled);
+    void mount(juce::Rectangle<int> area);
     void show(bool visible);
 
     juce::Label title;

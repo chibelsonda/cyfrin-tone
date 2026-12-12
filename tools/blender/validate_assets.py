@@ -1,5 +1,6 @@
 """Check Cyfrin Tone hardware files and the panel coordinates used by the native UI."""
 import json
+import math
 import re
 import struct
 from pathlib import Path
@@ -49,7 +50,7 @@ def main():
                 "guitar_sustainer", "noise_suppressor", "volume_pedal", "expander", "limiter", "knob", "microphone"}
     included = {entry["id"] for entry in manifest["hardware"]}
     assert included == expected and len(manifest["hardware"]) == len(expected)
-    asset_sizes = {entry["id"]: (entry["width"], entry["height"]) for entry in manifest["hardware"]}
+    assets = {entry["id"]: entry for entry in manifest["hardware"]}
     coil_positions = {}
     amp_voicing_switches = {
         "sterling_amp": "amp_bright",
@@ -70,18 +71,28 @@ def main():
         size = (item["width"], item["height"])
         check_png(item["image"], size)
         if "overlayFor" in item:
-            assert size == asset_sizes[item["overlayFor"]], item
+            cabinet = assets[item["overlayFor"]]
+            if cabinet.get("source") == "imagegen":
+                assert math.isclose(size[0] / size[1], cabinet["width"] / cabinet["height"], rel_tol=0.005), item
+            else:
+                assert size == (cabinet["width"], cabinet["height"]), item
             check_anchor(item["capsule"])
         if item["id"].startswith("coil_d1_"):
             assert item["overlayFor"] == "crossbeam_cabinet", item
             coil_positions[item["id"]] = item["capsule"]
-        if item["category"] in ("amplifier", "pedal"):
+        if "photo_crop" in item:
+            left, top, right, bottom = item["photo_crop"]
+            assert item["category"] == "pedal" and item.get("source") == "imagegen", item
+            assert 0 <= left < right <= 1 and 0 <= top < bottom <= 1, item
+            if "photo_shell" in item:
+                assert item["photo_shell"] == item["panel"] == item["image"], item
+        elif item["category"] in ("amplifier", "pedal"):
             check_png(item.get("thumbnail", f'{item["id"]}_thumb.png'))
         if "panel" not in item:
             continue
-        check_png(item["panel"], size)
+        check_png(item["panel"], tuple(item.get("panel_size", size)))
         if "powered_panel" in item:
-            check_png(item["powered_panel"], size)
+            check_png(item["powered_panel"], tuple(item.get("powered_size", size)))
         if item["category"] == "amplifier":
             rows = {control["y"] for control in item["controls"] if control["parameter"] != "amp_on"}
             switches = {control["parameter"] for control in item["controls"] if control["type"] == "toggle"}
@@ -96,6 +107,8 @@ def main():
         for control in item["controls"]:
             assert control["parameter"] in parameter_ids and control["parameter"] not in seen
             assert control["label"]
+            if "options" in control:
+                assert control["type"] == "rotary" and len(control["options"]) > 1 and all(control["options"]), control
             seen.add(control["parameter"])
             check_anchor(control)
             if control["type"] == "rotary":

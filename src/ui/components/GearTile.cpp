@@ -1,5 +1,6 @@
 #include "ui/components/GearTile.h"
 
+#include "ui/hardware/PedalArtwork.h"
 #include "ui/theme/StudioTheme.h"
 
 #include <algorithm>
@@ -117,9 +118,20 @@ void GearTile::paintButton(Graphics& graphics, bool hovered, bool pressed)
     if (assetId != nullptr && !image.isValid())
     {
         const auto sidebar = style == Style::browser && effectOf(deviceSlot) != Effect::cabinet;
-        image = hardwareImage((String(assetId) + (sidebar ? "_thumb_png" : "_png")).toRawUTF8());
+        image = renderPedalArtwork(studioDevice(deviceSlot), PedalArtwork::preview);
+        if (!image.isValid())
+            image = hardwareImage((String(assetId) + (sidebar ? "_thumb_png" : "_png")).toRawUTF8());
         if (sidebar && !image.isValid())
             image = hardwareImage((String(assetId) + "_png").toRawUTF8());
+        const auto longestEdge = std::max(image.getWidth(), image.getHeight());
+        constexpr int previewResolution = 256;
+        if (longestEdge > previewResolution)
+        {
+            const auto scale = static_cast<float>(previewResolution) / static_cast<float>(longestEdge);
+            image = image.rescaled(juce::roundToInt(static_cast<float>(image.getWidth()) * scale),
+                                   juce::roundToInt(static_cast<float>(image.getHeight()) * scale),
+                                   juce::Graphics::highResamplingQuality);
+        }
     }
     const auto outer = getLocalBounds().toFloat();
     const auto selected = getToggleState();

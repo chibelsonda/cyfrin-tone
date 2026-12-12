@@ -162,3 +162,5 @@
 - Added Stonewall, a stereo sample-peak limiter with a live gain-reduction meter and an original image-generated enclosure.
 - Added Gear search for pedals, factory amplifiers, and factory cabinets, with results scoped by the existing tabs and pedal type filter.
 - Added **Back to Studio** in the standalone Recorder, Practice, Looper, and Live workspaces.
+- Refreshed the amp, cabinet, and pedal catalog with front-facing photographic bodies, centered nameplate typography, and cable-free Gear previews.
+- Aligned pedal OUT and IN lettering with the jacks and inset it within the photographed panels.

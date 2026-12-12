@@ -312,6 +312,12 @@ The Linux standalone smoke test added Stonewall from Dynamics, dragged all three
 
 The Linux standalone smoke test searched by name and description, checked case and spacing, and found Crossbeam using `4x10`. It checked mixed amp and cabinet results in All, query retention across tabs, the pedal type filter, the empty state, and Clear. It selected Loxley 90, Crossbeam 4×10, and Stonewall from the results and verified the exported rig. The search field and results were also checked at 960×680.
 
+### Photographic hardware verification
+
+The Linux standalone smoke test displayed all 15 amp models and eight cabinet models. It dragged Vesper Gain and Ember Gain, toggled the Vesper power switch and Ember footswitch, selected Aureole’s fourth knob, moved a Ridgeline fader and Cinder’s treadle, and dragged a Coil D1 on the new Crossbeam body. The exported rig retained the changes. The artwork review checked vertical nameplate spacing in stage art and cable-free previews. The validator checks all 96 manifest entries, including 84 photographic bodies, 407 rotary anchors, 15 faders, two treadles, and 27 toggle anchors.
+
+Jack label checks covered Hush, Filament, and Silverline for the three shared shells, plus Ember, Terrace, Ridgeline, Cinder, Headland, and Stonewall for the dedicated panels. The standalone views were checked for matching margins, jack centerline alignment, and separation from fader legends and the treadle. Filament was also inspected at 1520×1010.
+
 Live workspace tests verify Program Change selection, monitor fade and silence, continued loop playback and recording while muted, and mute persistence across preset recall. The Linux standalone smoke test used factory and MIDI-assigned presets, toggled and learned an effect switch, checked the shared Live and Practice tuner while muted, and exercised tap tempo, compact layout, and fullscreen.
 
 ### Back to Studio verification

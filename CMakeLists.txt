@@ -205,23 +205,22 @@ if(CYFRIN_BUILD_DESKTOP)
         LV2URI "urn:cyfrin:tone"
         FORMATS ${formats})
     juce_add_binary_data(CyfrinHardware SOURCES
-        assets/hardware/amp.png assets/hardware/amp_panel.png assets/hardware/amp_thumb.png
-        assets/hardware/harbor_amp.png assets/hardware/harbor_amp_panel.png assets/hardware/harbor_amp_thumb.png
-        assets/hardware/sterling_amp.png assets/hardware/sterling_amp_panel.png assets/hardware/sterling_amp_thumb.png
-        assets/hardware/fieldnote_amp.png assets/hardware/fieldnote_amp_panel.png assets/hardware/fieldnote_amp_thumb.png
-        assets/hardware/ironwake_amp.png assets/hardware/ironwake_amp_panel.png assets/hardware/ironwake_amp_thumb.png
-        assets/hardware/crownline_amp.png assets/hardware/crownline_amp_panel.png assets/hardware/crownline_amp_thumb.png
-        assets/hardware/rookwell_amp.png assets/hardware/rookwell_amp_panel.png assets/hardware/rookwell_amp_thumb.png
-        assets/hardware/northwick_amp.png assets/hardware/northwick_amp_panel.png assets/hardware/northwick_amp_thumb.png
+        assets/hardware/amp.png assets/hardware/amp_panel.png
+        assets/hardware/harbor_amp.png assets/hardware/harbor_amp_panel.png
+        assets/hardware/sterling_amp.png assets/hardware/sterling_amp_panel.png
+        assets/hardware/fieldnote_amp.png assets/hardware/fieldnote_amp_panel.png
+        assets/hardware/ironwake_amp.png assets/hardware/ironwake_amp_panel.png
+        assets/hardware/crownline_amp.png assets/hardware/crownline_amp_panel.png
+        assets/hardware/rookwell_amp.png assets/hardware/rookwell_amp_panel.png
+        assets/hardware/northwick_amp.png assets/hardware/northwick_amp_panel.png
         assets/hardware/northwick_amp_panel_lit.png assets/hardware/studio_stage.png assets/hardware/knob_brass.png
         assets/hardware/loxley_amp.png assets/hardware/loxley_amp_panel.png assets/hardware/loxley_amp_panel_lit.png
-        assets/hardware/loxley_amp_thumb.png
-        assets/hardware/juniper_amp.png assets/hardware/juniper_amp_panel.png assets/hardware/juniper_amp_thumb.png
-        assets/hardware/orison_amp.png assets/hardware/orison_amp_panel.png assets/hardware/orison_amp_thumb.png
-        assets/hardware/strata_amp.png assets/hardware/strata_amp_panel.png assets/hardware/strata_amp_thumb.png
-        assets/hardware/marlow_amp.png assets/hardware/marlow_amp_panel.png assets/hardware/marlow_amp_thumb.png
-        assets/hardware/alder_preamp.png assets/hardware/alder_preamp_panel.png assets/hardware/alder_preamp_thumb.png
-        assets/hardware/trestle_amp.png assets/hardware/trestle_amp_panel.png assets/hardware/trestle_amp_thumb.png
+        assets/hardware/juniper_amp.png assets/hardware/juniper_amp_panel.png
+        assets/hardware/orison_amp.png assets/hardware/orison_amp_panel.png
+        assets/hardware/strata_amp.png assets/hardware/strata_amp_panel.png
+        assets/hardware/marlow_amp.png assets/hardware/marlow_amp_panel.png
+        assets/hardware/alder_preamp.png assets/hardware/alder_preamp_panel.png
+        assets/hardware/trestle_amp.png assets/hardware/trestle_amp_panel.png
         assets/hardware/amp_toggle_on.png assets/hardware/amp_toggle_off.png
         assets/hardware/cabinet.png
         assets/hardware/bedrock_cabinet.png
@@ -238,69 +237,16 @@ if(CYFRIN_BUILD_DESKTOP)
         assets/hardware/weft_r1_crossbeam.png
         assets/hardware/folio_c1_crossbeam.png
         assets/hardware/room_41_crossbeam.png
-        assets/hardware/gate.png assets/hardware/gate_panel.png assets/hardware/gate_thumb.png
-        assets/hardware/compressor.png assets/hardware/compressor_panel.png assets/hardware/compressor_thumb.png
-        assets/hardware/drive.png assets/hardware/drive_panel.png assets/hardware/drive_thumb.png
-        assets/hardware/transparent_overdrive.png assets/hardware/transparent_overdrive_panel.png
-        assets/hardware/transparent_overdrive_thumb.png
-        assets/hardware/blues_overdrive.png assets/hardware/blues_overdrive_panel.png assets/hardware/blues_overdrive_thumb.png
-        assets/hardware/mid_boost_overdrive.png assets/hardware/mid_boost_overdrive_panel.png assets/hardware/mid_boost_overdrive_thumb.png
-        assets/hardware/british_distortion.png assets/hardware/british_distortion_panel.png assets/hardware/british_distortion_thumb.png
-        assets/hardware/hard_clip_distortion.png assets/hardware/hard_clip_distortion_panel.png assets/hardware/hard_clip_distortion_thumb.png
-        assets/hardware/modern_distortion.png assets/hardware/modern_distortion_panel.png assets/hardware/modern_distortion_thumb.png
-        assets/hardware/metal_distortion.png assets/hardware/metal_distortion_panel.png assets/hardware/metal_distortion_thumb.png
-        assets/hardware/silicon_fuzz.png assets/hardware/silicon_fuzz_panel.png assets/hardware/silicon_fuzz_thumb.png
-        assets/hardware/germanium_fuzz.png assets/hardware/germanium_fuzz_panel.png assets/hardware/germanium_fuzz_thumb.png
-        assets/hardware/octave_fuzz.png assets/hardware/octave_fuzz_panel.png assets/hardware/octave_fuzz_thumb.png
-        assets/hardware/tube_saturation.png assets/hardware/tube_saturation_panel.png assets/hardware/tube_saturation_thumb.png
-        assets/hardware/tape_saturation.png assets/hardware/tape_saturation_panel.png assets/hardware/tape_saturation_thumb.png
-        assets/hardware/clean_crunch.png assets/hardware/clean_crunch_panel.png assets/hardware/clean_crunch_thumb.png
-        assets/hardware/optical_compressor.png assets/hardware/optical_compressor_panel.png assets/hardware/optical_compressor_thumb.png
-        assets/hardware/fet_compressor.png assets/hardware/fet_compressor_panel.png assets/hardware/fet_compressor_thumb.png
-        assets/hardware/guitar_sustainer.png assets/hardware/guitar_sustainer_panel.png assets/hardware/guitar_sustainer_thumb.png
-        assets/hardware/noise_suppressor.png assets/hardware/noise_suppressor_panel.png assets/hardware/noise_suppressor_thumb.png
-        assets/hardware/equalizer.png assets/hardware/equalizer_panel.png assets/hardware/equalizer_thumb.png
-        assets/hardware/delay.png assets/hardware/delay_panel.png assets/hardware/delay_thumb.png
-        assets/hardware/reverb.png assets/hardware/reverb_panel.png assets/hardware/reverb_thumb.png
-        assets/hardware/chorus.png assets/hardware/chorus_panel.png assets/hardware/chorus_thumb.png
-        assets/hardware/flanger.png assets/hardware/flanger_panel.png assets/hardware/flanger_thumb.png
-        assets/hardware/phaser.png assets/hardware/phaser_panel.png assets/hardware/phaser_thumb.png
-        assets/hardware/tremolo.png assets/hardware/tremolo_panel.png assets/hardware/tremolo_thumb.png
-        assets/hardware/harmonic_tremolo.png assets/hardware/harmonic_tremolo_panel.png assets/hardware/harmonic_tremolo_thumb.png
-        assets/hardware/vibrato.png assets/hardware/vibrato_panel.png assets/hardware/vibrato_thumb.png
-        assets/hardware/rotary.png assets/hardware/rotary_panel.png assets/hardware/rotary_thumb.png
-        assets/hardware/vibe.png assets/hardware/vibe_panel.png assets/hardware/vibe_thumb.png
-        assets/hardware/auto_pan.png assets/hardware/auto_pan_panel.png assets/hardware/auto_pan_thumb.png
-        assets/hardware/bucket_brigade.png assets/hardware/bucket_brigade_panel.png assets/hardware/bucket_brigade_thumb.png
-        assets/hardware/tape_echo.png assets/hardware/tape_echo_panel.png assets/hardware/tape_echo_thumb.png
-        assets/hardware/ping_pong.png assets/hardware/ping_pong_panel.png assets/hardware/ping_pong_thumb.png
-        assets/hardware/reverse_delay.png assets/hardware/reverse_delay_panel.png assets/hardware/reverse_delay_thumb.png
-        assets/hardware/multi_tap.png assets/hardware/multi_tap_panel.png assets/hardware/multi_tap_thumb.png
-        assets/hardware/ducking_delay.png assets/hardware/ducking_delay_panel.png assets/hardware/ducking_delay_thumb.png
-        assets/hardware/modulated_delay.png assets/hardware/modulated_delay_panel.png assets/hardware/modulated_delay_thumb.png
-        assets/hardware/shimmer_delay.png assets/hardware/shimmer_delay_panel.png assets/hardware/shimmer_delay_thumb.png
-        assets/hardware/room_reverb.png assets/hardware/room_reverb_panel.png assets/hardware/room_reverb_thumb.png
-        assets/hardware/plate_reverb.png assets/hardware/plate_reverb_panel.png assets/hardware/plate_reverb_thumb.png
-        assets/hardware/spring_reverb.png assets/hardware/spring_reverb_panel.png assets/hardware/spring_reverb_thumb.png
-        assets/hardware/chamber_reverb.png assets/hardware/chamber_reverb_panel.png assets/hardware/chamber_reverb_thumb.png
-        assets/hardware/cathedral_reverb.png assets/hardware/cathedral_reverb_panel.png assets/hardware/cathedral_reverb_thumb.png
-        assets/hardware/ambient_reverb.png assets/hardware/ambient_reverb_panel.png assets/hardware/ambient_reverb_thumb.png
-        assets/hardware/shimmer_reverb.png assets/hardware/shimmer_reverb_panel.png assets/hardware/shimmer_reverb_thumb.png
-        assets/hardware/reverse_reverb.png assets/hardware/reverse_reverb_panel.png assets/hardware/reverse_reverb_thumb.png
-        assets/hardware/convolution_reverb.png assets/hardware/convolution_reverb_panel.png assets/hardware/convolution_reverb_thumb.png
-        assets/hardware/graphic_eq.png assets/hardware/graphic_eq_panel.png assets/hardware/graphic_eq_thumb.png
-        assets/hardware/ten_band_eq.png assets/hardware/ten_band_eq_panel.png assets/hardware/ten_band_eq_thumb.png
-        assets/hardware/high_pass.png assets/hardware/high_pass_panel.png assets/hardware/high_pass_thumb.png
-        assets/hardware/low_pass.png assets/hardware/low_pass_panel.png assets/hardware/low_pass_thumb.png
-        assets/hardware/wah.png assets/hardware/wah_panel.png assets/hardware/wah_thumb.png assets/hardware/wah_treadle.png
-        assets/hardware/auto_wah.png assets/hardware/auto_wah_panel.png assets/hardware/auto_wah_thumb.png
-        assets/hardware/envelope_filter.png assets/hardware/envelope_filter_panel.png assets/hardware/envelope_filter_thumb.png
-        assets/hardware/resonant_filter.png assets/hardware/resonant_filter_panel.png assets/hardware/resonant_filter_thumb.png
-        assets/hardware/acoustic_simulator.png assets/hardware/acoustic_simulator_panel.png assets/hardware/acoustic_simulator_thumb.png
+        assets/hardware/drive.png assets/hardware/drive_panel.png
+        assets/hardware/graphic_eq_panel.png
+        assets/hardware/ten_band_eq_panel.png
+        assets/hardware/wah_panel.png assets/hardware/wah_treadle.png
         assets/hardware/knob.png assets/hardware/manifest.json
-        assets/hardware/volume_pedal.png assets/hardware/volume_pedal_panel.png assets/hardware/volume_pedal_thumb.png
+        assets/hardware/volume_pedal_panel.png
         assets/hardware/volume_pedal_treadle.png
-        assets/hardware/expander.png assets/hardware/expander_panel.png assets/hardware/expander_thumb.png
+        assets/hardware/pedal_chassis_narrow.png
+        assets/hardware/pedal_chassis_standard.png
+        assets/hardware/pedal_chassis_wide.png
         assets/hardware/limiter.png assets/hardware/limiter_panel.png)
     set_target_properties(CyfrinHardware PROPERTIES POSITION_INDEPENDENT_CODE ON)
     target_sources(CyfrinTone PRIVATE
@@ -333,6 +279,7 @@ if(CYFRIN_BUILD_DESKTOP)
         src/ui/components/GearTile.cpp
         src/ui/components/LooperView.cpp
         src/ui/hardware/HardwareStage.cpp
+        src/ui/hardware/PedalArtwork.cpp
         src/ui/components/MonitorView.cpp
         src/ui/components/PracticeView.cpp
         src/ui/components/LiveView.cpp
