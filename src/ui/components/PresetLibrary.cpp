@@ -12,9 +12,10 @@ namespace
 class PresetRow final : public juce::Button
 {
 public:
-    explicit PresetRow(const Preset& preset) : Button(preset.name), category(preset.category)
+    explicit PresetRow(const Preset& preset)
+        : Button(String::fromUTF8(preset.name)), category(String::fromUTF8(preset.category))
     {
-        setTitle(String(preset.name) + " preset");
+        setTitle(getName() + " preset");
         setMouseCursor(juce::MouseCursor::PointingHandCursor);
     }
 
@@ -139,8 +140,8 @@ void PresetLibrary::resized()
     int contentsHeight = 0;
     for (std::size_t i = 0; i < rows.size(); ++i)
     {
-        const auto matches = query.isEmpty() || String(presets[i].name).containsIgnoreCase(query)
-                                            || String(presets[i].category).containsIgnoreCase(query);
+        const auto matches = query.isEmpty() || rows[i]->getName().containsIgnoreCase(query)
+                                            || String::fromUTF8(presets[i].category).containsIgnoreCase(query);
         rows[i]->setVisible(matches);
         if (matches)
         {

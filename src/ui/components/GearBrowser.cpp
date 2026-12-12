@@ -6,6 +6,20 @@
 
 namespace cyfrin::ui
 {
+namespace
+{
+void updateCatalog(std::span<std::unique_ptr<GearTile>> tiles, std::size_t model, bool installed, bool active)
+{
+    for (std::size_t i = 0; i < tiles.size(); ++i)
+    {
+        const auto selected = installed && i == model;
+        tiles[i]->setInstalled(selected);
+        tiles[i]->setActive(selected && active);
+        tiles[i]->setToggleState(selected, juce::dontSendNotification);
+    }
+}
+} // namespace
+
 GearBrowser::GearBrowser()
 {
     for (std::size_t i = 0; i < tabs.size(); ++i)
@@ -46,11 +60,20 @@ GearBrowser::GearBrowser()
     {
         const auto model = static_cast<AmpModel>(i);
         auto tile = std::make_unique<GearTile>(Slot::amp, GearTile::Style::browser);
-        tile->setAmpCatalogTile();
+        tile->setCatalogTile();
         tile->setAmpModel(model);
         tile->onClick = [this, model] { if (onAmpSelect) onAmpSelect(model); };
         cards.addChildComponent(*tile);
         ampTiles[i] = std::move(tile);
+    }
+    for (const auto& info : cabinetModels)
+    {
+        auto tile = std::make_unique<GearTile>(Slot::cabinet, GearTile::Style::browser);
+        tile->setCatalogTile();
+        tile->setCabinetModel(info.model);
+        tile->onClick = [this, model = info.model] { if (onCabinetSelect) onCabinetSelect(model); };
+        cards.addChildComponent(*tile);
+        cabinetTiles[index(info.model)] = std::move(tile);
     }
     pedalTypes.setSelectedId(1, juce::dontSendNotification);
     pedalTypes.onChange = [this]
@@ -88,6 +111,8 @@ void GearBrowser::refreshCards()
 {
     for (auto& tile : ampTiles)
         tile->setVisible(filter == Filter::amps);
+    for (auto& tile : cabinetTiles)
+        tile->setVisible(filter == Filter::cabinets);
     const auto chosenType = pedalTypes.getSelectedId();
     for (auto& tile : tiles)
     {
@@ -120,7 +145,8 @@ void GearBrowser::revealSelection()
         });
         return selected == items.end() ? nullptr : selected->get();
     };
-    const auto* selected = filter == Filter::amps ? findSelection(ampTiles) : findSelection(tiles);
+    const auto* selected = filter == Filter::amps ? findSelection(ampTiles)
+                         : filter == Filter::cabinets ? findSelection(cabinetTiles) : findSelection(tiles);
     if (selected == nullptr)
         return;
     const auto bounds = selected->getBounds();
@@ -145,13 +171,17 @@ void GearBrowser::setAmpModel(Slot slot, AmpModel model)
 
 void GearBrowser::setAmpTarget(AmpModel model, bool installed, bool active)
 {
-    for (std::size_t i = 0; i < ampTiles.size(); ++i)
-    {
-        const auto selected = installed && i == index(model);
-        ampTiles[i]->setInstalled(selected);
-        ampTiles[i]->setActive(selected && active);
-        ampTiles[i]->setToggleState(selected, juce::dontSendNotification);
-    }
+    updateCatalog(ampTiles, index(model), installed, active);
+}
+
+void GearBrowser::setCabinetModel(Slot slot, CabinetModel model, bool custom)
+{
+    tiles[index(slot)]->setCabinetModel(model, custom);
+}
+
+void GearBrowser::setCabinetTarget(CabinetModel model, bool installed, bool active)
+{
+    updateCatalog(cabinetTiles, index(model), installed, active);
 }
 
 void GearBrowser::paint(Graphics& graphics)
@@ -182,16 +212,18 @@ void GearBrowser::resized()
         area.removeFromTop(7);
     }
     scroller.setBounds(area);
-    if (filter == Filter::amps)
+    if (filter == Filter::amps || filter == Filter::cabinets)
     {
+        const auto catalog = filter == Filter::amps ? std::span<std::unique_ptr<GearTile>>(ampTiles)
+                                                     : std::span<std::unique_ptr<GearTile>>(cabinetTiles);
         constexpr int height = 76, spacing = 5;
         for (auto& heading : sectionLabels)
             heading.setVisible(false);
-        const auto contentsHeight = static_cast<int>(ampTiles.size()) * (height + spacing) - spacing;
+        const auto contentsHeight = static_cast<int>(catalog.size()) * (height + spacing) - spacing;
         const auto width = std::max(0, area.getWidth() - (contentsHeight > area.getHeight() ? scroller.getScrollBarThickness() : 0));
         cards.setSize(width, contentsHeight);
         int y = 0;
-        for (auto& tile : ampTiles)
+        for (auto& tile : catalog)
         {
             tile->setBounds(0, y, width, height);
             y += height + spacing;

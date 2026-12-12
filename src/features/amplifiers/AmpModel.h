@@ -8,9 +8,14 @@
 
 namespace cyfrin
 {
-enum class AmpModel { vesper, harbor, sterling, fieldnote, ironwake, crownline, rookwell, northwick, loxley };
+enum class AmpModel
+{
+    vesper, harbor, sterling, fieldnote, ironwake, crownline, rookwell, northwick,
+    loxley, juniper, orison, strata, marlow, alder, trestle
+};
 inline constexpr std::array ampModelNames { "Vesper 50", "Harbor 40", "Sterling 65", "Fieldnote 25",
-                                           "Ironwake 100", "Crownline 30", "Rookwell 45", "Northwick 80", "Loxley 90" };
+                                           "Ironwake 100", "Crownline 30", "Rookwell 45", "Northwick 80", "Loxley 90",
+                                           "Juniper 35", "Orison 55", "Strata 120", "Marlow 80", "Alder DI", "Trestle 300" };
 inline constexpr std::array ampModelControls {
     std::pair { Param::ampDepth, AmpModel::vesper }, std::pair { Param::ampHeadroom, AmpModel::harbor },
     std::pair { Param::ampBright, AmpModel::sterling }, std::pair { Param::ampBias, AmpModel::fieldnote },
@@ -18,7 +23,13 @@ inline constexpr std::array ampModelControls {
     std::pair { Param::ampCut, AmpModel::crownline }, std::pair { Param::ampChime, AmpModel::crownline },
     std::pair { Param::ampChannelMix, AmpModel::rookwell }, std::pair { Param::ampBoost, AmpModel::rookwell },
     std::pair { Param::ampDamping, AmpModel::northwick }, std::pair { Param::ampLead, AmpModel::northwick },
-    std::pair { Param::ampFocus, AmpModel::loxley }, std::pair { Param::ampCascade, AmpModel::loxley }
+    std::pair { Param::ampFocus, AmpModel::loxley }, std::pair { Param::ampCascade, AmpModel::loxley },
+    std::pair { Param::ampBloom, AmpModel::juniper }, std::pair { Param::ampFat, AmpModel::juniper },
+    std::pair { Param::ampSustain, AmpModel::orison }, std::pair { Param::ampSilk, AmpModel::orison },
+    std::pair { Param::ampLowDrive, AmpModel::strata }, std::pair { Param::ampContour, AmpModel::strata },
+    std::pair { Param::ampWarmth, AmpModel::marlow }, std::pair { Param::ampPad, AmpModel::marlow },
+    std::pair { Param::ampNotchFrequency, AmpModel::alder }, std::pair { Param::ampNotch, AmpModel::alder },
+    std::pair { Param::ampDriveBlend, AmpModel::trestle }, std::pair { Param::ampDeep, AmpModel::trestle }
 };
 constexpr auto index(AmpModel model) noexcept { return static_cast<std::size_t>(model); }
 constexpr AmpModel ampModelFor(float value) noexcept

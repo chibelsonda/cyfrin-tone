@@ -1,6 +1,5 @@
 #include "features/presets/EffectPreset.h"
 
-#include "features/amplifiers/AmpModel.h"
 #include "features/effects/delay/DelayTiming.h"
 
 #include <algorithm>
@@ -40,9 +39,8 @@ constexpr auto presetParameters = []
             lists[i].add(static_cast<Param>(parameter));
     }
     auto& amp = lists[static_cast<std::size_t>(Effect::amp)];
-    amp.add(Param::namInput);
-    amp.add(Param::namOutput);
-    amp.add(Param::ampModel);
+    for (const auto id : ampPresetExtras)
+        amp.add(id);
     for (const auto& [id, model] : ampModelControls)
         amp.add(id);
     for (std::size_t i = 0; i < lists.size(); ++i)
@@ -69,7 +67,9 @@ bool validValue(Param id, float value) noexcept
     const auto& parameter = parameters[index(id)];
     const auto discrete = isDelayDivision(id) || id == Param::vibeMode || id == Param::pingPongStart
         || id == Param::highPassSlope || id == Param::lowPassSlope || id == Param::envelopeFilterMode || id == Param::resonantFilterMode
-        || id == Param::acousticSimulatorVoice || id == Param::ampModel || id == Param::ampBright || id == Param::ampCascade;
+        || id == Param::acousticSimulatorVoice || id == Param::ampModel || id == Param::ampBright
+        || id == Param::ampCascade || id == Param::ampFat || id == Param::ampSilk || id == Param::ampContour
+        || id == Param::ampPad || id == Param::ampNotch || id == Param::ampDeep;
     return std::isfinite(value) && value >= parameter.minimum && value <= parameter.maximum
         && (!parameter.toggle || value == 0.0f || value == 1.0f)
         && (!discrete || value == std::trunc(value));

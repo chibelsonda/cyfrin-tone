@@ -324,7 +324,19 @@ const std::array<Parameter, parameterCount> parameters {{
     { "amp_damping", "Damping", "%", 0, 100, 0, 0.1f },
     { "amp_lead", "Lead", "", 0, 1, 0, 1 },
     { "amp_focus", "Focus", "%", 0, 100, 0, 0.1f },
-    { "amp_cascade", "Cascade", "", 0, 1, 0, 1 }
+    { "amp_cascade", "Cascade", "", 0, 1, 0, 1 },
+    { "amp_bloom", "Bloom", "%", 0, 100, 35, 0.1f },
+    { "amp_fat", "Fat", "", 0, 1, 0, 1 },
+    { "amp_sustain", "Sustain", "%", 0, 100, 0, 0.1f },
+    { "amp_silk", "Silk", "", 0, 1, 0, 1 },
+    { "amp_low_drive", "Low Drive", "%", 0, 100, 24, 0.1f },
+    { "amp_contour", "Contour", "", 0, 1, 0, 1 },
+    { "amp_warmth", "Warmth", "%", 0, 100, 30, 0.1f },
+    { "amp_pad", "Pad", "", 0, 1, 0, 1 },
+    { "amp_notch_frequency", "Notch Frequency", "Hz", 75, 800, 220, 1 },
+    { "amp_notch", "Notch", "", 0, 1, 0, 1 },
+    { "amp_drive_blend", "Drive Blend", "%", 0, 100, 0, 0.1f },
+    { "amp_deep", "Deep", "", 0, 1, 0, 1 }
 }};
 
 const std::array<Param, effectCount> effectSwitches { Param::gateOn, Param::compOn, Param::driveOn, Param::ampOn,
@@ -489,6 +501,104 @@ std::span<const Preset> studioPresets()
         loxley[index(Param::ampFocus)] = 48;
         loxley[index(Param::ampCascade)] = 1;
         loxley[index(Param::ampMaster)] = -7;
+        auto juniper = clean;
+        juniper[index(Param::ampModel)] = static_cast<float>(index(AmpModel::juniper));
+        juniper[index(Param::ampGain)] = 47;
+        juniper[index(Param::ampBass)] = 0;
+        juniper[index(Param::ampMiddle)] = 1;
+        juniper[index(Param::ampTreble)] = 0;
+        juniper[index(Param::ampPresence)] = 1;
+        juniper[index(Param::ampSag)] = 24;
+        juniper[index(Param::ampBloom)] = 58;
+        juniper[index(Param::ampFat)] = 1;
+        juniper[index(Param::ampMaster)] = -4;
+        auto orison = clean;
+        orison[index(Param::ampModel)] = static_cast<float>(index(AmpModel::orison));
+        orison[index(Param::ampGain)] = 58;
+        orison[index(Param::ampBass)] = 0;
+        orison[index(Param::ampMiddle)] = 2;
+        orison[index(Param::ampTreble)] = 1;
+        orison[index(Param::ampPresence)] = 1;
+        orison[index(Param::ampSag)] = 26;
+        orison[index(Param::ampSustain)] = 56;
+        orison[index(Param::ampSilk)] = 1;
+        orison[index(Param::ampMaster)] = -7;
+        auto strata = clean;
+        strata[index(Param::ampModel)] = static_cast<float>(index(AmpModel::strata));
+        strata[index(Param::ampGain)] = 67;
+        strata[index(Param::ampBass)] = 2;
+        strata[index(Param::ampMiddle)] = 0.5f;
+        strata[index(Param::ampTreble)] = 1.5f;
+        strata[index(Param::ampPresence)] = 1;
+        strata[index(Param::ampSag)] = 13;
+        strata[index(Param::ampLowDrive)] = 28;
+        strata[index(Param::ampContour)] = 1;
+        strata[index(Param::ampMaster)] = -8;
+        auto marlow = clean;
+        marlow[index(Param::ampModel)] = static_cast<float>(index(AmpModel::marlow));
+        marlow[index(Param::ampGain)] = 28;
+        marlow[index(Param::ampBass)] = 0;
+        marlow[index(Param::ampMiddle)] = 1;
+        marlow[index(Param::ampTreble)] = 0;
+        marlow[index(Param::ampPresence)] = 0;
+        marlow[index(Param::ampSag)] = 12;
+        marlow[index(Param::ampWarmth)] = 46;
+        marlow[index(Param::ampMaster)] = 1;
+        auto alder = clean;
+        alder[index(Param::ampModel)] = static_cast<float>(index(AmpModel::alder));
+        alder[index(Param::ampGain)] = 34;
+        alder[index(Param::ampBass)] = 0;
+        alder[index(Param::ampMiddle)] = 0;
+        alder[index(Param::ampTreble)] = 0;
+        alder[index(Param::ampPresence)] = 0;
+        alder[index(Param::ampSag)] = 6;
+        alder[index(Param::ampMaster)] = -1;
+        alder[index(Param::cabOn)] = 0;
+        auto trestle = clean;
+        trestle[index(Param::ampModel)] = static_cast<float>(index(AmpModel::trestle));
+        trestle[index(Param::ampGain)] = 44;
+        trestle[index(Param::ampBass)] = 1.5f;
+        trestle[index(Param::ampMiddle)] = 1;
+        trestle[index(Param::ampTreble)] = 0;
+        trestle[index(Param::ampPresence)] = 0;
+        trestle[index(Param::ampSag)] = 24;
+        trestle[index(Param::ampDriveBlend)] = 34;
+        trestle[index(Param::ampDeep)] = 1;
+        trestle[index(Param::ampMaster)] = -3;
+        trestle[index(Param::cabOn)] = 0;
+        auto trestleCab = trestle;
+        trestleCab[index(Param::cabOn)] = 1;
+        trestleCab[index(Param::cabLowCut)] = 25;
+        trestleCab[index(Param::cabHighCut)] = 5500;
+        auto fieldnoteOpen = fieldnote;
+        fieldnoteOpen[index(Param::ampGain)] = 45;
+        fieldnoteOpen[index(Param::ampBass)] = 0;
+        fieldnoteOpen[index(Param::ampMaster)] = -4;
+        fieldnoteOpen[index(Param::cabLowCut)] = 70;
+        fieldnoteOpen[index(Param::cabHighCut)] = 7600;
+        auto rookwellClosed = rookwell;
+        rookwellClosed[index(Param::ampGain)] = 64;
+        rookwellClosed[index(Param::ampMaster)] = -7;
+        rookwellClosed[index(Param::cabLowCut)] = 74;
+        rookwellClosed[index(Param::cabHighCut)] = 6800;
+        auto sterlingTwin = sterling;
+        sterlingTwin[index(Param::ampBass)] = 1;
+        sterlingTwin[index(Param::ampTreble)] = 1;
+        sterlingTwin[index(Param::cabLowCut)] = 75;
+        sterlingTwin[index(Param::cabHighCut)] = 7700;
+        auto fieldnotePractice = fieldnote;
+        fieldnotePractice[index(Param::ampGain)] = 53;
+        fieldnotePractice[index(Param::ampTreble)] = 0;
+        fieldnotePractice[index(Param::ampPresence)] = 0;
+        fieldnotePractice[index(Param::ampMaster)] = -7;
+        fieldnotePractice[index(Param::cabLowCut)] = 90;
+        fieldnotePractice[index(Param::cabHighCut)] = 5700;
+        auto harborSingle = harbor;
+        harborSingle[index(Param::ampGain)] = 31;
+        harborSingle[index(Param::ampBass)] = 1;
+        harborSingle[index(Param::ampTreble)] = 1;
+        harborSingle[index(Param::cabLowCut)] = 76;
+        harborSingle[index(Param::cabHighCut)] = 7000;
         return std::array {
             Preset { "vesper-lead", "Vesper Lead", "Lead", lead },
             Preset { "vesper-clean", "Vesper Clean", "Clean", clean },
@@ -500,7 +610,19 @@ std::span<const Preset> studioPresets()
             Preset { "crownline-chime", "Crownline Chime", "British class A", crownline },
             Preset { "rookwell-crunch", "Rookwell Crunch", "British vintage crunch", rookwell },
             Preset { "northwick-rock", "Northwick Rock", "British classic rock", northwick },
-            Preset { "loxley-lead", "Loxley Lead", "British hot-rodded lead", loxley }
+            Preset { "loxley-lead", "Loxley Lead", "British hot-rodded lead", loxley },
+            Preset { "juniper-blues", "Juniper Blues", "Boutique blues", juniper },
+            Preset { "orison-lead", "Orison Lead", "Boutique melodic lead", orison },
+            Preset { "strata-rhythm", "Strata Rhythm", "Modern progressive metal", strata },
+            Preset { "marlow-clean", "Marlow Clean", "Jazz clean", marlow },
+            Preset { "alder-direct", "Alder Direct", "Acoustic preamplifier", alder },
+            Preset { "trestle-direct", "Trestle Direct", "Bass amplifier", trestle },
+            Preset { "trestle-8x10", "Trestle 8×10", "Bass cabinet", trestleCab, CabinetModel::bedrock },
+            Preset { "fieldnote-open-back", "Fieldnote Open Back", "Open-back tweed", fieldnoteOpen, CabinetModel::bramble },
+            Preset { "rookwell-closed-back", "Rookwell Closed Back", "Closed-back crunch", rookwellClosed, CabinetModel::anvil },
+            Preset { "sterling-twin-ten", "Sterling Twin Ten", "Open-back clean", sterlingTwin, CabinetModel::windrow },
+            Preset { "fieldnote-practice", "Fieldnote Practice", "Small-cab breakup", fieldnotePractice, CabinetModel::kindling },
+            Preset { "harbor-single-ten", "Harbor Single Ten", "Compact clean", harborSingle, CabinetModel::lark }
         };
     }();
     return presets;

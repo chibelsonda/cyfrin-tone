@@ -25,6 +25,7 @@ public:
     void setSelected(Slot slot);
     void setActive(Slot slot, bool active);
     void setAmpModel(Slot slot, AmpModel model);
+    void setCabinetModel(Slot slot, CabinetModel model, bool custom);
     void paint(juce::Graphics& graphics) override;
     void paintOverChildren(juce::Graphics& graphics) override;
     void resized() override;

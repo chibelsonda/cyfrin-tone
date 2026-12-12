@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/graph/Rack.h"
+#include "features/cabinets/CabinetModel.h"
 #include "ui/controls/StudioControl.h"
 
 #include <functional>
@@ -32,6 +33,8 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> enableLink;
     juce::Rectangle<int> preview, lowBay, highBay;
     Slot slot = Slot::count;
+    CabinetModel shownModel = CabinetModel::foundry;
+    bool showingCustom = false;
     bool selected = false;
     bool active = true;
 };

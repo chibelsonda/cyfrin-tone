@@ -34,15 +34,15 @@ std::size_t parseBlockSize(std::string_view argument)
         throw std::runtime_error("Block size must be an integer from 32 to 2048");
     return size;
 }
-void process(cyfrin::Wave& audio, const cyfrin::Values& values, std::span<const float> impulse = {})
+void process(cyfrin::Wave& audio, const cyfrin::Preset& selected, std::span<const float> impulse = {})
 {
     if (audio.right.empty())
         audio.right = audio.left;
     cyfrin::Engine engine;
-    engine.prepare(audio.rate, impulse);
+    engine.prepare(audio.rate, impulse, {}, selected.cabinet);
     constexpr std::size_t block = 128;
     for (std::size_t i = 0; i < audio.left.size(); i += block)
-        engine.process(audio.left.data() + i, audio.right.data() + i, std::min(block, audio.left.size() - i), values);
+        engine.process(audio.left.data() + i, audio.right.data() + i, std::min(block, audio.left.size() - i), selected.values);
 }
 void analyze(const cyfrin::Wave& audio)
 {
@@ -71,7 +71,7 @@ void analyze(const cyfrin::Wave& audio)
               << "\nStereo correlation: " << (denominator > 0 ? cross / denominator : 0)
               << "\nFrames at or above full scale: " << clipped << '\n';
 }
-void benchmark(const cyfrin::Values& values, std::size_t blockSize)
+void benchmark(const cyfrin::Preset& selected, std::size_t blockSize)
 {
     constexpr auto sampleRate = 48000.0;
     constexpr unsigned blocks = 12000;
@@ -81,7 +81,7 @@ void benchmark(const cyfrin::Values& values, std::size_t blockSize)
     elapsed.reserve(blocks);
     std::vector<float> left(blockSize), right(blockSize);
     cyfrin::Engine engine;
-    engine.prepare(sampleRate);
+    engine.prepare(sampleRate, {}, {}, selected.cabinet);
     for (unsigned block = 0; block < blocks + warmup; ++block)
     {
         for (std::size_t i = 0; i < blockSize; ++i)
@@ -90,7 +90,7 @@ void benchmark(const cyfrin::Values& values, std::size_t blockSize)
             left[i] = right[i] = static_cast<float>(0.20 * std::sin(phase) + 0.05 * std::sin(3 * phase));
         }
         const auto start = std::chrono::steady_clock::now();
-        engine.process(left.data(), right.data(), left.size(), values);
+        engine.process(left.data(), right.data(), left.size(), selected.values);
         const auto stop = std::chrono::steady_clock::now();
         if (block >= warmup)
             elapsed.push_back(std::chrono::duration<double, std::micro>(stop - start).count());
@@ -115,8 +115,13 @@ int main(int argc, char** argv)
                 for (const auto& entry : choices)
                     std::cout << entry.id << "  " << entry.name << "  (" << entry.category << ")\n";
         }
-        else if (command == "--cabinet-ir" && argc == 3)
-            cyfrin::writeWave(argv[2], { 48000, cyfrin::cabinetImpulse(48000), {} });
+        else if (command == "--cabinet-ir" && (argc == 3 || argc == 4))
+        {
+            const auto model = cyfrin::cabinetModelForId(argc == 4 ? argv[3] : "foundry-4x12");
+            if (!model)
+                throw std::runtime_error("Unknown cabinet model");
+            cyfrin::writeWave(argv[2], { 48000, cyfrin::cabinetImpulse(48000, *model), {} });
+        }
         else if (command == "--render" && (argc == 5 || argc == 6))
         {
             constexpr std::size_t maximumBytes = 128u * 1024u * 1024u;
@@ -128,7 +133,7 @@ int main(int argc, char** argv)
             audio.left.resize(audio.left.size() + padding);
             if (!audio.right.empty())
                 audio.right.resize(audio.right.size() + padding);
-            process(audio, preset(argv[4]).values, impulse);
+            process(audio, preset(argv[4]), impulse);
             audio.left.erase(audio.left.begin(), audio.left.begin() + static_cast<std::ptrdiff_t>(cyfrin::Engine::latency));
             audio.right.erase(audio.right.begin(), audio.right.begin() + static_cast<std::ptrdiff_t>(cyfrin::Engine::latency));
             cyfrin::writeWave(argv[3], audio);
@@ -137,11 +142,11 @@ int main(int argc, char** argv)
         else if (command == "--analyze" && argc == 3)
             analyze(cyfrin::readWave(argv[2], 64u * 1024u * 1024u, 128u * 1024u * 1024u));
         else if (command == "--bench" && (argc == 3 || argc == 4))
-            benchmark(preset(argv[2]).values, argc == 4 ? parseBlockSize(argv[3]) : 64u);
+            benchmark(preset(argv[2]), argc == 4 ? parseBlockSize(argv[3]) : 64u);
         else
         {
             std::cerr << "cyfrin-render --presets | --render INPUT.wav OUTPUT.wav PRESET [CAB.wav]\n"
-                      << "              --analyze FILE.wav | --bench PRESET [BLOCK_SIZE] | --cabinet-ir OUTPUT.wav\n";
+                      << "              --analyze FILE.wav | --bench PRESET [BLOCK_SIZE] | --cabinet-ir OUTPUT.wav [MODEL]\n";
             return EXIT_FAILURE;
         }
         return EXIT_SUCCESS;

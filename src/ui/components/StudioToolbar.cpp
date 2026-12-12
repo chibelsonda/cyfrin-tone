@@ -76,7 +76,7 @@ StudioToolbar::StudioToolbar(Processor& processor)
     preset.setTitle("Current preset");
     const auto choices = studioPresets();
     for (std::size_t i = 0; i < choices.size(); ++i)
-        preset.addItem(choices[i].name, static_cast<int>(i + 1));
+        preset.addItem(String::fromUTF8(choices[i].name), static_cast<int>(i + 1));
     preset.onChange = [this]
     {
         if (onPresetSelect)

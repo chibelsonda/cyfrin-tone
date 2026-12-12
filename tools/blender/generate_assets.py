@@ -19,10 +19,22 @@ GEAR = {
     "rookwell_amp": ("ROOKWELL 45", "VINTAGE CRUNCH", (0.036, 0.026, 0.023), "amplifier"),
     "northwick_amp": ("NORTHWICK 80", "CLASSIC ROCK", (0.025, 0.031, 0.045), "amplifier"),
     "loxley_amp": ("LOXLEY 90", "HOT-ROD LEAD", (0.065, 0.029, 0.034), "amplifier"),
+    "juniper_amp": ("JUNIPER 35", "BOUTIQUE BLUES", (0.41, 0.34, 0.23), "amplifier"),
+    "orison_amp": ("ORISON 55", "BOUTIQUE MELODIC LEAD", (0.23, 0.26, 0.29), "amplifier"),
+    "strata_amp": ("STRATA 120", "PROGRESSIVE HIGH GAIN", (0.040, 0.054, 0.067), "amplifier"),
+    "marlow_amp": ("MARLOW 80", "SOLID STATE JAZZ", (0.093, 0.027, 0.042), "amplifier"),
+    "alder_preamp": ("ALDER DI", "ACOUSTIC PREAMPLIFIER", (0.046, 0.128, 0.124), "amplifier"),
+    "trestle_amp": ("TRESTLE 300", "BASS AMPLIFIER", (0.33, 0.26, 0.19), "amplifier"),
     "knob_brass": ("Brushed brass control", "", (0.46, 0.27, 0.091), "knob"),
     "amp_toggle_on": ("Metal toggle on", "", (0.26, 0.27, 0.28), "toggle"),
     "amp_toggle_off": ("Metal toggle off", "", (0.26, 0.27, 0.28), "toggle"),
     "cabinet": ("FOUNDRY 4×12", "CLOSED BACK · 4 SPEAKER", (0.13, 0.07, 0.035), "cabinet"),
+    "bedrock_cabinet": ("BEDROCK 8×10", "SEALED BASS CABINET", (0.051, 0.104, 0.118), "cabinet"),
+    "bramble_cabinet": ("BRAMBLE 1×12", "OPEN-BACK GUITAR CABINET", (0.105, 0.029, 0.042), "cabinet"),
+    "anvil_cabinet": ("ANVIL 2×12", "CLOSED-BACK GUITAR CABINET", (0.21, 0.148, 0.077), "cabinet"),
+    "windrow_cabinet": ("WINDROW 2×10", "OPEN-BACK GUITAR CABINET", (0.030, 0.062, 0.061), "cabinet"),
+    "kindling_cabinet": ("KINDLING 1×8", "PRACTICE CABINET", (0.116, 0.083, 0.044), "cabinet"),
+    "lark_cabinet": ("LARK 1×10", "OPEN-BACK GUITAR CABINET", (0.109, 0.034, 0.026), "cabinet"),
     "gate": ("HUSH", "NOISE GATE", (0.15, 0.21, 0.20), "pedal"),
     "compressor": ("RELAY", "STUDIO COMPRESSOR", (0.19, 0.23, 0.30), "pedal"),
     "drive": ("EMBER", "TUBE DISTORTION", (0.32, 0.085, 0.035), "pedal"),
@@ -917,6 +929,317 @@ def hot_rodded_lead_amplifier(title, subtitle, surface, black, steel, gold, crea
     return controls, None, (3.55, face - 0.068, 1.70, 0.105)
 
 
+def boutique_blues_amplifier(title, subtitle, surface, black, steel, gold, cream, cloth, rubber):
+    vinyl = material("Forest green grained vinyl", (0.036, 0.092, 0.069), 0, 0.53, 76, 0.25)
+    grille = material("Olive and flax grille cloth", (0.090, 0.098, 0.062), 0, 0.73, 39, 0.68, True, 0.035)
+    walnut = material("Satin walnut fascia", (0.119, 0.048, 0.021), 0, 0.43, 44, 0.19)
+    ink = material("Dark brown panel lettering", (0.015, 0.010, 0.007), 0, 0.65)
+    lens = material("Amber power jewel", (0.25, 0.051, 0.014), 0.12, 0.24)
+    box("Green vinyl enclosure", (0, 0.045, 1.48), (8.36, 1.58, 2.49), vinyl, 0.19)
+    box("Recessed baffle frame", (0, -0.768, 1.51), (7.99, 0.15, 2.23), black, 0.13)
+    box("Walnut grille surround", (0, -0.859, 1.96), (7.66, 0.12, 1.31), walnut, 0.12)
+    box("Woven grille", (0, -0.925, 1.96), (7.36, 0.065, 1.01), grille, 0.081)
+    for x, width in ((-2.70, 1.78), (2.70, 1.78)):
+        for z in (1.85, 2.10):
+            box("Thin brass grille piping", (x, -0.963, z), (width, 0.033, 0.028), gold, 0.008)
+    box("Walnut nameplate", (0, -0.977, 1.97), (3.02, 0.15, 0.75), walnut, 0.090)
+    for x in (-1.29, 1.29):
+        screw((x, -1.057, 1.97), steel, rubber, x)
+    lettering("CYFRIN", (0, -1.059, 2.200), 0.080, cream)
+    lettering(title, (0, -1.059, 1.949), 0.223, cream)
+    lettering(subtitle, (0, -1.059, 1.751), 0.078, cream)
+
+    box("Recessed control fascia", (0, -0.873, 0.874), (7.68, 0.18, 0.80), walnut, 0.080)
+    box("Champagne control plate", (0, -0.967, 0.874), (7.45, 0.035, 0.70), surface, 0.048)
+    face, z = -0.986, 0.797
+    knobs = [*AMP_CONTROLS[:5], ("amp_bloom", "BLOOM"), *AMP_CONTROLS[5:]]
+    controls = [control_mount(label, parameter, -2.72 + i * 0.718, z, face, 0.174,
+                              (black, steel, ink, rubber, steel), exposed_shaft=True)
+                for i, (parameter, label) in enumerate(knobs)]
+    controls.append(amp_toggle("amp_fat", "FAT", 2.97, face, z, steel, rubber, ink, label_rise=0.28, on=False))
+    controls.append(amp_toggle("amp_on", "POWER", 3.44, face, z, steel, rubber, ink, label_rise=0.28))
+    ring("Power jewel bezel", (3.44, face - 0.024, 0.585), 0.064, 0.014, gold)
+    cylinder("Power jewel", (3.44, face - 0.039, 0.585), 0.049, 0.038, lens)
+    for side in (-1, 1):
+        x = side * 3.94
+        for corner_z in (0.40, 2.58):
+            box("Brass corner protector", (x, -0.658, corner_z), (0.37, 0.43, 0.20), gold, 0.066)
+            screw((x, -0.887, corner_z), steel, rubber, side * corner_z)
+        box("Rubber isolation foot", (side * 3.33, 0.02, 0.181), (0.48, 0.82, 0.16), rubber, 0.049)
+    handle(2.81, 2.18, gold, black)
+
+    instrument = port("Instrument input", -3.45, face, z, steel, rubber)
+    lettering("INPUT", (-3.45, face - 0.014, 1.077), 0.070, ink)
+    jacket = cable_jacket()
+    audio_cable("Instrument input cable", instrument, (0, -1, 0), (-0.86, 0, -0.51),
+                [(-3.95, -1.34, 0.51), (-4.22, -1.27, 0.04), (-4.32, -1.20, -0.55)],
+                1.18, steel, rubber, jacket)
+    speaker = port("Rear speaker output", 3.75, 0.87, 0.72, steel, rubber, axis=(0, 1, 0))
+    audio_cable("Speaker lead", speaker, (0, 1, 0), (0.72, 0, -0.69),
+                [(4.17, 1.16, 0.27), (4.28, 0.99, -0.10), (4.33, 0.95, -0.55)],
+                1.20, steel, rubber, jacket)
+    return controls, None, (3.44, face - 0.068, 0.585, 0.092)
+
+
+def boutique_melodic_lead_amplifier(title, subtitle, surface, black, steel, gold, cream, cloth, rubber):
+    covering = material("Black cherry grained vinyl", (0.068, 0.023, 0.038), 0, 0.53, 74, 0.29)
+    bronze = material("Aged bronze vent louvers", (0.21, 0.094, 0.053), 0.75, 0.40, 124, 0.15)
+    mesh = material("Black expanded metal screen", (0.029, 0.024, 0.022), 0.56, 0.46, 42, 0.73, True, 0.036)
+    ink = material("Dark grey silkscreen", (0.012, 0.012, 0.013), 0, 0.65)
+    lens = material("Amber power jewel", (0.25, 0.051, 0.014), 0.12, 0.24)
+    box("Cherry vinyl enclosure", (0, 0.055, 1.50), (8.36, 1.65, 2.54), covering, 0.175)
+    box("Recessed black inner frame", (0, -0.787, 1.52), (7.94, 0.16, 2.24), black, 0.134)
+    box("Central faceplate surround", (0, -0.906, 1.52), (4.91, 0.14, 2.16), bronze, 0.088)
+    box("Brushed titanium control plate", (0, -0.986, 1.52), (4.76, 0.060, 2.00), surface, 0.065)
+    box("Inset black nameplate", (0, -1.029, 2.264), (4.50, 0.024, 0.37), black, 0.045)
+    lettering("CYFRIN", (-1.73, -1.046, 2.247), 0.088, cream)
+    lettering(title, (-0.25, -1.046, 2.221), 0.159, cream)
+    lettering(subtitle, (1.36, -1.046, 2.250), 0.061, cream)
+    box("Panel separator", (0, -1.022, 1.260), (4.43, 0.012, 0.012), ink, 0.003)
+
+    for side in (-1, 1):
+        x = side * 3.17
+        box("Bronze side vent surround", (x, -0.897, 1.607), (1.38, 0.15, 1.89), bronze, 0.12)
+        box("Inset side mesh", (x, -0.977, 1.607), (1.22, 0.039, 1.70), mesh, 0.065)
+        for row in range(6):
+            z = 1.01 + row * 0.23
+            louver = box("Angled bronze louver", (x, -1.014, z), (1.03, 0.075, 0.048), bronze, 0.015)
+            louver.rotation_euler.y = side * math.radians(12)
+        for z in (0.39, 2.61):
+            box("Brushed corner shoe", (side * 3.94, -0.653, z), (0.38, 0.45, 0.20), steel, 0.067)
+            screw((side * 3.94, -0.886, z), steel, black, side * z)
+        box("Rubber isolation foot", (side * 3.44, 0.05, 0.174), (0.49, 0.91, 0.17), rubber, 0.048)
+    handle(2.86, 2.14, bronze, black)
+
+    face = -1.017
+    top_row = [AMP_CONTROLS[0], ("amp_sustain", "SUSTAIN"), *AMP_CONTROLS[1:4]]
+    controls = []
+    for z, knobs in ((1.700, top_row), (0.800, AMP_CONTROLS[4:])):
+        for i, (parameter, label) in enumerate(knobs):
+            controls.append(control_mount(label, parameter, -1.80 + i * 0.90, z, face, 0.205,
+                                          (black, steel, ink, rubber, steel), exposed_shaft=True))
+    controls.append(amp_toggle("amp_silk", "SILK", 0.90, face, 0.800, steel, rubber, ink, on=False))
+    controls.append(amp_toggle("amp_on", "POWER", 1.80, face, 0.800, steel, rubber, ink))
+    ring("Power jewel bezel", (2.15, face - 0.024, 0.731), 0.069, 0.014, bronze)
+    cylinder("Power jewel", (2.15, face - 0.039, 0.731), 0.055, 0.035, lens)
+
+    instrument = port("Instrument input", -3.51, -0.972, 0.666, steel, rubber)
+    lettering("INPUT", (-2.93, -0.997, 0.606), 0.086, cream)
+    jacket = cable_jacket()
+    audio_cable("Instrument input cable", instrument, (0, -1, 0), (-0.84, 0, -0.54),
+                [(-3.98, -1.35, 0.36), (-4.21, -1.28, 0.01), (-4.37, -1.20, -0.55)],
+                1.20, steel, rubber, jacket)
+    speaker = port("Rear speaker output", 3.74, 0.89, 0.73, steel, rubber, axis=(0, 1, 0))
+    audio_cable("Speaker lead", speaker, (0, 1, 0), (0.73, 0, -0.68),
+                [(4.18, 1.17, 0.30), (4.30, 0.98, -0.09), (4.35, 0.91, -0.55)],
+                1.20, steel, rubber, jacket)
+    return controls, None, (2.15, face - 0.068, 0.731, 0.099)
+
+
+def progressive_metal_amplifier(title, subtitle, surface, black, steel, gold, cream, cloth, rubber):
+    graphite = material("Powder-coated graphite alloy", (0.030, 0.033, 0.039), 0.41, 0.52, 106, 0.20)
+    cobalt = material("Anodized cobalt rail", (0.023, 0.10, 0.22), 0.69, 0.34, 112, 0.12)
+    vent = material("Black woven vent screen", (0.016, 0.020, 0.025), 0.54, 0.44, 52, 0.71, True, 0.032)
+    lens = material("Amber power jewel", (0.25, 0.051, 0.014), 0.12, 0.24)
+    box("Low-profile rack enclosure", (0, 0.087, 1.35), (7.86, 1.82, 2.25), graphite, 0.10)
+    box("Machined front housing", (0, -0.818, 1.34), (7.95, 0.26, 2.23), black, 0.093)
+    box("Upper ventilation panel frame", (0, -0.964, 1.819), (7.58, 0.11, 0.98), graphite, 0.059)
+    box("Chassis nameplate", (-2.57, -1.025, 1.819), (2.30, 0.045, 0.84), surface, 0.044)
+    lettering("CYFRIN", (-2.57, -1.052, 2.049), 0.082, cream)
+    lettering(title, (-2.57, -1.052, 1.807), 0.190, cream)
+    lettering(subtitle, (-2.57, -1.052, 1.619), 0.067, cream)
+    for bank in range(3):
+        center = -0.55 + 1.71 * bank
+        box("Air intake recess", (center, -1.025, 1.818), (1.60, 0.038, 0.77), vent, 0.061)
+        for slot in range(8):
+            x = center + (slot - 3.5) * 0.18
+            bar = box("Chamfered vent bar", (x, -1.044, 1.818), (0.060, 0.064, 0.656), graphite, 0.025)
+            bar.rotation_euler.y = math.radians(13)
+    box("Full-width anodized rail", (0, -1.010, 1.288), (7.60, 0.053, 0.055), cobalt, 0.014)
+    box("Recessed lower control panel", (0, -0.974, 0.832), (7.60, 0.085, 0.82), surface, 0.049)
+    for side in (-1, 1):
+        x = side * 4.055
+        box("Rack mounting ear", (x, -0.953, 1.34), (0.55, 0.155, 2.21), graphite, 0.066)
+        for z in (0.53, 2.15):
+            box("Mounting slot bevel", (x + side * 0.084, -1.034, z), (0.27, 0.019, 0.115), black, 0.047)
+            screw((x + side * 0.084, -1.050, z), steel, rubber, side * z)
+        for z in (0.93, 1.75):
+            box("Rack handle shoulder", (x - side * 0.04, -1.125, z), (0.142, 0.30, 0.155), steel, 0.047)
+        box("Front rack pull", (x - side * 0.04, -1.268, 1.34), (0.16, 0.155, 0.94), graphite, 0.065)
+        box("Bench isolation foot", (side * 3.25, 0.035, 0.153), (0.49, 0.91, 0.16), rubber, 0.047)
+
+    face, z = -1.020, 0.791
+    knobs = [AMP_CONTROLS[0], ("amp_low_drive", "LOW DRIVE"), *AMP_CONTROLS[1:]]
+    controls = [control_mount(label, parameter, -2.64 + i * 0.670, z, face, 0.185,
+                              (black, steel, cream, rubber, graphite), exposed_shaft=True)
+                for i, (parameter, label) in enumerate(knobs)]
+    controls.append(amp_toggle("amp_contour", "CONTOUR", 2.73, face, z, steel, rubber, cream, on=False))
+    controls.append(amp_toggle("amp_on", "POWER", 3.35, face, z, steel, rubber, cream))
+    ring("Power jewel bezel", (3.64, face - 0.024, z), 0.062, 0.013, steel)
+    cylinder("Power jewel", (3.64, face - 0.039, z), 0.048, 0.036, lens)
+
+    instrument = port("Instrument input", -3.40, face, z, steel, rubber)
+    lettering("INPUT", (-3.40, face - 0.014, 1.080), 0.072, cream)
+    jacket = cable_jacket()
+    audio_cable("Instrument input cable", instrument, (0, -1, 0), (-0.84, 0, -0.54),
+                [(-3.88, -1.35, 0.53), (-4.20, -1.30, 0.025), (-4.35, -1.18, -0.55)],
+                1.20, steel, rubber, jacket)
+    speaker = port("Rear speaker output", 3.73, 0.99, 0.68, steel, rubber, axis=(0, 1, 0))
+    audio_cable("Speaker lead", speaker, (0, 1, 0), (0.73, 0, -0.68),
+                [(4.17, 1.22, 0.26), (4.31, 1.01, -0.08), (4.36, 0.97, -0.55)],
+                1.20, steel, rubber, jacket)
+    return controls, None, (3.64, face - 0.067, z, 0.091)
+
+
+def jazz_clean_amplifier(title, subtitle, surface, black, steel, gold, cream, cloth, rubber):
+    ivory = material("Ivory pebble-grain vinyl", (0.59, 0.49, 0.33), 0, 0.49, 82, 0.28)
+    wine = material("Wine-colored woven grille cloth", (0.075, 0.022, 0.038), 0, 0.74, 43, 0.70, True, 0.035)
+    cap = material("Brushed brass knob cap", (0.46, 0.27, 0.091), 0.73, 0.37, 96, 0.13)
+    lens = material("Amber power jewel", (0.25, 0.051, 0.014), 0.12, 0.24)
+    box("Ivory rounded enclosure", (0, 0.045, 1.47), (8.36, 1.57, 2.56), ivory, 0.20)
+    box("Recessed front baffle", (0, -0.764, 1.48), (7.96, 0.14, 2.25), black, 0.13)
+    box("Control panel brass rim", (-1.46, -0.851, 1.49), (4.82, 0.12, 2.13), gold, 0.105)
+    box("Wine enamel faceplate", (-1.46, -0.926, 1.49), (4.58, 0.10, 1.94), surface, 0.092)
+    box("Lower control separator", (-1.43, -0.980, 1.36), (4.26, 0.022, 0.020), gold, 0.006)
+    lettering("CYFRIN", (-0.16, -0.986, 2.18), 0.107, cream)
+    lettering("CLEAN SERIES", (-0.16, -0.986, 2.013), 0.068, cream)
+    for x in (-3.48, 0.54):
+        screw((x, -0.980, 2.28), steel, black, x)
+
+    box("Rounded vent surround", (2.39, -0.866, 1.49), (2.84, 0.13, 2.11), gold, 0.153)
+    box("Inset textile grille", (2.39, -0.942, 1.49), (2.62, 0.07, 1.87), wine, 0.132)
+    for z, width in ((2.11, 2.10), (1.96, 1.80), (0.99, 1.80), (0.84, 2.10)):
+        box("Tapered brass grille trim", (2.39, -0.984, z), (width, 0.040, 0.028), gold, 0.010)
+    box("Recessed badge backing", (2.39, -0.985, 1.49), (2.26, 0.085, 0.62), surface, 0.079)
+    lettering(title, (2.39, -1.032, 1.504), 0.183, cream)
+    lettering(subtitle, (2.39, -1.032, 1.344), 0.069, cream)
+
+    for side in (-1, 1):
+        x = side * 3.91
+        for z in (0.39, 2.58):
+            box("Polished corner shoe", (x, -0.649, z), (0.40, 0.47, 0.21), steel, 0.076)
+            screw((x, -0.888, z), steel, black, side * z)
+        box("Isolating rubber foot", (side * 3.35, 0.02, 0.157), (0.49, 0.82, 0.17), rubber, 0.047)
+    handle(2.82, 2.14, gold, black)
+
+    face = -0.979
+    lower = [AMP_CONTROLS[4], ("amp_warmth", "WARMTH"), *AMP_CONTROLS[5:]]
+    controls = []
+    for z, knobs in ((1.85, AMP_CONTROLS[:4]), (0.89, lower)):
+        for i, (parameter, label) in enumerate(knobs):
+            controls.append(control_mount(label, parameter, -3.23 + i * 0.713, z, face, 0.185,
+                                          (black, steel, cream, rubber, cap), exposed_shaft=True))
+    controls.append(amp_toggle("amp_pad", "PAD", -0.34, face, 0.89, steel, rubber, cream, on=False))
+    controls.append(amp_toggle("amp_on", "POWER", 0.32, face, 0.89, steel, rubber, cream))
+    ring("Power jewel bezel", (0.32, face - 0.024, 0.604), 0.064, 0.014, gold)
+    cylinder("Power jewel", (0.32, face - 0.039, 0.604), 0.048, 0.036, lens)
+
+    instrument = port("Instrument input", -3.58, face, 0.57, steel, rubber)
+    lettering("INPUT", (-3.07, face - 0.014, 0.546), 0.071, cream)
+    jacket = cable_jacket()
+    audio_cable("Instrument input cable", instrument, (0, -1, 0), (-0.84, 0, -0.54),
+                [(-3.98, -1.35, 0.26), (-4.24, -1.28, 0.015), (-4.38, -1.20, -0.55)],
+                1.20, steel, rubber, jacket)
+    speaker = port("Rear speaker output", 3.74, 0.89, 0.69, steel, rubber, axis=(0, 1, 0))
+    audio_cable("Speaker lead", speaker, (0, 1, 0), (0.73, 0, -0.68),
+                [(4.18, 1.17, 0.26), (4.30, 0.98, -0.10), (4.35, 0.91, -0.55)],
+                1.20, steel, rubber, jacket)
+    return controls, None, (0.32, face - 0.067, 0.604, 0.092)
+
+
+def acoustic_preamplifier(title, subtitle, surface, black, steel, gold, cream, cloth, rubber):
+    aluminum = material("Brushed aluminum extrusion", (0.42, 0.43, 0.40), 0.77, 0.36, 112, 0.12)
+    walnut = material("Satin walnut end cheeks", (0.158, 0.064, 0.026), 0, 0.42, 41, 0.19)
+    lens = material("Amber power jewel", (0.25, 0.051, 0.014), 0.12, 0.24)
+    box("Desktop preamp chassis", (0, 0.025, 1.31), (7.54, 1.45, 2.14), aluminum, 0.125)
+    box("Recessed dark front frame", (0, -0.720, 1.31), (7.38, 0.12, 2.01), black, 0.10)
+    box("Anodized green control face", (0, -0.797, 1.31), (7.16, 0.085, 1.83), surface, 0.085)
+    box("Upper identification strip", (0, -0.849, 1.864), (6.93, 0.036, 0.53), black, 0.053)
+    lettering("CYFRIN", (-2.79, -0.872, 1.833), 0.109, cream)
+    lettering(title, (-0.46, -0.872, 1.788), 0.227, cream)
+    lettering(subtitle, (1.80, -0.872, 1.839), 0.088, cream)
+    box("Lower identification rule", (0, -0.848, 1.533), (6.78, 0.019, 0.020), aluminum, 0.006)
+    for side in (-1, 1):
+        x = side * 3.73
+        box("Rounded walnut end cheek", (x, -0.035, 1.31), (0.44, 1.59, 2.14), walnut, 0.107)
+        for z in (0.54, 2.09):
+            screw((x, -0.833, z), steel, black, side * z)
+        box("Desktop isolation foot", (side * 2.88, 0.05, 0.169), (0.54, 0.89, 0.16), rubber, 0.049)
+    for x in (-3.27, 3.27):
+        screw((x, -0.879, 2.015), steel, black, x)
+
+    face, z = -0.843, 0.985
+    knobs = [*AMP_CONTROLS[:4], ("amp_notch_frequency", "NOTCH FREQ"), *AMP_CONTROLS[4:]]
+    controls = [control_mount(label, parameter, -2.61 + i * 0.587, z, face, 0.172,
+                              (black, steel, cream, rubber, aluminum), exposed_shaft=True)
+                for i, (parameter, label) in enumerate(knobs)]
+    controls.append(amp_toggle("amp_notch", "NOTCH", 2.12, face, z, steel, rubber, cream, on=False))
+    controls.append(amp_toggle("amp_on", "POWER", 2.64, face, z, steel, rubber, cream))
+    ring("Power jewel bezel", (2.64, face - 0.024, 0.704), 0.062, 0.013, steel)
+    cylinder("Power jewel", (2.64, face - 0.039, 0.704), 0.048, 0.035, lens)
+
+    instrument = port("Instrument input", -3.18, face, z, steel, rubber)
+    line_out = port("Line output", 3.18, face, z, steel, rubber)
+    lettering("INPUT", (-3.18, face - 0.014, 1.263), 0.071, cream)
+    lettering("LINE OUT", (3.18, face - 0.014, 1.263), 0.071, cream)
+    jacket = cable_jacket()
+    for name, socket, side in (("Instrument input cable", instrument, -1), ("Line output cable", line_out, 1)):
+        audio_cable(name, socket, (0, -1, 0), (side * 0.83, 0, -0.56),
+                    [(side * 3.75, -1.24, 0.64), (side * 4.16, -1.23, 0.19), (side * 4.34, -1.18, -0.55)],
+                    1.15, steel, rubber, jacket)
+    return controls, None, (2.64, face - 0.067, 0.704, 0.092)
+
+
+def bass_amplifier(title, subtitle, surface, black, steel, gold, cream, cloth, rubber):
+    vinyl = material("Tobacco pebble-grain vinyl", (0.076, 0.050, 0.036), 0, 0.52, 79, 0.28)
+    guard = material("Blackened die-cast grille", (0.029, 0.033, 0.036), 0.56, 0.52, 105, 0.15)
+    grille = material("Dark woven vent screen", (0.028, 0.030, 0.032), 0.54, 0.49, 45, 0.68, True, 0.032)
+    ink = material("Charcoal silkscreen", (0.012, 0.009, 0.007), 0, 0.65)
+    lens = material("Amber power jewel", (0.25, 0.051, 0.014), 0.12, 0.24)
+    box("Reinforced vinyl enclosure", (0, 0.064, 1.50), (8.38, 1.76, 2.56), vinyl, 0.166)
+    box("Inset front chassis", (0, -0.833, 1.50), (7.98, 0.15, 2.27), black, 0.116)
+    box("Control fascia frame", (0, -0.924, 1.990), (7.72, 0.127, 1.10), guard, 0.081)
+    box("Brushed bronze control plate", (0, -0.996, 1.990), (7.49, 0.041, 0.94), surface, 0.060)
+    box("Anodized lower vent frame", (0, -0.926, 0.863), (7.73, 0.134, 0.98), guard, 0.094)
+    box("Inset vent backing", (0, -0.996, 0.863), (7.42, 0.041, 0.79), grille, 0.063)
+    for side in (-1, 1):
+        for z in (0.63, 0.816, 1.002, 1.188):
+            box("Cast cooling louver", (side * 2.49, -1.026, z), (2.33, 0.088, 0.052), guard, 0.020)
+        x = side * 3.93
+        for z in (0.38, 2.60):
+            box("Wraparound reinforced corner", (x, -0.693, z), (0.46, 0.47, 0.24), guard, 0.070)
+            screw((x, -0.937, z), steel, black, side * z)
+        box("Wide isolation foot", (side * 3.32, 0.055, 0.154), (0.58, 0.93, 0.167), rubber, 0.047)
+    box("Center badge frame", (0, -1.006, 0.89), (2.48, 0.13, 0.80), guard, 0.084)
+    box("Inset bronze nameplate", (0, -1.077, 0.89), (2.21, 0.044, 0.60), surface, 0.052)
+    lettering("CYFRIN", (0, -1.101, 1.062), 0.075, ink)
+    lettering(title, (0, -1.101, 0.881), 0.161, ink)
+    lettering(subtitle, (0, -1.101, 0.738), 0.072, ink)
+    handle(2.86, 2.42, steel, black)
+
+    face, z = -1.020, 1.973
+    knobs = [AMP_CONTROLS[0], ("amp_drive_blend", "DRIVE BLEND"), *AMP_CONTROLS[1:]]
+    controls = [control_mount(label, parameter, -2.68 + i * 0.670, z, face, 0.189,
+                              (black, steel, ink, rubber, steel), exposed_shaft=True)
+                for i, (parameter, label) in enumerate(knobs)]
+    controls.append(amp_toggle("amp_deep", "DEEP", 2.77, face, z, steel, rubber, ink, on=False))
+    controls.append(amp_toggle("amp_on", "POWER", 3.34, face, z, steel, rubber, ink))
+    ring("Power jewel bezel", (3.34, face - 0.024, 1.663), 0.066, 0.013, gold)
+    cylinder("Power jewel", (3.34, face - 0.039, 1.663), 0.052, 0.038, lens)
+
+    instrument = port("Instrument input", -3.42, face, z, steel, rubber)
+    lettering("INPUT", (-3.42, face - 0.014, 2.265), 0.074, ink)
+    jacket = cable_jacket()
+    audio_cable("Instrument input cable", instrument, (0, -1, 0), (-0.83, 0, -0.56),
+                [(-3.88, -1.37, 1.63), (-4.20, -1.29, 1.14), (-4.36, -1.21, -0.55)],
+                1.20, steel, rubber, jacket)
+    speaker = port("Rear speaker output", 3.74, 0.98, 0.68, steel, rubber, axis=(0, 1, 0))
+    audio_cable("Speaker lead", speaker, (0, 1, 0), (0.73, 0, -0.68),
+                [(4.18, 1.23, 0.25), (4.31, 1.00, -0.10), (4.36, 0.97, -0.55)],
+                1.24, steel, rubber, jacket)
+    return controls, None, (3.34, face - 0.068, 1.663, 0.095)
+
+
 def cabinet(title, subtitle, surface, black, steel, gold, cream, cloth, rubber):
     box("Enclosure", (0, 0, 1.43), (4.44, 1.37, 2.8), black, 0.15)
     box("Recessed baffle", (0, -0.69, 1.44), (4.08, 0.12, 2.43), rubber, 0.07)
@@ -931,6 +1254,225 @@ def cabinet(title, subtitle, surface, black, steel, gold, cream, cloth, rubber):
     box("Logo badge", (0, -0.862, 2.12), (2.21, 0.11, 0.56), surface, 0.042)
     lettering(title, (0, -0.93, 2.10), 0.22, cream)
     lettering(subtitle, (0, -0.929, 1.97), 0.075, cream)
+
+
+def speaker_surfaces():
+    paper = material("Textured speaker paper", (0.047, 0.047, 0.043), 0, 0.74, 100, 0.25)
+    dust = material("Woven dust cap", (0.026, 0.027, 0.026), 0, 0.77, 53, 0.40, True, 0.018)
+    rim = material("Blackened speaker surrounds", (0.065, 0.070, 0.076), 0.48, 0.42, 105, 0.14)
+    return paper, dust, rim
+
+
+def speaker_driver(x, z, seat, scale, paper, dust, rim, rubber):
+    cylinder("Driver mounting gasket", (x, seat, z), 0.525 * scale, 0.065, rubber)
+    ring("Rolled outer driver frame", (x, seat - 0.038, z), 0.492 * scale, 0.022, rim)
+    ring("Cone suspension", (x, seat - 0.054, z), 0.451 * scale, 0.024, rubber)
+    segments = 64
+    profile = ((0.160, 0.041), (0.239, 0.050), (0.344, 0.063), (0.437, 0.069))
+    vertices = [(x + scale * radius * math.cos(step * math.tau / segments), seat - depth,
+                 z + scale * radius * math.sin(step * math.tau / segments))
+                for radius, depth in profile for step in range(segments)]
+    faces = [(row * segments + step, (row + 1) * segments + step,
+              (row + 1) * segments + (step + 1) % segments, row * segments + (step + 1) % segments)
+             for row in range(len(profile) - 1) for step in range(segments)]
+    mesh = bpy.data.meshes.new("Pressed paper cone")
+    mesh.from_pydata(vertices, [], faces)
+    mesh.materials.append(paper)
+    cone = bpy.data.objects.new("Speaker cone", mesh)
+    bpy.context.collection.objects.link(cone)
+    for face in mesh.polygons:
+        face.use_smooth = True
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, radius=1, location=(x, seat - 0.050, z))
+    dome = bpy.context.object
+    dome.name = "Low-profile dust cap"
+    dome.scale = (0.166 * scale, 0.053, 0.166 * scale)
+    dome.data.materials.append(dust)
+    for face in dome.data.polygons:
+        face.use_smooth = True
+
+
+def bass_cabinet(title, subtitle, surface, black, steel, gold, cream, cloth, rubber):
+    paper, dust, rim = speaker_surfaces()
+    box("Sealed plywood cabinet", (0, 0.09, 2.72), (3.32, 1.62, 5.20), black, 0.155)
+    box("Recessed front baffle frame", (0, -0.73, 2.74), (3.02, 0.11, 4.89), rim, 0.093)
+    box("Textile-covered baffle", (0, -0.794, 2.72), (2.86, 0.056, 4.66), cloth, 0.072)
+    for x in (-0.633, 0.633):
+        for z in (0.86, 1.93, 3.00, 4.07):
+            speaker_driver(x, z, -0.837, 1.0, paper, dust, rim, rubber)
+    box("Anodized model badge", (0, -0.862, 4.770), (2.22, 0.082, 0.35), surface, 0.045)
+    lettering(title, (0, -0.906, 4.766), 0.158, cream)
+    lettering(subtitle, (0, -0.906, 4.641), 0.066, cream)
+    for side in (-1, 1):
+        for z in (0.21, 5.20):
+            box("Stacking corner cap", (side * 1.52, -0.579, z), (0.31, 0.40, 0.22), rim, 0.070)
+            screw((side * 1.52, -0.790, z), steel, black, side * z)
+        box("Cabinet isolation foot", (side * 1.20, 0.00, 0.10), (0.45, 0.82, 0.18), rubber, 0.065)
+
+
+def open_back_cabinet(title, subtitle, surface, black, steel, gold, cream, cloth, rubber):
+    fabric = material("Tobacco cotton twill", (0.28, 0.128, 0.040), 0, 0.74, 42, 0.64, True, 0.036)
+    piping = material("Antique ivory piping", (0.55, 0.42, 0.25), 0, 0.47)
+    paper, dust, rim = speaker_surfaces()
+
+    for side in (-1, 1):
+        box("Wrapped side wall", (side * 1.941, -0.01, 1.59), (0.25, 1.52, 2.81), fabric, 0.098)
+        box("Wrapped top or bottom", (0, -0.01, 1.59 + side * 1.411), (4.13, 1.52, 0.27), fabric, 0.099)
+        box("Rear panel beside the open section", (0, 0.74, 1.58 + side * 1.035), (3.77, 0.14, 0.58), black, 0.028)
+        box("Rubber isolation foot", (side * 1.60, 0, 0.091), (0.48, 0.75, 0.15), rubber, 0.05)
+        for z in (0.25, 2.93):
+            box("Rounded corner guard", (side * 1.945, -0.681, z), (0.29, 0.26, 0.235), rim, 0.07)
+            screw((side * 1.96, -0.820, z), steel, black, side * z)
+
+    box("Ivory welt around the baffle", (0, -0.730, 1.59), (3.86, 0.13, 2.65), piping, 0.081)
+    box("Dark basket weave baffle", (0, -0.789, 1.59), (3.77, 0.09, 2.56), cloth, 0.066)
+    speaker_driver(0, 1.39, -0.860, 1.83, paper, dust, rim, rubber)
+    for x in (-0.638, 0.638):
+        for z in (0.752, 2.028):
+            screw((x, -0.903, z), rim, rubber, x * z)
+
+    for side in (-1, 1):
+        for z in (0.91, 1.02, 1.13):
+            box("Satin trim", (side * 1.46, -0.843, z), (0.39, 0.032, 0.028), gold, 0.010)
+    box("Burgundy enamel badge", (0, -0.856, 2.594), (2.43, 0.077, 0.41), surface, 0.056)
+    lettering(title, (0, -0.898, 2.642), 0.188, cream)
+    lettering(subtitle, (0, -0.898, 2.505), 0.065, cream)
+    handle(3.125, 1.59, steel, black)
+
+
+def speaker_grille(width, height, y, z, surface):
+    grille = bpy.data.curves.new("Crossed steel grille wires", "CURVE")
+    grille.dimensions = "3D"
+    grille.bevel_depth = 0.0019
+    grille.bevel_resolution = 2
+    grille.materials.append(surface)
+
+    def wire(start, end):
+        spline = grille.splines.new("POLY")
+        spline.points.add(1)
+        spline.points[0].co = (*start, 1)
+        spline.points[1].co = (*end, 1)
+
+    spacing = 0.016
+    columns = int(width / (2 * spacing))
+    rows = int(height / (2 * spacing))
+    for i in range(-columns, columns + 1):
+        x = i * spacing
+        wire((x, y, z - height / 2), (x, y, z + height / 2))
+    for i in range(-rows, rows + 1):
+        row = z + i * spacing
+        wire((-width / 2, y - 0.004, row), (width / 2, y - 0.004, row))
+    bpy.context.collection.objects.link(bpy.data.objects.new("Protective wire grille", grille))
+
+
+def twin_cabinet(title, subtitle, surface, black, steel, gold, cream, cloth, rubber):
+    vinyl = material("Oxblood pebble-grain vinyl", (0.103, 0.019, 0.024), 0, 0.55, 78, 0.32)
+    guard = material("Blackened corner hardware", (0.040, 0.043, 0.047), 0.62, 0.44, 110, 0.13)
+    mesh = material("Dark bronze grille wire", (0.051, 0.042, 0.033), 0.38, 0.68)
+    paper, dust, rim = speaker_surfaces()
+    box("Closed plywood enclosure", (0, 0.055, 1.48), (5.34, 1.64, 2.65), vinyl, 0.145)
+    box("Inset black baffle", (0, -0.772, 1.48), (4.96, 0.139, 2.32), black, 0.08)
+    box("Damped baffle face", (0, -0.858, 1.48), (4.81, 0.052, 2.15), cloth, 0.06)
+    for side in (-1, 1):
+        speaker_driver(side * 1.115, 1.33, -0.895, 1.67, paper, dust, rim, rubber)
+        box("Vertical grille rail", (side * 2.429, -1.019, 1.48), (0.105, 0.29, 2.24), guard, 0.032)
+        box("Horizontal grille rail", (0, -1.019, 1.48 + side * 1.094), (4.89, 0.29, 0.105), guard, 0.032)
+        box("Brass grille seam", (0, -1.172, 1.48 + side * 1.095), (4.79, 0.04, 0.027), gold, 0.012)
+        box("Cabinet foot", (side * 2.008, 0.07, 0.088), (0.55, 0.83, 0.15), rubber, 0.047)
+        for z in (0.255, 2.707):
+            box("Wraparound metal corner", (side * 2.531, -0.656, z), (0.28, 0.28, 0.25), guard, 0.075)
+            screw((side * 2.539, -0.806, z), steel, black, side * z)
+    speaker_grille(4.78, 2.12, -1.066, 1.48, mesh)
+    box("Brushed badge", (0, -1.111, 2.28), (2.28, 0.096, 0.39), surface, 0.051)
+    lettering(title, (0, -1.163, 2.33), 0.179, cream)
+    lettering(subtitle, (0, -1.163, 2.196), 0.059, cream)
+    handle(2.814, 1.85, steel, black)
+    box("Rear recessed jack plate", (0, 0.878, 1.43), (0.71, 0.046, 0.45), guard, 0.057)
+    port("Speaker input", 0, 0.917, 1.43, steel, rubber, axis=(0, 1, 0))
+
+
+def stacked_open_back_cabinet(title, subtitle, surface, black, steel, gold, cream, cloth, rubber):
+    vinyl = material("Sage pebble-grain vinyl", (0.116, 0.177, 0.142), 0, 0.54, 86, 0.29)
+    trim = material("Bone piping", (0.57, 0.49, 0.33), 0, 0.50)
+    paper, dust, rim = speaker_surfaces()
+
+    for side in (-1, 1):
+        box("Wrapped side wall", (side * 1.445, 0.005, 2.045), (0.24, 1.47, 3.58), vinyl, 0.093)
+        box("Wrapped end rail", (0, 0.005, 2.045 + side * 1.88), (3.13, 1.47, 0.23), vinyl, 0.092)
+        box("Rear panel beside the open section", (0, 0.738, 2.045 + side * 1.41), (2.70, 0.14, 0.83), black, 0.031)
+        box("Rubber isolation foot", (side * 1.05, 0.026, 0.086), (0.43, 0.77, 0.16), rubber, 0.041)
+        for z in (0.237, 3.853):
+            box("Rounded corner guard", (side * 1.487, -0.649, z), (0.24, 0.27, 0.23), rim, 0.066)
+            screw((side * 1.489, -0.795, z), steel, black, side * z)
+
+    box("Ivory welt around the baffle", (0, -0.712, 2.045), (2.92, 0.13, 3.65), trim, 0.086)
+    box("Inset woven baffle", (0, -0.772, 2.045), (2.83, 0.098, 3.54), cloth, 0.084)
+    for z in (1.09, 3.00):
+        speaker_driver(0, z, -0.854, 1.46, paper, dust, rim, rubber)
+        for side in (-1, 1):
+            screw((side * 0.727, -0.896, z), steel, black, side * z)
+
+    box("Satin badge rail", (0, -0.842, 2.045), (2.79, 0.09, 0.375), steel, 0.04)
+    box("Inset enamel badge", (0, -0.895, 2.045), (2.54, 0.049, 0.303), surface, 0.041)
+    lettering(title, (0, -0.922, 2.062), 0.165, cream)
+    lettering(subtitle, (0, -0.922, 1.978), 0.061, cream)
+    handle(4.042, 1.57, steel, black)
+    box("Rear speaker jack plate", (0, 0.816, 0.72), (0.65, 0.04, 0.32), rim, 0.042)
+    port("Speaker input", 0, 0.859, 0.72, steel, rubber, axis=(0, 1, 0))
+
+
+def practice_cabinet(title, subtitle, surface, black, steel, gold, cream, cloth, rubber):
+    vinyl = material("Navy leatherette", (0.025, 0.052, 0.089), 0, 0.56, 93, 0.25)
+    mesh = material("Dark woven grille wire", (0.054, 0.052, 0.046), 0.38, 0.62)
+    paper, dust, rim = speaker_surfaces()
+    box("Compact closed plywood shell", (0, 0.06, 1.48), (3.30, 1.40, 2.65), vinyl, 0.16)
+    box("Recessed front assembly", (0, -0.643, 1.48), (3.01, 0.13, 2.34), black, 0.101)
+    box("Woven baffle", (0, -0.708, 1.20), (2.86, 0.074, 1.86), cloth, 0.081)
+    speaker_driver(0, 1.19, -0.768, 1.50, paper, dust, rim, rubber)
+    for side in (-1, 1):
+        box("Grille side rail", (side * 1.407, -0.801, 1.20), (0.104, 0.25, 1.93), rim, 0.035)
+        box("Grille end rail", (0, -0.801, 1.20 + side * 0.918), (2.85, 0.25, 0.10), rim, 0.035)
+        box("Isolation foot", (side * 1.14, 0.095, 0.092), (0.43, 0.68, 0.17), rubber, 0.046)
+        for z in (0.253, 2.708):
+            box("Corner protector", (side * 1.52, -0.549, z), (0.29, 0.269, 0.234), rim, 0.063)
+            screw((side * 1.53, -0.699, z), steel, black, side * z)
+    speaker_grille(2.73, 1.79, -0.894, 1.20, mesh)
+    box("Brass badge rail", (0, -0.751, 2.401), (2.81, 0.083, 0.449), gold, 0.054)
+    box("Recessed nameplate", (0, -0.798, 2.401), (2.58, 0.042, 0.340), surface, 0.041)
+    lettering(title, (0, -0.823, 2.434), 0.171, cream)
+    lettering(subtitle, (0, -0.823, 2.315), 0.067, cream)
+    handle(2.818, 1.43, steel, black)
+    box("Rear jack plate", (0, 0.766, 1.33), (0.64, 0.04, 0.40), rim, 0.041)
+    port("Speaker input", 0, 0.811, 1.33, steel, rubber, axis=(0, 1, 0))
+
+
+def compact_open_back_cabinet(title, subtitle, surface, black, steel, gold, cream, cloth, rubber):
+    vinyl = material("Ivory pebble-grain vinyl", (0.45, 0.41, 0.34), 0, 0.55, 88, 0.22)
+    rail = material("Charcoal grille frame", (0.035, 0.033, 0.029), 0.42, 0.46, 107, 0.12)
+    wire = material("Warm grey grille wire", (0.064, 0.052, 0.040), 0.37, 0.67)
+    paper, dust, rim = speaker_surfaces()
+
+    for side in (-1, 1):
+        box("Wrapped side wall", (side * 1.81, 0.022, 1.503), (0.26, 1.45, 2.41), vinyl, 0.094)
+        box("Wrapped end rail", (0, 0.022, 1.503 + side * 1.205), (3.88, 1.45, 0.23), vinyl, 0.094)
+        box("Grille side rail", (side * 1.738, -0.808, 1.50), (0.104, 0.25, 2.23), rail, 0.035)
+        box("Grille end rail", (0, -0.808, 1.50 + side * 1.075), (3.56, 0.25, 0.099), rail, 0.035)
+        box("Isolation foot", (side * 1.35, 0.06, 0.092), (0.46, 0.77, 0.17), rubber, 0.049)
+        for z in (0.275, 2.73):
+            box("Nickel corner cap", (side * 1.823, -0.579, z), (0.28, 0.29, 0.26), steel, 0.071)
+            screw((side * 1.832, -0.735, z), steel, black, side * z)
+
+    box("Upper rear panel", (0, 0.742, 2.298), (3.52, 0.126, 0.83), black, 0.029)
+    box("Lower rear panel", (0, 0.742, 0.722), (3.52, 0.126, 0.92), black, 0.029)
+    box("Recessed woven baffle", (0, -0.711, 1.50), (3.48, 0.101, 2.19), cloth, 0.061)
+    speaker_driver(0.24, 1.375, -0.791, 1.58, paper, dust, rim, rubber)
+    speaker_grille(3.40, 2.10, -0.903, 1.50, wire)
+    box("Vertical grille trim", (-1.48, -0.933, 1.50), (0.095, 0.058, 2.082), gold, 0.023)
+    box("Inset oxblood badge", (-0.687, -0.958, 2.298), (1.44, 0.085, 0.369), surface, 0.048)
+    lettering(title, (-0.687, -1.005, 2.337), 0.159, cream)
+    lettering(subtitle, (-0.687, -1.005, 2.209), 0.047, cream)
+    handle(2.819, 1.58, steel, black)
+    box("Rear speaker jack plate", (0.78, 0.815, 0.73), (0.59, 0.041, 0.39), rim, 0.041)
+    port("Speaker input", 0.78, 0.864, 0.73, steel, rubber, axis=(0, 1, 0))
 
 
 def pedal_connections(width, top, jack_z, black, steel, rubber, cream):
@@ -1130,6 +1672,10 @@ def render(asset_id, configuration, output, sources, resolution, samples, device
     scene.cycles.samples = samples
     scene.cycles.seed = 185
     scene.cycles.use_denoising = True
+    if asset_id in ("anvil_cabinet", "kindling_cabinet", "lark_cabinet"):
+        # Smooth the fine grille wires before the editor scales the sprite down.
+        scene.cycles.pixel_filter_type = "GAUSSIAN"
+        scene.cycles.filter_width = 3.5
     scene.cycles.device = "CPU"
     if device != "CPU":
         cycles = bpy.context.preferences.addons["cycles"].preferences
@@ -1152,6 +1698,15 @@ def render(asset_id, configuration, output, sources, resolution, samples, device
     scene.render.image_settings.color_mode = "RGBA"
     scene.render.resolution_percentage = 100
     widths = {"amplifier": 9.2, "cabinet": 5.25, "pedal": 5.12, "microphone": 3.55, "knob": 1.83, "toggle": TOGGLE_WIDTH}
+    front_cabinet_frames = {
+        "bedrock_cabinet": (0.60, 1.50, 2.69, 5.78),
+        "bramble_cabinet": (0.70, 0.82, 1.71, 4.65),
+        "anvil_cabinet": (0.79, 0.58, 1.56, 5.94),
+        "windrow_cabinet": (0.63, 1.29, 2.17, 4.71),
+        "kindling_cabinet": (0.65, 0.90, 1.55, 3.73),
+        "lark_cabinet": (0.74, 0.76, 1.55, 4.43),
+    }
+    cabinet_frame = front_cabinet_frames.get(asset_id)
     if kind in ("knob", "toggle"):
         width, height = 256, 256
         aim = (0, 0, 0)
@@ -1161,6 +1716,12 @@ def render(asset_id, configuration, output, sources, resolution, samples, device
         width = int(height * (1.61 if asset_id == "ten_band_eq" else 1.22))
         aim = (0, -0.06, 2.42)
         camera_spot = (0, -14, 2.42)
+    elif cabinet_frame:
+        width_fraction, aspect, center, _ = cabinet_frame
+        width = int(resolution * width_fraction)
+        height = int(width * aspect)
+        aim = (0, 0, center)
+        camera_spot = (0, -14, center)
     else:
         width = resolution if kind == "amplifier" else int(resolution * 0.68)
         height = int(width * (0.42 if kind == "amplifier" else 0.69 if kind == "cabinet" else 0.95))
@@ -1173,6 +1734,8 @@ def render(asset_id, configuration, output, sources, resolution, samples, device
     camera.data.type = "ORTHO"
     # The wider pedal frame adds room beside the jacks at the same vertical scale.
     camera.data.ortho_scale = 7.65 if asset_id == "harbor_amp" else widths[kind] * (width / height if kind == "pedal" else 1.0)
+    if cabinet_frame:
+        camera.data.ortho_scale = cabinet_frame[3]
     scene.camera = camera
     area("Broad key", (-4.8, -5.4, 7.0), aim, 1460, 4.1, (1, 0.86, 0.71))
     area("Cool fill", (3.8, -3.3, 3.1), aim, 440, 4.8, (0.72, 0.82, 1))
@@ -1208,6 +1771,30 @@ def render(asset_id, configuration, output, sources, resolution, samples, device
         layout = classic_rock_amplifier(title, subtitle, *surfaces)
     elif asset_id == "loxley_amp":
         layout = hot_rodded_lead_amplifier(title, subtitle, *surfaces)
+    elif asset_id == "juniper_amp":
+        layout = boutique_blues_amplifier(title, subtitle, *surfaces)
+    elif asset_id == "orison_amp":
+        layout = boutique_melodic_lead_amplifier(title, subtitle, *surfaces)
+    elif asset_id == "strata_amp":
+        layout = progressive_metal_amplifier(title, subtitle, *surfaces)
+    elif asset_id == "marlow_amp":
+        layout = jazz_clean_amplifier(title, subtitle, *surfaces)
+    elif asset_id == "alder_preamp":
+        layout = acoustic_preamplifier(title, subtitle, *surfaces)
+    elif asset_id == "trestle_amp":
+        layout = bass_amplifier(title, subtitle, *surfaces)
+    elif asset_id == "bedrock_cabinet":
+        layout = bass_cabinet(title, subtitle, *surfaces)
+    elif asset_id == "bramble_cabinet":
+        layout = open_back_cabinet(title, subtitle, *surfaces)
+    elif asset_id == "anvil_cabinet":
+        layout = twin_cabinet(title, subtitle, *surfaces)
+    elif asset_id == "windrow_cabinet":
+        layout = stacked_open_back_cabinet(title, subtitle, *surfaces)
+    elif asset_id == "kindling_cabinet":
+        layout = practice_cabinet(title, subtitle, *surfaces)
+    elif asset_id == "lark_cabinet":
+        layout = compact_open_back_cabinet(title, subtitle, *surfaces)
     else:
         layout = model(asset_id, title, subtitle, *surfaces) if kind == "pedal" else model(title, subtitle, *surfaces)
     bpy.context.view_layer.update()
@@ -1236,7 +1823,7 @@ def render(asset_id, configuration, output, sources, resolution, samples, device
         for parameter, label, position, diameter, moving_parts, travel in controls:
             spec = {"parameter": parameter, "label": label, **anchor(position, diameter)}
             if travel is None:
-                spec.update(type="rotary", sprite="knob_brass.png" if asset_id in ("northwick_amp", "loxley_amp") else "knob.png")
+                spec.update(type="rotary", sprite="knob_brass.png" if asset_id in ("northwick_amp", "loxley_amp", "marlow_amp") else "knob.png")
             elif travel == "toggle":
                 spec.update(type="toggle")
             elif isinstance(travel, tuple):

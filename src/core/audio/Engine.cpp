@@ -101,12 +101,12 @@ Stereo Engine::AssetVoice<Resource, Latency>::process(Render render) noexcept
     return output;
 }
 
-std::unique_ptr<Cabinet> Engine::prepareCabinet(double rate, std::span<const float> impulse)
+std::unique_ptr<Cabinet> Engine::prepareCabinet(double rate, std::span<const float> impulse, CabinetModel model)
 {
     auto result = std::make_unique<Cabinet>();
     if (impulse.empty())
     {
-        const auto factory = cabinetImpulse(rate);
+        const auto factory = cabinetImpulse(rate, model);
         result->prepare(rate, factory);
     }
     else
@@ -143,11 +143,11 @@ void Engine::publishReverb(std::unique_ptr<ConvolutionReverb> replacement, Slot 
     }
 }
 
-void Engine::prepare(double rate, std::span<const float> impulse, std::unique_ptr<NamModel> capture)
+void Engine::prepare(double rate, std::span<const float> impulse, std::unique_ptr<NamModel> capture, CabinetModel cabinet)
 {
     RigAssets assets;
-    if (!impulse.empty())
-        assets.cabinets.front() = prepareCabinet(supportedRate(rate), impulse);
+    if (!impulse.empty() || cabinet != CabinetModel::foundry)
+        assets.cabinets.front() = prepareCabinet(supportedRate(rate), impulse, cabinet);
     assets.models.front() = std::move(capture);
     prepareRig(rate, std::move(assets));
 }

@@ -370,7 +370,8 @@ public:
                     repaint();
                 }
             }
-            auto [message, custom] = processor.assetStatus(deviceSlot);
+            auto asset = processor.assetStatus(deviceSlot);
+            auto& message = asset.message;
             if (message.startsWith("Circuit model"))
                 message = name + String::fromUTF8(" · ") + message;
             if (assetStatus.getText() != message)
@@ -378,7 +379,7 @@ public:
                 assetStatus.setText(message, juce::dontSendNotification);
                 assetStatus.setTooltip(message);
             }
-            const auto showCaptureTrims = custom && effectOf(deviceSlot) == Effect::amp;
+            const auto showCaptureTrims = asset.custom && effectOf(deviceSlot) == Effect::amp;
             if (usingCapture != showCaptureTrims)
             {
                 usingCapture = showCaptureTrims;
@@ -568,13 +569,19 @@ private:
     juce::Label assetStatus;
     PhysicalSwitch footswitch { "Effect footswitch", "Enable or bypass this effect" };
     PhysicalSwitch ampPower { "Amp Power", "Switch this amplifier on or off", true };
-    std::array<VoicingToggle, 6> voicingToggles {{
+    std::array<VoicingToggle, 12> voicingToggles {{
         { Param::ampBright, "Bright", "Switch the Sterling Bright circuit on or off" },
         { Param::ampTight, "Tight", "Reduce low frequencies before the Ironwake gain stages" },
         { Param::ampChime, "Chime", "Lift high frequencies before the Crownline gain stage" },
         { Param::ampBoost, "Boost", "Increase drive after the Rookwell channel blend" },
         { Param::ampLead, "Lead", "Add preamp gain and tighten the bass on Northwick" },
-        { Param::ampCascade, "Cascade", "Engage an additional preamp saturation stage on Loxley" }
+        { Param::ampCascade, "Cascade", "Engage an additional preamp saturation stage on Loxley" },
+        { Param::ampFat, "Fat", "Boost the low mids before the Juniper gain stage" },
+        { Param::ampSilk, "Silk", "Soften the high frequencies before the Orison driver stage" },
+        { Param::ampContour, "Contour", "Reduce low-mid frequencies after the Strata power stage" },
+        { Param::ampPad, "Pad", "Attenuate the Marlow input by 6 dB" },
+        { Param::ampNotch, "Notch", "Enable the Alder sweepable notch filter" },
+        { Param::ampDeep, "Deep", "Boost the Trestle low end around 47 Hz" }
     }};
     std::unique_ptr<DelayTimingControls> timing;
     std::unique_ptr<EqResponse> response;

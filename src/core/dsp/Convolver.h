@@ -47,5 +47,4 @@ using Convolver = PartitionedConvolver<128>;
 extern template class PartitionedConvolver<128>;
 extern template class PartitionedConvolver<1024>;
 
-std::vector<float> cabinetImpulse(double sampleRate);
 } // namespace cyfrin

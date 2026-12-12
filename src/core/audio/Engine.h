@@ -76,7 +76,8 @@ public:
         std::array<std::unique_ptr<ConvolutionReverb>, bankCount> reverbs;
     };
 
-    void prepare(double rate, std::span<const float> impulse = {}, std::unique_ptr<NamModel> model = {});
+    void prepare(double rate, std::span<const float> impulse = {}, std::unique_ptr<NamModel> model = {},
+                 CabinetModel cabinet = CabinetModel::foundry);
     void prepareRig(double rate, RigAssets assets);
     void process(float* left, float* right, std::size_t frames, const Values& values,
                  Order order = serialOrder, double bpm = 120.0, bool hostBypass = false) noexcept;
@@ -89,7 +90,8 @@ public:
     const std::atomic<float>& autoWahPosition(Slot slot) const noexcept { return autoWahPositions[bankOf(slot)]; }
     const std::atomic<float>& envelopeFilterCutoff(Slot slot) const noexcept { return envelopeFilterCutoffs[bankOf(slot)]; }
 
-    static std::unique_ptr<Cabinet> prepareCabinet(double rate, std::span<const float> impulse = {});
+    static std::unique_ptr<Cabinet> prepareCabinet(double rate, std::span<const float> impulse = {},
+                                                  CabinetModel model = CabinetModel::foundry);
     static std::unique_ptr<ConvolutionReverb> prepareReverb(double rate, const Wave& impulse = {});
     void publishCabinet(std::unique_ptr<Cabinet> cabinet, Slot slot = Slot::cabinet) noexcept;
     void publishModel(std::unique_ptr<NamModel> model, Slot slot = Slot::amp) noexcept;

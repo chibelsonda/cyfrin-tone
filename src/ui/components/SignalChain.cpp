@@ -217,6 +217,11 @@ void SignalChain::setAmpModel(Slot slot, AmpModel model)
     tiles[index(slot)]->setAmpModel(model);
 }
 
+void SignalChain::setCabinetModel(Slot slot, CabinetModel model, bool custom)
+{
+    tiles[index(slot)]->setCabinetModel(model, custom);
+}
+
 juce::PopupMenu SignalChain::effectMenu(CatalogAction action, Slot anchor)
 {
     juce::PopupMenu menu;

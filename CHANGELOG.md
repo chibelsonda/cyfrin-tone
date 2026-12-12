@@ -74,4 +74,16 @@
 - Added Northwick 80, a British classic rock amp with a Lead toggle, power-stage Damping, and the Northwick Rock preset.
 - Added a photographic studio stage, powered valve lighting on Northwick, and scrollable preset rows for shorter windows.
 - Added Loxley 90, a British hot-rodded lead amp with a preamp Focus knob, a metal Cascade switch, and the Loxley Lead preset.
+- Added Juniper 35, a boutique blues amp with adjustable Bloom, a metal Fat switch, and the Juniper Blues preset.
+- Added Orison 55, a boutique melodic lead amp with adjustable Sustain, a metal Silk switch, and the Orison Lead preset.
+- Added Strata 120, a modern progressive metal amp with split-band distortion, a Low Drive knob, a metal Contour switch, and the Strata Rhythm preset.
+- Added Marlow 80, a solid-state-inspired jazz clean amp with adjustable Warmth, a metal input Pad switch, and the Marlow Clean preset.
+- Added Alder DI, an acoustic pickup preamp with a sweepable notch and the cabinet-bypassed Alder Direct preset.
+- Added Trestle 300, a bass amp with parallel Drive Blend, a metal Deep switch, and the Trestle Direct preset.
+- Added the cabinet browser, the modeled Bedrock 8×10 bass cabinet, and the Trestle 8×10 preset. Cabinet slots recall their own factory models or custom WAV paths.
+- Added the Bramble 1×12 open-back guitar cabinet, its front-facing tweed enclosure, and the Fieldnote Open Back preset.
+- Added the Anvil 2×12 closed-back guitar cabinet, its front-facing oxblood enclosure and twin-speaker grille, and the Rookwell Closed Back preset.
+- Added the Windrow 2×10 open-back guitar cabinet, its front-facing sage enclosure with two stacked speakers, and the Sterling Twin Ten preset.
+- Added the Kindling 1×8 practice cabinet, its front-facing navy enclosure and single recessed speaker, and the Fieldnote Practice preset.
+- Added the Lark 1×10 partially open-back guitar cabinet, its front-facing ivory enclosure and offset speaker grille, and the Harbor Single Ten preset.
 - Added a recorded DI-derived fixture, processed reference WAVs, automated checks and native build definitions.

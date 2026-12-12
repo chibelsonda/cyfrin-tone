@@ -91,9 +91,39 @@ inline constexpr std::array ampDevices {
     StudioDevice { Effect::amp, DeviceCategory::amps, "northwick_amp", ampModelNames[index(AmpModel::northwick)],
                    "British classic rock amplifier", "British classic rock" },
     StudioDevice { Effect::amp, DeviceCategory::amps, "loxley_amp", ampModelNames[index(AmpModel::loxley)],
-                   "British hot-rodded lead amplifier", "British hot-rodded lead" }
+                   "British hot-rodded lead amplifier", "British hot-rodded lead" },
+    StudioDevice { Effect::amp, DeviceCategory::amps, "juniper_amp", ampModelNames[index(AmpModel::juniper)],
+                   "Boutique blues amplifier", "Boutique blues" },
+    StudioDevice { Effect::amp, DeviceCategory::amps, "orison_amp", ampModelNames[index(AmpModel::orison)],
+                   "Boutique melodic lead amplifier", "Boutique melodic lead" },
+    StudioDevice { Effect::amp, DeviceCategory::amps, "strata_amp", ampModelNames[index(AmpModel::strata)],
+                   "Modern progressive metal amplifier", "Modern progressive metal" },
+    StudioDevice { Effect::amp, DeviceCategory::amps, "marlow_amp", ampModelNames[index(AmpModel::marlow)],
+                   "Solid-state jazz clean amplifier", "Jazz clean" },
+    StudioDevice { Effect::amp, DeviceCategory::amps, "alder_preamp", ampModelNames[index(AmpModel::alder)],
+                   "Acoustic pickup preamplifier", "Acoustic preamplifier" },
+    StudioDevice { Effect::amp, DeviceCategory::amps, "trestle_amp", ampModelNames[index(AmpModel::trestle)],
+                   "Bass amplifier with parallel overdrive", "Bass amplifier" }
 };
 static_assert(ampDevices.size() == ampModelNames.size());
+
+inline constexpr std::array cabinetDevices {
+    StudioDevice { Effect::cabinet, DeviceCategory::cabinets, "cabinet", cabinetModels[index(CabinetModel::foundry)].name,
+                   "Closed-back guitar cabinet", "Closed-back guitar cabinet" },
+    StudioDevice { Effect::cabinet, DeviceCategory::cabinets, "bedrock_cabinet", cabinetModels[index(CabinetModel::bedrock)].name,
+                   "Sealed bass cabinet", "Sealed bass cabinet" },
+    StudioDevice { Effect::cabinet, DeviceCategory::cabinets, "bramble_cabinet", cabinetModels[index(CabinetModel::bramble)].name,
+                   "Open-back guitar cabinet", "Open-back guitar cabinet" },
+    StudioDevice { Effect::cabinet, DeviceCategory::cabinets, "anvil_cabinet", cabinetModels[index(CabinetModel::anvil)].name,
+                   "Twin-speaker closed-back guitar cabinet", "Closed-back guitar cabinet" },
+    StudioDevice { Effect::cabinet, DeviceCategory::cabinets, "windrow_cabinet", cabinetModels[index(CabinetModel::windrow)].name,
+                   "Twin-speaker open-back guitar cabinet", "Open-back guitar cabinet" },
+    StudioDevice { Effect::cabinet, DeviceCategory::cabinets, "kindling_cabinet", cabinetModels[index(CabinetModel::kindling)].name,
+                   "Compact closed-back practice cabinet", "Closed-back practice cabinet" },
+    StudioDevice { Effect::cabinet, DeviceCategory::cabinets, "lark_cabinet", cabinetModels[index(CabinetModel::lark)].name,
+                   "Compact open-back guitar cabinet", "Open-back guitar cabinet" }
+};
+static_assert(cabinetDevices.size() == cabinetModels.size());
 
 inline const StudioDevice& studioDevice(Slot slot, AmpModel model = AmpModel::vesper)
 {

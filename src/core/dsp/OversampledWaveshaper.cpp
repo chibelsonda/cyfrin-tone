@@ -4,10 +4,10 @@
 
 namespace cyfrin
 {
-void OversampledWaveshaper::prepare(double sampleRate) noexcept
+void OversampledWaveshaper::prepare(double sampleRate, float dcCutoff) noexcept
 {
     channels = {};
-    dcCoefficient = lowpassCoefficient(22, sampleRate * 4);
+    dcCoefficient = lowpassCoefficient(dcCutoff, sampleRate * 4);
     constexpr auto pi = std::numbers::pi_v<float>;
     constexpr auto cutoff = 0.107f;
     float sum = 0;

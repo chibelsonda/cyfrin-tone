@@ -3464,6 +3464,118 @@ void cabinetSwap()
     engine.process(buffer.data(), nullptr, buffer.size(), values);
 }
 
+void modeledCabinets()
+{
+    using namespace cyfrin;
+    const auto response = [](std::span<const float> impulse, double rate, double frequency)
+    {
+        std::complex<double> sum {};
+        const auto step = -2.0 * std::numbers::pi * frequency / rate;
+        for (std::size_t i = 0; i < impulse.size(); ++i)
+            sum += static_cast<double>(impulse[i]) * std::polar(1.0, step * static_cast<double>(i));
+        return std::abs(sum);
+    };
+    for (const auto rate : { 44100.0, 48000.0, 96000.0 })
+    {
+        const auto bedrock = cabinetImpulse(rate, CabinetModel::bedrock);
+        const auto foundry = cabinetImpulse(rate, CabinetModel::foundry);
+        const auto bramble = cabinetImpulse(rate, CabinetModel::bramble);
+        const auto anvil = cabinetImpulse(rate, CabinetModel::anvil);
+        const auto windrow = cabinetImpulse(rate, CabinetModel::windrow);
+        const auto kindling = cabinetImpulse(rate, CabinetModel::kindling);
+        const auto lark = cabinetImpulse(rate, CabinetModel::lark);
+        const auto base = response(bedrock, rate, 110.0);
+        expect(bedrock.size() == static_cast<std::size_t>(rate * 0.045) && bedrock.front() > 0.0f,
+               "The modeled bass cabinet added onset latency or used the wrong frame count");
+        expect(response(bedrock, rate, 31.0) > 0.60 * base
+               && response(bedrock, rate, 41.0) / base
+                    > response(foundry, rate, 41.0) / response(foundry, rate, 110.0) * 1.10,
+               "Bedrock did not extend the cabinet response into the bass range");
+        expect(response(bedrock, rate, 20.0) < 0.39 * base && response(bedrock, rate, 8000.0) < 0.28 * base,
+               "Bedrock did not roll off sub-bass and high frequencies");
+        const auto brambleLow = response(bramble, rate, 110.0);
+        const auto brambleMid = response(bramble, rate, 700.0);
+        expect(bramble.size() == static_cast<std::size_t>(rate * 0.036) && bramble.front() > 0.0f,
+               "Bramble added onset latency or used the wrong frame count");
+        expect(response(bramble, rate, 41.0) / brambleLow < response(bedrock, rate, 41.0) / base * 0.75,
+               "Bramble did not soften the low end relative to Bedrock");
+        expect(brambleMid > 1.5 * brambleLow && response(bramble, rate, 8000.0) < 0.25 * brambleMid,
+               "Bramble lost its midrange emphasis or speaker roll-off");
+
+        const auto anvilLowMid = response(anvil, rate, 180.0);
+        const auto anvilMid = response(anvil, rate, 700.0);
+        expect(anvil.size() == static_cast<std::size_t>(rate * 0.030) && anvil.front() > 0.0f,
+               "Anvil added onset latency or used the wrong frame count");
+        expect(response(anvil, rate, 41.0) < 0.26 * anvilLowMid
+               && anvilLowMid / anvilMid > 1.35 * response(bramble, rate, 180.0) / brambleMid,
+               "Anvil did not retain low mids and roll off bass below the sealed enclosure's passband");
+        expect(response(anvil, rate, 2100.0) < 0.75 * std::min(response(anvil, rate, 1400.0), response(anvil, rate, 3200.0))
+               && response(anvil, rate, 8000.0) < 0.26 * anvilMid,
+               "Anvil lost its two-driver cancellation dip or high-frequency roll-off");
+
+        const auto windrowMid = response(windrow, rate, 1000.0);
+        expect(windrow.size() == static_cast<std::size_t>(rate * 0.034) && windrow.front() > 0.0f,
+               "Windrow added onset latency or used the wrong frame count");
+        expect(response(windrow, rate, 41.0) / windrowMid
+                    < 0.5 * response(bramble, rate, 41.0) / response(bramble, rate, 1000.0),
+               "Windrow lost its lighter low end relative to Bramble");
+        expect(response(windrow, rate, 2100.0) > 0.80 * windrowMid
+               && response(windrow, rate, 8000.0) < 0.15 * windrowMid,
+               "Windrow lost its upper-mid response or speaker roll-off");
+
+        const auto kindlingMid = response(kindling, rate, 1080.0);
+        expect(kindling.size() == static_cast<std::size_t>(rate * 0.024) && kindling.front() > 0.0f,
+               "Kindling added onset latency or used the wrong frame count");
+        expect(response(kindling, rate, 82.0) < 0.24 * kindlingMid
+               && response(kindling, rate, 6200.0) < 0.26 * kindlingMid,
+               "Kindling lost its practice cabinet bandwidth");
+        expect(kindlingMid > 1.14 * response(kindling, rate, 430.0)
+               && kindlingMid > 1.18 * response(kindling, rate, 1400.0),
+               "Kindling lost its baffle resonance in the midrange");
+
+        const auto larkMid = response(lark, rate, 1000.0);
+        expect(lark.size() == static_cast<std::size_t>(rate * 0.028) && lark.front() > 0.0f,
+               "Lark added onset latency or used the wrong frame count");
+        expect(response(lark, rate, 82.0) / larkMid > 1.8 * response(kindling, rate, 82.0) / kindlingMid,
+               "Lark lost its low-end extension relative to Kindling");
+        expect(larkMid / response(lark, rate, 700.0) > 1.3 * response(bramble, rate, 1000.0) / brambleMid
+               && response(lark, rate, 8000.0) < 0.34 * larkMid,
+               "Lark lost its broader midrange or high-frequency roll-off");
+    }
+
+    auto values = defaults();
+    for (const auto effect : effectSwitches)
+        values[index(effect)] = 0;
+    values[index(Param::cabOn)] = 1;
+    values[index(Param::output)] = 0;
+    for (const auto& info : cabinetModels)
+    {
+        const auto model = info.model;
+        Engine engine;
+        engine.prepare(48000);
+        engine.publishCabinet(Engine::prepareCabinet(48000, {}, model));
+        std::array<float, 4096> switched {}, reference {}, silent {};
+        engine.process(switched.data(), nullptr, switched.size(), values);
+        switched[0] = reference[0] = 0.45f;
+        engine.process(switched.data(), silent.data(), switched.size(), values);
+        Engine cleanEngine;
+        cleanEngine.prepare(48000, cabinetImpulse(48000, model));
+        cleanEngine.process(reference.data(), nullptr, reference.size(), values);
+        expect(switched == reference && switched[Engine::latency] > 0.0f
+               && std::ranges::all_of(silent, [](float sample) { return sample == 0.0f; }),
+               "Cabinet hot-swap changed latency, shared channel state, or chose the wrong IR");
+    }
+    expect(cabinetModelForId("foundry-4x12") == CabinetModel::foundry
+           && cabinetModelForId("bedrock-8x10") == CabinetModel::bedrock
+           && cabinetModelForId("bramble-1x12") == CabinetModel::bramble
+           && cabinetModelForId("anvil-2x12") == CabinetModel::anvil
+           && cabinetModelForId("windrow-2x10") == CabinetModel::windrow
+           && cabinetModelForId("kindling-1x8") == CabinetModel::kindling
+           && cabinetModelForId("lark-1x10") == CabinetModel::lark
+           && !cabinetModelForId("unknown"),
+           "Cabinet IDs were not validated");
+}
+
 void serialRoutingHistory()
 {
     using cyfrin::Effect;
@@ -4260,6 +4372,262 @@ void ampVoicingControls()
                    "Loxley voicing automation caused a discontinuity or leaked across channels");
             previous = output[0];
         }
+
+        auto full = flat;
+        full[index(Param::ampFat)] = 1.0f;
+        const auto fatLift = [&](float frequency)
+        {
+            return measure(BoutiqueBluesAmplifier {}, full, rate, frequency, 0.008f)
+                 / measure(BoutiqueBluesAmplifier {}, flat, rate, frequency, 0.008f);
+        };
+        const auto lowMidLift = fatLift(390.0f);
+        expect(lowMidLift > 1.6 && lowMidLift > std::max(fatLift(65.0f), fatLift(5200.0f)) * 1.25,
+               "Juniper Fat did not concentrate the lift in the low mids");
+
+        auto charged = flat;
+        charged[index(Param::ampBloom)] = 100.0f;
+        BoutiqueBluesAmplifier juniper;
+        juniper.prepare(rate);
+        juniper.configure(charged, true);
+        const auto frames = [rate](double seconds) { return static_cast<unsigned>(std::lround(rate * seconds)); };
+        const auto tone = [rate](unsigned i)
+        {
+            return static_cast<float>(std::sin(2.0 * std::numbers::pi * 440.0 * i / rate));
+        };
+        for (unsigned i = 0; i < frames(0.25); ++i)
+            expect(juniper.process({ 0.8f * tone(i), 0.0f })[1] == 0.0f, "Juniper bias charge leaked to the other channel");
+        for (unsigned i = 0; i < frames(0.018); ++i)
+            juniper.process({});
+        std::array<double, 2> initial {}, recovered {};
+        for (unsigned i = 0; i < frames(0.54); ++i)
+        {
+            const auto probe = tone(i);
+            const auto output = juniper.process({ 0.025f * probe, 0.025f * probe });
+            if (i >= frames(0.015) && i < frames(0.055))
+                for (std::size_t channel = 0; channel < output.size(); ++channel)
+                    initial[channel] += output[channel] * probe;
+            if (i >= frames(0.50))
+                for (std::size_t channel = 0; channel < output.size(); ++channel)
+                    recovered[channel] += output[channel] * probe;
+        }
+        expect(initial[0] < initial[1] * 0.96 && std::abs(recovered[0] / recovered[1] - 1.0) < 0.004,
+               "Juniper Bloom did not compress the first notes after a hard attack and recover between notes");
+
+        previous = 0.0f;
+        for (unsigned i = 0; i < frames(0.12); ++i)
+        {
+            if (i % 619 == 0)
+                juniper.configure(i % 1238 == 0 ? full : charged, false);
+            const auto output = juniper.process({ 0.10f * tone(i), 0.0f });
+            expect(std::abs(output[0] - previous) < 0.055f, "Juniper voicing automation caused a discontinuity");
+            previous = output[0];
+        }
+
+        auto sustained = flat;
+        sustained[index(Param::ampSustain)] = 100.0f;
+        const auto sustainLift = [&](float amplitude)
+        {
+            return measure(BoutiqueMelodicLeadAmplifier {}, sustained, rate, 440.0f, amplitude)
+                 / measure(BoutiqueMelodicLeadAmplifier {}, flat, rate, 440.0f, amplitude);
+        };
+        expect(sustainLift(0.008f) > 2.0 && sustainLift(0.55f) < 0.90,
+               "Orison Sustain did not lift quiet notes and compress harder playing");
+
+        auto softened = flat;
+        softened[index(Param::ampSilk)] = 1.0f;
+        const auto silkResponse = [&](float frequency)
+        {
+            return measure(BoutiqueMelodicLeadAmplifier {}, softened, rate, frequency, 0.015f)
+                 / measure(BoutiqueMelodicLeadAmplifier {}, flat, rate, frequency, 0.015f);
+        };
+        expect(silkResponse(5600.0f) < 0.66 && std::abs(silkResponse(180.0f) - 1.0) < 0.02,
+               "Orison Silk did not selectively soften the upper range");
+
+        BoutiqueMelodicLeadAmplifier orison;
+        orison.prepare(rate);
+        orison.configure(flat, true);
+        previous = 0.0f;
+        for (unsigned i = 0; i < frames(0.12); ++i)
+        {
+            if (i % 619 == 0)
+                orison.configure(i % 1238 == 0 ? sustained : softened, false);
+            const auto output = orison.process({ 0.10f * tone(i), 0.0f });
+            expect(std::abs(output[0] - previous) < 0.055f && output[1] == 0.0f,
+                   "Orison voicing automation caused a discontinuity or leaked across channels");
+            previous = output[0];
+        }
+
+        auto progressive = flat;
+        progressive[index(Param::ampGain)] = 70.0f;
+        progressive[index(Param::ampLowDrive)] = 0.0f;
+        auto heavy = progressive;
+        heavy[index(Param::ampLowDrive)] = 100.0f;
+        const auto lowDriveLift = [&](float frequency, float amplitude)
+        {
+            return measure(ProgressiveMetalAmplifier {}, heavy, rate, frequency, amplitude)
+                 / measure(ProgressiveMetalAmplifier {}, progressive, rate, frequency, amplitude);
+        };
+        const auto bassLift = lowDriveLift(68.0f, 0.012f);
+        expect(bassLift > 1.45 && std::abs(lowDriveLift(2800.0f, 0.012f) - 1.0) < 0.045,
+               "Strata Low Drive did not isolate the lower preamp band");
+        expect(lowDriveLift(68.0f, 0.52f) < bassLift * 0.89,
+               "Strata Low Drive did not compress harder low-string attacks");
+
+        auto contoured = progressive;
+        contoured[index(Param::ampContour)] = 1.0f;
+        const auto contourResponse = [&](float frequency)
+        {
+            return measure(ProgressiveMetalAmplifier {}, contoured, rate, frequency, 0.012f)
+                 / measure(ProgressiveMetalAmplifier {}, progressive, rate, frequency, 0.012f);
+        };
+        expect(contourResponse(360.0f) < 0.60 && contourResponse(68.0f) > 0.96 && contourResponse(3600.0f) > 0.98,
+               "Strata Contour did not scoop the low mids while retaining bass and highs");
+
+        ProgressiveMetalAmplifier strata;
+        strata.prepare(rate);
+        strata.configure(progressive, true);
+        previous = 0.0f;
+        for (unsigned i = 0; i < frames(0.12); ++i)
+        {
+            if (i % 619 == 0)
+                strata.configure(i % 1238 == 0 ? heavy : contoured, false);
+            const auto output = strata.process({ 0.08f * tone(i), 0.0f });
+            expect(std::abs(output[0] - previous) < 0.075f && output[1] == 0.0f,
+                   "Strata voicing automation caused a discontinuity or leaked across channels");
+            previous = output[0];
+        }
+
+        auto neutral = flat;
+        neutral[index(Param::ampWarmth)] = 0.0f;
+        auto warm = neutral;
+        warm[index(Param::ampWarmth)] = 100.0f;
+        const auto tilt = [&](float frequency)
+        {
+            return measure(JazzCleanAmplifier {}, warm, rate, frequency, 0.012f)
+                 / measure(JazzCleanAmplifier {}, neutral, rate, frequency, 0.012f);
+        };
+        expect(tilt(105.0f) > 1.36 && tilt(5200.0f) < 0.74,
+               "Marlow Warmth did not tilt the spectrum toward the lower register");
+
+        auto padded = neutral;
+        padded[index(Param::ampPad)] = 1.0f;
+        const auto attenuation = measure(JazzCleanAmplifier {}, padded, rate, 440.0f, 0.012f)
+                               / measure(JazzCleanAmplifier {}, neutral, rate, 440.0f, 0.012f);
+        expect(std::abs(attenuation - dbToGain(-6.0f)) < 0.001,
+               "Marlow Pad did not attenuate the input by 6 dB");
+
+        const auto thirdHarmonic = [&](auto amp, Values settings, float gain, float amplitude)
+        {
+            amp.prepare(rate);
+            settings[index(Param::ampGain)] = gain;
+            amp.configure(settings, true);
+            std::complex<double> fundamental {}, third {};
+            for (unsigned i = 0; i < frames(0.2); ++i)
+            {
+                const auto phase = 2.0 * std::numbers::pi * 220.0 * i / rate;
+                const auto output = amp.process({ amplitude * static_cast<float>(std::sin(phase)), 0.0f })[0];
+                if (i >= frames(0.1))
+                {
+                    fundamental += static_cast<double>(output) * std::polar(1.0, phase);
+                    third += static_cast<double>(output) * std::polar(1.0, 3.0 * phase);
+                }
+            }
+            return std::abs(third) / std::abs(fundamental);
+        };
+        const auto drivenHarmonics = thirdHarmonic(JazzCleanAmplifier {}, neutral, 70.0f, 0.75f);
+        expect(thirdHarmonic(JazzCleanAmplifier {}, neutral, 28.0f, 0.30f) < 0.006 && drivenHarmonics > 0.03
+               && thirdHarmonic(JazzCleanAmplifier {}, padded, 70.0f, 0.75f) < drivenHarmonics * 0.35,
+               "Marlow lost clean headroom or applied Pad after the nonlinear stages");
+
+        JazzCleanAmplifier marlow;
+        marlow.prepare(rate);
+        marlow.configure(neutral, true);
+        previous = 0.0f;
+        for (unsigned i = 0; i < frames(0.12); ++i)
+        {
+            if (i % 619 == 0)
+                marlow.configure(i % 1238 == 0 ? warm : padded, false);
+            const auto output = marlow.process({ 0.10f * tone(i), 0.0f });
+            expect(std::abs(output[0] - previous) < 0.035f && output[1] == 0.0f,
+                   "Marlow voicing automation caused a discontinuity or leaked across channels");
+            previous = output[0];
+        }
+
+        auto notched = flat;
+        notched[index(Param::ampNotch)] = 1.0f;
+        const auto notchResponse = [&](const Values& values, float frequency)
+        {
+            return measure(AcousticPreamplifier {}, values, rate, frequency, 0.016f)
+                 / measure(AcousticPreamplifier {}, flat, rate, frequency, 0.016f);
+        };
+        for (const auto frequency : { 75.0f, 220.0f, 470.0f, 800.0f })
+        {
+            notched[index(Param::ampNotchFrequency)] = frequency;
+            expect(notchResponse(notched, frequency) < 0.031,
+                   "Alder did not attenuate the frequency selected by its notch");
+        }
+        expect(notchResponse(notched, 220.0f) > 0.998 && notchResponse(notched, 2600.0f) > 0.998,
+               "Alder Notch reduced frequencies outside its target band");
+        auto bypassedNotch = notched;
+        bypassedNotch[index(Param::ampNotch)] = 0.0f;
+        expect(notchResponse(bypassedNotch, 800.0f) == 1.0,
+               "Alder changed its response with Notch off");
+
+        AcousticPreamplifier alder;
+        alder.prepare(rate);
+        alder.configure(flat, true);
+        previous = 0.0f;
+        for (unsigned i = 0; i < frames(0.20); ++i)
+        {
+            if (i % 619 == 0)
+            {
+                notched[index(Param::ampNotchFrequency)] = i % 1238 == 0 ? 75.0f : 800.0f;
+                notched[index(Param::ampNotch)] = i % 1857 == 0 ? 0.0f : 1.0f;
+                alder.configure(notched, false);
+            }
+            const auto output = alder.process({ 0.10f * tone(i), 0.0f });
+            expect(std::abs(output[0] - previous) < 0.030f && output[1] == 0.0f,
+                   "Alder notch automation caused a discontinuity or leaked across channels");
+            previous = output[0];
+        }
+
+        auto cleanBass = flat;
+        cleanBass[index(Param::ampGain)] = 44.0f;
+        auto driveBass = cleanBass;
+        driveBass[index(Param::ampDriveBlend)] = 100.0f;
+        const auto lowB = measure(BassAmplifier {}, cleanBass, rate, 30.87f, 0.035f);
+        const auto lowE = measure(BassAmplifier {}, cleanBass, rate, 41.20f, 0.035f);
+        expect(lowB > 0.74 * measure(BassAmplifier {}, cleanBass, rate, 110.0f, 0.035f),
+               "Trestle lost the low-B fundamental");
+        expect(measure(BassAmplifier {}, driveBass, rate, 30.87f, 0.035f) > 0.93 * lowB
+               && measure(BassAmplifier {}, driveBass, rate, 41.20f, 0.035f) > 0.90 * lowE
+               && thirdHarmonic(BassAmplifier {}, driveBass, 44.0f, 0.38f)
+                    > 2.0 * thirdHarmonic(BassAmplifier {}, cleanBass, 44.0f, 0.38f),
+               "Trestle Drive Blend did not retain low notes and add upper harmonics");
+
+        auto deepBass = cleanBass;
+        deepBass[index(Param::ampDeep)] = 1.0f;
+        const auto deepLift = [&](float frequency)
+        {
+            return measure(BassAmplifier {}, deepBass, rate, frequency, 0.035f)
+                 / measure(BassAmplifier {}, cleanBass, rate, frequency, 0.035f);
+        };
+        expect(std::abs(deepLift(47.0f) - 1.56) < 0.02 && deepLift(550.0f) < 1.02,
+               "Trestle Deep did not reinforce the bass range selectively");
+
+        BassAmplifier trestle;
+        trestle.prepare(rate);
+        trestle.configure(cleanBass, true);
+        previous = 0.0f;
+        for (unsigned i = 0; i < frames(0.12); ++i)
+        {
+            if (i % 619 == 0)
+                trestle.configure(i % 1238 == 0 ? driveBass : deepBass, false);
+            const auto output = trestle.process({ 0.08f * tone(i), 0.0f });
+            expect(std::abs(output[0] - previous) < 0.045f && output[1] == 0.0f,
+                   "Trestle voicing automation caused a discontinuity or leaked across channels");
+            previous = output[0];
+        }
     }
 }
 
@@ -4472,6 +4840,72 @@ void effectPresetFiles()
     const auto incompleteLoxley = loxley.substr(0, loxley.find("amp_cascade="));
     expect(!cyfrin::decodeEffectPreset(incompleteLoxley), "Incomplete Loxley preset was accepted");
     expect(!cyfrin::decodeEffectPreset(incompleteLoxley + "amp_cascade=0.5\n"), "Fractional Cascade switch value was accepted");
+    const auto oldLoxley = cyfrin::decodeEffectPreset(loxley.substr(0, loxley.find("amp_bloom=")));
+    expect(oldLoxley && oldLoxley->settings == ampPreset.settings, "Version 48 amp preset lost the Loxley settings");
+    ampPreset.settings[model] = static_cast<float>(cyfrin::index(cyfrin::AmpModel::juniper));
+    ampPreset.settings[positionOf(Param::ampBloom)] = 58.0f;
+    ampPreset.settings[positionOf(Param::ampFat)] = 1.0f;
+    const auto juniper = cyfrin::encodeEffectPreset(ampPreset);
+    const auto blues = cyfrin::decodeEffectPreset(juniper);
+    expect(blues && blues->settings == ampPreset.settings, "Juniper amp preset lost its voicing controls");
+    const auto incompleteJuniper = juniper.substr(0, juniper.find("amp_fat="));
+    expect(!cyfrin::decodeEffectPreset(incompleteJuniper), "Incomplete Juniper preset was accepted");
+    expect(!cyfrin::decodeEffectPreset(incompleteJuniper + "amp_fat=0.5\n"), "Fractional Fat switch value was accepted");
+    const auto oldJuniper = cyfrin::decodeEffectPreset(juniper.substr(0, juniper.find("amp_sustain=")));
+    expect(oldJuniper && oldJuniper->settings == ampPreset.settings, "Version 49 amp preset lost the Juniper settings");
+    ampPreset.settings[model] = static_cast<float>(cyfrin::index(cyfrin::AmpModel::orison));
+    ampPreset.settings[positionOf(Param::ampSustain)] = 56.0f;
+    ampPreset.settings[positionOf(Param::ampSilk)] = 1.0f;
+    const auto orison = cyfrin::encodeEffectPreset(ampPreset);
+    const auto melodicLead = cyfrin::decodeEffectPreset(orison);
+    expect(melodicLead && melodicLead->settings == ampPreset.settings, "Orison amp preset lost its voicing controls");
+    const auto incompleteOrison = orison.substr(0, orison.find("amp_silk="));
+    expect(!cyfrin::decodeEffectPreset(incompleteOrison), "Incomplete Orison preset was accepted");
+    expect(!cyfrin::decodeEffectPreset(incompleteOrison + "amp_silk=0.5\n"), "Fractional Silk switch value was accepted");
+    const auto oldOrison = cyfrin::decodeEffectPreset(orison.substr(0, orison.find("amp_low_drive=")));
+    expect(oldOrison && oldOrison->settings == ampPreset.settings, "Version 50 amp preset lost the Orison settings");
+    ampPreset.settings[model] = static_cast<float>(cyfrin::index(cyfrin::AmpModel::strata));
+    ampPreset.settings[positionOf(Param::ampLowDrive)] = 28.0f;
+    ampPreset.settings[positionOf(Param::ampContour)] = 1.0f;
+    const auto strata = cyfrin::encodeEffectPreset(ampPreset);
+    const auto progressiveMetal = cyfrin::decodeEffectPreset(strata);
+    expect(progressiveMetal && progressiveMetal->settings == ampPreset.settings, "Strata amp preset lost its voicing controls");
+    const auto incompleteStrata = strata.substr(0, strata.find("amp_contour="));
+    expect(!cyfrin::decodeEffectPreset(incompleteStrata), "Incomplete Strata preset was accepted");
+    expect(!cyfrin::decodeEffectPreset(incompleteStrata + "amp_contour=0.5\n"), "Fractional Contour switch value was accepted");
+    const auto oldStrata = cyfrin::decodeEffectPreset(strata.substr(0, strata.find("amp_warmth=")));
+    expect(oldStrata && oldStrata->settings == ampPreset.settings, "Version 51 amp preset lost the Strata settings");
+    ampPreset.settings[model] = static_cast<float>(cyfrin::index(cyfrin::AmpModel::marlow));
+    ampPreset.settings[positionOf(Param::ampWarmth)] = 46.0f;
+    ampPreset.settings[positionOf(Param::ampPad)] = 1.0f;
+    const auto marlow = cyfrin::encodeEffectPreset(ampPreset);
+    const auto jazz = cyfrin::decodeEffectPreset(marlow);
+    expect(jazz && jazz->settings == ampPreset.settings, "Marlow amp preset lost its voicing controls");
+    const auto incompleteMarlow = marlow.substr(0, marlow.find("amp_pad="));
+    expect(!cyfrin::decodeEffectPreset(incompleteMarlow), "Incomplete Marlow preset was accepted");
+    expect(!cyfrin::decodeEffectPreset(incompleteMarlow + "amp_pad=0.5\n"), "Fractional Pad switch value was accepted");
+    const auto oldMarlow = cyfrin::decodeEffectPreset(marlow.substr(0, marlow.find("amp_notch_frequency=")));
+    expect(oldMarlow && oldMarlow->settings == ampPreset.settings, "Version 52 amp preset lost the Marlow settings");
+    ampPreset.settings[model] = static_cast<float>(cyfrin::index(cyfrin::AmpModel::alder));
+    ampPreset.settings[positionOf(Param::ampNotchFrequency)] = 312.0f;
+    ampPreset.settings[positionOf(Param::ampNotch)] = 1.0f;
+    const auto alder = cyfrin::encodeEffectPreset(ampPreset);
+    const auto acoustic = cyfrin::decodeEffectPreset(alder);
+    expect(acoustic && acoustic->settings == ampPreset.settings, "Alder preamp preset lost its notch controls");
+    const auto incompleteAlder = alder.substr(0, alder.find("amp_notch="));
+    expect(!cyfrin::decodeEffectPreset(incompleteAlder), "Incomplete Alder preset was accepted");
+    expect(!cyfrin::decodeEffectPreset(incompleteAlder + "amp_notch=0.5\n"), "Fractional Notch switch value was accepted");
+    const auto oldAlder = cyfrin::decodeEffectPreset(alder.substr(0, alder.find("amp_drive_blend=")));
+    expect(oldAlder && oldAlder->settings == ampPreset.settings, "Version 53 amp preset lost the Alder settings");
+    ampPreset.settings[model] = static_cast<float>(cyfrin::index(cyfrin::AmpModel::trestle));
+    ampPreset.settings[positionOf(Param::ampDriveBlend)] = 34.0f;
+    ampPreset.settings[positionOf(Param::ampDeep)] = 1.0f;
+    const auto trestle = cyfrin::encodeEffectPreset(ampPreset);
+    const auto bassAmp = cyfrin::decodeEffectPreset(trestle);
+    expect(bassAmp && bassAmp->settings == ampPreset.settings, "Trestle amp preset lost its voicing controls");
+    const auto incompleteTrestle = trestle.substr(0, trestle.find("amp_deep="));
+    expect(!cyfrin::decodeEffectPreset(incompleteTrestle), "Incomplete Trestle preset was accepted");
+    expect(!cyfrin::decodeEffectPreset(incompleteTrestle + "amp_deep=0.5\n"), "Fractional Deep switch value was accepted");
     const auto delay = cyfrin::effectPresetParameters(Effect::delay);
     expect(std::find(delay.begin(), delay.end(), Param::delayDivision) != delay.end(),
            "Delay preset omitted the tempo division");
@@ -4591,6 +5025,7 @@ int main()
         }
         waveRoundTrip();
         cabinetSwap();
+        modeledCabinets();
         neuralCapture();
         serialRoutingHistory();
         serialRoutingMembership();

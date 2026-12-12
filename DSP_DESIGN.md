@@ -16,7 +16,19 @@ The stereo processor uses single-precision samples and limits imported data befo
 | Rookwell 45 | Blended Normal and Bright preamp channels, switchable interstage Boost, and supply-dependent power compression |
 | Northwick 80 | Mid-forward cascaded preamp, switchable Lead voicing, and frequency-selective power-stage feedback |
 | Loxley 90 | 950 Hz pre-clipping Focus, switchable third preamp stage, and supply-dependent power compression |
+| Juniper 35 | Signal-dependent cathode bias with adjustable Bloom, preamp low-mid Fat boost, and sagged power-stage saturation |
+| Orison 55 | Preamp sustain compression with makeup gain, switchable Silk filtering between two biased clipping stages, and power-stage sag |
+| Strata 120 | Independently clipped low and upper preamp bands, adjustable Low Drive, and a switchable post-power Contour cut |
+| Marlow 80 | High-headroom input and output stages, active tone stack, 630 Hz Warmth tilt, and switchable 6 dB input pad |
+| Alder DI | High-headroom acoustic pickup input, active EQ, and a switchable 75–800 Hz notch |
+| Trestle 300 | Full-band bass preamp with parallel filtered overdrive, output-stage sag, and a switchable 47 Hz Deep boost |
 | Foundry 4×12 | 128-sample uniform partitions, 256-point FFT, overlap-add and adjustable post-convolution cuts |
+| Bedrock 8×10 | Modeled sealed-bass cabinet with eight driver arrivals, shared partitioned convolution, and post-convolution cuts |
+| Bramble 1×12 | Modeled open-back guitar cabinet with front and rear radiation, shared partitioned convolution, and post-convolution cuts |
+| Anvil 2×12 | Modeled closed-back guitar cabinet with two driver arrivals and a sealed enclosure response |
+| Windrow 2×10 | Modeled open-back guitar cabinet with two nearly aligned front arrivals and delayed rear radiation |
+| Kindling 1×8 | Modeled compact sealed guitar cabinet with one driver and a midrange baffle resonance |
+| Lark 1×10 | Modeled partially open-back guitar cabinet with one driver and attenuated rear radiation |
 | Vector | Peaking biquad with smoothed normalized coefficients and a live response plot |
 | Airlock | Two- or four-pole stereo Butterworth high-pass with a live cutoff plot |
 | Dusk | Two- or four-pole stereo Butterworth low-pass with a live cutoff plot |
@@ -142,7 +154,31 @@ Northwick 80 uses a 67 Hz coupling filter, a biased driver stage, and a mid-forw
 
 Loxley 90 high-passes the input at 78 Hz and uses a 950 Hz state-variable band-pass for Focus. It adds that band before two asymmetrically biased clipping stages. Cascade blends in a third stage with a 136 Hz coupling filter and a 6.8 kHz low-pass. Its filter state stays current as the switch crossfades. The power stage compresses sustained signals with a 9.5 Hz supply envelope.
 
-All nine circuits use the same 4× oversampling and six-sample alignment. Each amp slot crossfades between the audible circuits over a 14 ms time constant and resets an inactive circuit's history when it enters the fade.
+Juniper 35 uses a 52 Hz input coupling filter. Fat blends in a 160–930 Hz band before the nonlinear preamp. Bloom scales a preamp bias shift that builds above the grid-current threshold with an 11 ms attack and releases with a 105 ms time constant. The power stage has its own 7.6 Hz supply envelope for Sag. Each stereo channel retains independent bias and supply histories.
+
+Orison 55 high-passes the input at 67 Hz. Sustain applies makeup gain and uses the input envelope to reduce gain above a threshold before the first asymmetric stage. The detector has a 6 ms attack and a 145 ms release. Silk blends in a 3.37 kHz low-pass before the second clipping stage. Sag uses a separate 11.8 Hz supply envelope after the tone stack.
+
+Strata 120 high-passes the input at 51 Hz and splits it into complementary low and upper bands at 195 Hz. The bands clip independently with different bias points. Low Drive changes how hard the low band clips. The upper path rolls off above 4.85 kHz before the bands recombine. The power stage uses a 19 Hz supply envelope and a post-stage 360 Hz state-variable filter. Contour subtracts a share of that filter's band-pass output for about 5.3 dB of cut at the center frequency.
+
+Marlow 80 uses a 32 Hz input coupling filter and a switchable 6 dB pad before the high-headroom preamp. The active tone stack combines bass and treble shelves with a 690 Hz mid band. Warmth tilts the result around 630 Hz, raising the lower register by up to 3 dB and reducing the upper register by up to 3 dB. The symmetrical output stage soft-limits near its rails. Sag uses a 17 Hz supply envelope with less voltage droop than the valve-inspired amps.
+
+Alder DI rolls off sub-bass with a 42 Hz input high-pass and uses a high-headroom preamp stage with a 14.6 kHz bandwidth limit. Its neutral tone settings preserve the input spectrum across the guitar's main range. Bass and Treble are shelves, Middle centers at 940 Hz, and Presence shapes the upper range. Sag controls the strength of a 16 Hz supply envelope. The switchable state-variable notch follows its frequency control from 75 to 800 Hz with a Q of about 5.9 and a center cut of about 34 dB. Frequency and engagement smooth with a 12 ms time constant. The Alder Direct preset bypasses the cabinet stage.
+
+Trestle 300 starts with a 24 Hz coupling high-pass and a high-headroom preamp. Its output DC blocker uses a 7 Hz corner to preserve the low-B fundamental. The parallel drive path uses a 195 Hz high-pass before asymmetric clipping, then a 185 Hz high-pass and a 3.72 kHz low-pass. Drive Blend adds that path to the clean signal before the active tone stack. The supply envelope has an 8 ms attack and a 110 ms release. Deep adds a boost of about 3.9 dB at 47 Hz after the power stage. Trestle Direct bypasses the guitar cabinet.
+
+All fifteen circuits use the same 4× oversampling and six-sample alignment. Each amp slot crossfades between the audible circuits over a 14 ms time constant and resets an inactive circuit's history when it enters the fade.
+
+Bedrock 8×10 builds a 45 ms impulse from eight distance-weighted arrivals and two short reflections at a fixed virtual microphone. A 38 Hz second-order sealed-box response and two high-frequency roll-offs shape the arrivals.
+
+Bramble 1×12 builds a 36 ms impulse from a single driver at a fixed virtual microphone. A direct arrival and two short reflections combine with the delayed, low-passed, opposite-polarity rear radiation. That interaction reduces low-frequency energy and shapes the midrange. Driver and air filters roll off the high end.
+
+Anvil 2×12 builds a 30 ms impulse from two drivers spaced 33 cm apart. The fixed virtual microphone sits 35 cm in front of the baffle and 10 cm toward the first driver. The farther driver arrives later with less high-frequency energy. The two arrivals partially cancel around 2.1 kHz. A second-order 92 Hz sealed-box response limits the low end while retaining the low mids.
+
+Windrow 2×10 builds a 34 ms impulse from two drivers spaced 28 cm vertically. Its fixed virtual microphone sits 39 cm in front of the baffle and 2.9 cm above the midpoint, corresponding to about 57 µs between arrivals. The front paths combine with reflections and low-passed, opposite-polarity rear radiation. This produces a lighter bass response than Bramble while retaining upper mids around 2.1 kHz.
+
+Kindling 1×8 builds a 24 ms impulse from one direct arrival and two short reflections. A second-order 155 Hz sealed-box response limits bass, and a baffle resonance around 1.08 kHz reinforces the mids. The cone and air filters reduce high-frequency energy.
+
+Lark 1×10 builds a 28 ms impulse from one direct arrival, two short front reflections, and two delayed paths from the partially covered rear. The rear paths are low-passed at 1.7 kHz and combine with opposite polarity. With an 87 Hz coupling filter, Lark retains more of the low E fundamental relative to the midrange than Kindling and more energy around 1 kHz relative to 700 Hz than Bramble. Factory models and imported mono WAV IRs use the same 128-sample convolver and latency-aligned cabinet crossfade.
 
 The NAM adapter loads supported mono LSTM configurations at the capture sample rate. It sends each audio channel through an independent recurrent state. Capture input and output are external gain trims. A small build-time adaptation keeps recurrent Eigen calculations in preallocated storage. Models and IRs are prepared and freed outside processing.
 

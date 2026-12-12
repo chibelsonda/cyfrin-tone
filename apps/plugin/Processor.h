@@ -68,8 +68,14 @@ public:
     void setLocalTempo(double bpm) noexcept;
     double displayTempo() const noexcept;
     float displaySampleRate() const noexcept { return displayedRate.load(std::memory_order_relaxed); }
-    struct AssetStatus { juce::String message; bool custom = false; };
+    struct AssetStatus
+    {
+        juce::String message;
+        bool custom = false;
+        CabinetModel cabinet = CabinetModel::foundry;
+    };
     void requestAsset(Slot slot, juce::File chosen);
+    void selectCabinetModel(Slot slot, CabinetModel model);
     AssetStatus assetStatus(Slot slot) const;
     juce::String presetName() const;
     void setPresetName(juce::String name);
@@ -86,13 +92,15 @@ private:
     {
         juce::File file;
         juce::String message;
+        CabinetModel cabinet = CabinetModel::foundry;
         unsigned request = 0;
         bool active = false;
+        bool loading = false;
     };
     AssetState& assetFor(Slot slot) noexcept;
     const AssetState& assetFor(Slot slot) const noexcept;
-    void loadAsset(Slot slot, juce::File file, bool restoring);
-    void updateAsset(Slot slot, const juce::File& source, unsigned request, bool restoring);
+    void loadAsset(Slot slot, juce::File file, bool restoring, CabinetModel cabinet = CabinetModel::foundry);
+    void updateAsset(Slot slot, const juce::File& source, unsigned request, bool restoring, CabinetModel cabinet);
     void handleAsyncUpdate() override;
 
     juce::AudioProcessorValueTreeState state;

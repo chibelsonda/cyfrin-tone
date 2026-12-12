@@ -19,7 +19,8 @@ public:
     void setActive(bool activeIn);
     void setInstalled(bool inChain);
     void setAmpModel(AmpModel model);
-    void setAmpCatalogTile();
+    void setCabinetModel(CabinetModel model, bool custom = false);
+    void setCatalogTile();
     void paintButton(juce::Graphics& graphics, bool hovered, bool pressed) override;
 
     std::function<void(const juce::MouseEvent&)> onDrag;
@@ -30,6 +31,7 @@ private:
     void mouseDrag(const juce::MouseEvent& event) override;
     bool keyPressed(const juce::KeyPress& key) override;
     void refreshDescription();
+    void setDevice(const StudioDevice& device);
     void drawPreview(juce::Graphics& graphics, juce::Rectangle<int> bounds) const;
     void drawStatus(juce::Graphics& graphics, juce::Rectangle<int> area) const;
 
@@ -38,7 +40,7 @@ private:
     juce::String description;
     Slot deviceSlot;
     Style style;
-    bool ampCatalogTile = false;
+    bool catalogTile = false;
     bool active = true;
     bool installed = true;
 };

@@ -27,7 +27,7 @@ CabinetPanel::CabinetPanel(Processor& owner)
 
     enable.setClickingTogglesState(true);
     addAndMakeVisible(enable);
-    impulse.setTitle("Cabinet impulse response options");
+    impulse.setTitle("Select cabinet model or import a WAV impulse response");
     impulse.onClick = [this] { if (onAssetMenu) onAssetMenu(slot, impulse); };
     addAndMakeVisible(impulse);
     show(Slot::cabinet);
@@ -66,10 +66,19 @@ void CabinetPanel::setSelected(bool shouldHighlight)
 
 void CabinetPanel::refresh()
 {
-    if (const auto message = processor.assetStatus(slot).message; status.getText() != message)
+    const auto asset = processor.assetStatus(slot);
+    if (status.getText() != asset.message)
     {
-        status.setText(message, juce::dontSendNotification);
-        status.setTooltip(message);
+        status.setText(asset.message, juce::dontSendNotification);
+        status.setTooltip(asset.message);
+    }
+    if (shownModel != asset.cabinet || showingCustom != asset.custom)
+    {
+        shownModel = asset.cabinet;
+        showingCustom = asset.custom;
+        const auto id = String(cabinetDevices[index(shownModel)].assetId) + "_png";
+        image = showingCustom ? juce::Image() : hardwareImage(id.toRawUTF8());
+        repaint(preview);
     }
     if (const auto enabled = enable.getToggleState(); active != enabled)
     {
@@ -94,9 +103,11 @@ void CabinetPanel::paint(Graphics& graphics)
         const Graphics::ScopedSaveState scoped(graphics);
         graphics.reduceClipRegion(preview.reduced(1));
         graphics.setOpacity(active ? 1.0f : 0.58f);
-        graphics.drawImage(image, preview.toFloat(), juce::RectanglePlacement::fillDestination
-                                                     | juce::RectanglePlacement::xMid
-                                                     | juce::RectanglePlacement::yTop);
+        const auto fillPreview = shownModel == CabinetModel::foundry;
+        const auto placement = fillPreview
+            ? juce::RectanglePlacement::fillDestination | juce::RectanglePlacement::xMid | juce::RectanglePlacement::yTop
+            : juce::RectanglePlacement::centred;
+        graphics.drawImage(image, preview.toFloat().reduced(fillPreview ? 0.0f : 5.0f), placement);
     }
 }
 

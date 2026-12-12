@@ -10,7 +10,7 @@ class OversampledWaveshaper
 {
 public:
     static constexpr std::size_t latency = 6;
-    void prepare(double sampleRate) noexcept;
+    void prepare(double sampleRate, float dcCutoff = 22.0f) noexcept;
     void reset() noexcept { channels = {}; }
 
     template<typename Shape>

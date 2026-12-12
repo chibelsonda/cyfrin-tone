@@ -36,27 +36,39 @@ void GearTile::setInstalled(bool inChain)
 
 void GearTile::setAmpModel(AmpModel model)
 {
-    const auto& device = studioDevice(deviceSlot, model);
-    if (assetId == device.assetId)
+    setDevice(studioDevice(deviceSlot, model));
+}
+
+void GearTile::setCabinetModel(CabinetModel model, bool custom)
+{
+    static constexpr StudioDevice external { Effect::cabinet, DeviceCategory::cabinets, nullptr, "Custom IR",
+                                             "Imported cabinet impulse response", "Imported WAV" };
+    setDevice(custom ? external : cabinetDevices[index(model)]);
+}
+
+void GearTile::setDevice(const StudioDevice& device)
+{
+    const auto title = String::fromUTF8(device.title) + (isDuplicate(deviceSlot) ? " 2" : "");
+    if (assetId == device.assetId && getName() == title)
         return;
     assetId = device.assetId;
     description = device.gearDescription;
-    setName(slotTitle(deviceSlot, model));
+    setName(title);
     image = {};
     refreshDescription();
     repaint();
 }
 
-void GearTile::setAmpCatalogTile()
+void GearTile::setCatalogTile()
 {
-    ampCatalogTile = true;
+    catalogTile = true;
     refreshDescription();
 }
 
 void GearTile::refreshDescription()
 {
     setTitle(installed ? "Show " + getName() + (active ? " (enabled)" : " (bypassed)")
-                       : ampCatalogTile ? "Select " + getName() : "Add " + getName() + " to the signal chain");
+                       : catalogTile ? "Select " + getName() : "Add " + getName() + " to the signal chain");
     setTooltip(style == Style::chain ? getTitle() + ". Drag to reorder. Right-click or Shift+F10 for actions."
                                      : getTitle());
 }
@@ -89,7 +101,7 @@ bool GearTile::keyPressed(const juce::KeyPress& key)
 
 void GearTile::paintButton(Graphics& graphics, bool hovered, bool pressed)
 {
-    if (!image.isValid())
+    if (assetId != nullptr && !image.isValid())
     {
         const auto sidebar = style == Style::browser && effectOf(deviceSlot) != Effect::cabinet;
         image = hardwareImage((String(assetId) + (sidebar ? "_thumb_png" : "_png")).toRawUTF8());
@@ -154,7 +166,7 @@ void GearTile::drawStatus(Graphics& graphics, Rectangle<int> area) const
 {
     if (!installed)
     {
-        drawText(graphics, ampCatalogTile ? "Select model" : "+ Add to chain", area, 11, accent);
+        drawText(graphics, catalogTile ? "Select model" : "+ Add to chain", area, 11, accent);
         return;
     }
     const auto dot = area.removeFromLeft(10).withSizeKeepingCentre(5, 5);

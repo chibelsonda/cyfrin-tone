@@ -1,5 +1,7 @@
 #pragma once
 
+#include "features/cabinets/CabinetModel.h"
+
 #include <array>
 #include <cstddef>
 #include <span>
@@ -99,7 +101,8 @@ enum class Param : unsigned
     resonantFilterOn, resonantFilterFrequency, resonantFilterResonance, resonantFilterMix, resonantFilterMode,
     acousticSimulatorOn, acousticSimulatorBody, acousticSimulatorAir, acousticSimulatorMix, acousticSimulatorVoice,
     ampModel, ampDepth, ampHeadroom, ampBright, ampBias, ampResonance, ampTight, ampCut, ampChime,
-    ampChannelMix, ampBoost, ampDamping, ampLead, ampFocus, ampCascade,
+    ampChannelMix, ampBoost, ampDamping, ampLead, ampFocus, ampCascade, ampBloom, ampFat, ampSustain, ampSilk,
+    ampLowDrive, ampContour, ampWarmth, ampPad, ampNotchFrequency, ampNotch, ampDriveBlend, ampDeep,
     count
 };
 constexpr auto parameterCount = static_cast<std::size_t>(Param::count);
@@ -178,6 +181,7 @@ struct Preset
     const char* name;
     const char* category;
     Values values;
+    CabinetModel cabinet = CabinetModel::foundry;
 };
 
 Values defaults() noexcept;

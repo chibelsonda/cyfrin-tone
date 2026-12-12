@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/parameters/Preset.h"
+#include "features/amplifiers/AmpModel.h"
 
 #include <optional>
 #include <string>
@@ -8,7 +8,12 @@
 namespace cyfrin
 {
 inline constexpr std::size_t effectPresetByteLimit = 4096;
-inline constexpr std::size_t maxEffectSettings = 24;
+inline constexpr std::array ampPresetExtras { Param::namInput, Param::namOutput, Param::ampModel };
+inline constexpr std::size_t maxEffectSettings = []
+{
+    const auto range = effectControls[static_cast<std::size_t>(Effect::amp)];
+    return index(range.last) - index(range.first) + 1 + ampPresetExtras.size() + ampModelControls.size();
+}();
 
 struct EffectPreset
 {

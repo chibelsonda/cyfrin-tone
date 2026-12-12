@@ -178,38 +178,4 @@ float PartitionedConvolver<PartitionSize>::process(float input) noexcept
 template class PartitionedConvolver<128>;
 template class PartitionedConvolver<1024>;
 
-std::vector<float> cabinetImpulse(double sampleRate)
-{
-    if (!std::isfinite(sampleRate) || sampleRate < 8000 || sampleRate > 192000)
-        sampleRate = 48000;
-    const auto size = static_cast<std::size_t>(sampleRate * 0.027);
-    std::vector<float> impulse(size);
-    float cone = 0.0f, air = 0.0f, dc = 0.0f;
-    const auto alpha = [sampleRate](double hz)
-    {
-        return static_cast<float>(1.0 - std::exp(-2.0 * std::numbers::pi * hz / sampleRate));
-    };
-    const auto coneAlpha = alpha(4700);
-    const auto airAlpha = alpha(3150);
-    const auto dcAlpha = alpha(60);
-    constexpr std::array<double, 5> reflectionTime { 0.00048, 0.00091, 0.00166, 0.00285, 0.00455 };
-    constexpr std::array<float, 5> reflectionLevel { 0.30f, -0.25f, 0.20f, -0.11f, 0.065f };
-    for (std::size_t i = 0; i < size; ++i)
-    {
-        const auto time = static_cast<double>(i) / sampleRate;
-        auto source = i == 0 ? 0.84f : 0.0f;
-        for (std::size_t reflection = 0; reflection < reflectionTime.size(); ++reflection)
-            if (i == static_cast<std::size_t>(std::round(reflectionTime[reflection] * sampleRate)))
-                source += reflectionLevel[reflection];
-        source += static_cast<float>((0.010 * std::sin(2 * std::numbers::pi * 118 * time) * std::exp(-330 * time)
-                                    + 0.013 * std::sin(2 * std::numbers::pi * 920 * time) * std::exp(-560 * time))
-                                     * 48000 / sampleRate);
-        cone += coneAlpha * (source - cone);
-        air += airAlpha * (cone - air);
-        dc += dcAlpha * (air - dc);
-        const auto taper = static_cast<float>(std::min(1.0, (static_cast<double>(size - i) / sampleRate) * 250.0));
-        impulse[i] = (air - dc) * taper;
-    }
-    return impulse;
-}
 } // namespace cyfrin

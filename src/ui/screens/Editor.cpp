@@ -59,6 +59,7 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
         library.onLoad = [this] { chooseFile(false); };
         gear.onSelect = [this](Slot effect) { selectGear(effect); };
         gear.onAmpSelect = [this](AmpModel model) { selectAmp(model); };
+        gear.onCabinetSelect = [this](CabinetModel model) { selectCabinet(model); };
         chain.onSelect = [this](Slot effect) { showDevice(effect); };
         chain.onEffectPresetFile = [this](Slot effect, bool forSave) { chooseFile(forSave, effect); };
         chain.onLayoutChange = [this] { resized(); };
@@ -189,10 +190,14 @@ private:
             return;
         const auto& selected = choices[static_cast<std::size_t>(id - 1)];
         processor.setValues(selected.values);
-        processor.setPresetName(selected.name);
+        processor.setPresetName(String::fromUTF8(selected.name));
         processor.resetRouting();
         if (ampModelFor(param(selected.values, Param::ampModel)) != AmpModel::vesper)
             processor.requestAsset(Slot::amp, {});
+        const auto currentCabinet = processor.assetStatus(Slot::cabinet);
+        if (selected.cabinet != CabinetModel::foundry
+            || (param(selected.values, Param::cabOn) >= 0.5f && !currentCabinet.custom))
+            processor.selectCabinetModel(Slot::cabinet, selected.cabinet);
         refreshPreset();
     }
 
@@ -262,6 +267,27 @@ private:
         return routing.contains(Slot::cabinet2) ? Slot::cabinet2 : Slot::count;
     }
 
+    Slot cabinetTarget(const RackChain& routing) const noexcept
+    {
+        const auto current = cabinet.currentSlot();
+        if (effectOf(current) == Effect::cabinet && routing.contains(current))
+            return current;
+        const auto available = availableCabinet(routing);
+        return available == Slot::count ? Slot::cabinet : available;
+    }
+
+    void selectCabinet(CabinetModel model)
+    {
+        const auto routing = processor.routingState().chain;
+        const auto target = cabinetTarget(routing);
+        if (!routing.contains(target) && !processor.insertEffect(target))
+            return;
+        processor.selectCabinetModel(target, model);
+        refreshMembership(processor.routingState().chain);
+        showDevice(target);
+        timerCallback();
+    }
+
     void refreshCabinet(const RackChain& routing)
     {
         const auto fallback = availableCabinet(routing);
@@ -308,7 +334,7 @@ private:
 
     void showAssetMenu(Slot slot, juce::Component& target)
     {
-        const auto isCapture = effectOf(slot) == Effect::amp;
+        const auto effect = effectOf(slot);
         const juce::Component::SafePointer<Studio> safe(this);
         juce::PopupMenu menu;
         menu.setLookAndFeel(&look);
@@ -317,11 +343,24 @@ private:
             if (safe != nullptr)
                 safe->chooseAsset(slot);
         });
-        menu.addItem(isCapture ? "Use circuit model" : "Use factory IR", [safe, slot]
+        if (effect == Effect::cabinet)
         {
-            if (safe != nullptr)
-                safe->processor.requestAsset(slot, {});
-        });
+            menu.addSeparator();
+            const auto asset = processor.assetStatus(slot);
+            for (const auto& info : cabinetModels)
+                menu.addItem(String::fromUTF8(info.name), true, !asset.custom && asset.cabinet == info.model,
+                    [safe, slot, model = info.model]
+                    {
+                        if (safe != nullptr)
+                            safe->processor.selectCabinetModel(slot, model);
+                    });
+        }
+        else
+            menu.addItem(effect == Effect::amp ? "Use circuit model" : "Use factory IR", [safe, slot]
+            {
+                if (safe != nullptr)
+                    safe->processor.requestAsset(slot, {});
+            });
         menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&target).withDeletionCheck(*this));
     }
 
@@ -381,6 +420,15 @@ private:
         const auto target = ampTarget(routing);
         gear.setAmpTarget(processor.ampModel(target), routing.contains(target) && !processor.assetStatus(target).custom,
                           processor.effectEnabled(target));
+        const auto targetCabinet = cabinetTarget(routing);
+        for (const auto slot : { Slot::cabinet, Slot::cabinet2 })
+        {
+            const auto asset = processor.assetStatus(slot);
+            gear.setCabinetModel(slot, asset.cabinet, asset.custom);
+            chain.setCabinetModel(slot, asset.cabinet, asset.custom);
+            if (slot == targetCabinet)
+                gear.setCabinetTarget(asset.cabinet, routing.contains(slot) && !asset.custom, processor.effectEnabled(slot));
+        }
         hardware.refresh();
         cabinet.refresh();
         for (const auto slot : defaultRackOrder)

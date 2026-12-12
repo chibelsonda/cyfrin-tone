@@ -29,12 +29,36 @@ Open **Gear → Amps** to choose an amplifier. The catalog changes the selected 
 - **Rookwell 45** is a British vintage crunch amp. Turn **Ch. Mix** toward **Normal** for a fuller voicing or toward **Bright** for leaner lows and more high-frequency bite. Switch **Boost** on to drive the shared gain stage harder. **Rookwell Crunch** starts at 42% Bright with Boost and Ember bypassed.
 - **Northwick 80** is a British classic rock amp. Switch **Lead** on for extra preamp gain and a tighter low end. Turn up **Damping** to increase low-frequency feedback in the power stage. The valve window follows the amp's Power switch. **Northwick Rock** starts with Lead and Ember bypassed.
 - **Loxley 90** is a British hot-rodded lead amp. Turn up **Focus** to push upper mids into the gain stages. Switch **Cascade** on for more compression and sustain. The four valves light when Power is on. **Loxley Lead** starts with Cascade on, Focus at 48%, and Ember bypassed.
+- **Juniper 35** is a boutique blues amp voiced for clean notes under a light touch and breakup under a stronger attack. Turn up **Bloom** for more compression and harmonic change after hard-picked notes. Switch **Fat** on to push more low mids into the preamp. **Juniper Blues** starts with Bloom at 58%, Fat on, and Ember bypassed.
+- **Orison 55** is a boutique melodic lead amp. Turn up **Sustain** to lift quieter notes and compress harder attacks before the preamp. Switch **Silk** on to soften the highs between gain stages. **Orison Lead** starts with Sustain at 56%, Silk on, and Ember bypassed.
+- **Strata 120** is a modern progressive metal amp. Lower **Low Drive** to keep palm-muted notes tighter, or raise it for more low-string saturation. Switch **Contour** on to cut low mids around 360 Hz. **Strata Rhythm** starts with Low Drive at 28%, Contour on, and Ember bypassed.
+- **Marlow 80** is a solid-state-inspired jazz clean amp. Turn up **Warmth** to bring out the body of chords and soften the highs. Switch **Pad** on to lower the preamp input by 6 dB for hotter pickups. **Marlow Clean** starts with Warmth at 46%, Pad off, and Ember bypassed.
+- **Alder DI** is an acoustic pickup preamp. Turn **Notch** on and sweep **Notch Frequency** from 75 to 800 Hz until the resonant note drops. **Alder Direct** starts with the notch off and both Ember and the guitar cabinet bypassed for full-range output.
+- **Trestle 300** is a bass amp. Turn up **Drive Blend** to mix in overdrive on the upper frequencies while retaining the clean low end. Switch **Deep** on for extra weight around 47 Hz. **Trestle Direct** starts with Drive Blend at 34%, Deep on, and both Ember and the guitar cabinet bypassed.
 
 Click the metal **Power** toggle on an amp to enable or bypass that amp slot. The indicator lights when the amp is enabled. **Power** uses the same setting as the on-screen bypass control, including for a loaded NAM capture.
 
 Load **Harbor Clean**, **Sterling Clean**, or **Fieldnote Breakup** to start with the Foundry cabinet and Ember bypassed. **Master** sets the amp output level.
 
 Choosing a model in Gear switches that slot to its circuit amp. Use **Capture** to load a NAM file into the slot. A loaded capture uses its own input and output trims. In a DAW, **Amp Model** selects the first circuit amp and **Amplifier 2 Amp Model** selects its copy.
+
+## Choose a cabinet
+
+Open **Gear → Cabs** or use **IR** in the Cabinet panel to choose a modeled cabinet.
+
+| Cabinet | Character |
+| --- | --- |
+| Foundry 4×12 | Closed-back guitar cabinet with a full low end |
+| Bedrock 8×10 | Sealed bass cabinet that extends into the lowest bass notes |
+| Bramble 1×12 | Open-back guitar cabinet with a lighter low end |
+| Anvil 2×12 | Twin-speaker closed-back guitar cabinet with firm low mids |
+| Windrow 2×10 | Open-back guitar cabinet with two stacked speakers, lighter bass, and clear upper mids |
+| Kindling 1×8 | Compact closed-back practice cabinet with focused mids and a softer top end |
+| Lark 1×10 | Compact partially open-back guitar cabinet with a broad midrange for clean tones |
+
+**Harbor Single Ten** pairs Harbor 40 with Lark for compact clean tones. **Fieldnote Practice** pairs Fieldnote 25 with Kindling for small-cab breakup. **Sterling Twin Ten** pairs Sterling 65 with Windrow for bright clean tones. **Rookwell Closed Back** pairs Rookwell 45 with Anvil for crunch tones. **Fieldnote Open Back** pairs Fieldnote 25 with Bramble for clean and edge-of-breakup tones. **Trestle 8×10** pairs Trestle 300 with Bedrock. **Trestle Direct** bypasses the cabinet.
+
+Select a cabinet tile in the signal chain before choosing its model or importing an IR. Each cabinet slot keeps its own model or WAV file, cut filters, and bypass state. The **IR** menu imports a custom WAV and switches back to a factory model. Rig presets and DAW projects recall factory choices and custom file paths. Keep custom source files available when reopening a rig.
 
 ## Edit the signal chain
 
@@ -249,7 +273,7 @@ Use **Blend** to mix the branches. **0% B** plays branch A, **50% B** blends the
 
 Split at **Vesper 50**, then use **Duplicate** on the amp and cabinet tiles. Use **Move to** on each tile to put an amp followed by a cabinet in each branch. Select a tile in the chain or **Gear** to edit that instance. The cabinet panel displays the selected cabinet's name and filters.
 
-Open **IR** on a cabinet to load a WAV impulse response or switch back to the factory IR. Open **Capture** on an amp to load a supported mono LSTM `.nam` capture at the current audio sample rate or switch back to the circuit model. When a capture is active, use **Capture input** and **Capture output** to adjust its levels. Full rig presets and DAW projects remember each slot's asset path. Keep the source files available when reopening a project.
+Open **Capture** on an amp to load a supported mono LSTM `.nam` capture at the current audio sample rate or switch back to the circuit model. When a capture is active, use **Capture input** and **Capture output** to adjust its levels. Full rig presets and DAW projects remember each capture's file path.
 
 ## Reuse an effect's settings
 

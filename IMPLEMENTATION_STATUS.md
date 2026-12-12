@@ -2,7 +2,7 @@
 
 ## Current studio
 
-The editor places the selected device, cabinet and signal chain between the preset library and Gear browser. The full-width footer shows input and output levels. Eleven studio presets pair the nine circuit amps with the Foundry cabinet. Ember is available in the focused rig. Hardware knobs, numeric controls and cabinet filters use the same parameter state for standalone and plug-in builds.
+The editor places the selected device, cabinet and signal chain between the preset library and Gear browser. The full-width footer shows input and output levels. Fifteen studio presets pair circuit amps with the Foundry cabinet. Alder Direct and Trestle Direct bypass the cabinet for full-range output. Trestle 8×10 pairs Trestle with Bedrock, Fieldnote Open Back pairs Fieldnote with Bramble, Rookwell Closed Back pairs Rookwell with Anvil, and Sterling Twin Ten pairs Sterling with Windrow. Fieldnote Practice pairs Fieldnote with Kindling, and Harbor Single Ten pairs Harbor with Lark. Ember is available in the focused rig. Hardware knobs, numeric controls and cabinet filters use the same parameter state for standalone and plug-in builds.
 
 | Area | State | Evidence or remaining gate |
 | --- | --- | --- |
@@ -19,8 +19,15 @@ The editor places the selected device, cabinet and signal chain between the pres
 | British vintage crunch amplifier | Tested | Rookwell 45 blends independent Normal and Bright preamp paths and has a physical Boost switch. Standalone controls and REAPER automation passed. |
 | British classic rock amplifier | Tested | Northwick 80 combines a mid-forward circuit with a Lead toggle, low-band power-stage Damping, and a valve window linked to Power. |
 | British hot-rodded lead amplifier | Tested | Loxley 90 adds a 950 Hz Focus control and a switchable third gain stage with Cascade. The Loxley Lead preset pairs it with Foundry. |
-| Amp playing response | DSP tested | All nine amps passed dynamics, chord, pitch, sustain, and stereo checks at 44.1, 48, and 96 kHz. Recorded DI renders are available for human listening. |
-| Amp hardware switches | Tested | Each Power toggle controls the bypass state of its amp slot. Sterling, Ironwake, Crownline, Rookwell, Northwick, and Loxley also have physical voicing switches. |
+| Boutique blues amplifier | Tested | Juniper 35 models attack-dependent cathode bias. Bloom scales that response and Fat pushes the low mids before clipping. |
+| Boutique melodic lead amplifier | Tested | Orison 55 has preamp sustain compression and a Silk switch that softens high frequencies between clipping stages. |
+| Modern progressive metal amplifier | Tested | Strata 120 clips the lower and upper bands independently. Low Drive adjusts bass saturation and Contour scoops the low mids after the power stage. |
+| Jazz clean amplifier | Tested | Marlow 80 uses a high-headroom solid-state circuit with adjustable Warmth and a 6 dB input Pad. |
+| Acoustic preamplifier | Tested | Alder DI offers a high-headroom pickup input and a switchable 75–800 Hz notch. Alder Direct bypasses the guitar cabinet. |
+| Bass amplifier | Tested | Trestle 300 offers parallel Drive Blend and a switchable 47 Hz Deep boost. Bass probes verify low-B and low-E retention. |
+| Amp playing response | DSP tested | All fifteen amps passed dynamics, chord, pitch, sustain, and stereo checks at 44.1, 48, and 96 kHz. Recorded DI renders are available for human listening. |
+| Amp hardware switches | Tested | Each Power toggle controls the bypass state of its amp slot. Sterling, Ironwake, Crownline, Rookwell, Northwick, Loxley, Juniper, Orison, Strata, Marlow, Alder, and Trestle also have physical voicing switches. |
+| Cabinet browser | Tested | Gear and the IR menu select Foundry 4×12, Bedrock 8×10, Bramble 1×12, Anvil 2×12, Windrow 2×10, Kindling 1×8, or Lark 1×10. Each cabinet slot recalls a built-in model or a custom WAV independently. |
 | Dual amps and cabinets | Tested | Both branches can contain an independent amp and cabinet. Tests verify separate IRs, cabinet replacement, the second amp's NAM capture and its output trim, and sample-aligned blending. |
 | Stereo chorus | Tested | Tidelight exposes Rate, Depth, Width and Mix. Tests cover its fixed tap, stereo phase, smoothed automation and independent instances from 22.05 to 192 kHz. |
 | Stereo flanger | Tested | Slipstream exposes Rate, Depth, signed Feedback, Width and Mix. Tests cover comb filtering, channel isolation and bounded feedback during live changes. |

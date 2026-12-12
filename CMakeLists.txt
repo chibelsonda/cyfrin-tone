@@ -22,6 +22,7 @@ endif()
 
 add_library(cyfrin_core STATIC
     src/core/dsp/Convolver.cpp
+    src/features/cabinets/CabinetModel.cpp
     src/core/dsp/DelayLine.cpp
     src/core/dsp/OctaveUp.cpp
     src/core/dsp/ReverseWindow.cpp
@@ -42,6 +43,12 @@ add_library(cyfrin_core STATIC
     src/features/amplifiers/VintageCrunchAmplifier.cpp
     src/features/amplifiers/ClassicRockAmplifier.cpp
     src/features/amplifiers/HotRoddedLeadAmplifier.cpp
+    src/features/amplifiers/BoutiqueBluesAmplifier.cpp
+    src/features/amplifiers/BoutiqueMelodicLeadAmplifier.cpp
+    src/features/amplifiers/ProgressiveMetalAmplifier.cpp
+    src/features/amplifiers/JazzCleanAmplifier.cpp
+    src/features/amplifiers/AcousticPreamplifier.cpp
+    src/features/amplifiers/BassAmplifier.cpp
     src/features/amplifiers/CircuitAmplifier.cpp
     src/features/cabinets/Cabinet.cpp
     src/features/effects/delay/StereoEcho.cpp
@@ -182,8 +189,20 @@ if(CYFRIN_BUILD_DESKTOP)
         assets/hardware/northwick_amp_panel_lit.png assets/hardware/studio_stage.png assets/hardware/knob_brass.png
         assets/hardware/loxley_amp.png assets/hardware/loxley_amp_panel.png assets/hardware/loxley_amp_panel_lit.png
         assets/hardware/loxley_amp_thumb.png
+        assets/hardware/juniper_amp.png assets/hardware/juniper_amp_panel.png assets/hardware/juniper_amp_thumb.png
+        assets/hardware/orison_amp.png assets/hardware/orison_amp_panel.png assets/hardware/orison_amp_thumb.png
+        assets/hardware/strata_amp.png assets/hardware/strata_amp_panel.png assets/hardware/strata_amp_thumb.png
+        assets/hardware/marlow_amp.png assets/hardware/marlow_amp_panel.png assets/hardware/marlow_amp_thumb.png
+        assets/hardware/alder_preamp.png assets/hardware/alder_preamp_panel.png assets/hardware/alder_preamp_thumb.png
+        assets/hardware/trestle_amp.png assets/hardware/trestle_amp_panel.png assets/hardware/trestle_amp_thumb.png
         assets/hardware/amp_toggle_on.png assets/hardware/amp_toggle_off.png
         assets/hardware/cabinet.png
+        assets/hardware/bedrock_cabinet.png
+        assets/hardware/bramble_cabinet.png
+        assets/hardware/anvil_cabinet.png
+        assets/hardware/windrow_cabinet.png
+        assets/hardware/kindling_cabinet.png
+        assets/hardware/lark_cabinet.png
         assets/hardware/gate.png assets/hardware/gate_panel.png assets/hardware/gate_thumb.png
         assets/hardware/compressor.png assets/hardware/compressor_panel.png assets/hardware/compressor_thumb.png
         assets/hardware/drive.png assets/hardware/drive_panel.png assets/hardware/drive_thumb.png

@@ -30,7 +30,12 @@ def main():
     parameter_ids = set(re.findall(r'\{\s*"([a-z][a-z0-9_]+)"\s*,\s*"[^"]+"\s*,\s*"', presets))
     manifest = json.loads((ASSETS / "manifest.json").read_text())
     assert manifest["version"] == 2
-    expected = {"amp", "harbor_amp", "sterling_amp", "fieldnote_amp", "ironwake_amp", "crownline_amp", "rookwell_amp", "northwick_amp", "loxley_amp", "knob_brass", "amp_toggle_on", "amp_toggle_off", "cabinet", "gate", "compressor", "drive", "equalizer", "delay", "reverb",
+    expected = {"amp", "harbor_amp", "sterling_amp", "fieldnote_amp", "ironwake_amp", "crownline_amp",
+                "rookwell_amp", "northwick_amp", "loxley_amp", "juniper_amp", "orison_amp", "strata_amp", "marlow_amp",
+                "alder_preamp", "trestle_amp",
+                "knob_brass", "amp_toggle_on", "amp_toggle_off", "cabinet", "bedrock_cabinet", "bramble_cabinet",
+                "anvil_cabinet", "windrow_cabinet", "kindling_cabinet", "lark_cabinet", "gate", "compressor",
+                "drive", "equalizer", "delay", "reverb",
                 "chorus", "flanger", "phaser", "tremolo", "harmonic_tremolo", "vibrato", "rotary", "vibe",
                 "auto_pan", "bucket_brigade", "tape_echo", "ping_pong", "reverse_delay", "multi_tap", "ducking_delay",
                 "modulated_delay", "shimmer_delay", "room_reverb", "plate_reverb", "spring_reverb", "chamber_reverb",
@@ -38,6 +43,20 @@ def main():
                 "graphic_eq", "ten_band_eq", "high_pass", "low_pass", "wah", "auto_wah", "envelope_filter", "resonant_filter", "acoustic_simulator", "knob", "microphone"}
     included = {entry["id"] for entry in manifest["hardware"]}
     assert included == expected and len(manifest["hardware"]) == len(expected)
+    amp_voicing_switches = {
+        "sterling_amp": "amp_bright",
+        "ironwake_amp": "amp_tight",
+        "crownline_amp": "amp_chime",
+        "rookwell_amp": "amp_boost",
+        "northwick_amp": "amp_lead",
+        "loxley_amp": "amp_cascade",
+        "juniper_amp": "amp_fat",
+        "orison_amp": "amp_silk",
+        "strata_amp": "amp_contour",
+        "marlow_amp": "amp_pad",
+        "alder_preamp": "amp_notch",
+        "trestle_amp": "amp_deep",
+    }
     rotary = faders = treadles = toggles = 0
     for item in manifest["hardware"]:
         size = (item["width"], item["height"])
@@ -53,18 +72,11 @@ def main():
             rows = {control["y"] for control in item["controls"] if control["parameter"] != "amp_on"}
             switches = {control["parameter"] for control in item["controls"] if control["type"] == "toggle"}
             assert "amp_on" in switches
-            if item["id"] == "sterling_amp":
-                assert "amp_bright" in switches
-            if item["id"] == "ironwake_amp":
-                assert "amp_tight" in switches
-            if item["id"] == "crownline_amp":
-                assert "amp_chime" in switches
-            if item["id"] == "rookwell_amp":
-                assert "amp_boost" in switches
-            if item["id"] == "northwick_amp":
-                assert "amp_lead" in switches
+            voicing_switch = amp_voicing_switches.get(item["id"])
+            if voicing_switch:
+                assert voicing_switch in switches, f'{item["id"]} is missing the {voicing_switch} toggle'
             if item["id"] == "loxley_amp":
-                assert "amp_cascade" in switches and "powered_panel" in item
+                assert "powered_panel" in item
             assert 1 <= len(rows) <= 2, f'{item["id"]} must have one or two horizontal control rows'
         seen = set()
         for control in item["controls"]:

@@ -13,15 +13,21 @@ namespace cyfrin
 {
 namespace
 {
-constexpr int stateVersion = 48;
+constexpr int stateVersion = 55;
+constexpr int cabinetModelVersion = 55;
 // Existing DAW envelopes store normalized coordinates rather than circuit IDs.
-constexpr std::array hostAmpOrder { AmpModel::vesper, AmpModel::loxley, AmpModel::fieldnote, AmpModel::northwick,
-                                    AmpModel::sterling, AmpModel::crownline, AmpModel::ironwake, AmpModel::rookwell, AmpModel::harbor };
-constexpr std::array hostAmpPositions { 0.0f, 0.125f, 0.25f, 0.375f, 0.5f, 0.625f, 0.75f, 0.875f, 1.0f };
+constexpr std::array hostAmpOrder { AmpModel::vesper, AmpModel::juniper, AmpModel::loxley, AmpModel::fieldnote,
+                                    AmpModel::orison, AmpModel::northwick, AmpModel::marlow, AmpModel::sterling,
+                                    AmpModel::alder, AmpModel::crownline, AmpModel::trestle, AmpModel::ironwake, AmpModel::strata,
+                                    AmpModel::rookwell, AmpModel::harbor };
+constexpr std::array hostAmpPositions { 0.0f, 0.0625f, 0.125f, 0.25f, 0.3125f, 0.375f,
+                                        0.4375f, 0.5f, 0.5625f, 0.625f, 0.6875f, 0.75f, 0.8125f, 0.875f, 1.0f };
 static_assert(hostAmpOrder.size() == ampModelNames.size() && hostAmpPositions.size() == hostAmpOrder.size());
 
 constexpr std::array ampControlIntroductions { Param::ampDepth, Param::ampBias, Param::ampResonance,
-                                               Param::ampCut, Param::ampChannelMix, Param::ampDamping, Param::ampFocus };
+                                               Param::ampCut, Param::ampChannelMix, Param::ampDamping, Param::ampFocus,
+                                               Param::ampBloom, Param::ampSustain, Param::ampLowDrive, Param::ampWarmth,
+                                               Param::ampNotchFrequency, Param::ampDriveBlend };
 constexpr int firstAmpControlVersion = 41;
 static_assert(std::is_sorted(ampControlIntroductions.begin(), ampControlIntroductions.end()));
 
@@ -65,6 +71,11 @@ constexpr std::array assetKeys { AssetKey { Slot::cabinet, "cabinet" }, AssetKey
                                  AssetKey { Slot::convolutionReverb, "reverbIR", 31 },
                                  AssetKey { Slot::convolutionReverb2, "reverbIR2", 31 } };
 
+constexpr const char* cabinetModelAttribute(Slot slot) noexcept
+{
+    return slot == Slot::cabinet2 ? "cabinetModel2" : "cabinetModel";
+}
+
 std::size_t assetGroup(Slot slot) noexcept
 {
     switch (effectOf(slot))
@@ -80,11 +91,12 @@ bool supportsAsset(Effect effect) noexcept
     return effect == Effect::amp || effect == Effect::cabinet || effect == Effect::convolutionReverb;
 }
 
-juce::String factoryAssetTitle(Slot slot)
+juce::String factoryAssetTitle(Slot slot, CabinetModel model = CabinetModel::foundry)
 {
     switch (effectOf(slot))
     {
-        case Effect::cabinet: return juce::String::fromUTF8("Foundry 4×12 · Factory IR");
+        case Effect::cabinet: return juce::String::fromUTF8(cabinetModels[index(model)].name)
+                                  + juce::String::fromUTF8(" · Modeled IR");
         case Effect::convolutionReverb: return "Factory Chamber IR";
         default: return "Circuit model";
     }
@@ -155,15 +167,17 @@ struct PreparedAsset
     }
 };
 
-PreparedAsset prepareAsset(Slot slot, const juce::File& source, double rate)
+PreparedAsset prepareAsset(Slot slot, const juce::File& source, double rate, CabinetModel model)
 {
     PreparedAsset result;
-    result.title = source == juce::File() ? factoryAssetTitle(slot) : source.getFileName();
+    result.title = source == juce::File() ? factoryAssetTitle(slot, model) : source.getFileName();
     if (effectOf(slot) == Effect::cabinet)
     {
         const auto impulse = source == juce::File() ? std::vector<float> {}
             : prepareImpulse(readWave(localPath(source), 32768, 1024 * 1024), rate);
-        result.cabinet = Engine::prepareCabinet(rate, impulse);
+        result.cabinet = Engine::prepareCabinet(rate, impulse, model);
+        if (source != juce::File())
+            result.title = juce::String::fromUTF8("Custom IR · ") + result.title;
     }
     else if (effectOf(slot) == Effect::convolutionReverb)
         result.reverb = Engine::prepareReverb(rate, readReverbImpulse(source, rate));
@@ -375,7 +389,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameters(
             layout.add(std::make_unique<juce::AudioParameterFloat>(id, name, ampModelRange(), info.initial, names));
         }
         else if (param == Param::ampBright || param == Param::ampTight || param == Param::ampChime
-                 || param == Param::ampBoost || param == Param::ampLead || param == Param::ampCascade)
+                 || param == Param::ampBoost || param == Param::ampLead || param == Param::ampCascade
+                 || param == Param::ampFat || param == Param::ampSilk || param == Param::ampContour || param == Param::ampPad
+                 || param == Param::ampNotch || param == Param::ampDeep)
             layout.add(std::make_unique<juce::AudioParameterChoice>(id, name,
                 juce::StringArray { "Off", "On" }, static_cast<int>(info.initial)));
         else if (param == Param::acousticSimulatorVoice)
@@ -494,14 +510,14 @@ void Processor::prepareToPlay(double sampleRate, int)
     {
         auto& asset = assetFor(key.slot);
         asset.active = false;
-        asset.message = factoryAssetTitle(key.slot);
-        if (asset.file == juce::File())
+        asset.message = factoryAssetTitle(key.slot, asset.cabinet);
+        if (asset.file == juce::File() && asset.cabinet == CabinetModel::foundry)
             continue;
         try
         {
-            auto loaded = prepareAsset(key.slot, asset.file, sampleRate);
+            auto loaded = prepareAsset(key.slot, asset.file, sampleRate, asset.cabinet);
             loaded.storeIn(prepared, key.slot);
-            asset.active = true;
+            asset.active = asset.file != juce::File();
             asset.message = std::move(loaded.title);
         }
         catch (const std::exception& error)
@@ -681,11 +697,14 @@ bool Processor::duplicateEffect(Slot source)
     if (supportsAsset(effect))
     {
         juce::File file;
+        CabinetModel model;
         {
             const std::scoped_lock lock(assets);
-            file = assetFor(source).file;
+            const auto& original = assetFor(source);
+            file = original.file;
+            model = original.cabinet;
         }
-        loadAsset(destination, std::move(file), true);
+        loadAsset(destination, std::move(file), true, model);
     }
     updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));
     return true;
@@ -799,7 +818,12 @@ void Processor::getStateInformation(juce::MemoryBlock& destination)
         const std::scoped_lock lock(assets);
         root.setAttribute("name", name);
         for (const auto& key : assetKeys)
-            root.setAttribute(key.attribute, assetFor(key.slot).file.getFullPathName());
+        {
+            const auto& asset = assetFor(key.slot);
+            root.setAttribute(key.attribute, asset.file.getFullPathName());
+            if (effectOf(key.slot) == Effect::cabinet && asset.cabinet != CabinetModel::foundry)
+                root.setAttribute(cabinetModelAttribute(key.slot), cabinetModels[index(asset.cabinet)].id);
+        }
     }
     const auto snapshot = values();
     for (std::size_t i = 0; i < snapshot.size(); ++i)
@@ -857,6 +881,7 @@ bool Processor::importState(const void* data, int bytes)
         seen[bank][position] = true;
     }
     std::array<juce::File, assetKeys.size()> assetFiles;
+    std::array<CabinetModel, assetKeys.size()> assetCabinets {};
     for (std::size_t i = 0; i < assetKeys.size(); ++i)
     {
         const auto& key = assetKeys[i];
@@ -865,13 +890,22 @@ bool Processor::importState(const void* data, int bytes)
             return false;
         if (path.isNotEmpty())
             assetFiles[i] = juce::File(path);
+        if (version >= cabinetModelVersion && effectOf(key.slot) == Effect::cabinet
+            && document->hasAttribute(cabinetModelAttribute(key.slot)))
+        {
+            const auto id = document->getStringAttribute(cabinetModelAttribute(key.slot));
+            const auto model = cabinetModelForId(id.toRawUTF8());
+            if (!model || path.isNotEmpty())
+                return false;
+            assetCabinets[i] = *model;
+        }
     }
     setPresetName(document->getStringAttribute("name", "Custom Rig"));
     setValues(restored[0]);
     setDuplicateValues(restored[1]);
     setLocalTempo(document->getDoubleAttribute("tempo", 120));
     for (std::size_t i = 0; i < assetKeys.size(); ++i)
-        loadAsset(assetKeys[i].slot, std::move(assetFiles[i]), true);
+        loadAsset(assetKeys[i].slot, std::move(assetFiles[i]), true, assetCabinets[i]);
     routing.restore(*chain);
     return true;
 }
@@ -894,33 +928,47 @@ void Processor::requestAsset(Slot slot, juce::File chosen)
         loadAsset(slot, std::move(chosen), false);
 }
 
+void Processor::selectCabinetModel(Slot slot, CabinetModel model)
+{
+    if (effectOf(slot) == Effect::cabinet && index(model) < cabinetModels.size())
+        loadAsset(slot, {}, false, model);
+}
+
 Processor::AssetStatus Processor::assetStatus(Slot slot) const
 {
     const std::scoped_lock lock(assets);
     const auto& asset = assetFor(slot);
-    return { asset.message, asset.active };
+    return { asset.message, asset.active, asset.cabinet };
 }
 
-void Processor::loadAsset(Slot slot, juce::File file, bool restoring)
+void Processor::loadAsset(Slot slot, juce::File file, bool restoring, CabinetModel cabinet)
 {
+    const auto factoryCabinet = effectOf(slot) == Effect::cabinet && file == juce::File();
     unsigned request;
     {
         const std::scoped_lock lock(assets);
         auto& asset = assetFor(slot);
-        if (file == juce::File() && file == asset.file && !asset.active && asset.request == 0)
+        if (file == juce::File() && file == asset.file && cabinet == asset.cabinet && !asset.active && !asset.loading
+            && asset.message == factoryAssetTitle(slot, cabinet))
             return;
         request = ++asset.request;
-        if (restoring)
+        if (restoring || factoryCabinet)
+        {
             asset.file = file;
+            asset.cabinet = cabinet;
+        }
+        if (factoryCabinet)
+            asset.active = false;
+        asset.loading = true;
         asset.message = preparingAssetTitle(slot);
     }
-    assetWorker.addJob(std::function<void()>([this, slot, file = std::move(file), request, restoring]
+    assetWorker.addJob(std::function<void()>([this, slot, file = std::move(file), request, restoring, cabinet]
     {
-        updateAsset(slot, file, request, restoring);
+        updateAsset(slot, file, request, restoring, cabinet);
     }));
 }
 
-void Processor::updateAsset(Slot slot, const juce::File& source, unsigned request, bool restoring)
+void Processor::updateAsset(Slot slot, const juce::File& source, unsigned request, bool restoring, CabinetModel cabinet)
 {
     auto& asset = assetFor(slot);
     const auto fallback = factoryAssetTitle(slot);
@@ -935,7 +983,7 @@ void Processor::updateAsset(Slot slot, const juce::File& source, unsigned reques
                     return;
                 currentRate = rate;
             }
-            auto prepared = prepareAsset(slot, source, currentRate > 0 ? currentRate : 48000.0);
+            auto prepared = prepareAsset(slot, source, currentRate > 0 ? currentRate : 48000.0, cabinet);
             {
                 const std::scoped_lock lock(assets);
                 if (request != asset.request)
@@ -945,7 +993,9 @@ void Processor::updateAsset(Slot slot, const juce::File& source, unsigned reques
                 if (rate > 0)
                     prepared.publish(engine, slot);
                 asset.file = source;
+                asset.cabinet = cabinet;
                 asset.active = source != juce::File();
+                asset.loading = false;
                 asset.message = std::move(prepared.title);
             }
             if (!restoring)
@@ -958,13 +1008,16 @@ void Processor::updateAsset(Slot slot, const juce::File& source, unsigned reques
         const std::scoped_lock lock(assets);
         if (request != asset.request)
             return;
-        if (restoring)
+        asset.loading = false;
+        const auto useFallback = restoring || (effectOf(slot) == Effect::cabinet && source == juce::File());
+        if (useFallback)
         {
             asset.active = false;
+            asset.cabinet = CabinetModel::foundry;
             if (rate > 0)
-                prepareAsset(slot, {}, rate).publish(engine, slot);
+                prepareAsset(slot, {}, rate, CabinetModel::foundry).publish(engine, slot);
         }
-        asset.message = (restoring ? fallback + juce::String::fromUTF8(" · ")
+        asset.message = (useFallback ? fallback + juce::String::fromUTF8(" · ")
                                    : juce::String::fromUTF8("Import failed · "))
                         + juce::String(error.what());
     }
