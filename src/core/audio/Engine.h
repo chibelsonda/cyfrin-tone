@@ -32,6 +32,8 @@
 #include "features/effects/dynamics/NoiseGate.h"
 #include "features/effects/dynamics/NoiseSuppressor.h"
 #include "features/effects/dynamics/VolumePedal.h"
+#include "features/effects/dynamics/Expander.h"
+#include "features/effects/dynamics/Limiter.h"
 #include "features/effects/filters/AcousticSimulator.h"
 #include "features/effects/filters/AutoWah.h"
 #include "features/effects/filters/EnvelopeFilter.h"
@@ -194,6 +196,8 @@ private:
         GuitarSustainer guitarSustainer;
         NoiseSuppressor noiseSuppressor;
         VolumePedal volumePedal;
+        Expander expander;
+        Limiter limiter;
         EmberDistortion drive;
         TransparentOverdrive transparentOverdrive;
         BluesOverdrive bluesOverdrive;

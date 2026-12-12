@@ -81,6 +81,8 @@ add_library(cyfrin_core STATIC
     src/features/effects/dynamics/GuitarSustainer.cpp
     src/features/effects/dynamics/NoiseSuppressor.cpp
     src/features/effects/dynamics/VolumePedal.cpp
+    src/features/effects/dynamics/Expander.cpp
+    src/features/effects/dynamics/Limiter.cpp
     src/features/effects/dynamics/NoiseGate.cpp
     src/features/effects/filters/Equalizer.cpp
     src/features/effects/filters/GraphicEqualizer.cpp
@@ -297,7 +299,9 @@ if(CYFRIN_BUILD_DESKTOP)
         assets/hardware/acoustic_simulator.png assets/hardware/acoustic_simulator_panel.png assets/hardware/acoustic_simulator_thumb.png
         assets/hardware/knob.png assets/hardware/manifest.json
         assets/hardware/volume_pedal.png assets/hardware/volume_pedal_panel.png assets/hardware/volume_pedal_thumb.png
-        assets/hardware/volume_pedal_treadle.png)
+        assets/hardware/volume_pedal_treadle.png
+        assets/hardware/expander.png assets/hardware/expander_panel.png assets/hardware/expander_thumb.png
+        assets/hardware/limiter.png assets/hardware/limiter_panel.png)
     set_target_properties(CyfrinHardware PROPERTIES POSITION_INDEPENDENT_CODE ON)
     target_sources(CyfrinTone PRIVATE
         apps/plugin/Processor.cpp

@@ -64,6 +64,7 @@ GEAR = {
     "guitar_sustainer": ("LONGLEAF", "GUITAR SUSTAINER", (0.24, 0.39, 0.17), "pedal"),
     "noise_suppressor": ("STILLWIRE", "NOISE SUPPRESSOR", (0.46, 0.43, 0.39), "pedal"),
     "volume_pedal": ("HEADLAND", "VOLUME PEDAL", (0.048, 0.22, 0.19), "pedal"),
+    "expander": ("BREAKLINE", "DOWNWARD EXPANDER", (0.18, 0.25, 0.48), "pedal"),
     "equalizer": ("VECTOR", "PARAMETRIC EQUALIZER", (0.19, 0.19, 0.23), "pedal"),
     "delay": ("AFTERIMAGE", "STEREO DELAY", (0.088, 0.19, 0.27), "pedal"),
     "reverb": ("ATRIUM", "HALL REVERB", (0.21, 0.13, 0.27), "pedal"),
@@ -146,6 +147,8 @@ PEDAL_CONTROLS = {
                          ("sustainer_floor", "FLOOR"), ("sustainer_level", "LEVEL")],
     "noise_suppressor": [("suppress_hiss", "HISS"), ("suppress_hum", "HUM"),
                           ("suppress_floor", "FLOOR"), ("suppress_cutoff", "CUTOFF")],
+    "expander": [("expander_threshold", "THRESHOLD"), ("expander_ratio", "RATIO"), ("expander_range", "RANGE"),
+                 ("expander_attack", "ATTACK"), ("expander_release", "RELEASE")],
     "equalizer": [("eq_frequency", "FREQUENCY"), ("eq_gain", "GAIN"), ("eq_q", "Q")],
     "delay": [("delay_time", "TIME"), ("delay_feedback", "FEEDBACK"), ("delay_mix", "MIX")],
     "chorus": [("chorus_rate", "RATE"), ("chorus_depth", "DEPTH"),
@@ -259,7 +262,7 @@ SWITCH_IDS = {"gate": "gate_on", "compressor": "comp_on", "drive": "drive_on", "
               "optical_compressor": "opto_on",
               "fet_compressor": "fet_on",
               "guitar_sustainer": "sustainer_on",
-              "noise_suppressor": "suppress_on", "volume_pedal": "volume_pedal_on",
+              "noise_suppressor": "suppress_on", "volume_pedal": "volume_pedal_on", "expander": "expander_on",
               "equalizer": "eq_on", "delay": "delay_on", "reverb": "reverb_on", "chorus": "chorus_on",
               "flanger": "flanger_on", "phaser": "phaser_on", "tremolo": "tremolo_on",
               "harmonic_tremolo": "harmonic_tremolo_on", "vibrato": "vibrato_on", "rotary": "rotary_on",
@@ -1686,6 +1689,7 @@ def pedal(asset_id, title, subtitle, surface, black, steel, gold, cream, cloth, 
         "fet_compressor": (0.018, 0.031, 0.053),
         "guitar_sustainer": (0.031, 0.059, 0.035),
         "noise_suppressor": (0.045, 0.042, 0.061),
+        "expander": (0.033, 0.054, 0.11),
     }.get(asset_id, (0.039, 0.034, 0.033))
     face_color = material("Satin pedal face inset", face_tint, 0.26, 0.39, 75, 0.08)
     box("Face inset", (0, -0.459, 2.41), (width - 0.28, 0.065, 4.12), face_color, 0.13)
@@ -2191,8 +2195,9 @@ def main():
         sources.mkdir(parents=True, exist_ok=True)
     manifest_path = output / "manifest.json"
     registry = {}
-    if options.only and manifest_path.exists():
-        registry = {entry["id"]: entry for entry in json.loads(manifest_path.read_text())["hardware"]}
+    if manifest_path.exists():
+        existing = json.loads(manifest_path.read_text())["hardware"]
+        registry = {entry["id"]: entry for entry in existing if options.only or entry.get("source") == "imagegen"}
     for asset_id in options.only or GEAR:
         configuration = GEAR[asset_id]
         if options.thumbnails_only and configuration[3] not in ("amplifier", "pedal"):

@@ -7,6 +7,7 @@
 #include <array>
 #include <functional>
 #include <memory>
+#include <vector>
 
 namespace cyfrin::ui
 {
@@ -37,11 +38,15 @@ private:
     std::array<std::unique_ptr<GearTile>, slotCount> tiles;
     std::array<std::unique_ptr<GearTile>, ampModelNames.size()> ampTiles;
     std::array<std::unique_ptr<GearTile>, cabinetModels.size()> cabinetTiles;
+    std::array<std::vector<GearTile*>, deviceCategoryNames.size()> tilesByCategory;
     std::array<juce::Label, deviceCategoryNames.size()> sectionLabels;
     juce::Component cards;
     juce::Viewport scroller;
     std::array<juce::TextButton, 4> tabs { juce::TextButton { "All" }, juce::TextButton { "Amps" },
                                           juce::TextButton { "Pedals" }, juce::TextButton { "Cabs" } };
+    juce::TextEditor search;
+    juce::TextButton clearSearch { "Clear" };
+    juce::Label noResults;
     juce::ComboBox pedalTypes;
     SlotMask included = studioEffects;
     Filter filter = Filter::all;

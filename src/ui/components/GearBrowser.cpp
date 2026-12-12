@@ -30,11 +30,35 @@ GearBrowser::GearBrowser()
         tab.onClick = [this, i] { setFilter(static_cast<Filter>(i)); };
         addAndMakeVisible(tab);
     }
-    const auto addTile = [this](Slot slot)
+    search.setTitle("Search amps, pedals and cabs");
+    search.setTextToShowWhenEmpty("Search gear", muted);
+    search.setFont(font(13.0f));
+    search.setIndents(9, 6);
+    search.onTextChange = [this]
+    {
+        clearSearch.setVisible(search.getText().isNotEmpty());
+        refreshCards();
+        scroller.setViewPosition(0, 0);
+    };
+    addAndMakeVisible(search);
+    clearSearch.setTitle("Clear gear search");
+    clearSearch.onClick = [this]
+    {
+        search.grabKeyboardFocus();
+        search.setText({}, true);
+    };
+    addChildComponent(clearSearch);
+
+    const auto registerCard = [this](GearTile& tile)
+    {
+        cards.addChildComponent(tile);
+        tilesByCategory[index(studioDevice(tile.slot()).category)].push_back(&tile);
+    };
+    const auto addTile = [this, &registerCard](Slot slot)
     {
         auto tile = std::make_unique<GearTile>(slot, GearTile::Style::browser);
         tile->onClick = [this, slot] { if (onSelect) onSelect(slot); };
-        cards.addChildComponent(*tile);
+        registerCard(*tile);
         tiles[index(slot)] = std::move(tile);
     };
     pedalTypes.setTitle("Filter pedals by type");
@@ -49,12 +73,11 @@ GearBrowser::GearBrowser()
 
         if (isPedalCategory(static_cast<DeviceCategory>(i)))
             pedalTypes.addItem(deviceCategoryNames[i], static_cast<int>(i) + 2);
-        for (const auto& device : studioDevices)
-            if (index(device.category) == i)
-            {
-                addTile(primarySlot(device.effect));
-                addTile(duplicateSlot(device.effect));
-            }
+    }
+    for (const auto& device : studioDevices)
+    {
+        addTile(primarySlot(device.effect));
+        addTile(duplicateSlot(device.effect));
     }
     for (std::size_t i = 0; i < ampTiles.size(); ++i)
     {
@@ -63,7 +86,7 @@ GearBrowser::GearBrowser()
         tile->setCatalogTile();
         tile->setAmpModel(model);
         tile->onClick = [this, model] { if (onAmpSelect) onAmpSelect(model); };
-        cards.addChildComponent(*tile);
+        registerCard(*tile);
         ampTiles[i] = std::move(tile);
     }
     for (const auto& info : cabinetModels)
@@ -72,7 +95,7 @@ GearBrowser::GearBrowser()
         tile->setCatalogTile();
         tile->setCabinetModel(info.model);
         tile->onClick = [this, model = info.model] { if (onCabinetSelect) onCabinetSelect(model); };
-        cards.addChildComponent(*tile);
+        registerCard(*tile);
         cabinetTiles[index(info.model)] = std::move(tile);
     }
     pedalTypes.setSelectedId(1, juce::dontSendNotification);
@@ -82,6 +105,10 @@ GearBrowser::GearBrowser()
         refreshCards();
     };
     addChildComponent(pedalTypes);
+    noResults.setText("No matching gear", juce::dontSendNotification);
+    noResults.setFont(font(12.0f));
+    noResults.setColour(juce::Label::textColourId, secondary);
+    cards.addChildComponent(noResults);
     scroller.setViewedComponent(&cards, false);
     scroller.setScrollBarsShown(true, false);
     scroller.setScrollBarThickness(8);
@@ -109,20 +136,26 @@ void GearBrowser::setIncluded(SlotMask mask)
 
 void GearBrowser::refreshCards()
 {
+    juce::StringArray terms;
+    terms.addTokens(search.getText().replaceCharacter(U'×', 'x'), false);
+    terms.removeEmptyStrings();
+    const auto searchAll = filter == Filter::all && !terms.isEmpty();
     for (auto& tile : ampTiles)
-        tile->setVisible(filter == Filter::amps);
+        tile->setVisible((filter == Filter::amps || searchAll) && tile->matchesSearch(terms));
     for (auto& tile : cabinetTiles)
-        tile->setVisible(filter == Filter::cabinets);
+        tile->setVisible((filter == Filter::cabinets || searchAll) && tile->matchesSearch(terms));
     const auto chosenType = pedalTypes.getSelectedId();
     for (auto& tile : tiles)
     {
         const auto slot = tile->slot();
         const auto category = studioDevice(slot).category;
         const auto matchesType = chosenType == 1 || chosenType == static_cast<int>(index(category)) + 2;
-        const auto matches = filter == Filter::all || (filter == Filter::pedals && isPedalCategory(category) && matchesType);
+        const auto pedal = isPedalCategory(category);
+        const auto matchesFilter = (filter == Filter::all && (!searchAll || pedal))
+                                 || (filter == Filter::pedals && pedal && matchesType);
         const auto installed = included.test(index(slot));
         tile->setInstalled(installed);
-        tile->setVisible(matches && (installed || !isDuplicate(slot)));
+        tile->setVisible(matchesFilter && (installed || !isDuplicate(slot)) && tile->matchesSearch(terms));
     }
     resized();
 }
@@ -205,40 +238,29 @@ void GearBrowser::resized()
         filters.removeFromLeft(gap);
     }
 
-    area.removeFromTop(9);
+    area.removeFromTop(7);
+    auto searchRow = area.removeFromTop(30);
+    if (clearSearch.isVisible())
+    {
+        clearSearch.setBounds(searchRow.removeFromRight(48));
+        searchRow.removeFromRight(gap);
+    }
+    search.setBounds(searchRow);
+    area.removeFromTop(7);
     if (pedalTypes.isVisible())
     {
         pedalTypes.setBounds(area.removeFromTop(28));
         area.removeFromTop(7);
     }
     scroller.setBounds(area);
-    if (filter == Filter::amps || filter == Filter::cabinets)
-    {
-        const auto catalog = filter == Filter::amps ? std::span<std::unique_ptr<GearTile>>(ampTiles)
-                                                     : std::span<std::unique_ptr<GearTile>>(cabinetTiles);
-        constexpr int height = 76, spacing = 5;
-        for (auto& heading : sectionLabels)
-            heading.setVisible(false);
-        const auto contentsHeight = static_cast<int>(catalog.size()) * (height + spacing) - spacing;
-        const auto width = std::max(0, area.getWidth() - (contentsHeight > area.getHeight() ? scroller.getScrollBarThickness() : 0));
-        cards.setSize(width, contentsHeight);
-        int y = 0;
-        for (auto& tile : catalog)
-        {
-            tile->setBounds(0, y, width, height);
-            y += height + spacing;
-        }
-        revealSelection();
-        return;
-    }
     std::array<int, deviceCategoryNames.size()> cardsPerCategory {};
+    const auto isVisible = [](const GearTile* tile) { return tile->isVisible(); };
     int visible = 0;
-    for (const auto& tile : tiles)
-        if (tile->isVisible())
-        {
-            ++cardsPerCategory[index(studioDevice(tile->slot()).category)];
-            ++visible;
-        }
+    for (std::size_t i = 0; i < tilesByCategory.size(); ++i)
+    {
+        cardsPerCategory[i] = static_cast<int>(std::ranges::count_if(tilesByCategory[i], isVisible));
+        visible += cardsPerCategory[i];
+    }
 
     const auto categories = static_cast<int>(std::ranges::count_if(cardsPerCategory, [](int count) { return count > 0; }));
     const auto showHeaders = categories > 1;
@@ -246,10 +268,14 @@ void GearBrowser::resized()
     constexpr int cardSpacing = 5;
     const auto headingSpace = showHeaders ? categories * headingHeight : 0;
     const auto availableHeight = area.getHeight() - std::max(visible - 1, 0) * cardSpacing - headingSpace;
-    const auto cardHeight = std::clamp(availableHeight / std::max(visible, 1), 66, 76);
-    const auto height = headingSpace + std::max(0, visible * (cardHeight + cardSpacing) - cardSpacing);
+    const auto cardHeight = filter == Filter::amps || filter == Filter::cabinets
+                          ? 76 : std::clamp(availableHeight / std::max(visible, 1), 66, 76);
+    constexpr int messageHeight = 25;
+    const auto height = visible == 0 ? messageHeight : headingSpace + visible * (cardHeight + cardSpacing) - cardSpacing;
     const auto width = std::max(0, area.getWidth() - (height > area.getHeight() ? scroller.getScrollBarThickness() : 0));
     cards.setSize(width, height);
+    noResults.setVisible(visible == 0);
+    noResults.setBounds(2, 0, std::max(0, width - 2), messageHeight);
     int y = 0;
     for (std::size_t i = 0; i < sectionLabels.size(); ++i)
     {
@@ -260,21 +286,14 @@ void GearBrowser::resized()
             heading.setBounds(2, y, std::max(0, width - 2), headingHeight);
             y += headingHeight;
         }
-        for (const auto& device : studioDevices)
-        {
-            if (index(device.category) != i)
-                continue;
-            for (const auto slot : { primarySlot(device.effect), duplicateSlot(device.effect) })
+        for (auto* tile : tilesByCategory[i])
+            if (tile->isVisible())
             {
-                auto& tile = *tiles[index(slot)];
-                if (tile.isVisible())
-                {
-                    tile.setBounds(0, y, width, cardHeight);
-                    y += cardHeight + cardSpacing;
-                }
+                tile->setBounds(0, y, width, cardHeight);
+                y += cardHeight + cardSpacing;
             }
-        }
     }
-    revealSelection();
+    if (search.getText().trim().isEmpty())
+        revealSelection();
 }
 } // namespace cyfrin::ui

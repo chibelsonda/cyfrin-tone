@@ -118,6 +118,8 @@ StudioToolbar::StudioToolbar(Processor& processor) : midiSwitches(processor.stan
 
     if (processor.standaloneRecorder() != nullptr)
     {
+        returnToStudio.onClick = [this] { if (onReturnToStudio) onReturnToStudio(); };
+        addChildComponent(returnToStudio);
         recorder.setTitle("Open recorder");
         recorder.onClick = [this] { if (onRecorderToggle) onRecorderToggle(); };
         addAndMakeVisible(recorder);
@@ -157,6 +159,16 @@ void StudioToolbar::setFullscreen(bool enabled)
         fullscreen->setStateLabel(enabled);
 }
 
+void StudioToolbar::setStudioReturnVisible(bool visible)
+{
+    if (returnToStudio.isVisible() == visible)
+        return;
+    if (!visible && returnToStudio.hasKeyboardFocus(false))
+        preset.grabKeyboardFocus();
+    returnToStudio.setVisible(visible);
+    repaint(59, 0, 140, height);
+}
+
 void StudioToolbar::setRecorderState(bool visible, bool recording, bool countingIn)
 {
     recorder.setToggleState(visible || recording || countingIn, juce::dontSendNotification);
@@ -188,6 +200,7 @@ void StudioToolbar::refresh()
     if (rigIsLearning != listening)
     {
         rigIsLearning = listening;
+        resized();
         repaint(59, 0, 136, height);
     }
 }
@@ -203,6 +216,12 @@ void StudioToolbar::paint(Graphics& graphics)
     graphics.setColour(accent);
     graphics.strokePath(brandGlyph(), juce::PathStrokeType(1.8f, juce::PathStrokeType::curved,
                                                           juce::PathStrokeType::rounded));
+    if (returnToStudio.isVisible())
+    {
+        if (rigIsLearning)
+            drawText(graphics, "LISTENING FOR MIDI", { 65, 34, 133, 13 }, 10, accent);
+        return;
+    }
     if (compact && !rigIsLearning)
     {
         drawText(graphics, "CYFRIN TONE", { 62, 12, 113, 34 }, 15, foreground,
@@ -220,6 +239,7 @@ void StudioToolbar::paint(Graphics& graphics)
 void StudioToolbar::resized()
 {
     const auto compact = getWidth() < compactToolbarWidth;
+    returnToStudio.setBounds(62, rigIsLearning ? 7 : 10, compact ? 111 : 128, rigIsLearning ? 26 : 36);
     auto area = getLocalBounds().reduced(13, 10);
     if (fullscreen != nullptr)
     {

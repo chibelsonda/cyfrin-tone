@@ -208,6 +208,8 @@ void Engine::prepareRig(double rate, RigAssets assets, CabinetConvolution mode)
         bank.guitarSustainer.prepare(sampleRate);
         bank.noiseSuppressor.prepare(sampleRate);
         bank.volumePedal.prepare(sampleRate);
+        bank.expander.prepare(sampleRate);
+        bank.limiter.prepare(sampleRate);
         bank.drive.prepare(sampleRate);
         bank.transparentOverdrive.prepare(sampleRate);
         bank.bluesOverdrive.prepare(sampleRate);
@@ -313,6 +315,8 @@ void Engine::setTargets(const std::array<Values, bankCount>& settings, double bp
         bank.guitarSustainer.configure(controls, immediate);
         bank.noiseSuppressor.configure(controls, immediate);
         bank.volumePedal.configure(controls, immediate);
+        bank.expander.configure(controls, immediate);
+        bank.limiter.configure(controls, immediate);
         bank.drive.configure(controls, immediate);
         bank.transparentOverdrive.configure(controls, immediate);
         bank.bluesOverdrive.configure(controls, immediate);
@@ -595,6 +599,8 @@ Stereo Engine::processEffect(Slot slot, Stereo input, bool stereoOutput) noexcep
         case Effect::guitarSustainer: processed = bank.guitarSustainer.process(input); break;
         case Effect::noiseSuppressor: processed = bank.noiseSuppressor.process(input); break;
         case Effect::volumePedal: processed = bank.volumePedal.process(input); break;
+        case Effect::expander: processed = bank.expander.process(input); break;
+        case Effect::limiter: processed = bank.limiter.process(input); break;
         case Effect::drive: processed = bank.drive.process(input); break;
         case Effect::transparentOverdrive: processed = bank.transparentOverdrive.process(input); break;
         case Effect::bluesOverdrive: processed = bank.bluesOverdrive.process(input); break;
@@ -770,6 +776,8 @@ void Engine::renderRack(float* left, float* right, std::size_t frames, const Val
         publishDynamics(i == 0 ? Slot::fetCompressor : Slot::fetCompressor2, banks[i].fetCompressor.gainReduction());
         publishDynamics(i == 0 ? Slot::guitarSustainer : Slot::guitarSustainer2, banks[i].guitarSustainer.gainBoost());
         publishDynamics(i == 0 ? Slot::noiseSuppressor : Slot::noiseSuppressor2, banks[i].noiseSuppressor.hissReduction());
+        publishDynamics(i == 0 ? Slot::expander : Slot::expander2, banks[i].expander.gainReduction());
+        publishDynamics(i == 0 ? Slot::limiter : Slot::limiter2, banks[i].limiter.gainReduction());
     }
 }
 

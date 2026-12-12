@@ -46,7 +46,7 @@ def main():
                 "acoustic_simulator", "transparent_overdrive", "blues_overdrive", "mid_boost_overdrive", "british_distortion",
                 "hard_clip_distortion", "modern_distortion", "metal_distortion", "silicon_fuzz", "germanium_fuzz",
                 "octave_fuzz", "tube_saturation", "tape_saturation", "clean_crunch", "optical_compressor", "fet_compressor",
-                "guitar_sustainer", "noise_suppressor", "volume_pedal", "knob", "microphone"}
+                "guitar_sustainer", "noise_suppressor", "volume_pedal", "expander", "limiter", "knob", "microphone"}
     included = {entry["id"] for entry in manifest["hardware"]}
     assert included == expected and len(manifest["hardware"]) == len(expected)
     asset_sizes = {entry["id"]: (entry["width"], entry["height"]) for entry in manifest["hardware"]}
@@ -76,7 +76,7 @@ def main():
             assert item["overlayFor"] == "crossbeam_cabinet", item
             coil_positions[item["id"]] = item["capsule"]
         if item["category"] in ("amplifier", "pedal"):
-            check_png(f'{item["id"]}_thumb.png')
+            check_png(item.get("thumbnail", f'{item["id"]}_thumb.png'))
         if "panel" not in item:
             continue
         check_png(item["panel"], size)

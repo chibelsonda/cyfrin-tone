@@ -107,7 +107,11 @@ inline constexpr std::array<StudioDevice, effectCount> studioDevices {{
     { Effect::noiseSuppressor, DeviceCategory::dynamics, "noise_suppressor", "Stillwire",
       "Hum notches and dynamic high-frequency noise reduction", "Noise suppressor" },
     { Effect::volumePedal, DeviceCategory::dynamics, "volume_pedal", "Headland",
-      "Stereo volume pedal", "Volume pedal" }
+      "Stereo volume pedal", "Volume pedal" },
+    { Effect::expander, DeviceCategory::dynamics, "expander", "Breakline",
+      "Stereo downward expander", "Expander" },
+    { Effect::limiter, DeviceCategory::dynamics, "limiter", "Stonewall",
+      "Stereo sample-peak limiter", "Limiter" }
 }};
 
 inline constexpr std::array ampDevices {

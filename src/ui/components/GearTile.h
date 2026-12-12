@@ -16,6 +16,7 @@ public:
     GearTile(Slot slot, Style styleIn);
     Slot slot() const noexcept { return deviceSlot; }
     bool isActive() const noexcept { return active; }
+    bool matchesSearch(const juce::StringArray& terms) const;
     void setActive(bool activeIn);
     void setInstalled(bool inChain);
     void setAmpModel(AmpModel model);

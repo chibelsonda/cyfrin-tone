@@ -24,6 +24,19 @@ void GearTile::setActive(bool activeIn)
     }
 }
 
+bool GearTile::matchesSearch(const juce::StringArray& terms) const
+{
+    if (terms.isEmpty())
+        return true;
+
+    const auto name = getName().replaceCharacter(U'×', 'x');
+    const String category = deviceCategoryNames[index(studioDevice(deviceSlot).category)];
+    return std::ranges::all_of(terms, [&](const String& term)
+    {
+        return name.containsIgnoreCase(term) || description.containsIgnoreCase(term) || category.containsIgnoreCase(term);
+    });
+}
+
 void GearTile::setInstalled(bool inChain)
 {
     if (installed != inChain)
@@ -105,6 +118,8 @@ void GearTile::paintButton(Graphics& graphics, bool hovered, bool pressed)
     {
         const auto sidebar = style == Style::browser && effectOf(deviceSlot) != Effect::cabinet;
         image = hardwareImage((String(assetId) + (sidebar ? "_thumb_png" : "_png")).toRawUTF8());
+        if (sidebar && !image.isValid())
+            image = hardwareImage((String(assetId) + "_png").toRawUTF8());
     }
     const auto outer = getLocalBounds().toFloat();
     const auto selected = getToggleState();

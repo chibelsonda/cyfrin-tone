@@ -49,7 +49,9 @@ constexpr int fetCompressorVersion = 80;
 constexpr int guitarSustainerVersion = 81;
 constexpr int noiseSuppressorVersion = 82;
 constexpr int volumePedalVersion = 83;
-constexpr int stateVersion = volumePedalVersion;
+constexpr int expanderVersion = 84;
+constexpr int limiterVersion = 85;
+constexpr int stateVersion = limiterVersion;
 
 constexpr std::array recentRackAdditions {
     std::pair { Effect::transparentOverdrive, transparentOverdriveVersion },
@@ -69,7 +71,9 @@ constexpr std::array recentRackAdditions {
     std::pair { Effect::fetCompressor, fetCompressorVersion },
     std::pair { Effect::guitarSustainer, guitarSustainerVersion },
     std::pair { Effect::noiseSuppressor, noiseSuppressorVersion },
-    std::pair { Effect::volumePedal, volumePedalVersion }
+    std::pair { Effect::volumePedal, volumePedalVersion },
+    std::pair { Effect::expander, expanderVersion },
+    std::pair { Effect::limiter, limiterVersion }
 };
 
 bool requiresExpandedCabinetMicrophones(CabinetModel model, CabinetMicrophone mic) noexcept
@@ -381,6 +385,8 @@ StateLayout layoutForVersion(int version) noexcept
         case fetCompressorVersion: return { fetCompressorSlotCount, index(Param::sustainOn) };
         case guitarSustainerVersion: return { guitarSustainerSlotCount, index(Param::suppressOn) };
         case noiseSuppressorVersion: return { noiseSuppressorSlotCount, index(Param::volumePedalOn) };
+        case volumePedalVersion: return { volumePedalSlotCount, index(Param::expanderOn) };
+        case expanderVersion: return { expanderSlotCount, index(Param::limiterOn) };
         default: return { slotCount, parameterCount };
     }
 }

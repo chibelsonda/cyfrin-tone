@@ -5704,6 +5704,124 @@
         "y": 0.80859,
         "diameter": 0.0165
       }
+    },
+    {
+      "id": "expander",
+      "image": "expander.png",
+      "width": 1295,
+      "height": 1062,
+      "title": "BREAKLINE",
+      "category": "pedal",
+      "panel": "expander_panel.png",
+      "controls": [
+        {
+          "parameter": "expander_threshold",
+          "label": "THRESHOLD",
+          "x": 0.35424,
+          "y": 0.4043,
+          "diameter": 0.10188,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "expander_ratio",
+          "label": "RATIO",
+          "x": 0.5,
+          "y": 0.4043,
+          "diameter": 0.10188,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "expander_range",
+          "label": "RANGE",
+          "x": 0.64576,
+          "y": 0.4043,
+          "diameter": 0.10188,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "expander_attack",
+          "label": "ATTACK",
+          "x": 0.41751,
+          "y": 0.59375,
+          "diameter": 0.10188,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "expander_release",
+          "label": "RELEASE",
+          "x": 0.58249,
+          "y": 0.59375,
+          "diameter": 0.10188,
+          "type": "rotary",
+          "sprite": "knob.png"
+        }
+      ],
+      "switch": {
+        "parameter": "expander_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.0913
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "limiter",
+      "image": "limiter.png",
+      "thumbnail": "limiter.png",
+      "width": 1086,
+      "height": 1448,
+      "title": "STONEWALL",
+      "category": "pedal",
+      "source": "imagegen",
+      "panel": "limiter_panel.png",
+      "controls": [
+        {
+          "parameter": "limiter_drive",
+          "label": "DRIVE",
+          "x": 0.2753,
+          "y": 0.431,
+          "diameter": 0.16,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "limiter_ceiling",
+          "label": "CEILING",
+          "x": 0.5018,
+          "y": 0.431,
+          "diameter": 0.16,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "limiter_release",
+          "label": "RELEASE",
+          "x": 0.7284,
+          "y": 0.431,
+          "diameter": 0.16,
+          "type": "rotary",
+          "sprite": "knob.png"
+        }
+      ],
+      "switch": {
+        "parameter": "limiter_on",
+        "x": 0.5,
+        "y": 0.7624,
+        "diameter": 0.147
+      },
+      "indicator": {
+        "x": 0.4995,
+        "y": 0.65,
+        "diameter": 0.033
+      }
     }
   ]
 }

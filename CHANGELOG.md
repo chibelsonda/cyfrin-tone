@@ -158,3 +158,7 @@
 - Added Headland, a stereo volume pedal with a rendered treadle, smooth attenuation, and per-slot MIDI expression learn.
 - Added the standalone Live workspace with large preset and effect controls, tap tempo, chromatic tuner, and a monitor mute.
 - Added live Dry DI and Processed recording waveforms with pause, resume, and saved-take handoff.
+- Added Breakline, a stereo downward expander with adjustable timing and attenuation range, plus a live gain-reduction meter.
+- Added Stonewall, a stereo sample-peak limiter with a live gain-reduction meter and an original image-generated enclosure.
+- Added Gear search for pedals, factory amplifiers, and factory cabinets, with results scoped by the existing tabs and pedal type filter.
+- Added **Back to Studio** in the standalone Recorder, Practice, Looper, and Live workspaces.

@@ -985,6 +985,92 @@ void testVolumeExpression(Processor& processor, juce::AudioBuffer<float>& audio)
             "Preset recall lost Headland's placement or independent settings");
 }
 
+void testExpanderRecall(Processor& processor)
+{
+    require(processor.selectFactoryPreset(0) && processor.insertEffect(Slot::volumePedal),
+            "Could not create a version 83 rig before inserting the expander");
+    juce::MemoryBlock earlier;
+    processor.getStateInformation(earlier);
+    const auto earlierXml = juce::AudioProcessor::getXmlFromBinary(earlier.getData(), static_cast<int>(earlier.getSize()));
+    require(earlierXml && earlierXml->getIntAttribute("version") == 83, "An earlier rig no longer exports with version 83");
+
+    require(processor.insertEffect(Slot::expander, Slot::amp, SignalRouting::Placement::before)
+            && processor.duplicateEffect(Slot::expander), "Could not add two expander slots");
+    const auto parameter = [&](Slot slot, Param id)
+    {
+        return processor.automation().getParameter(Processor::parameterId(slot, id));
+    };
+    const auto set = [&](Slot slot, Param id, float value)
+    {
+        auto* control = parameter(slot, id);
+        control->setValueNotifyingHost(control->convertTo0to1(value));
+    };
+    const auto get = [&](Slot slot, Param id)
+    {
+        const auto* control = parameter(slot, id);
+        return control->convertFrom0to1(control->getValue());
+    };
+    set(Slot::expander, Param::expanderThreshold, -34);
+    set(Slot::expander, Param::expanderRange, 9);
+    set(Slot::expander2, Param::expanderThreshold, -52);
+    set(Slot::expander2, Param::expanderRelease, 240);
+    processor.setEffectEnabled(Slot::expander2, false);
+    juce::MemoryBlock current;
+    processor.getStateInformation(current);
+    const auto currentXml = juce::AudioProcessor::getXmlFromBinary(current.getData(), static_cast<int>(current.getSize()));
+    require(currentXml && currentXml->getIntAttribute("version") == 84, "A rig with Breakline did not use version 84");
+
+    const auto effectPreset = processor.exportEffectPreset(Slot::expander);
+    require(processor.importEffectPreset(Slot::expander2, effectPreset)
+            && get(Slot::expander2, Param::expanderRange) == 9 && !processor.effectEnabled(Slot::expander2),
+            "An expander effect preset did not transfer controls or changed bypass");
+    require(processor.importState(earlier.getData(), static_cast<int>(earlier.getSize()))
+            && processor.routingState().chain.contains(Slot::volumePedal)
+            && !processor.routingState().chain.contains(Slot::expander), "The version 83 rig did not migrate");
+    require(processor.importState(current.getData(), static_cast<int>(current.getSize())), "Could not reopen the Breakline rig");
+    const auto chain = processor.routingState().chain;
+    require(chain.contains(Slot::expander) && chain.contains(Slot::expander2)
+            && chain.visiblePosition(Slot::expander2) + 1 == chain.visiblePosition(Slot::amp)
+            && get(Slot::expander, Param::expanderThreshold) == -34 && get(Slot::expander2, Param::expanderThreshold) == -52
+            && get(Slot::expander2, Param::expanderRelease) == 240 && !processor.effectEnabled(Slot::expander2),
+            "Rig recall lost Breakline's order, independent parameters, or bypass");
+}
+
+void testLimiterRecall(Processor& processor)
+{
+    require(processor.selectFactoryPreset(0) && processor.insertEffect(Slot::expander),
+            "Could not create a version 84 rig before inserting Stonewall");
+    juce::MemoryBlock earlier;
+    processor.getStateInformation(earlier);
+    const auto earlierXml = juce::AudioProcessor::getXmlFromBinary(earlier.getData(), static_cast<int>(earlier.getSize()));
+    require(earlierXml && earlierXml->getIntAttribute("version") == 84, "Breakline rigs no longer export with version 84");
+
+    require(processor.insertEffect(Slot::limiter, Slot::amp, SignalRouting::Placement::before)
+            && processor.duplicateEffect(Slot::limiter), "Could not add two limiter slots");
+    auto* drive = processor.automation().getParameter(Processor::parameterId(Slot::limiter, Param::limiterDrive));
+    auto* release = processor.automation().getParameter(Processor::parameterId(Slot::limiter2, Param::limiterRelease));
+    drive->setValueNotifyingHost(drive->convertTo0to1(8.0f));
+    release->setValueNotifyingHost(release->convertTo0to1(185.0f));
+    processor.setEffectEnabled(Slot::limiter2, false);
+
+    juce::MemoryBlock current;
+    processor.getStateInformation(current);
+    const auto currentXml = juce::AudioProcessor::getXmlFromBinary(current.getData(), static_cast<int>(current.getSize()));
+    require(currentXml && currentXml->getIntAttribute("version") == 85, "A rig with Stonewall did not use version 85");
+    require(processor.importEffectPreset(Slot::limiter2, processor.exportEffectPreset(Slot::limiter))
+            && release->convertFrom0to1(release->getValue()) == 80.0f && !processor.effectEnabled(Slot::limiter2),
+            "A limiter effect preset did not transfer Release or preserve bypass");
+    require(processor.importState(earlier.getData(), static_cast<int>(earlier.getSize()))
+            && processor.routingState().chain.contains(Slot::expander) && !processor.routingState().chain.contains(Slot::limiter),
+            "The version 84 session did not reopen with Breakline and without the new pedal");
+    require(processor.importState(current.getData(), static_cast<int>(current.getSize())), "Could not reopen the Stonewall rig");
+    const auto chain = processor.routingState().chain;
+    require(chain.contains(Slot::limiter) && chain.contains(Slot::limiter2)
+            && chain.visiblePosition(Slot::limiter2) + 1 == chain.visiblePosition(Slot::amp)
+            && drive->convertFrom0to1(drive->getValue()) == 8.0f && release->convertFrom0to1(release->getValue()) == 185.0f
+            && !processor.effectEnabled(Slot::limiter2), "Rig recall lost Stonewall's order, independent controls, or bypass");
+}
+
 void testStandaloneRouting(const juce::File& folder)
 {
     {
@@ -1085,6 +1171,8 @@ void testStandaloneRouting(const juce::File& folder)
     testUserPresetProgramChange(processor, audio, folder);
     testWahExpression(processor, audio);
     testVolumeExpression(processor, audio);
+    testExpanderRecall(processor);
+    testLimiterRecall(processor);
     processor.releaseResources();
 }
 

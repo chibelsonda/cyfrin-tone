@@ -300,7 +300,23 @@ Wah expression tests check learning from low CC values, channel filtering, coale
 
 Headland tests verify unity and mute, the halfway audio taper, smooth level changes at 44.1 and 96 kHz, and stereo tracking through two serial instances. State tests cover independent MIDI channels, effect-preset transfer, full rig recall, and version 82 compatibility when Headland is absent. The Linux standalone smoke test inserted Headland, dragged its treadle to heel, verified 0% in an exported preset, learned CC 7 through virtual ALSA MIDI, and swept both endpoints across an app restart.
 
+Breakline DSP tests verify the soft-knee response, stereo linking, unity above threshold, ratio below threshold, attenuation cap, independent attack and release, and per-slot gain-reduction meters. State tests verify effect-preset transfer, independent controls and bypass in both slots, and version 83 migration. Stillwire DSP tests verify rejection of both mains frequencies and their first two harmonics, high-frequency hiss reduction, and preservation of 220 Hz fundamentals and strong attacks. A Linux standalone smoke test inserted both pedals, dragged Breakline’s Threshold and Range and Stillwire’s Hiss, checked the meters, toggled Breakline’s physical footswitch, and verified the settings in the exported rig.
+
+### Stonewall verification
+
+The limiter DSP tests check stereo linking, unity below the ceiling, immediate control of either channel's first over-ceiling transient, and release at 44.1, 48, and 96 kHz. The tests also check the level and gain-reduction meter of each slot in a two-limiter rack, plus meter reset during rig bypass. The processor suite checks independent parameter recall and effect preset transfer, preserves bypass, and reopens a version 84 rig containing Breakline.
+
+The Linux standalone smoke test added Stonewall from Dynamics, dragged all three knobs, switched bypass from the physical footswitch, and checked all four values in the exported version 85 preset. The stage showed both vertical cables and the Gear tile showed the cable-free preview.
+
+### Gear search verification
+
+The Linux standalone smoke test searched by name and description, checked case and spacing, and found Crossbeam using `4x10`. It checked mixed amp and cabinet results in All, query retention across tabs, the pedal type filter, the empty state, and Clear. It selected Loxley 90, Crossbeam 4×10, and Stonewall from the results and verified the exported rig. The search field and results were also checked at 960×680.
+
 Live workspace tests verify Program Change selection, monitor fade and silence, continued loop playback and recording while muted, and mute persistence across preset recall. The Linux standalone smoke test used factory and MIDI-assigned presets, toggled and learned an effect switch, checked the shared Live and Practice tuner while muted, and exercised tap tempo, compact layout, and fullscreen.
+
+### Back to Studio verification
+
+The Linux standalone smoke test returned from Recorder, Practice, Looper, and Live to the previously selected pedal. It checked the control at the default size and at 900×670. With a paced virtual audio input, a take recorded across the transition and saved both WAVs. Looper and backing track playback were still active when their workspaces were reopened.
 
 The Recorder, Looper, and Practice suites each passed six consecutive runs after making Play wait for read-ahead at the cue. The Practice regression checks for audible output on the first block after reopening a session and starting playback at its saved position.
 

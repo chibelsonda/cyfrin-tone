@@ -17,7 +17,7 @@ enum class Effect : unsigned
     reverseReverb, convolutionReverb, graphicEq, tenBandEq, highPass, lowPass, wah, autoWah, envelopeFilter, resonantFilter,
     acousticSimulator, transparentOverdrive, bluesOverdrive, midBoostOverdrive, britishDistortion, hardClipDistortion,
     modernDistortion, metalDistortion, siliconFuzz, germaniumFuzz, octaveFuzz, tubeSaturation, tapeSaturation, cleanCrunch,
-    opticalCompressor, fetCompressor, guitarSustainer, noiseSuppressor, volumePedal, count
+    opticalCompressor, fetCompressor, guitarSustainer, noiseSuppressor, volumePedal, expander, limiter, count
 };
 constexpr auto effectCount = static_cast<std::size_t>(Effect::count);
 using Order = std::array<Effect, effectCount>;
@@ -37,7 +37,7 @@ inline constexpr Order serialOrder { Effect::gate, Effect::compressor, Effect::d
                                     Effect::siliconFuzz, Effect::germaniumFuzz, Effect::octaveFuzz, Effect::tubeSaturation,
                                     Effect::tapeSaturation, Effect::cleanCrunch,
                                     Effect::opticalCompressor, Effect::fetCompressor, Effect::guitarSustainer,
-                                    Effect::noiseSuppressor, Effect::volumePedal };
+                                    Effect::noiseSuppressor, Effect::volumePedal, Effect::expander, Effect::limiter };
 inline constexpr std::array effectNames { "Gate", "Compressor", "Overdrive", "Amplifier",
                                           "Cabinet", "Parametric EQ", "Stereo Delay", "Hall Reverb", "Stereo Chorus",
                                           "Stereo Flanger", "Four-Stage Phaser", "Stereo Tremolo", "Harmonic Tremolo",
@@ -52,7 +52,7 @@ inline constexpr std::array effectNames { "Gate", "Compressor", "Overdrive", "Am
                                           "Hard-Clipping Distortion", "Modern High-Gain Distortion", "Metal Distortion", "Silicon Fuzz",
                                           "Germanium-Style Fuzz", "Octave Fuzz", "Tube Saturation", "Tape Saturation", "Clean-to-Crunch Drive",
                                           "Optical Compressor", "FET Compressor", "Guitar Sustainer", "Noise Suppressor",
-                                          "Volume Pedal" };
+                                          "Volume Pedal", "Expander", "Limiter" };
 static_assert(effectNames.size() == effectCount);
 
 enum class Param : unsigned
@@ -139,6 +139,8 @@ enum class Param : unsigned
     sustainOn, sustainAmount, sustainBloom, sustainFloor, sustainLevel,
     suppressOn, suppressHiss, suppressHum, suppressFloor, suppressCutoff,
     volumePedalOn, volumePosition,
+    expanderOn, expanderThreshold, expanderRatio, expanderAttack, expanderRelease, expanderRange,
+    limiterOn, limiterDrive, limiterCeiling, limiterRelease,
     count
 };
 constexpr auto parameterCount = static_cast<std::size_t>(Param::count);
@@ -212,7 +214,9 @@ inline constexpr std::array<EffectControls, effectCount> effectControls {{
     { Param::fetThreshold, Param::fetMakeup },
     { Param::sustainAmount, Param::sustainLevel },
     { Param::suppressHiss, Param::suppressCutoff },
-    { Param::volumePosition, Param::volumePosition }
+    { Param::volumePosition, Param::volumePosition },
+    { Param::expanderThreshold, Param::expanderRange },
+    { Param::limiterDrive, Param::limiterRelease }
 }};
 
 struct Parameter

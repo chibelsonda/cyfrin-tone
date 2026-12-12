@@ -439,7 +439,17 @@ const std::array<Parameter, parameterCount> parameters {{
     { "suppress_floor", "Floor", "dB", -88, -28, -58, 0.1f },
     { "suppress_cutoff", "Cutoff", "Hz", 2500, 7000, 4200, 1 },
     { "volume_pedal_on", "Volume Pedal", "", 0, 1, 0, 1, true },
-    { "volume_pedal_position", "Position", "%", 0, 100, 100, 0.1f }
+    { "volume_pedal_position", "Position", "%", 0, 100, 100, 0.1f },
+    { "expander_on", "Expander", "", 0, 1, 0, 1, true },
+    { "expander_threshold", "Threshold", "dB", -72, -18, -48, 0.1f },
+    { "expander_ratio", "Ratio", ":1", 1, 4, 2, 0.1f },
+    { "expander_attack", "Attack", "ms", 0.5f, 25, 1.5f, 0.1f },
+    { "expander_release", "Release", "ms", 25, 600, 160, 1 },
+    { "expander_range", "Range", "dB", 0, 24, 15, 0.1f },
+    { "limiter_on", "Limiter", "", 0, 1, 0, 1, true },
+    { "limiter_drive", "Drive", "dB", 0, 18, 0, 0.1f },
+    { "limiter_ceiling", "Ceiling", "dBFS", -24, 0, -3, 0.1f },
+    { "limiter_release", "Release", "ms", 10, 500, 80, 1 }
 }};
 
 const std::array<Param, effectCount> effectSwitches { Param::gateOn, Param::compOn, Param::driveOn, Param::ampOn,
@@ -452,7 +462,7 @@ const std::array<Param, effectCount> effectSwitches { Param::gateOn, Param::comp
     Param::acousticSimulatorOn, Param::transparentOn, Param::bluesOn, Param::midBoostOn, Param::britishOn,
     Param::hardClipOn, Param::modernOn, Param::metalOn, Param::siliconFuzzOn, Param::germaniumFuzzOn,
     Param::octaveFuzzOn, Param::tubeSaturationOn, Param::tapeSaturationOn, Param::cleanCrunchOn, Param::optoOn,
-    Param::fetOn, Param::sustainOn, Param::suppressOn, Param::volumePedalOn };
+    Param::fetOn, Param::sustainOn, Param::suppressOn, Param::volumePedalOn, Param::expanderOn, Param::limiterOn };
 
 Values defaults() noexcept
 {

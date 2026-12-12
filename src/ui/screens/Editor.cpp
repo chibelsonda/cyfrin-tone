@@ -62,6 +62,13 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
         toolbar.onPresetStep = [this](int delta) { movePreset(delta); };
         toolbar.onPrecisionChange = [this](bool enabled) { hardware.setPrecision(enabled); };
         toolbar.onFullscreenToggle = [this] { toggleFullscreen(); };
+        toolbar.onReturnToStudio = [this]
+        {
+            hideOtherWorkspaces(nullptr);
+            if (namLibrary)
+                namLibrary->setVisible(false);
+            resized();
+        };
         toolbar.onRecorderToggle = [this]
         {
             hideOtherWorkspaces(recorderView.get());
@@ -175,6 +182,10 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
         const auto compact = area.getHeight() < 700 || area.getWidth() < 980;
         constexpr int gap = 5;
         toolbar.setBounds(area.removeFromTop(ui::StudioToolbar::height));
+        toolbar.setStudioReturnVisible(std::ranges::any_of(workspaces(), [](const auto* view)
+        {
+            return view != nullptr && view->isVisible();
+        }));
         monitor.setBounds(area.removeFromBottom(compact ? 58 : 66));
         area.reduce(gap, gap);
         if (recorderView)
@@ -204,16 +215,19 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
     }
 
 private:
+    std::array<juce::Component*, 4> workspaces() const noexcept
+    {
+        return { recorderView.get(), practiceView.get(), looperView.get(), liveView.get() };
+    }
+
     void hideOtherWorkspaces(juce::Component* active)
     {
-        for (auto* view : std::array<juce::Component*, 3> { recorderView.get(), practiceView.get(), looperView.get() })
+        const auto leavingLive = liveView && liveView.get() != active && liveView->isVisible();
+        for (auto* view : workspaces())
             if (view != nullptr && view != active)
                 view->setVisible(false);
-        if (liveView && liveView.get() != active && liveView->isVisible())
-        {
-            liveView->setVisible(false);
+        if (leavingLive)
             setStudioPanelsVisible(true);
-        }
     }
 
     void setStudioPanelsVisible(bool visible)

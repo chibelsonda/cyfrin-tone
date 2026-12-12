@@ -10,6 +10,14 @@ Choose a factory preset from the preset library or the toolbar. Use the library 
 
 Click the fullscreen icon at the far right of the studio toolbar or press **F11** in the standalone app. On Linux, you can also click the square button between minimize and close. To restore the previous window size and position, click the fullscreen icon again or press **F11** or **Esc**.
 
+From **Recorder**, **Practice**, **Looper**, or **Live**, click **Back to Studio** at the upper left to return to the rig editor. Any recording, loop, or backing track already running continues while you edit the rig.
+
+## Find gear
+
+Type in **Search gear** in the right-hand Gear panel. Search by name, category, or description. For example, try **Stonewall**, **spring reverb**, or **4x12**. **All** searches pedals, factory amplifiers, and factory cabinets together. Choose **Amps**, **Pedals**, or **Cabs** to narrow the same query. The pedal type menu can further narrow the **Pedals** results.
+
+Select a result to use it in your rig. Click **Clear** to browse the current tab again.
+
 ## Record a guitar take
 
 Open **Recorder** in the standalone toolbar. Choose **Choose folder** to set the recording destination, or use the default **Cyfrin Tone/Recordings** folder under Music. The app falls back to Documents when the Music folder is unavailable.
@@ -162,6 +170,16 @@ Find **Headland** under **Gear → Pedals → Dynamics**. Drag its treadle up or
 Place Headland before distortion or the amp to change how hard you drive it. Place it before a delay or reverb to fade the guitar while existing repeats and tails ring out. Move it after those effects to fade them along with the guitar.
 
 In the standalone app, right-click **Headland** in the signal chain and choose **MIDI expression → Learn MIDI expression**. Move your expression pedal to assign its CC and channel. Each Headland slot can have its own assignment. Linux saves the assignments when you quit.
+
+### Breakline downward expander
+
+Find **Breakline** under **Gear → Pedals → Dynamics**. It reduces the level of quiet signals below **Threshold**. Start with **Threshold** −48 dB, **Ratio** 2:1, and **Range** 15 dB. Raise Threshold to act on louder signals or lower Range to preserve more of quiet note tails. **Attack** sets how quickly an incoming note restores full level. **Release** sets how gradually attenuation returns as the note decays. The gain-reduction meter shows how much level the pedal is cutting.
+
+### Stonewall peak limiter
+
+Find **Stonewall** under **Gear → Pedals → Dynamics**. **Drive** raises the level going into the limiter. **Ceiling** sets the maximum sample peak at the pedal's output. **Release** sets how quickly the pedal restores gain after a peak. Start with 0 dB Drive, −3 dBFS Ceiling, and 80 ms Release. The gain-reduction meter shows how much attenuation the limiter is applying to both channels.
+
+Place Stonewall late in the chain to catch peaks produced by earlier effects. Its ceiling applies at that point in the chain. Later effects and the output gain can increase the level again.
 
 ### Phosphor optical compressor
 

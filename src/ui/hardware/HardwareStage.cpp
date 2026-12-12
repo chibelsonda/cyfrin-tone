@@ -339,7 +339,10 @@ public:
         enableLink = std::make_unique<ButtonAttachment>(processor.automation(), switchId, enable);
         const auto showsBoost = effectOf(slot) == Effect::guitarSustainer;
         const auto showsHiss = effectOf(slot) == Effect::noiseSuppressor;
-        if (showsBoost || showsHiss || effectOf(slot) == Effect::opticalCompressor || effectOf(slot) == Effect::fetCompressor)
+        const auto showsExpansion = effectOf(slot) == Effect::expander;
+        const auto showsLimiting = effectOf(slot) == Effect::limiter;
+        if (showsBoost || showsHiss || showsExpansion || showsLimiting
+            || effectOf(slot) == Effect::opticalCompressor || effectOf(slot) == Effect::fetCompressor)
         {
             if (showsBoost)
             {
@@ -356,7 +359,12 @@ public:
             else
             {
                 dynamicsReading.setTitle("Gain reduction");
-                dynamicsReading.setTooltip("Gain reduction before Mix and Makeup");
+                if (showsExpansion)
+                    dynamicsReading.setTooltip("Attenuation applied to quiet signals");
+                else if (showsLimiting)
+                    dynamicsReading.setTooltip("Stereo peak gain reduction");
+                else
+                    dynamicsReading.setTooltip("Gain reduction before Mix and Makeup");
             }
             dynamicsReading.setColour(juce::Label::textColourId, secondary);
             dynamicsReading.setFont(font(11.0f));
