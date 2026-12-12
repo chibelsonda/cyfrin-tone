@@ -52,6 +52,12 @@ inline void setSpeed(Smoother& smoother, float milliseconds, double rate) noexce
     smoother.coefficient = timeCoefficient(milliseconds, rate);
 }
 
+inline float softKneeOverage(float above, float halfKnee) noexcept
+{
+    const auto knee = std::clamp(above + halfKnee, 0.0f, 2.0f * halfKnee);
+    return knee * knee / (4.0f * halfKnee) + std::max(0.0f, above - halfKnee);
+}
+
 inline float saturate(float value) noexcept
 {
     const auto limited = std::clamp(value, -3.0f, 3.0f);

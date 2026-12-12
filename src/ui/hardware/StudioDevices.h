@@ -71,7 +71,41 @@ inline constexpr std::array<StudioDevice, effectCount> studioDevices {{
     { Effect::autoWah, DeviceCategory::eq, "auto_wah", "Glint", "Touch-sensitive auto-wah", "Auto-wah" },
     { Effect::envelopeFilter, DeviceCategory::eq, "envelope_filter", "Kestrel", "Envelope filter", "Envelope filter" },
     { Effect::resonantFilter, DeviceCategory::eq, "resonant_filter", "Aperture", "Resonant filter", "Resonant filter" },
-    { Effect::acousticSimulator, DeviceCategory::eq, "acoustic_simulator", "Larkspur", "Acoustic simulator", "Acoustic simulator" }
+    { Effect::acousticSimulator, DeviceCategory::eq, "acoustic_simulator", "Larkspur", "Acoustic simulator", "Acoustic simulator" },
+    { Effect::transparentOverdrive, DeviceCategory::distortion, "transparent_overdrive", "Lucent",
+      "Transparent overdrive", "Transparent overdrive" },
+    { Effect::bluesOverdrive, DeviceCategory::distortion, "blues_overdrive", "Briar",
+      "Touch-sensitive blues overdrive", "Blues overdrive" },
+    { Effect::midBoostOverdrive, DeviceCategory::distortion, "mid_boost_overdrive", "Keystone",
+      "Mid-boost overdrive with sweepable focus", "Mid-boost overdrive" },
+    { Effect::britishDistortion, DeviceCategory::distortion, "british_distortion", "Redcrest",
+      "Cascaded British distortion with adjustable low-end input cut", "British distortion" },
+    { Effect::hardClipDistortion, DeviceCategory::distortion, "hard_clip_distortion", "Rivet",
+      "Classic hard clipping with adjustable asymmetry", "Hard-clipping distortion" },
+    { Effect::modernDistortion, DeviceCategory::distortion, "modern_distortion", "Gravemark",
+      "Modern high-gain distortion with split-band voicing", "Modern high-gain distortion" },
+    { Effect::metalDistortion, DeviceCategory::distortion, "metal_distortion", "Slagline",
+      "Metal distortion with sweepable mid scoop", "Metal distortion" },
+    { Effect::siliconFuzz, DeviceCategory::distortion, "silicon_fuzz", "Quill",
+      "Silicon fuzz with adjustable bias and gated breakup", "Silicon fuzz" },
+    { Effect::germaniumFuzz, DeviceCategory::distortion, "germanium_fuzz", "Patina",
+      "Germanium-style fuzz with temperature-dependent bias", "Germanium-style fuzz" },
+    { Effect::octaveFuzz, DeviceCategory::distortion, "octave_fuzz", "Halation",
+      "Analog-style octave fuzz with adjustable octave blend", "Octave fuzz" },
+    { Effect::tubeSaturation, DeviceCategory::distortion, "tube_saturation", "Filament",
+      "Triode-inspired saturation with adjustable bias and supply sag", "Tube saturation" },
+    { Effect::tapeSaturation, DeviceCategory::distortion, "tape_saturation", "Oxide",
+      "Magnetic tape saturation with playback head bump and high-frequency loss", "Tape saturation" },
+    { Effect::cleanCrunch, DeviceCategory::distortion, "clean_crunch", "Daybreak",
+      "Touch-sensitive drive with adjustable clipping headroom", "Clean-to-crunch drive" },
+    { Effect::opticalCompressor, DeviceCategory::dynamics, "optical_compressor", "Phosphor",
+      "Optical leveling with program-dependent recovery", "Optical compressor" },
+    { Effect::fetCompressor, DeviceCategory::dynamics, "fet_compressor", "Latch",
+      "Fast feedback compression with a FET-style gain stage", "FET compressor" },
+    { Effect::guitarSustainer, DeviceCategory::dynamics, "guitar_sustainer", "Longleaf",
+      "Note sustain with adjustable bloom and noise floor", "Guitar sustainer" },
+    { Effect::noiseSuppressor, DeviceCategory::dynamics, "noise_suppressor", "Stillwire",
+      "Hum notches and dynamic high-frequency noise reduction", "Noise suppressor" }
 }};
 
 inline constexpr std::array ampDevices {
@@ -121,7 +155,9 @@ inline constexpr std::array cabinetDevices {
     StudioDevice { Effect::cabinet, DeviceCategory::cabinets, "kindling_cabinet", cabinetModels[index(CabinetModel::kindling)].name,
                    "Compact closed-back practice cabinet", "Closed-back practice cabinet" },
     StudioDevice { Effect::cabinet, DeviceCategory::cabinets, "lark_cabinet", cabinetModels[index(CabinetModel::lark)].name,
-                   "Compact open-back guitar cabinet", "Open-back guitar cabinet" }
+                   "Compact open-back guitar cabinet", "Open-back guitar cabinet" },
+    StudioDevice { Effect::cabinet, DeviceCategory::cabinets, "crossbeam_cabinet", cabinetModels[index(CabinetModel::crossbeam)].name,
+                   "Four-speaker open-back guitar cabinet", "Open-back guitar cabinet" }
 };
 static_assert(cabinetDevices.size() == cabinetModels.size());
 

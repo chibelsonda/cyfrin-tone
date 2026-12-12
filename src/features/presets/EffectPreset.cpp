@@ -19,7 +19,10 @@ constexpr std::array<std::string_view, effectCount> effectIds {
     "tremolo", "harmonic_tremolo", "vibrato", "rotary", "vibe", "auto_pan", "bucket_brigade", "tape_echo", "ping_pong",
     "reverse_delay", "multi_tap", "ducking_delay", "modulated_delay", "shimmer_delay", "room_reverb", "plate_reverb", "spring_reverb",
     "chamber_reverb", "cathedral_reverb", "ambient_reverb", "shimmer_reverb", "reverse_reverb", "convolution_reverb",
-    "graphic_eq", "ten_band_eq", "high_pass", "low_pass", "wah", "auto_wah", "envelope_filter", "resonant_filter", "acoustic_simulator"
+    "graphic_eq", "ten_band_eq", "high_pass", "low_pass", "wah", "auto_wah", "envelope_filter", "resonant_filter",
+    "acoustic_simulator", "transparent_overdrive", "blues_overdrive", "mid_boost_overdrive", "british_distortion",
+    "hard_clip_distortion", "modern_distortion", "metal_distortion", "silicon_fuzz", "germanium_fuzz",
+    "octave_fuzz", "tube_saturation", "tape_saturation", "clean_crunch", "optical_compressor", "fet_compressor", "guitar_sustainer", "noise_suppressor"
 };
 
 struct ParameterList
@@ -41,8 +44,16 @@ constexpr auto presetParameters = []
     auto& amp = lists[static_cast<std::size_t>(Effect::amp)];
     for (const auto id : ampPresetExtras)
         amp.add(id);
+    for (const auto id : namCalibrationParams)
+        amp.add(id);
     for (const auto& [id, model] : ampModelControls)
         amp.add(id);
+    auto& cabinet = lists[static_cast<std::size_t>(Effect::cabinet)];
+    cabinet.add(Param::cabMicBlend);
+    cabinet.add(Param::cabMicInvert);
+    cabinet.add(Param::cabMicDelay);
+    cabinet.add(Param::cabLevel);
+    cabinet.add(Param::cabPan);
     for (std::size_t i = 0; i < lists.size(); ++i)
         if (const auto timing = delayTimingFor(static_cast<Effect>(i)))
         {
@@ -106,7 +117,11 @@ std::string encodeEffectPreset(const EffectPreset& preset)
     output << header << '\n' << effectIds[static_cast<std::size_t>(preset.effect)] << '\n';
     const auto ids = effectPresetParameters(preset.effect);
     for (std::size_t i = 0; i < ids.size(); ++i)
-        output << parameters[index(ids[i])].id << '=' << preset.settings[i] << '\n';
+    {
+        const auto& control = parameters[index(ids[i])];
+        if (preset.settings[i] != control.initial || std::ranges::find(namCalibrationParams, ids[i]) == namCalibrationParams.end())
+            output << control.id << '=' << preset.settings[i] << '\n';
+    }
     return output.str();
 }
 
@@ -174,7 +189,10 @@ std::optional<EffectPreset> decodeEffectPreset(std::string_view text)
         if (seen[i])
             continue;
         const auto control = ids[i];
-        if (!isAmp || !optionalAmpControl(control))
+        const auto optionalCabinetControl = control == Param::cabMicBlend || control == Param::cabMicInvert
+                                         || control == Param::cabMicDelay || control == Param::cabLevel
+                                         || control == Param::cabPan;
+        if (!optionalCabinetControl && (!isAmp || (control < Param::namCalibrateInput && !optionalAmpControl(control))))
             return std::nullopt;
         preset.settings[i] = parameters[index(control)].initial;
     }

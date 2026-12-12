@@ -35,9 +35,34 @@ GEAR = {
     "windrow_cabinet": ("WINDROW 2×10", "OPEN-BACK GUITAR CABINET", (0.030, 0.062, 0.061), "cabinet"),
     "kindling_cabinet": ("KINDLING 1×8", "PRACTICE CABINET", (0.116, 0.083, 0.044), "cabinet"),
     "lark_cabinet": ("LARK 1×10", "OPEN-BACK GUITAR CABINET", (0.109, 0.034, 0.026), "cabinet"),
+    "crossbeam_cabinet": ("CROSSBEAM 4×10", "OPEN-BACK GUITAR CABINET", (0.038, 0.081, 0.111), "cabinet"),
+    "coil_d1_crossbeam": ("COIL D1", "CLOSE DYNAMIC MICROPHONE", (0.060, 0.074, 0.092), "microphone"),
+    "coil_d1_on_axis_crossbeam": ("COIL D1", "ON-AXIS DYNAMIC MICROPHONE", (0.060, 0.074, 0.092), "microphone"),
+    "coil_d1_25cm_crossbeam": ("COIL D1", "25 CM DYNAMIC MICROPHONE", (0.060, 0.074, 0.092), "microphone"),
+    "coil_d1_25cm_edge_crossbeam": ("COIL D1", "25 CM CONE EDGE DYNAMIC MICROPHONE", (0.060, 0.074, 0.092), "microphone"),
+    "weft_r1_crossbeam": ("WEFT R1", "FIGURE-EIGHT RIBBON MICROPHONE", (0.070, 0.055, 0.044), "microphone"),
+    "folio_c1_crossbeam": ("FOLIO C1", "CARDIOID CONDENSER MICROPHONE", (0.080, 0.168, 0.137), "microphone"),
+    "room_41_crossbeam": ("ROOM 41", "OMNIDIRECTIONAL ROOM MICROPHONE", (0.065, 0.083, 0.102), "microphone"),
     "gate": ("HUSH", "NOISE GATE", (0.15, 0.21, 0.20), "pedal"),
     "compressor": ("RELAY", "STUDIO COMPRESSOR", (0.19, 0.23, 0.30), "pedal"),
     "drive": ("EMBER", "TUBE DISTORTION", (0.32, 0.085, 0.035), "pedal"),
+    "transparent_overdrive": ("LUCENT", "TRANSPARENT OVERDRIVE", (0.25, 0.35, 0.42), "pedal"),
+    "blues_overdrive": ("BRIAR", "BLUES OVERDRIVE", (0.53, 0.31, 0.12), "pedal"),
+    "mid_boost_overdrive": ("KEYSTONE", "MID-BOOST OVERDRIVE", (0.14, 0.33, 0.22), "pedal"),
+    "british_distortion": ("REDCREST", "BRITISH DISTORTION", (0.48, 0.075, 0.055), "pedal"),
+    "hard_clip_distortion": ("RIVET", "HARD CLIPPING DISTORTION", (0.16, 0.19, 0.39), "pedal"),
+    "modern_distortion": ("GRAVEMARK", "MODERN HIGH-GAIN DISTORTION", (0.20, 0.225, 0.27), "pedal"),
+    "metal_distortion": ("SLAGLINE", "METAL DISTORTION", (0.245, 0.18, 0.27), "pedal"),
+    "silicon_fuzz": ("QUILL", "SILICON FUZZ", (0.62, 0.49, 0.095), "pedal"),
+    "germanium_fuzz": ("PATINA", "GERMANIUM FUZZ", (0.115, 0.32, 0.245), "pedal"),
+    "octave_fuzz": ("HALATION", "OCTAVE FUZZ", (0.58, 0.54, 0.42), "pedal"),
+    "tube_saturation": ("FILAMENT", "TUBE SATURATION", (0.40, 0.17, 0.105), "pedal"),
+    "tape_saturation": ("OXIDE", "TAPE SATURATION", (0.275, 0.29, 0.16), "pedal"),
+    "clean_crunch": ("DAYBREAK", "CLEAN-TO-CRUNCH DRIVE", (0.21, 0.24, 0.53), "pedal"),
+    "optical_compressor": ("PHOSPHOR", "OPTICAL COMPRESSOR", (0.61, 0.48, 0.32), "pedal"),
+    "fet_compressor": ("LATCH", "FET COMPRESSOR", (0.10, 0.30, 0.43), "pedal"),
+    "guitar_sustainer": ("LONGLEAF", "GUITAR SUSTAINER", (0.24, 0.39, 0.17), "pedal"),
+    "noise_suppressor": ("STILLWIRE", "NOISE SUPPRESSOR", (0.46, 0.43, 0.39), "pedal"),
     "equalizer": ("VECTOR", "PARAMETRIC EQUALIZER", (0.19, 0.19, 0.23), "pedal"),
     "delay": ("AFTERIMAGE", "STEREO DELAY", (0.088, 0.19, 0.27), "pedal"),
     "reverb": ("ATRIUM", "HALL REVERB", (0.21, 0.13, 0.27), "pedal"),
@@ -86,6 +111,40 @@ PEDAL_CONTROLS = {
     "compressor": [("comp_threshold", "THRESHOLD"), ("comp_ratio", "RATIO"), ("comp_attack", "ATTACK"),
                    ("comp_release", "RELEASE"), ("comp_makeup", "MAKEUP")],
     "drive": [("drive_gain", "GAIN"), ("drive_tone", "TONE"), ("drive_level", "LEVEL")],
+    "transparent_overdrive": [("transparent_gain", "DRIVE"), ("transparent_tone", "TREBLE"),
+                               ("transparent_blend", "BLEND"), ("transparent_level", "LEVEL")],
+    "blues_overdrive": [("blues_gain", "DRIVE"), ("blues_body", "BODY"),
+                        ("blues_tone", "TONE"), ("blues_level", "LEVEL")],
+    "mid_boost_overdrive": [("mid_boost_drive", "DRIVE"), ("mid_boost_focus", "FOCUS"),
+                            ("mid_boost_mids", "MIDS"), ("mid_boost_level", "LEVEL")],
+    "british_distortion": [("british_drive", "DRIVE"), ("british_tight", "TIGHT"),
+                           ("british_tone", "TONE"), ("british_level", "LEVEL")],
+    "hard_clip_distortion": [("hard_clip_drive", "DRIVE"), ("hard_clip_filter", "FILTER"),
+                             ("hard_clip_asymmetry", "ASYM"), ("hard_clip_level", "LEVEL")],
+    "modern_distortion": [("modern_drive", "DRIVE"), ("modern_tight", "TIGHT"),
+                          ("modern_contour", "CONTOUR"), ("modern_presence", "PRESENCE"), ("modern_level", "LEVEL")],
+    "metal_distortion": [("metal_drive", "DRIVE"), ("metal_tight", "TIGHT"), ("metal_scoop_frequency", "MID FREQ"),
+                         ("metal_scoop", "SCOOP"), ("metal_edge", "EDGE"), ("metal_level", "LEVEL")],
+    "silicon_fuzz": [("silicon_fuzz_drive", "FUZZ"), ("silicon_fuzz_bias", "BIAS"),
+                     ("silicon_fuzz_tone", "TONE"), ("silicon_fuzz_level", "LEVEL")],
+    "germanium_fuzz": [("germanium_fuzz_drive", "FUZZ"), ("germanium_fuzz_temperature", "TEMP"),
+                       ("germanium_fuzz_tone", "TONE"), ("germanium_fuzz_level", "LEVEL")],
+    "octave_fuzz": [("octave_fuzz_drive", "FUZZ"), ("octave_fuzz_mix", "OCTAVE"),
+                    ("octave_fuzz_tone", "TONE"), ("octave_fuzz_level", "LEVEL")],
+    "tube_saturation": [("tube_saturation_drive", "DRIVE"), ("tube_saturation_bias", "BIAS"), ("tube_saturation_sag", "SAG"),
+                         ("tube_saturation_tone", "TONE"), ("tube_saturation_level", "LEVEL")],
+    "tape_saturation": [("tape_saturation_drive", "DRIVE"), ("tape_saturation_bump", "BUMP"),
+                         ("tape_saturation_wear", "WEAR"), ("tape_saturation_level", "LEVEL")],
+    "clean_crunch": [("clean_crunch_drive", "DRIVE"), ("clean_crunch_headroom", "HEADROOM"),
+                     ("clean_crunch_tone", "TONE"), ("clean_crunch_level", "LEVEL")],
+    "optical_compressor": [("opto_threshold", "THRESHOLD"), ("opto_attack", "ATTACK"),
+                           ("opto_mix", "MIX"), ("opto_makeup", "MAKEUP")],
+    "fet_compressor": [("fet_threshold", "THRESHOLD"), ("fet_ratio", "RATIO"), ("fet_attack", "ATTACK"),
+                       ("fet_release", "RELEASE"), ("fet_mix", "MIX"), ("fet_makeup", "MAKEUP")],
+    "guitar_sustainer": [("sustainer_sustain", "SUSTAIN"), ("sustainer_bloom", "BLOOM"),
+                         ("sustainer_floor", "FLOOR"), ("sustainer_level", "LEVEL")],
+    "noise_suppressor": [("suppress_hiss", "HISS"), ("suppress_hum", "HUM"),
+                          ("suppress_floor", "FLOOR"), ("suppress_cutoff", "CUTOFF")],
     "equalizer": [("eq_frequency", "FREQUENCY"), ("eq_gain", "GAIN"), ("eq_q", "Q")],
     "delay": [("delay_time", "TIME"), ("delay_feedback", "FEEDBACK"), ("delay_mix", "MIX")],
     "chorus": [("chorus_rate", "RATE"), ("chorus_depth", "DEPTH"),
@@ -183,6 +242,23 @@ PEDAL_CONTROLS = {
 AMP_CONTROLS = [("amp_gain", "GAIN"), ("amp_bass", "BASS"), ("amp_middle", "MID"), ("amp_treble", "TREBLE"),
                 ("amp_presence", "PRESENCE"), ("amp_sag", "SAG"), ("amp_master", "MASTER")]
 SWITCH_IDS = {"gate": "gate_on", "compressor": "comp_on", "drive": "drive_on", "amp": "amp_on",
+              "transparent_overdrive": "transparent_on",
+              "blues_overdrive": "blues_on",
+              "mid_boost_overdrive": "mid_boost_on",
+              "british_distortion": "british_on",
+              "hard_clip_distortion": "hard_clip_on",
+              "modern_distortion": "modern_on",
+              "metal_distortion": "metal_on",
+              "silicon_fuzz": "silicon_fuzz_on",
+              "germanium_fuzz": "germanium_fuzz_on",
+              "octave_fuzz": "octave_fuzz_on",
+              "tube_saturation": "tube_saturation_on",
+              "tape_saturation": "tape_saturation_on",
+              "clean_crunch": "clean_crunch_on",
+              "optical_compressor": "opto_on",
+              "fet_compressor": "fet_on",
+              "guitar_sustainer": "sustainer_on",
+              "noise_suppressor": "suppress_on",
               "equalizer": "eq_on", "delay": "delay_on", "reverb": "reverb_on", "chorus": "chorus_on",
               "flanger": "flanger_on", "phaser": "phaser_on", "tremolo": "tremolo_on",
               "harmonic_tremolo": "harmonic_tremolo_on", "vibrato": "vibrato_on", "rotary": "rotary_on",
@@ -200,6 +276,7 @@ ROTARY_OPTIONS = {"vibe_mode": ("CHORUS", "VIBRATO"), "ping_pong_start": ("LEFT"
                   "high_pass_slope": ("12", "24"), "low_pass_slope": ("12", "24"),
                   "envelope_filter_mode": ("LP", "BP", "HP"),
                   "resonant_filter_mode": ("LP", "BP", "HP", "NT"),
+                  "suppress_hum": ("OFF", "50", "60"),
                   "acoustic_simulator_voice": ("CONCERT", "JUMBO")}
 
 
@@ -1475,6 +1552,40 @@ def compact_open_back_cabinet(title, subtitle, surface, black, steel, gold, crea
     port("Speaker input", 0.78, 0.864, 0.73, steel, rubber, axis=(0, 1, 0))
 
 
+def four_speaker_cabinet(title, subtitle, surface, black, steel, gold, cream, cloth, rubber):
+    vinyl = material("Tobacco pebble-grain vinyl", (0.167, 0.082, 0.035), 0, 0.55, 76, 0.29)
+    frame = material("Dark bronze grille frame", (0.056, 0.040, 0.027), 0.52, 0.47, 93, 0.15)
+    wire = material("Dark grille wire", (0.049, 0.047, 0.042), 0.41, 0.69)
+    paper, dust, rim = speaker_surfaces()
+
+    for side in (-1, 1):
+        box("Wrapped plywood side", (side * 2.052, 0.024, 2.044), (0.27, 1.65, 3.51), vinyl, 0.096)
+        box("Wrapped plywood end", (0, 0.024, 2.044 + side * 1.775), (4.37, 1.65, 0.25), vinyl, 0.093)
+        box("Rear panel beside the open section", (0, 0.855, 2.044 + side * 1.365), (3.97, 0.152, 0.93), black, 0.034)
+        box("Isolation foot", (side * 1.572, 0.075, 0.09), (0.53, 0.81, 0.17), rubber, 0.057)
+        for z in (0.273, 3.813):
+            box("Stacking corner guard", (side * 2.045, -0.71, z), (0.31, 0.29, 0.25), rim, 0.074)
+            screw((side * 2.049, -0.865, z), steel, black, side * z)
+
+    box("Brass welt", (0, -0.792, 2.04), (4.14, 0.19, 3.54), gold, 0.094)
+    box("Recessed woven baffle", (0, -0.862, 2.04), (4.00, 0.10, 3.44), cloth, 0.062)
+    for x in (-0.845, 0.845):
+        for z in (1.19, 2.88):
+            speaker_driver(x, z, -0.926, 1.46, paper, dust, rim, rubber)
+
+    for side in (-1, 1):
+        box("Vertical grille rail", (side * 1.98, -0.94, 2.04), (0.08, 0.25, 3.44), frame, 0.027)
+        box("Horizontal grille rail", (0, -0.94, 2.04 + side * 1.70), (4.00, 0.25, 0.08), frame, 0.027)
+    speaker_grille(3.92, 3.33, -1.044, 2.04, wire)
+    box("Center brace", (0, -1.075, 2.04), (3.91, 0.044, 0.055), frame, 0.016)
+    box("Enamel maker plate", (0, -1.108, 2.04), (2.31, 0.088, 0.342), surface, 0.048)
+    lettering(title, (0, -1.156, 2.073), 0.146, cream)
+    lettering(subtitle, (0, -1.156, 1.971), 0.060, cream)
+    handle(3.942, 1.72, steel, black)
+    box("Rear speaker jack plate", (0.91, 0.941, 0.71), (0.64, 0.04, 0.38), rim, 0.046)
+    port("Speaker input", 0.91, 0.985, 0.71, steel, rubber, axis=(0, 1, 0))
+
+
 def pedal_connections(width, top, jack_z, black, steel, rubber, cream):
     jacket = cable_jacket()
     for name, side in (("Output", -1), ("Input", 1)):
@@ -1549,7 +1660,25 @@ def pedal(asset_id, title, subtitle, surface, black, steel, gold, cream, cloth, 
     face = -0.478
     box("Rubber isolation base", (0, 0.48, centre), (width - 0.045, 0.22, top - 0.17), rubber, 0.16)
     box("Cast enclosure", (0, 0.03, centre), (width, 0.96, top - 0.15), surface, 0.18)
-    face_color = material("Satin pedal face inset", (0.039, 0.034, 0.033), 0.26, 0.39, 75, 0.08)
+    face_tint = {
+        "blues_overdrive": (0.074, 0.027, 0.020),
+        "mid_boost_overdrive": (0.021, 0.054, 0.043),
+        "british_distortion": (0.051, 0.023, 0.016),
+        "hard_clip_distortion": (0.025, 0.030, 0.062),
+        "modern_distortion": (0.026, 0.043, 0.052),
+        "metal_distortion": (0.046, 0.024, 0.041),
+        "silicon_fuzz": (0.041, 0.045, 0.027),
+        "germanium_fuzz": (0.061, 0.042, 0.025),
+        "octave_fuzz": (0.026, 0.039, 0.069),
+        "tube_saturation": (0.074, 0.028, 0.017),
+        "tape_saturation": (0.045, 0.049, 0.025),
+        "clean_crunch": (0.034, 0.042, 0.088),
+        "optical_compressor": (0.078, 0.029, 0.043),
+        "fet_compressor": (0.018, 0.031, 0.053),
+        "guitar_sustainer": (0.031, 0.059, 0.035),
+        "noise_suppressor": (0.045, 0.042, 0.061),
+    }.get(asset_id, (0.039, 0.034, 0.033))
+    face_color = material("Satin pedal face inset", face_tint, 0.26, 0.39, 75, 0.08)
     box("Face inset", (0, -0.459, 2.41), (width - 0.28, 0.065, 4.12), face_color, 0.13)
     box("Silkscreen rule", (0, -0.499, 3.69), (width - 0.65, 0.006, 0.012), gold, 0.002)
     lettering("CYFRIN", (0, -0.499, 4.31), 0.130, cream)
@@ -1590,6 +1719,157 @@ def pedal(asset_id, title, subtitle, surface, black, steel, gold, cream, cloth, 
 
     switch, indicator = pedal_footswitch(asset_id, 0.87, 0, 1.28 if has_third_row else 1.365, steel, cream)
     return controls, switch, indicator
+
+def cabinet_mic_stand(clamp, pivot, steel, black, rubber):
+    boom = clamp - pivot
+    arm = cylinder("Microphone boom", (pivot + clamp) / 2, 0.032, boom.length, steel, front=False)
+    arm.rotation_euler = boom.to_track_quat("Z", "Y").to_euler()
+    cylinder("Stand pivot", pivot, 0.076, 0.086, rubber)
+    cylinder("Stand upright", (pivot.x, pivot.y, 1.333), 0.030, 2.132, steel, front=False)
+    cylinder("Stand base", (pivot.x, pivot.y, 0.239), 0.246, 0.077, black, front=False)
+
+
+CROSSBEAM_DYNAMIC_PLACEMENTS = {
+    "coil_d1_crossbeam": (0.085, 0.04, -0.04, 0.65),
+    "coil_d1_on_axis_crossbeam": (0.085, 0.0, 0.0, 0.65),
+    "coil_d1_25cm_crossbeam": (0.25, 0.0, 0.0, -1.80),
+    "coil_d1_25cm_edge_crossbeam": (0.25, -0.10, 0.0, -1.80),
+}
+
+
+def crossbeam_dynamic_microphone(title, subtitle, surface, black, steel, gold, cream, cloth, rubber, *, placement):
+    # Match the DSP setback, lateral offset from the upper-left speaker, and aim.
+    depth, offset, aim, stand_x = placement
+    scale = 1.69 / 0.29
+    capsule = Vector((-0.845 + offset * scale, -1.044 - depth * scale, 2.88))
+    direction = Vector((aim, depth, 0)).normalized()
+    grille = material("Satin dynamic microphone mesh", (0.27, 0.29, 0.30), 0.60, 0.40, 95, 0.5, True, 0.018)
+    band = material("Blue anodised capsule band", (0.028, 0.125, 0.18), 0.50, 0.32)
+
+    def barrel(name, offset, radius, length, finish):
+        part = cylinder(name, capsule + direction * offset, radius, length, finish, front=False)
+        part.rotation_euler = direction.to_track_quat("Z", "Y").to_euler()
+
+    barrel(title + " capsule grille", 0.028, 0.136, 0.237, grille)
+    barrel("Rounded grille rim", 0.127, 0.142, 0.058, steel)
+    barrel("Identification band", -0.107, 0.127, 0.064, band)
+    barrel("Cast microphone barrel", -0.368, 0.109, 0.492, surface)
+    barrel("Microphone clamp", -0.454, 0.126, 0.125, rubber)
+    barrel("XLR socket shell", -0.625, 0.084, 0.092, black)
+
+    clamp = capsule - direction * 0.454
+    pivot = Vector((stand_x, clamp.y - 0.11, 2.40))
+    cabinet_mic_stand(clamp, pivot, steel, black, rubber)
+    socket = capsule - direction * 0.667
+    side = 1 if stand_x > capsule.x else -1
+    cable_setback = (depth - 0.085) * scale
+    audio_cable("Mic XLR cable", socket, -direction, (0.46 * side, -0.37, -0.81),
+                [(stand_x - 0.15 * side, -2.52 - cable_setback, 2.13),
+                 (stand_x - 0.26 * side, -2.47 - cable_setback, 1.24),
+                 (stand_x - 0.05 * side, -2.36 - cable_setback, 0.17)],
+                0.54, steel, rubber, cable_jacket(), jacket_radius=0.048)
+    return capsule, 0.284
+
+
+def crossbeam_ribbon_microphone(title, subtitle, surface, black, steel, gold, cream, cloth, rubber):
+    # Match the side-address ribbon's 18 cm setback and 4.5 cm inward offset.
+    scale = 1.69 / 0.29
+    capsule = Vector((-0.845 + 0.045 * scale, -1.044 - 0.18 * scale, 2.88))
+    direction = Vector((-0.045, 0.18, 0)).normalized()
+    grille = material("Nickel ribbon grille weave", (0.29, 0.27, 0.23), 0.59, 0.42, 110, 0.64, True, 0.016)
+    inset = material("Bronze ribbon trim", (0.30, 0.18, 0.088), 0.68, 0.39, 105, 0.13)
+    angle = math.atan2(-direction.x, direction.y)
+
+    def housing(name, depth, z, size, finish, radius):
+        part = box(name, capsule + direction * depth + Vector((0, 0, z)), size, finish, radius)
+        part.rotation_euler.z = angle
+
+    housing(title + " cast body", 0, -0.334, (0.46, 0.253, 0.43), surface, 0.060)
+    housing("Ribbon grille frame", 0, 0.089, (0.509, 0.276, 0.68), steel, 0.063)
+    for side in (-1, 1):
+        housing("Recessed grille", side * 0.144, 0.089, (0.431, 0.03, 0.575), grille, 0.018)
+        housing("Grille crossbar", side * 0.167, -0.162, (0.392, 0.035, 0.048), inset, 0.015)
+    housing("Stand cradle", 0, -0.507, (0.48, 0.267, 0.118), rubber, 0.042)
+
+    clamp = capsule + Vector((0.17, 0.0, -0.508))
+    pivot = Vector((0.51, clamp.y - 0.15, 2.40))
+    cabinet_mic_stand(clamp, pivot, steel, black, rubber)
+    socket = capsule + Vector((0, 0, -0.565))
+    cylinder("Bottom XLR shell", socket, 0.091, 0.11, black, front=False)
+    audio_cable("Ribbon XLR cable", socket, (0, 0, -1), (0.32, -0.27, -0.91),
+                [(-0.40, -2.34, 1.65), (-0.12, -2.38, 0.84), (-0.14, -2.25, 0.20)],
+                0.54, steel, rubber, cable_jacket(), jacket_radius=0.048)
+    return capsule, 0.509
+
+
+def crossbeam_condenser_microphone(title, subtitle, surface, black, steel, gold, cream, cloth, rubber):
+    # Match the 18 cm setback and 5.1 cm inward offset from the upper-right driver.
+    scale = 1.69 / 0.29
+    capsule = Vector((0.845 - 0.051 * scale, -1.044 - 0.18 * scale, 2.88))
+    aim = Vector((0.051, 0.18, 0)).normalized()
+    across = Vector((aim.y, -aim.x, 0))
+    grille = material("Brushed condenser headbasket mesh", (0.27, 0.29, 0.28), 0.63, 0.51, 86, 0.61, True, 0.02)
+
+    def ringed_section(name, z, radius, length, finish):
+        cylinder(name, capsule + Vector((0, 0, z)), radius, length, finish, front=False)
+
+    ringed_section(title + " capsule basket", 0.07, 0.215, 0.63, grille)
+    ringed_section("Rounded nickel headbasket cap", 0.396, 0.215, 0.086, steel)
+    ringed_section("Headbasket collar", -0.245, 0.215, 0.089, steel)
+    for side in (-1, 1):
+        rail = box("Headbasket spine", capsule + across * (side * 0.205) + Vector((0, 0, 0.064)),
+                   (0.044, 0.102, 0.635), steel, 0.017)
+        rail.rotation_euler.z = math.atan2(across.y, across.x)
+    ringed_section("Anodised condenser body", -0.48, 0.184, 0.406, surface)
+    ringed_section("Satin body band", -0.55, 0.186, 0.045, gold)
+    ringed_section("Stand clamp", -0.652, 0.205, 0.121, rubber)
+    ringed_section("XLR shell", -0.754, 0.098, 0.129, black)
+
+    clamp = capsule + Vector((-0.17, 0, -0.652))
+    pivot = Vector((-0.47, clamp.y - 0.17, 2.40))
+    cabinet_mic_stand(clamp, pivot, steel, black, rubber)
+    socket = capsule + Vector((0, 0, -0.818))
+    audio_cable("Condenser XLR cable", socket, (0, 0, -1), (0.47, -0.24, -0.85),
+                [(0.84, -2.35, 1.48), (0.76, -2.39, 0.79), (0.58, -2.28, 0.20)],
+                0.54, steel, rubber, cable_jacket(), jacket_radius=0.048)
+    return capsule, 0.43
+
+
+def crossbeam_room_microphone(title, subtitle, surface, black, steel, gold, cream, cloth, rubber):
+    # Camera X is opposite the acoustic model's X. The capsule is 1.10 m in front
+    # of the baffle, 10 cm left of center, and 21 cm above the driver midpoint.
+    scale = 1.69 / 0.29
+    capsule = Vector((-0.10 * scale, -1.044 - 1.10 * scale, 2.035 + 0.21 * scale))
+    area("Room mic softbox", (-2.9, -10.7, 5.6), capsule, 440, 3.2, (1, 0.89, 0.75))
+    area("Room mic fill", (2.4, -10.1, 2.9), capsule, 185, 3.0, (0.76, 0.85, 1))
+    grille = material("Woven nickel room microphone mesh", (0.31, 0.32, 0.30), 0.65, 0.44, 110, 0.63, True, 0.017)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32, radius=0.223, location=capsule)
+    head = bpy.context.object
+    head.name = title + " spherical grille"
+    head.data.materials.append(grille)
+    for polygon in head.data.polygons:
+        polygon.use_smooth = True
+
+    for name, z, radius, length, finish in (
+        ("Grille seam", 0, 0.225, 0.025, steel),
+        ("Grille collar", -0.212, 0.132, 0.095, steel),
+        ("Powder-coated body", -0.482, 0.118, 0.498, surface),
+        ("Identification band", -0.333, 0.120, 0.042, gold),
+        ("Stand clip", -0.656, 0.145, 0.120, rubber),
+        ("XLR socket shell", -0.764, 0.087, 0.138, black),
+    ):
+        cylinder(name, capsule + Vector((0, 0, z)), radius, length, finish, front=False)
+
+    clamp = capsule + Vector((0.102, 0, -0.656))
+    pivot = Vector((0.31, clamp.y + 0.26, 2.40))
+    cabinet_mic_stand(clamp, pivot, steel, black, rubber)
+    socket = capsule + Vector((0, 0, -0.833))
+    audio_cable("Room mic XLR cable", socket, (0, 0, -1), (-0.22, 0.18, -0.96),
+                [capsule + Vector((-0.17, 0.20, -1.77)), capsule + Vector((0.19, 0.32, -2.40)),
+                 (0.12, capsule.y + 0.37, 0.19)],
+                0.54, steel, rubber, cable_jacket(), jacket_radius=0.048)
+    return capsule, 0.446
+
 
 def microphone(title, subtitle, surface, black, steel, gold, cream, cloth, rubber):
     cylinder("Anodised microphone body", (0, 0.0, 1.20), 0.45, 1.45, surface, front=False)
@@ -1672,7 +1952,7 @@ def render(asset_id, configuration, output, sources, resolution, samples, device
     scene.cycles.samples = samples
     scene.cycles.seed = 185
     scene.cycles.use_denoising = True
-    if asset_id in ("anvil_cabinet", "kindling_cabinet", "lark_cabinet"):
+    if asset_id in ("anvil_cabinet", "kindling_cabinet", "lark_cabinet", "crossbeam_cabinet"):
         # Smooth the fine grille wires before the editor scales the sprite down.
         scene.cycles.pixel_filter_type = "GAUSSIAN"
         scene.cycles.filter_width = 3.5
@@ -1705,8 +1985,13 @@ def render(asset_id, configuration, output, sources, resolution, samples, device
         "windrow_cabinet": (0.63, 1.29, 2.17, 4.71),
         "kindling_cabinet": (0.65, 0.90, 1.55, 3.73),
         "lark_cabinet": (0.74, 0.76, 1.55, 4.43),
+        "crossbeam_cabinet": (0.72, 0.94, 2.13, 4.90),
     }
-    cabinet_frame = front_cabinet_frames.get(asset_id)
+    dynamic_placement = CROSSBEAM_DYNAMIC_PLACEMENTS.get(asset_id)
+    overlay_for = "crossbeam_cabinet" if asset_id in (
+        *CROSSBEAM_DYNAMIC_PLACEMENTS, "weft_r1_crossbeam", "folio_c1_crossbeam",
+        "room_41_crossbeam") else None
+    cabinet_frame = front_cabinet_frames.get(overlay_for or asset_id)
     if kind in ("knob", "toggle"):
         width, height = 256, 256
         aim = (0, 0, 0)
@@ -1755,6 +2040,7 @@ def render(asset_id, configuration, output, sources, resolution, samples, device
              "knob": knob, "toggle": toggle_sprite}[kind]
     if asset_id == "wah":
         model = wah_pedal
+    mic_capsule = None
     if asset_id == "harbor_amp":
         layout = vintage_clean_amplifier(title, subtitle, *surfaces)
     elif asset_id == "sterling_amp":
@@ -1795,6 +2081,20 @@ def render(asset_id, configuration, output, sources, resolution, samples, device
         layout = practice_cabinet(title, subtitle, *surfaces)
     elif asset_id == "lark_cabinet":
         layout = compact_open_back_cabinet(title, subtitle, *surfaces)
+    elif asset_id == "crossbeam_cabinet":
+        layout = four_speaker_cabinet(title, subtitle, *surfaces)
+    elif asset_id == "weft_r1_crossbeam":
+        mic_capsule = crossbeam_ribbon_microphone(title, subtitle, *surfaces)
+        layout = None
+    elif asset_id == "folio_c1_crossbeam":
+        mic_capsule = crossbeam_condenser_microphone(title, subtitle, *surfaces)
+        layout = None
+    elif asset_id == "room_41_crossbeam":
+        mic_capsule = crossbeam_room_microphone(title, subtitle, *surfaces)
+        layout = None
+    elif dynamic_placement is not None:
+        mic_capsule = crossbeam_dynamic_microphone(title, subtitle, *surfaces, placement=dynamic_placement)
+        layout = None
     else:
         layout = model(asset_id, title, subtitle, *surfaces) if kind == "pedal" else model(title, subtitle, *surfaces)
     bpy.context.view_layer.update()
@@ -1812,6 +2112,10 @@ def render(asset_id, configuration, output, sources, resolution, samples, device
 
     manifest = {"id": asset_id, "image": f"{asset_id}.png", "width": width, "height": height,
                 "title": title, "category": kind}
+    if overlay_for:
+        manifest["overlayFor"] = overlay_for
+    if mic_capsule is not None:
+        manifest["capsule"] = anchor(*mic_capsule)
     scene.render.filepath = str(output / f"{asset_id}.png")
     if sources:
         bpy.ops.wm.save_as_mainfile(filepath=str(sources / f"{asset_id}.blend"), compress=True)

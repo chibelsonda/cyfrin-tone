@@ -4526,6 +4526,1152 @@
       "height": 809,
       "title": "LARK 1\u00d710",
       "category": "cabinet"
+    },
+    {
+      "id": "crossbeam_cabinet",
+      "image": "crossbeam_cabinet.png",
+      "width": 1036,
+      "height": 973,
+      "title": "CROSSBEAM 4\u00d710",
+      "category": "cabinet"
+    },
+    {
+      "id": "coil_d1_crossbeam",
+      "image": "coil_d1_crossbeam.png",
+      "width": 1036,
+      "height": 973,
+      "title": "COIL D1",
+      "category": "microphone",
+      "overlayFor": "crossbeam_cabinet",
+      "capsule": {
+        "x": 0.37512,
+        "y": 0.33703,
+        "diameter": 0.05796
+      }
+    },
+    {
+      "id": "coil_d1_on_axis_crossbeam",
+      "image": "coil_d1_on_axis_crossbeam.png",
+      "width": 1036,
+      "height": 973,
+      "title": "COIL D1",
+      "category": "microphone",
+      "overlayFor": "crossbeam_cabinet",
+      "capsule": {
+        "x": 0.32755,
+        "y": 0.33703,
+        "diameter": 0.05796
+      }
+    },
+    {
+      "id": "weft_r1_crossbeam",
+      "image": "weft_r1_crossbeam.png",
+      "width": 1036,
+      "height": 973,
+      "title": "WEFT R1",
+      "category": "microphone",
+      "overlayFor": "crossbeam_cabinet",
+      "capsule": {
+        "x": 0.38107,
+        "y": 0.33703,
+        "diameter": 0.10388
+      }
+    },
+    {
+      "id": "folio_c1_crossbeam",
+      "image": "folio_c1_crossbeam.png",
+      "width": 1036,
+      "height": 973,
+      "title": "FOLIO C1",
+      "category": "microphone",
+      "overlayFor": "crossbeam_cabinet",
+      "capsule": {
+        "x": 0.61179,
+        "y": 0.33703,
+        "diameter": 0.08776
+      }
+    },
+    {
+      "id": "room_41_crossbeam",
+      "image": "room_41_crossbeam.png",
+      "width": 1036,
+      "height": 973,
+      "title": "ROOM 41",
+      "category": "microphone",
+      "overlayFor": "crossbeam_cabinet",
+      "capsule": {
+        "x": 0.38107,
+        "y": 0.25472,
+        "diameter": 0.09102
+      }
+    },
+    {
+      "id": "coil_d1_25cm_crossbeam",
+      "image": "coil_d1_25cm_crossbeam.png",
+      "width": 1036,
+      "height": 973,
+      "title": "COIL D1",
+      "category": "microphone",
+      "overlayFor": "crossbeam_cabinet",
+      "capsule": {
+        "x": 0.32755,
+        "y": 0.33703,
+        "diameter": 0.05796
+      }
+    },
+    {
+      "id": "coil_d1_25cm_edge_crossbeam",
+      "image": "coil_d1_25cm_edge_crossbeam.png",
+      "width": 1036,
+      "height": 973,
+      "title": "COIL D1",
+      "category": "microphone",
+      "overlayFor": "crossbeam_cabinet",
+      "capsule": {
+        "x": 0.20862,
+        "y": 0.33703,
+        "diameter": 0.05796
+      }
+    },
+    {
+      "id": "transparent_overdrive",
+      "image": "transparent_overdrive.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "LUCENT",
+      "category": "pedal",
+      "panel": "transparent_overdrive_panel.png",
+      "controls": [
+        {
+          "parameter": "transparent_gain",
+          "label": "DRIVE",
+          "x": 0.40869,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "transparent_tone",
+          "label": "TREBLE",
+          "x": 0.59131,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "transparent_blend",
+          "label": "BLEND",
+          "x": 0.40869,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "transparent_level",
+          "label": "LEVEL",
+          "x": 0.59131,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        }
+      ],
+      "switch": {
+        "parameter": "transparent_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "blues_overdrive",
+      "image": "blues_overdrive.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "BRIAR",
+      "category": "pedal",
+      "panel": "blues_overdrive_panel.png",
+      "controls": [
+        {
+          "parameter": "blues_gain",
+          "label": "DRIVE",
+          "x": 0.40869,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "blues_body",
+          "label": "BODY",
+          "x": 0.59131,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "blues_tone",
+          "label": "TONE",
+          "x": 0.40869,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "blues_level",
+          "label": "LEVEL",
+          "x": 0.59131,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        }
+      ],
+      "switch": {
+        "parameter": "blues_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "mid_boost_overdrive",
+      "image": "mid_boost_overdrive.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "KEYSTONE",
+      "category": "pedal",
+      "panel": "mid_boost_overdrive_panel.png",
+      "controls": [
+        {
+          "parameter": "mid_boost_drive",
+          "label": "DRIVE",
+          "x": 0.40869,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "mid_boost_focus",
+          "label": "FOCUS",
+          "x": 0.59131,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "mid_boost_mids",
+          "label": "MIDS",
+          "x": 0.40869,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "mid_boost_level",
+          "label": "LEVEL",
+          "x": 0.59131,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        }
+      ],
+      "switch": {
+        "parameter": "mid_boost_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "british_distortion",
+      "image": "british_distortion.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "REDCREST",
+      "category": "pedal",
+      "panel": "british_distortion_panel.png",
+      "controls": [
+        {
+          "parameter": "british_drive",
+          "label": "DRIVE",
+          "x": 0.40869,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "british_tight",
+          "label": "TIGHT",
+          "x": 0.59131,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "british_tone",
+          "label": "TONE",
+          "x": 0.40869,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "british_level",
+          "label": "LEVEL",
+          "x": 0.59131,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        }
+      ],
+      "switch": {
+        "parameter": "british_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "hard_clip_distortion",
+      "image": "hard_clip_distortion.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "RIVET",
+      "category": "pedal",
+      "panel": "hard_clip_distortion_panel.png",
+      "controls": [
+        {
+          "parameter": "hard_clip_drive",
+          "label": "DRIVE",
+          "x": 0.40869,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "hard_clip_filter",
+          "label": "FILTER",
+          "x": 0.59131,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "hard_clip_asymmetry",
+          "label": "ASYM",
+          "x": 0.40869,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "hard_clip_level",
+          "label": "LEVEL",
+          "x": 0.59131,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        }
+      ],
+      "switch": {
+        "parameter": "hard_clip_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "modern_distortion",
+      "image": "modern_distortion.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "GRAVEMARK",
+      "category": "pedal",
+      "panel": "modern_distortion_panel.png",
+      "controls": [
+        {
+          "parameter": "modern_drive",
+          "label": "DRIVE",
+          "x": 0.35423,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "modern_tight",
+          "label": "TIGHT",
+          "x": 0.5,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "modern_contour",
+          "label": "CONTOUR",
+          "x": 0.64577,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "modern_presence",
+          "label": "PRESENCE",
+          "x": 0.4175,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "modern_level",
+          "label": "LEVEL",
+          "x": 0.5825,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        }
+      ],
+      "switch": {
+        "parameter": "modern_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "metal_distortion",
+      "image": "metal_distortion.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "SLAGLINE",
+      "category": "pedal",
+      "panel": "metal_distortion_panel.png",
+      "controls": [
+        {
+          "parameter": "metal_drive",
+          "label": "DRIVE",
+          "x": 0.35423,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "metal_tight",
+          "label": "TIGHT",
+          "x": 0.5,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "metal_scoop_frequency",
+          "label": "MID FREQ",
+          "x": 0.64577,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "metal_scoop",
+          "label": "SCOOP",
+          "x": 0.35423,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "metal_edge",
+          "label": "EDGE",
+          "x": 0.5,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "metal_level",
+          "label": "LEVEL",
+          "x": 0.64577,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        }
+      ],
+      "switch": {
+        "parameter": "metal_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "silicon_fuzz",
+      "image": "silicon_fuzz.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "QUILL",
+      "category": "pedal",
+      "panel": "silicon_fuzz_panel.png",
+      "controls": [
+        {
+          "parameter": "silicon_fuzz_drive",
+          "label": "FUZZ",
+          "x": 0.40869,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "silicon_fuzz_bias",
+          "label": "BIAS",
+          "x": 0.59131,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "silicon_fuzz_tone",
+          "label": "TONE",
+          "x": 0.40869,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "silicon_fuzz_level",
+          "label": "LEVEL",
+          "x": 0.59131,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        }
+      ],
+      "switch": {
+        "parameter": "silicon_fuzz_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "germanium_fuzz",
+      "image": "germanium_fuzz.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "PATINA",
+      "category": "pedal",
+      "panel": "germanium_fuzz_panel.png",
+      "controls": [
+        {
+          "parameter": "germanium_fuzz_drive",
+          "label": "FUZZ",
+          "x": 0.40869,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "germanium_fuzz_temperature",
+          "label": "TEMP",
+          "x": 0.59131,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "germanium_fuzz_tone",
+          "label": "TONE",
+          "x": 0.40869,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "germanium_fuzz_level",
+          "label": "LEVEL",
+          "x": 0.59131,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        }
+      ],
+      "switch": {
+        "parameter": "germanium_fuzz_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "octave_fuzz",
+      "image": "octave_fuzz.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "HALATION",
+      "category": "pedal",
+      "panel": "octave_fuzz_panel.png",
+      "controls": [
+        {
+          "parameter": "octave_fuzz_drive",
+          "label": "FUZZ",
+          "x": 0.40869,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "octave_fuzz_mix",
+          "label": "OCTAVE",
+          "x": 0.59131,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "octave_fuzz_tone",
+          "label": "TONE",
+          "x": 0.40869,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "octave_fuzz_level",
+          "label": "LEVEL",
+          "x": 0.59131,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        }
+      ],
+      "switch": {
+        "parameter": "octave_fuzz_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "tube_saturation",
+      "image": "tube_saturation.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "FILAMENT",
+      "category": "pedal",
+      "panel": "tube_saturation_panel.png",
+      "controls": [
+        {
+          "parameter": "tube_saturation_drive",
+          "label": "DRIVE",
+          "x": 0.35423,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "tube_saturation_bias",
+          "label": "BIAS",
+          "x": 0.5,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "tube_saturation_sag",
+          "label": "SAG",
+          "x": 0.64577,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "tube_saturation_tone",
+          "label": "TONE",
+          "x": 0.4175,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "tube_saturation_level",
+          "label": "LEVEL",
+          "x": 0.5825,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        }
+      ],
+      "switch": {
+        "parameter": "tube_saturation_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "tape_saturation",
+      "image": "tape_saturation.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "OXIDE",
+      "category": "pedal",
+      "panel": "tape_saturation_panel.png",
+      "controls": [
+        {
+          "parameter": "tape_saturation_drive",
+          "label": "DRIVE",
+          "x": 0.40869,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "tape_saturation_bump",
+          "label": "BUMP",
+          "x": 0.59131,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "tape_saturation_wear",
+          "label": "WEAR",
+          "x": 0.40869,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "tape_saturation_level",
+          "label": "LEVEL",
+          "x": 0.59131,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        }
+      ],
+      "switch": {
+        "parameter": "tape_saturation_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "clean_crunch",
+      "image": "clean_crunch.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "DAYBREAK",
+      "category": "pedal",
+      "panel": "clean_crunch_panel.png",
+      "controls": [
+        {
+          "parameter": "clean_crunch_drive",
+          "label": "DRIVE",
+          "x": 0.40869,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "clean_crunch_headroom",
+          "label": "HEADROOM",
+          "x": 0.59131,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "clean_crunch_tone",
+          "label": "TONE",
+          "x": 0.40869,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "clean_crunch_level",
+          "label": "LEVEL",
+          "x": 0.59131,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        }
+      ],
+      "switch": {
+        "parameter": "clean_crunch_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "optical_compressor",
+      "image": "optical_compressor.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "PHOSPHOR",
+      "category": "pedal",
+      "panel": "optical_compressor_panel.png",
+      "controls": [
+        {
+          "parameter": "opto_threshold",
+          "label": "THRESHOLD",
+          "x": 0.40869,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "opto_attack",
+          "label": "ATTACK",
+          "x": 0.59131,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "opto_mix",
+          "label": "MIX",
+          "x": 0.40869,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "opto_makeup",
+          "label": "MAKEUP",
+          "x": 0.59131,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        }
+      ],
+      "switch": {
+        "parameter": "opto_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "fet_compressor",
+      "image": "fet_compressor.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "LATCH",
+      "category": "pedal",
+      "panel": "fet_compressor_panel.png",
+      "controls": [
+        {
+          "parameter": "fet_threshold",
+          "label": "THRESHOLD",
+          "x": 0.35423,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "fet_ratio",
+          "label": "RATIO",
+          "x": 0.5,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "fet_attack",
+          "label": "ATTACK",
+          "x": 0.64577,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "fet_release",
+          "label": "RELEASE",
+          "x": 0.35423,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "fet_mix",
+          "label": "MIX",
+          "x": 0.5,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "fet_makeup",
+          "label": "MAKEUP",
+          "x": 0.64577,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        }
+      ],
+      "switch": {
+        "parameter": "fet_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "guitar_sustainer",
+      "image": "guitar_sustainer.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "LONGLEAF",
+      "category": "pedal",
+      "panel": "guitar_sustainer_panel.png",
+      "controls": [
+        {
+          "parameter": "sustainer_sustain",
+          "label": "SUSTAIN",
+          "x": 0.40869,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "sustainer_bloom",
+          "label": "BLOOM",
+          "x": 0.59131,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "sustainer_floor",
+          "label": "FLOOR",
+          "x": 0.40869,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "sustainer_level",
+          "label": "LEVEL",
+          "x": 0.59131,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        }
+      ],
+      "switch": {
+        "parameter": "sustainer_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
+    },
+    {
+      "id": "noise_suppressor",
+      "image": "noise_suppressor.png",
+      "width": 1457,
+      "height": 1195,
+      "title": "STILLWIRE",
+      "category": "pedal",
+      "panel": "noise_suppressor_panel.png",
+      "controls": [
+        {
+          "parameter": "suppress_hiss",
+          "label": "HISS",
+          "x": 0.40869,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "suppress_hum",
+          "label": "HUM",
+          "x": 0.59131,
+          "y": 0.4043,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "suppress_floor",
+          "label": "FLOOR",
+          "x": 0.40869,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        },
+        {
+          "parameter": "suppress_cutoff",
+          "label": "CUTOFF",
+          "x": 0.59131,
+          "y": 0.59375,
+          "diameter": 0.1019,
+          "type": "rotary",
+          "sprite": "knob.png"
+        }
+      ],
+      "switch": {
+        "parameter": "suppress_on",
+        "x": 0.5,
+        "y": 0.80273,
+        "diameter": 0.09131
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.70605,
+        "diameter": 0.0165
+      }
     }
   ]
 }

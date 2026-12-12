@@ -79,11 +79,11 @@ Values RackChain::renderValues(Values values, bool duplicates) const noexcept
     return values;
 }
 
-std::string SignalRouting::encodeRack(const RackOrder& order)
+std::string SignalRouting::encodeRack(const RackOrder& order, std::size_t encodedSlots)
 {
     std::string text;
-    text.reserve(2 * slotCount);
-    for (auto slot : order)
+    text.reserve(2 * encodedSlots);
+    for (auto slot : std::span(order).first(encodedSlots))
     {
         text += hexDigits[index(slot) / 16];
         text += hexDigits[index(slot) % 16];

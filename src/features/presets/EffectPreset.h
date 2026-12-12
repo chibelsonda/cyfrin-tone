@@ -12,7 +12,8 @@ inline constexpr std::array ampPresetExtras { Param::namInput, Param::namOutput,
 inline constexpr std::size_t maxEffectSettings = []
 {
     const auto range = effectControls[static_cast<std::size_t>(Effect::amp)];
-    return index(range.last) - index(range.first) + 1 + ampPresetExtras.size() + ampModelControls.size();
+    return index(range.last) - index(range.first) + 1 + ampPresetExtras.size()
+        + namCalibrationParams.size() + ampModelControls.size();
 }();
 
 struct EffectPreset

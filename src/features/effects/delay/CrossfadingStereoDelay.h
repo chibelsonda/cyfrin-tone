@@ -1,9 +1,8 @@
 #pragma once
 
 #include "core/dsp/DelayLine.h"
+#include "core/dsp/DelayTapCrossfade.h"
 #include "core/dsp/DspPrimitives.h"
-
-#include <cmath>
 
 namespace cyfrin
 {
@@ -12,7 +11,7 @@ class CrossfadingStereoDelay
 public:
     void prepare(float samplesPerMillisecond, float initialMilliseconds, float maximumMilliseconds)
     {
-        fadeStep = 1.0f / (40.0f * samplesPerMillisecond);
+        transition.prepare(samplesPerMillisecond, 40.0f);
         setTarget(initialMilliseconds * samplesPerMillisecond, true);
         const auto capacity = static_cast<std::size_t>(maximumMilliseconds * samplesPerMillisecond) + 4;
         for (auto& line : lines)
@@ -23,35 +22,30 @@ public:
     {
         for (auto& line : lines)
             line.reset();
-        setTarget(targetTap, true);
+        transition.reset();
     }
 
     void setTarget(float samples, bool immediate) noexcept
     {
-        targetTap = samples;
-        if (immediate)
-        {
-            currentTap = nextTap = targetTap;
-            fade = 1;
-        }
+        transition.setTarget(samples, immediate);
     }
 
     Stereo read(Stereo offsetSamples) noexcept
     {
-        beginRead();
+        transition.beginFrame();
         const auto taps = blendTaps(1.0f, offsetSamples);
-        fade = std::min(1.0f, fade + fadeStep);
+        transition.advance();
         return taps;
     }
 
     template <std::size_t Count>
     std::array<Stereo, Count> readTaps(const std::array<float, Count>& ratios) noexcept
     {
-        beginRead();
+        transition.beginFrame();
         std::array<Stereo, Count> taps;
         for (std::size_t tap = 0; tap < Count; ++tap)
             taps[tap] = blendTaps(ratios[tap], {});
-        fade = std::min(1.0f, fade + fadeStep);
+        transition.advance();
         return taps;
     }
 
@@ -62,34 +56,21 @@ public:
     }
 
 private:
-    void beginRead() noexcept
-    {
-        if (fade >= 1.0f)
-        {
-            currentTap = nextTap;
-            if (nextTap != targetTap)
-            {
-                nextTap = targetTap;
-                fade = 0;
-            }
-        }
-    }
-
     Stereo blendTaps(float ratio, Stereo offsetSamples) const noexcept
     {
         Stereo taps;
         for (std::size_t channel = 0; channel < lines.size(); ++channel)
         {
             const auto offset = offsetSamples[channel];
-            auto tap = lines[channel].readCubic(currentTap * ratio + offset);
-            if (fade < 1.0f)
-                tap = std::lerp(tap, lines[channel].readCubic(nextTap * ratio + offset), fade);
-            taps[channel] = tap;
+            taps[channel] = transition.read([&line = lines[channel], ratio, offset](float tap)
+            {
+                return line.readCubic(tap * ratio + offset);
+            });
         }
         return taps;
     }
 
     std::array<DelayLine, 2> lines;
-    float currentTap = 0, nextTap = 0, targetTap = 0, fade = 1, fadeStep = 0;
+    DelayTapCrossfade transition;
 };
 } // namespace cyfrin

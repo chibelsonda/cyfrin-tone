@@ -6,7 +6,23 @@ The stereo processor uses single-precision samples and limits imported data befo
 | --- | --- |
 | Hush | Stereo peak detector with an envelope, smooth threshold and release-controlled gain |
 | Relay | Stereo-linked VCA compressor with configurable threshold, ratio, attack, release and makeup |
+| Phosphor | Stereo-linked optical compressor with a soft knee, fast and slow recovery states, and parallel Mix |
+| Latch | Stereo-linked feedback compression with a variable FET-inspired shunt, 4 dB knee, and independent Attack and Release |
+| Longleaf | Stereo-linked upward gain for fading notes, with a soft noise-floor transition and a peak guard for new attacks |
 | Ember | Frequency-dependent asymmetric saturation with fixed 4× interpolation and decimation |
+| Lucent | Level-compensated asymmetric soft clipping in parallel with the input, followed by a treble shelf and output trim |
+| Briar | AC-coupled input with a pre-clipping bass shelf, envelope-dependent gain, and antialiased biased soft clipping |
+| Keystone | Sweepable state-variable mid band, antialiased soft clipping of the boosted band, and a parallel full-band signal |
+| Redcrest | Biased soft-clipping preamp followed by frequency shaping and a symmetric diode knee, both processed at 4× |
+| Rivet | Hard diode-style clamp with adjustable threshold asymmetry, antiderivative antialiasing, and 2× processing |
+| Gravemark | Variable two-pole crossover, limited bass branch, cascaded upper-band saturation at 4×, and post-clipping Contour and Presence |
+| Slagline | Variable input high-pass, cascaded clipping with a slew-limited output stage at 4×, and a sweepable midrange cut |
+| Quill | Two inverting transistor-inspired stages at 4× with AC coupling, a hard conduction cutoff, and signal-dependent bias recovery |
+| Patina | Smooth asymmetric clipping at 4× with a temperature-dependent operating point and gradual thermal recovery |
+| Halation | Symmetric fuzz mixed with a band-limited full-wave rectifier at 4×, followed by Tone and Level |
+| Filament | Loaded triode-inspired transfer at 4× with a variable operating point and signal-dependent supply sag |
+| Oxide | 4× magnetic saturation with independent remanence per channel, a 95 Hz head bump, and adjustable playback loss |
+| Daybreak | 4× asymmetric feedback clipping with adjustable onset, reduced bass gain, and post-drive treble shaping |
 | Vesper 50 | Two nonlinear stages with dynamic sag, voicing bands, independent presence and a master trim |
 | Harbor 40 | High-headroom preamp, scooped three-band voicing, soft power-stage breakup and supply sag |
 | Sterling 65 | High-headroom preamp, 530 Hz mid scoop, gain-dependent bright path and fast supply response |
@@ -29,6 +45,7 @@ The stereo processor uses single-precision samples and limits imported data befo
 | Windrow 2×10 | Modeled open-back guitar cabinet with two nearly aligned front arrivals and delayed rear radiation |
 | Kindling 1×8 | Modeled compact sealed guitar cabinet with one driver and a midrange baffle resonance |
 | Lark 1×10 | Modeled partially open-back guitar cabinet with one driver and attenuated rear radiation |
+| Crossbeam 4×10 | Modeled open-back guitar cabinet with four distance- and angle-weighted speaker paths |
 | Vector | Peaking biquad with smoothed normalized coefficients and a live response plot |
 | Airlock | Two- or four-pole stereo Butterworth high-pass with a live cutoff plot |
 | Dusk | Two- or four-pole stereo Butterworth low-pass with a live cutoff plot |
@@ -68,9 +85,49 @@ The stereo processor uses single-precision samples and limits imported data befo
 | Backwash | Diffused stereo reverb played backward in overlapping windows |
 | Stonefield | Stereo convolution with a modeled chamber IR and custom WAV import |
 
+Lucent applies first-order antiderivative antialiasing to the difference between its cubic clipping curve and the clean signal. With Treble and Level at zero, samples below the clipping threshold retain their original timing and gain. Blend controls the amount of DC-blocked clipping signal returned to the input path. [Antiderivative antialiasing method](https://www.dafx.de/paper-archive/details/vem_XXF5qBbfiWOH2RVVAA)
+
+Phosphor uses a stereo-linked peak detector and a 12 dB soft knee. A fast optical state follows the selected Attack and releases with a 65 ms time constant. A second state takes 340 ms to charge and releases with a 1.15 s time constant. Both states contribute to attenuation, so a brief note recovers quickly and a long note leaves more residual gain reduction. Actual optical attenuators can exhibit this duration-dependent recovery. [Universal Audio optical attenuator documentation](https://media.uaudio.com/assetlibrary/l/a/la-2a_manual.pdf#page=15)
+
+Latch senses the peak after attenuation with the previous sample’s gain setting. The original shunt model increases conductance slightly as drain voltage rises. The sidechain uses a 4 dB knee and a feedback gain derived from Ratio. Scaling the attack step by the loop gain keeps the response stable at high ratios and sub-millisecond attack times. The fast feedback topology draws on established FET designs. [Universal Audio FET gain-reduction circuit](https://media.uaudio.com/assetlibrary/2/-/2-1176_manual.pdf#page=31)
+
+Longleaf lifts a fading note toward −20 dBFS. A stereo-linked peak follower updates immediately on peaks and decays with a 32 ms time constant. Sustain sets the strength of the lift, capped at 22 dB. The Floor control tapers that lift over an 18 dB transition. Bloom controls how quickly lift rises, and it recedes with an 8 ms time constant. A peak-dependent bound removes boost immediately on strong new attacks. Below Floor and after its short release, the unit returns to unity before Level.
+
+Phosphor and Latch report gain reduction before Mix and Makeup. Longleaf reports upward gain before Level. Each installed slot publishes its own reading at the end of each audio block.
+
+Briar shapes the low end before clipping so Body can change how readily the lower strings break up. A per-channel envelope reduces drive while a strong note rings out, with 2.6 ms attack and 85 ms release constants. The biased soft limiter uses the analytic divided difference of its antiderivative. A DC blocker, variable low-pass Tone control, and independent Level follow the clipping stage. Briar adds no declared rack latency.
+
+Keystone adds a soft-clipped mid band to the original signal. Focus moves a fixed-Q state-variable band pass from 450 to 1,600 Hz, and Mids sets the small-signal boost up to 16 dB. Drive changes how early the boosted band compresses. First-order antiderivative antialiasing and a DC blocker operate on the added band. The full-band signal retains the rack's existing timing.
+
+Redcrest applies a variable input high-pass before its biased preamp and removes low frequencies between the preamp and diode stage. The diode knee rounds into a bounded plateau as Drive rises. Tone adjusts the low-pass after both stages. The clipping path uses 4× linear interpolation and causal four-pole Butterworth decimation. Output coupling removes DC at the host rate, and the rack retains its existing declared latency.
+
+Rivet uses a single hard clamp with an AC-coupled input. Drive sets the level into the clamp. Asymmetry lowers the negative clipping threshold and adds even harmonics. The clamp is integrated over two intervals per sample before a four-pole Butterworth low-pass handles Filter and decimation. Output coupling removes DC from the asymmetric setting. Rivet retains the existing declared rack latency.
+
+Gravemark moves the crossover from 125 to 510 Hz as Tight rises and reduces the separately limited bass branch. Drive feeds the upper branch into asymmetric exponential limiting, interstage shaping, and a second saturation stage. Gravemark and Redcrest share 4× linear interpolation and causal four-pole Butterworth decimation. Contour boosts or cuts around 820 Hz after clipping. Presence adjusts the upper frequencies around 2.9 kHz. Gravemark retains the existing declared rack latency.
+
+Slagline puts a 65–420 Hz high-pass ahead of the gain stages. A high-frequency emphasis feeds the soft-clipping preamp, then an AC-coupled stage clips at fixed amplitude limits with a finite slew rate. Both stages run at 4×. Mid Frequency moves the centre of the post-clipping cut from 300 to 1,800 Hz, Scoop sets its depth from 0 to 18 dB, and Edge controls the final low-pass. Slagline retains the existing declared rack latency.
+
+Quill uses an inverting first stage and an AC-coupled second stage with a hard conduction cutoff and bounded collector current. Forward excursions charge the bias state with a 2.1 ms attack and 32 ms recovery constant. Bias moves the resting operating point and sets how much that charge pushes the stage toward cutoff. Both stages run at 4×, and Tone and output coupling follow decimation. Quill retains the existing declared rack latency.
+
+Patina uses an AC-coupled input and a biased arctangent transfer. The small-signal region passes fading notes, while stronger input drives the rounded shoulders. Temperature shifts the modeled operating point with an exponential leakage approximation, and signal power adds a slow bias change with a 520 ms time constant. The 9 °C scale for leakage comes from published transistor measurements. [McPhun's comparison of germanium and silicon transistors](https://wrap.warwick.ac.uk/id/eprint/73862/1/WRAP_Thesis_McPhun_1974.pdf#page=32)
+
+The stage processes at 4×. Subtracting its idle output lets the bias move smoothly during silence. Tone and output coupling follow decimation. Patina retains the existing declared rack latency.
+
+Halation splits the AC-coupled signal into symmetric fuzz and a filtered full-wave rectifier. The rounded fold produces a dominant second harmonic on a single note and sum and difference products on chords. DC removal before the octave branch's final saturation keeps the rectifier centred. Octave crossfades the two paths before decimation. Tone and Level act after the blend, and Halation retains the existing declared rack latency.
+
+Filament uses a normalized three-halves-power triode response and solves the loaded current with four fixed Newton iterations per oversampled step. Bias sets the operating point and changes the balance of even and odd harmonics. Classic triode models use this power law for plate current. [Vacuum tube model equations](https://www.normankoren.com/Audio/Tubemodspice_article.html)
+
+The supply follows excess current with a 9 ms attack and 140 ms recovery. Sag sets how far the available swing falls during a heavily driven note. Filament runs this stage at 4× and applies Tone, output coupling, and Level after decimation with the existing declared rack latency.
+
+Oxide uses a simplified tape-inspired model. After a small record pre-emphasis, a soft saturation curve sets the target magnetization. Each channel retains a bounded remanence value until the target moves beyond a fixed band. A small contribution from that stored value lets an earlier signal change how the next quiet note saturates. The nonlinear stage runs at 4× and adds no declared rack latency. Tape hysteresis, playback bass resonance, and high-frequency loss informed the design. [Real-time Physical Modelling for Analog Tape Machines](https://www.dafx.de/paper-archive/details/Z5Ow_E5YHVxvndTAyeEuzA)
+
+After decimation, Bump sets the gain of a bell at 95 Hz. Wear lowers the playback low-pass from 11.8 kHz to 2.3 kHz. Output coupling removes the DC component of the remanence before Level.
+
+Daybreak gives the lows less gain around a fixed 215 Hz transition so the lower strings stay clearer as Drive rises. The feedback stage stays linear below its positive and negative conduction thresholds. Above each threshold it solves a quadratic current approximation, which rounds off louder peaks while keeping the slope continuous at onset. Headroom moves both thresholds together and leaves quiet-note gain steady. The clipping stage runs at 4×. A treble shelf and Level follow decimation, with no additional declared rack latency.
+
 The factory cabinet IR models a voiced speaker with filtered direct response and synthetic reflections. The FIR export is supplied for comparisons. Import accepts mono or stereo WAV and averages stereo channels for a common cabinet response. Windowed-sinc resampling and a gain bound precede convolution preparation.
 
-The rack reports 280 samples, which covers two 128-sample cabinets and four 6-sample amplifier and Ember stages. Parallel branches align to the longer path and pad the join to preserve that total. Tidelight has a 14 ms center delay with up to 8 ms of sweep in its wet path. Its blend leaves the dry timing and reported latency unchanged. Routing changes fade through the aligned dry path.
+Standard and Extended IR report 280 samples, covering two 128-sample cabinets and four 6-sample amplifier and Ember stages. Low Latency uses 64-sample cabinet partitions and reports 152 samples. Standard and Low Latency process up to 8,192 taps per cabinet mic. Extended IR raises the limit to 32,768 taps at the cost of more work for long responses. Parallel branches align to the longer path and pad the join to preserve the active mode's total. Tidelight has a 14 ms center delay with up to 8 ms of sweep in its wet path. Its blend preserves the dry timing and reported latency. Routing changes fade through the aligned dry path.
 
 The delay pedals, Stillroom, Silverline, Twangline, Glasshouse, Highvault, Nightbloom, Prismveil, Backwash, and Stonefield support spillover. Pedal bypass fades the input send to zero and the dry path up to unity over the existing smoothed transition. The wet return stays at its Mix level as the tail decays. Removing the pedal clears filter history and invalidates stored samples at the silent point of the routing crossfade. The cleared histories read as silence as the buffers fill again. Other effects use the rack's regular bypass fade.
 
@@ -80,7 +137,7 @@ At full Depth, Lumenfall's gain spans zero to unity. Its Shape control blends co
 
 Splitbeam uses a prewarped, topology-preserving low-pass filter. Subtracting its low-band output from the input produces the complementary high band. The two gain envelopes move in opposite phases, with a smoothed crossover adjustable from 180 Hz to 1.8 kHz.
 
-Parallax outputs the modulated taps at full wet. At full Depth it sweeps between 1.5 and 6.5 ms, and a faster sweep produces a larger pitch deviation. The moving tap time is part of the effect. The rack still reports 280 samples.
+Parallax outputs the modulated taps at full wet. At full Depth it sweeps between 1.5 and 6.5 ms, and a faster sweep produces a larger pitch deviation. The moving tap time is part of the effect. The rack reports the latency of the active cabinet convolution mode.
 
 Turntide splits the signal at 800 Hz for the horn and drum. The drum rotates at 78% of the horn speed and ramps more slowly. Separate stereo taps model changes in the distance to the virtual microphones. As a rotor approaches a microphone, the tap gets shorter and the gain increases. At 0% Depth the two bands recombine through a common 2 ms tap.
 
@@ -178,8 +235,36 @@ Windrow 2×10 builds a 34 ms impulse from two drivers spaced 28 cm vertically. I
 
 Kindling 1×8 builds a 24 ms impulse from one direct arrival and two short reflections. A second-order 155 Hz sealed-box response limits bass, and a baffle resonance around 1.08 kHz reinforces the mids. The cone and air filters reduce high-frequency energy.
 
-Lark 1×10 builds a 28 ms impulse from one direct arrival, two short front reflections, and two delayed paths from the partially covered rear. The rear paths are low-passed at 1.7 kHz and combine with opposite polarity. With an 87 Hz coupling filter, Lark retains more of the low E fundamental relative to the midrange than Kindling and more energy around 1 kHz relative to 700 Hz than Bramble. Factory models and imported mono WAV IRs use the same 128-sample convolver and latency-aligned cabinet crossfade.
+Lark 1×10 builds a 28 ms impulse from one direct arrival, two short front reflections, and two delayed paths from the partially covered rear. The rear paths are low-passed at 1.7 kHz and combine with opposite polarity. With an 87 Hz coupling filter, Lark retains more of the low E fundamental relative to the midrange than Kindling and more energy around 1 kHz relative to 700 Hz than Bramble.
+
+Crossbeam 4×10 builds a 38 ms impulse from a two-by-two speaker array on 29 cm centers. The factory microphone sits 41 cm from the baffle, 5.5 cm left and 3.5 cm above center. The four arrivals are weighted by distance and off-axis angle and combine with short front reflections and opposite-polarity rear radiation. The resulting response retains the low E fundamental more strongly relative to the mids than Windrow and rolls off the upper range as the front arrivals interfere.
+
+The two close Coil D1 placements use a modeled cardioid dynamic microphone 8.5 cm from Crossbeam’s baffle and point at the center of the upper-left speaker. The angled mic sits 4 cm inward from the speaker axis. The on-axis mic sits directly on that axis, perpendicular to the baffle. The model recalculates each driver’s arrival time and cardioid pickup and attenuates reflected paths by their extra travel distance. The close on-axis position picks up slightly more of the nearest speaker, changing the blend of arrivals around 1.4 and 2.4 kHz. Each position aligns the nearest direct arrival to sample zero. The worker prepares the new impulse for the same 128-sample convolver and latency-aligned crossfade used by the factory models and imported WAVs.
+
+At 25 cm, the on-axis Coil D1 picks up more of the three neighboring drivers relative to the nearest one. Their shorter relative arrival delays change the cancellation around 1 kHz. The 25 cm edge position keeps the perpendicular aim and moves 10 cm outward from the upper-left speaker center. This changes the speaker angles and arrival times again, shifting the upper mids. Both responses share the same speaker and cabinet filters as the close placements.
+
+Weft R1 sits 18 cm from the baffle and 4.5 cm inward from the upper-left speaker's axis, aimed at that speaker. Its figure-eight pattern uses the signed cosine of the arrival angle. An image-source path for each speaker models reflection off a fixed boundary 55 cm behind the ribbon, reaching its rear lobe with reversed polarity about 3.2 ms after the nearest direct arrival. A 4.5 kHz one-pole filter approximates the ribbon's high-frequency damping. The rendering uses the same cabinet alignment and convolution as Coil D1.
+
+Folio C1 sits 18 cm from the baffle and 5.1 cm inward from the upper-right speaker's axis. It aims at that speaker with a cardioid pattern. Two weighted arrivals approximate the travel-time spread across a 22 mm diaphragm for each incident angle. A damped headbasket resonance centered at 6.3 kHz for standard audio rates adds presence. The model bounds the resonance below Nyquist at lower rates. The nearest direct arrival stays aligned with the other cabinet responses.
+
+Room 41 is a fixed omnidirectional mic 1.10 m from Crossbeam's baffle, 10 cm left of center and 21 cm above the driver midpoint. The 58 ms impulse combines four direct arrivals with reflections from the six surfaces of a 4.2 × 4.8 × 2.65 m room. The image-source paths include single reflections and two reflections on perpendicular surfaces. Distance, speaker direction and boundary losses set each arrival's level. The open back reverses the polarity of paths starting behind the baffle. The closest direct arrival is aligned to sample zero, preserving the relative timing of the reflections and the cabinet's existing latency.
+
+All eight factory cabinets share the close- and room-mic renderers. Each cabinet supplies its speaker count, spacing, cone size, baffle arrivals, enclosure damping, and rear radiation. The model uses relative arrival delays, pickup angle, and an approximation of the path spread across the cone. The room model uses image sources and suppresses rear speaker radiation from sealed boxes. Each cabinet retains its original factory response. The angled and centered positions are discrete acoustic models. The editor snaps to one of them on drag release.
+
+Every factory cabinet can convolve a second mic in parallel in the same slot. Both mic impulses begin on the same partition boundary and their histories continue at either blend endpoint. The linear blend uses a 15 ms smoothing time constant and precedes the shared low- and high-cut filters. Changing mic selection prepares both responses on the asset worker and crossfades them inside the cabinet. Both mic paths share the active cabinet partition length.
+
+The polarity switch multiplies the second mic path by a signed gain before the blend. A 5 ms smoothing time constant moves that gain between +1 and −1 during playback. The first mic keeps its blend weight, and the convolver histories keep running through the transition.
+
+Mic Delay applies a relative offset to the convolved mic paths before polarity and blending. Positive values delay the second path, and negative values delay the first. Zero passes both convolver outputs directly. Each path retains its history while the pair is loaded. The sub-sample tap uses linear interpolation below one sample and cubic interpolation for longer delays. Live offset changes crossfade between taps over 10 ms. Both microphones share the transition, which applies the latest queued target after the active transition finishes. The offset preserves the latency reported for the selected convolution mode.
+
+Each cabinet slot applies its output level after convolution, mic blending, and the cut filters. Both stereo channels share a gain smoothed with a 10 ms time constant. The cabinet bypass uses the latency-aligned dry signal at its original level.
+
+Cabinet pan follows the slot's output gain. In stereo, it interpolates from the centered stereo pair to the average of its two channels on the selected side. Hard pan sends the full average to that side. The pan parameter uses a 10 ms smoothing time constant. Mono outputs use the centered path, and the existing dry bypass and split compensation apply at every pan setting.
 
 The NAM adapter loads supported mono LSTM configurations at the capture sample rate. It sends each audio channel through an independent recurrent state. Capture input and output are external gain trims. A small build-time adaptation keeps recurrent Eigen calculations in preallocated storage. Models and IRs are prepared and freed outside processing.
+
+The rack identifies upstream cabinet-inclusive NAM captures from explicit file metadata. An enabled capture affects downstream cabinets on its signal path. An amplifier before the split feeds both branches. After the join, both incoming paths must have a combined capture to bypass a common cabinet. The engine keeps the bypass signal latency-aligned and smooths the change with an 8 ms time constant. A cabinet can opt out of automatic bypass independently of its normal enable switch.
+
+NAM calibration reads optional numeric `input_level_dbu` and `output_level_dbu` metadata. The input correction is the playback source reference minus the capture input reference. The output correction is the capture output reference minus the target output reference. These offsets add to the existing capture trims and use their gain smoothers. The switches and reference levels are independent per amp slot, and each voice uses its own metadata during model crossfades. [Reference NAM gain calculations](https://github.com/sdatkinson/NeuralAmpModelerPlugin/blob/main/NeuralAmpModeler/NeuralAmpModeler.cpp)
 
 The tone generator is a local deterministic keyword mapper with bounded values. It builds on the four factory presets.

@@ -68,7 +68,7 @@ public:
     bool undo();
     bool redo();
 
-    static std::string encodeRack(const RackOrder& order);
+    static std::string encodeRack(const RackOrder& order, std::size_t encodedSlots = slotCount);
     static std::optional<RackOrder> decodeRack(std::string_view text, std::size_t encodedSlots = slotCount) noexcept;
     static std::optional<RackOrder> decodeLegacyRack(std::string_view text, std::size_t encodedSlots) noexcept;
     static std::string encodeMembership(SlotMask mask);

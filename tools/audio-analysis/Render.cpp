@@ -115,12 +115,15 @@ int main(int argc, char** argv)
                 for (const auto& entry : choices)
                     std::cout << entry.id << "  " << entry.name << "  (" << entry.category << ")\n";
         }
-        else if (command == "--cabinet-ir" && (argc == 3 || argc == 4))
+        else if (command == "--cabinet-ir" && argc >= 3 && argc <= 5)
         {
-            const auto model = cyfrin::cabinetModelForId(argc == 4 ? argv[3] : "foundry-4x12");
+            const auto model = cyfrin::cabinetModelForId(argc >= 4 ? argv[3] : "foundry-4x12");
             if (!model)
                 throw std::runtime_error("Unknown cabinet model");
-            cyfrin::writeWave(argv[2], { 48000, cyfrin::cabinetImpulse(48000, *model), {} });
+            const auto microphone = cyfrin::cabinetMicrophoneForId(argc == 5 ? argv[4] : "factory");
+            if (!microphone || !cyfrin::supportsCabinetMicrophone(*model, *microphone))
+                throw std::runtime_error("Microphone is unavailable for the selected cabinet");
+            cyfrin::writeWave(argv[2], { 48000, cyfrin::cabinetImpulse(48000, *model, *microphone), {} });
         }
         else if (command == "--render" && (argc == 5 || argc == 6))
         {
@@ -146,7 +149,7 @@ int main(int argc, char** argv)
         else
         {
             std::cerr << "cyfrin-render --presets | --render INPUT.wav OUTPUT.wav PRESET [CAB.wav]\n"
-                      << "              --analyze FILE.wav | --bench PRESET [BLOCK_SIZE] | --cabinet-ir OUTPUT.wav [MODEL]\n";
+                      << "              --analyze FILE.wav | --bench PRESET [BLOCK_SIZE] | --cabinet-ir OUTPUT.wav [MODEL [MIC]]\n";
             return EXIT_FAILURE;
         }
         return EXIT_SUCCESS;

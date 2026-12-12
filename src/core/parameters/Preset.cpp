@@ -1,4 +1,5 @@
 #include "core/parameters/Preset.h"
+#include "features/neural-modeling/NamFile.h"
 
 #include "features/amplifiers/AmpModel.h"
 
@@ -336,7 +337,107 @@ const std::array<Parameter, parameterCount> parameters {{
     { "amp_notch_frequency", "Notch Frequency", "Hz", 75, 800, 220, 1 },
     { "amp_notch", "Notch", "", 0, 1, 0, 1 },
     { "amp_drive_blend", "Drive Blend", "%", 0, 100, 0, 0.1f },
-    { "amp_deep", "Deep", "", 0, 1, 0, 1 }
+    { "amp_deep", "Deep", "", 0, 1, 0, 1 },
+    { "cab_mic_blend", "Mic Blend", "%", 0, 100, 50, 0.1f },
+    { "cab_mic_invert", "Invert Second Mic", "", 0, 1, 0, 1, true },
+    { "cab_mic_delay", "Mic Delay", "ms", -5, 5, 0, 0.001f },
+    { "cab_level", "Level", "dB", -24, 12, 0, 0.1f },
+    { "cab_pan", "Pan", "", -100, 100, 0, 1 },
+    { "nam_calibrate_input", "Calibrate input", "", 0, 1, 0, 1, true },
+    { "nam_input_reference", "Input reference", "dBu", NamCalibration::minimumDbu, NamCalibration::maximumDbu, 0, 0.1f },
+    { "nam_calibrate_output", "Calibrate output", "", 0, 1, 0, 1, true },
+    { "nam_output_reference", "Output reference", "dBu", NamCalibration::minimumDbu, NamCalibration::maximumDbu, 0, 0.1f },
+    { "transparent_on", "Enabled", "", 0, 1, 0, 1, true },
+    { "transparent_gain", "Drive", "dB", 0, 18, 9, 0.1f },
+    { "transparent_tone", "Treble", "dB", -6, 6, 0, 0.1f },
+    { "transparent_blend", "Blend", "%", 0, 100, 80, 1 },
+    { "transparent_level", "Level", "dB", -18, 12, 0, 0.1f },
+    { "blues_on", "Enabled", "", 0, 1, 0, 1, true },
+    { "blues_gain", "Drive", "%", 0, 100, 38, 1 },
+    { "blues_body", "Body", "%", 0, 100, 56, 1 },
+    { "blues_tone", "Tone", "%", 0, 100, 46, 1 },
+    { "blues_level", "Level", "dB", -18, 12, -4, 0.1f },
+    { "mid_boost_on", "Enabled", "", 0, 1, 0, 1, true },
+    { "mid_boost_drive", "Drive", "%", 0, 100, 36, 1 },
+    { "mid_boost_focus", "Focus", "Hz", 450, 1600, 800, 1 },
+    { "mid_boost_mids", "Mids", "dB", 0, 16, 8, 0.1f },
+    { "mid_boost_level", "Level", "dB", -18, 12, -3, 0.1f },
+    { "british_on", "Enabled", "", 0, 1, 0, 1, true },
+    { "british_drive", "Drive", "%", 0, 100, 55, 1 },
+    { "british_tight", "Tight", "%", 0, 100, 46, 1 },
+    { "british_tone", "Tone", "%", 0, 100, 49, 1 },
+    { "british_level", "Level", "dB", -18, 12, -13, 0.1f },
+    { "hard_clip_on", "Enabled", "", 0, 1, 0, 1, true },
+    { "hard_clip_drive", "Drive", "%", 0, 100, 47, 1 },
+    { "hard_clip_filter", "Filter", "%", 0, 100, 36, 1 },
+    { "hard_clip_asymmetry", "Asymmetry", "%", 0, 100, 0, 1 },
+    { "hard_clip_level", "Level", "dB", -18, 12, -12, 0.1f },
+    { "modern_on", "Enabled", "", 0, 1, 0, 1, true },
+    { "modern_drive", "Drive", "%", 0, 100, 62, 1 },
+    { "modern_tight", "Tight", "%", 0, 100, 58, 1 },
+    { "modern_contour", "Contour", "dB", -10, 6, -4, 0.1f },
+    { "modern_presence", "Presence", "dB", -6, 6, 1, 0.1f },
+    { "modern_level", "Level", "dB", -18, 12, -14, 0.1f },
+    { "metal_on", "Enabled", "", 0, 1, 0, 1, true },
+    { "metal_drive", "Drive", "%", 0, 100, 60, 1 },
+    { "metal_tight", "Tight", "%", 0, 100, 52, 1 },
+    { "metal_scoop_frequency", "Mid Frequency", "Hz", 300, 1800, 760, 1 },
+    { "metal_scoop", "Scoop", "dB", 0, 18, 10, 0.1f },
+    { "metal_edge", "Edge", "%", 0, 100, 55, 1 },
+    { "metal_level", "Level", "dB", -18, 12, -12, 0.1f },
+    { "silicon_fuzz_on", "Enabled", "", 0, 1, 0, 1, true },
+    { "silicon_fuzz_drive", "Fuzz", "%", 0, 100, 57, 1 },
+    { "silicon_fuzz_bias", "Bias", "%", 0, 100, 72, 1 },
+    { "silicon_fuzz_tone", "Tone", "%", 0, 100, 46, 1 },
+    { "silicon_fuzz_level", "Level", "dB", -18, 12, -13, 0.1f },
+    { "germanium_fuzz_on", "Enabled", "", 0, 1, 0, 1, true },
+    { "germanium_fuzz_drive", "Fuzz", "%", 0, 100, 58, 1 },
+    { "germanium_fuzz_temperature", "Temperature", "°C", 10, 45, 24, 1 },
+    { "germanium_fuzz_tone", "Tone", "%", 0, 100, 42, 1 },
+    { "germanium_fuzz_level", "Level", "dB", -18, 12, -12, 0.1f },
+    { "octave_fuzz_on", "Enabled", "", 0, 1, 0, 1, true },
+    { "octave_fuzz_drive", "Fuzz", "%", 0, 100, 57, 1 },
+    { "octave_fuzz_mix", "Octave", "%", 0, 100, 60, 1 },
+    { "octave_fuzz_tone", "Tone", "%", 0, 100, 49, 1 },
+    { "octave_fuzz_level", "Level", "dB", -18, 12, -12, 0.1f },
+    { "tube_saturation_on", "Enabled", "", 0, 1, 0, 1, true },
+    { "tube_saturation_drive", "Drive", "%", 0, 100, 40, 1 },
+    { "tube_saturation_bias", "Bias", "%", 0, 100, 52, 1 },
+    { "tube_saturation_sag", "Sag", "%", 0, 100, 36, 1 },
+    { "tube_saturation_tone", "Tone", "%", 0, 100, 50, 1 },
+    { "tube_saturation_level", "Level", "dB", -18, 12, -6, 0.1f },
+    { "tape_saturation_on", "Enabled", "", 0, 1, 0, 1, true },
+    { "tape_saturation_drive", "Drive", "%", 0, 100, 40, 1 },
+    { "tape_saturation_bump", "Bump", "dB", 0, 8, 2.5f, 0.1f },
+    { "tape_saturation_wear", "Wear", "%", 0, 100, 25, 1 },
+    { "tape_saturation_level", "Level", "dB", -18, 12, -8, 0.1f },
+    { "clean_crunch_on", "Enabled", "", 0, 1, 0, 1, true },
+    { "clean_crunch_drive", "Drive", "%", 0, 100, 36, 1 },
+    { "clean_crunch_headroom", "Headroom", "%", 0, 100, 38, 1 },
+    { "clean_crunch_tone", "Tone", "%", 0, 100, 50, 1 },
+    { "clean_crunch_level", "Level", "dB", -18, 12, -7, 0.1f },
+    { "opto_on", "Enabled", "", 0, 1, 0, 1, true },
+    { "opto_threshold", "Threshold", "dB", -48, 0, -22, 0.1f },
+    { "opto_attack", "Attack", "ms", 3, 40, 10, 0.1f },
+    { "opto_mix", "Mix", "%", 0, 100, 85, 1 },
+    { "opto_makeup", "Makeup", "dB", 0, 18, 3.5f, 0.1f },
+    { "fet_on", "Enabled", "", 0, 1, 0, 1, true },
+    { "fet_threshold", "Threshold", "dB", -48, 0, -20, 0.1f },
+    { "fet_ratio", "Ratio", ":1", 1, 20, 4, 0.1f },
+    { "fet_attack", "Attack", "ms", 0.05f, 3, 0.35f, 0.01f },
+    { "fet_release", "Release", "ms", 35, 750, 95, 1 },
+    { "fet_mix", "Mix", "%", 0, 100, 80, 1 },
+    { "fet_makeup", "Makeup", "dB", 0, 18, 3, 0.1f },
+    { "sustainer_on", "Enabled", "", 0, 1, 0, 1, true },
+    { "sustainer_sustain", "Sustain", "%", 0, 100, 55, 1 },
+    { "sustainer_bloom", "Bloom", "ms", 20, 420, 95, 1 },
+    { "sustainer_floor", "Floor", "dB", -84, -32, -66, 0.1f },
+    { "sustainer_level", "Level", "dB", -12, 9, 0, 0.1f },
+    { "suppress_on", "Enabled", "", 0, 1, 0, 1, true },
+    { "suppress_hiss", "Hiss", "dB", 0, 24, 12, 0.1f },
+    { "suppress_hum", "Hum", "", 0, 2, 0, 1 },
+    { "suppress_floor", "Floor", "dB", -88, -28, -58, 0.1f },
+    { "suppress_cutoff", "Cutoff", "Hz", 2500, 7000, 4200, 1 }
 }};
 
 const std::array<Param, effectCount> effectSwitches { Param::gateOn, Param::compOn, Param::driveOn, Param::ampOn,
@@ -345,7 +446,10 @@ const std::array<Param, effectCount> effectSwitches { Param::gateOn, Param::comp
     Param::bbdOn, Param::tapeOn, Param::pingPongOn, Param::reverseOn, Param::multiTapOn, Param::duckingOn, Param::modDelayOn,
     Param::shimmerOn, Param::roomOn, Param::plateOn, Param::springOn, Param::chamberOn, Param::cathedralOn, Param::ambientOn,
     Param::shimmerReverbOn, Param::reverseReverbOn, Param::convolutionReverbOn, Param::graphicEqOn, Param::tenBandEqOn,
-    Param::highPassOn, Param::lowPassOn, Param::wahOn, Param::autoWahOn, Param::envelopeFilterOn, Param::resonantFilterOn, Param::acousticSimulatorOn };
+    Param::highPassOn, Param::lowPassOn, Param::wahOn, Param::autoWahOn, Param::envelopeFilterOn, Param::resonantFilterOn,
+    Param::acousticSimulatorOn, Param::transparentOn, Param::bluesOn, Param::midBoostOn, Param::britishOn,
+    Param::hardClipOn, Param::modernOn, Param::metalOn, Param::siliconFuzzOn, Param::germaniumFuzzOn,
+    Param::octaveFuzzOn, Param::tubeSaturationOn, Param::tapeSaturationOn, Param::cleanCrunchOn, Param::optoOn, Param::fetOn, Param::sustainOn, Param::suppressOn };
 
 Values defaults() noexcept
 {
@@ -599,6 +703,9 @@ std::span<const Preset> studioPresets()
         harborSingle[index(Param::ampTreble)] = 1;
         harborSingle[index(Param::cabLowCut)] = 76;
         harborSingle[index(Param::cabHighCut)] = 7000;
+        auto juniperFourTen = juniper;
+        juniperFourTen[index(Param::cabLowCut)] = 68;
+        juniperFourTen[index(Param::cabHighCut)] = 6800;
         return std::array {
             Preset { "vesper-lead", "Vesper Lead", "Lead", lead },
             Preset { "vesper-clean", "Vesper Clean", "Clean", clean },
@@ -622,7 +729,8 @@ std::span<const Preset> studioPresets()
             Preset { "rookwell-closed-back", "Rookwell Closed Back", "Closed-back crunch", rookwellClosed, CabinetModel::anvil },
             Preset { "sterling-twin-ten", "Sterling Twin Ten", "Open-back clean", sterlingTwin, CabinetModel::windrow },
             Preset { "fieldnote-practice", "Fieldnote Practice", "Small-cab breakup", fieldnotePractice, CabinetModel::kindling },
-            Preset { "harbor-single-ten", "Harbor Single Ten", "Compact clean", harborSingle, CabinetModel::lark }
+            Preset { "harbor-single-ten", "Harbor Single Ten", "Compact clean", harborSingle, CabinetModel::lark },
+            Preset { "juniper-four-ten", "Juniper Four Ten", "Open-back blues", juniperFourTen, CabinetModel::crossbeam }
         };
     }();
     return presets;

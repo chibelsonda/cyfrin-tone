@@ -11,9 +11,26 @@
 #include "features/effects/delay/ReverseDelay.h"
 #include "features/effects/delay/ShimmerDelay.h"
 #include "features/effects/delay/TapeEcho.h"
+#include "features/effects/drive/BluesOverdrive.h"
+#include "features/effects/drive/CleanCrunchDrive.h"
+#include "features/effects/drive/BritishDistortion.h"
 #include "features/effects/drive/EmberDistortion.h"
+#include "features/effects/drive/GermaniumFuzz.h"
+#include "features/effects/drive/HardClipDistortion.h"
+#include "features/effects/drive/MetalDistortion.h"
+#include "features/effects/drive/MidBoostOverdrive.h"
+#include "features/effects/drive/ModernDistortion.h"
+#include "features/effects/drive/OctaveFuzz.h"
+#include "features/effects/drive/SiliconFuzz.h"
+#include "features/effects/drive/TransparentOverdrive.h"
+#include "features/effects/drive/TapeSaturation.h"
+#include "features/effects/drive/TubeSaturation.h"
 #include "features/effects/dynamics/Compressor.h"
+#include "features/effects/dynamics/FetCompressor.h"
+#include "features/effects/dynamics/GuitarSustainer.h"
+#include "features/effects/dynamics/OpticalCompressor.h"
 #include "features/effects/dynamics/NoiseGate.h"
+#include "features/effects/dynamics/NoiseSuppressor.h"
 #include "features/effects/filters/AcousticSimulator.h"
 #include "features/effects/filters/AutoWah.h"
 #include "features/effects/filters/EnvelopeFilter.h"
@@ -65,20 +82,28 @@ struct MeterReading
 class Engine
 {
 public:
+    static constexpr std::size_t latencyFor(CabinetConvolution mode) noexcept
+    {
+        return bankCount * (2 * OversampledWaveshaper::latency + cabinetConvolutionInfo(mode).partitionSize);
+    }
     static constexpr std::size_t latency = bankCount * (2 * OversampledWaveshaper::latency + Convolver::partitionSize);
     static constexpr double tailSeconds = 90.0;
     Engine() = default;
 
     struct RigAssets
     {
-        std::array<std::unique_ptr<Cabinet>, bankCount> cabinets;
+        using Cabinets = std::array<std::unique_ptr<Cabinet>, bankCount>;
+        Cabinets cabinets;
         std::array<std::unique_ptr<NamModel>, bankCount> models;
         std::array<std::unique_ptr<ConvolutionReverb>, bankCount> reverbs;
     };
 
     void prepare(double rate, std::span<const float> impulse = {}, std::unique_ptr<NamModel> model = {},
                  CabinetModel cabinet = CabinetModel::foundry);
-    void prepareRig(double rate, RigAssets assets);
+    void prepareRig(double rate, RigAssets assets, CabinetConvolution mode = CabinetConvolution::standard);
+    // Requires exclusive access to the audio engine.
+    void replaceCabinets(RigAssets::Cabinets cabinets, CabinetConvolution mode,
+                         const std::array<Values, bankCount>& controls) noexcept;
     void process(float* left, float* right, std::size_t frames, const Values& values,
                  Order order = serialOrder, double bpm = 120.0, bool hostBypass = false) noexcept;
     void processRack(float* left, float* right, std::size_t frames, const Values& primary,
@@ -87,11 +112,17 @@ public:
     void processRack(float* left, float* right, std::size_t frames, const Values& primary,
                      const Values& duplicates, const RackPlayback& playback, double bpm, bool hostBypass) noexcept;
     MeterReading meters() const noexcept;
+    float dynamicsMeterDb(Slot slot) const noexcept;
     const std::atomic<float>& autoWahPosition(Slot slot) const noexcept { return autoWahPositions[bankOf(slot)]; }
     const std::atomic<float>& envelopeFilterCutoff(Slot slot) const noexcept { return envelopeFilterCutoffs[bankOf(slot)]; }
+    unsigned cabinetOverrides() const noexcept { return keptCabinets.load(std::memory_order_relaxed); }
+    void setCabinetOverrides(unsigned overrides) noexcept { keptCabinets.store(overrides, std::memory_order_relaxed); }
+    void keepCabinetWithCapture(Slot slot, bool keep) noexcept;
+    bool cabinetAutoBypassed(Slot slot) const noexcept;
 
     static std::unique_ptr<Cabinet> prepareCabinet(double rate, std::span<const float> impulse = {},
-                                                  CabinetModel model = CabinetModel::foundry);
+                                                  CabinetVoicing voicing = {},
+                                                  CabinetConvolution mode = CabinetConvolution::standard);
     static std::unique_ptr<ConvolutionReverb> prepareReverb(double rate, const Wave& impulse = {});
     void publishCabinet(std::unique_ptr<Cabinet> cabinet, Slot slot = Slot::cabinet) noexcept;
     void publishModel(std::unique_ptr<NamModel> model, Slot slot = Slot::amp) noexcept;
@@ -127,7 +158,7 @@ private:
     {
         void reset(std::unique_ptr<Resource> initial) noexcept;
         template<class Configure> bool begin(Configure configure) noexcept;
-        template<class Render> Stereo process(Render render) noexcept;
+        template<class Render> Stereo process(Render render, std::size_t latencySamples = Latency) noexcept;
 
         Alignment<Latency> dry;
         RealtimeSlot<Resource> resource;
@@ -135,11 +166,12 @@ private:
     };
 
     void applyRoute(const Route& route) noexcept;
+    void updateCabinetBypass(bool immediate = false) noexcept;
     void resetTail(Slot slot) noexcept;
-    Stereo processRange(Stereo signal, std::size_t begin, std::size_t end) noexcept;
-    Stereo processRoute(Stereo signal) noexcept;
+    Stereo processRange(Stereo signal, std::size_t begin, std::size_t end, bool stereoOutput) noexcept;
+    Stereo processRoute(Stereo signal, bool stereoOutput) noexcept;
     float transitionGain(const Route& requested) noexcept;
-    Stereo processEffect(Slot slot, Stereo input) noexcept;
+    Stereo processEffect(Slot slot, Stereo input, bool stereoOutput) noexcept;
     void setTargets(const std::array<Values, bankCount>& values, double bpm, bool hostBypass, bool immediate) noexcept;
     void renderRack(float* left, float* right, std::size_t frames, const Values& primary, const Values& duplicates,
                     const Route& requested, double bpm, bool hostBypass) noexcept;
@@ -147,12 +179,31 @@ private:
     Alignment<latency> dryAlignment;
     std::array<Alignment<latency>, 3> splitAlignment;
     std::array<std::size_t, 3> splitDelay {};
+    // Each incoming path records the amp slots upstream of the cabinet.
+    std::array<std::array<unsigned, 2>, bankCount> cabinetSources {};
     struct ProcessingBank
     {
         Alignment<OversampledWaveshaper::latency> driveAlignment;
         NoiseGate gate;
         Compressor compressor;
+        OpticalCompressor opticalCompressor;
+        FetCompressor fetCompressor;
+        GuitarSustainer guitarSustainer;
+        NoiseSuppressor noiseSuppressor;
         EmberDistortion drive;
+        TransparentOverdrive transparentOverdrive;
+        BluesOverdrive bluesOverdrive;
+        MidBoostOverdrive midBoostOverdrive;
+        BritishDistortion britishDistortion;
+        HardClipDistortion hardClipDistortion;
+        ModernDistortion modernDistortion;
+        MetalDistortion metalDistortion;
+        SiliconFuzz siliconFuzz;
+        GermaniumFuzz germaniumFuzz;
+        OctaveFuzz octaveFuzz;
+        TubeSaturation tubeSaturation;
+        TapeSaturation tapeSaturation;
+        CleanCrunchDrive cleanCrunch;
         Equalizer equalizer;
         GraphicEqualizer graphicEqualizer;
         HighPassFilter highPassFilter;
@@ -193,6 +244,7 @@ private:
         Hall hall;
         CircuitAmplifier amp;
         AssetVoice<Cabinet, Convolver::partitionSize> cabinet;
+        Smoother cabinetGuard;
         AssetVoice<NamModel, OversampledWaveshaper::latency> model;
     };
     std::array<ProcessingBank, bankCount> banks;
@@ -205,10 +257,14 @@ private:
     Route activeRoute;
     int orderFade = 0;
     std::size_t routeWarmup = 0;
+    std::size_t cabinetPartition = Convolver::partitionSize;
+    std::size_t rigLatency = latency;
     static constexpr int orderFadeLength = 128;
     double sampleRate = 48000;
     std::array<std::atomic<float>, 4> meterValues {};
     std::array<std::atomic<float>, bankCount> autoWahPositions {}, envelopeFilterCutoffs {};
+    std::array<std::atomic<float>, slotCount> dynamicsMeters {};
+    std::atomic<unsigned> keptCabinets { 0 }, autoBypassedCabinets { 0 };
     bool initial = true;
     bool prepared = false;
 };

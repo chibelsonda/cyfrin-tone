@@ -16,6 +16,70 @@ Drag or scroll a knob. Double-click a knob to reset it. Choose **Parameters** fo
 
 Use **Export preset** and **Import preset** at the top of the preset library to save or open a `.cyfrin` preset. A DAW also saves the rig in its session.
 
+### Phosphor optical compressor
+
+Find Phosphor under **Gear → Pedals → Dynamics**. Start with **Threshold** −22 dB, **Attack** 10 ms, **Mix** 85%, and **Makeup** +3.5 dB. Lower Threshold for more compression. A slower Attack lets more of the initial pick through, and lowering Mix blends more of the dry signal back in. The **GR** meter shows how much the compressed path is attenuated before Mix and Makeup.
+
+### Latch FET compressor
+
+Find Latch under **Gear → Pedals → Dynamics**. Start with **Threshold** −20 dB, **Ratio** 4:1, **Attack** 0.35 ms, **Release** 95 ms, **Mix** 80%, and **Makeup** +3 dB. Shorten Attack to tame pick spikes or lengthen it to let more of the attack through. Release sets how soon the gain recovers between notes. Use the **GR** meter to set the amount of compression and Makeup to match bypassed volume.
+
+### Longleaf guitar sustainer
+
+Find Longleaf under **Gear → Pedals → Dynamics**. Start with **Sustain** 55%, **Bloom** 95 ms, **Floor** −66 dB, and **Level** 0 dB. Turn up Sustain to lift the tail of a note. Shorten Bloom to bring that lift in sooner. Raise Floor if quiet pickup noise is being boosted, or lower Floor to follow notes as they fade more quietly. The **Boost** meter shows the lift before Level.
+
+### Lucent transparent overdrive
+
+Find Lucent under **Gear → Pedals → Distortion**. For a light breakup, place it before a clean amp and start at **Drive** 9 dB, **Treble** 0 dB, **Blend** 80%, and **Level** 0 dB. Raise Drive to make notes break up at a lower picking level. Lower Blend to let more of the clean attack through. Adjust Treble for the guitar and Level to match the bypassed volume.
+
+### Briar blues overdrive
+
+Find Briar under **Gear → Pedals → Distortion** and move it before a clean amp, such as Juniper 35. Start with **Drive** 38%, **Body** 56%, **Tone** 46%, and **Level** −4 dB. Raise Body for fuller low strings that break up sooner. Raise Tone for more edge after clipping. Pick lightly for a cleaner sound and dig in for more saturation. Use Level to match the bypassed volume.
+
+### Keystone mid-boost overdrive
+
+Find Keystone under **Gear → Pedals → Distortion**. Place it before the amp and start with **Drive** 36%, **Focus** 800 Hz, **Mids** +8 dB, and **Level** −3 dB. Lower Focus for more low-mid body or raise it for a brighter attack. Mids sets how much of the selected band is added, and Drive sets how soon that band breaks up. At 0 dB Mids, Level acts as a full-band trim.
+
+### Redcrest British distortion
+
+Find Redcrest under **Gear → Pedals → Distortion**. Place it before a clean or lightly driven amp and start with **Drive** 55%, **Tight** 46%, **Tone** 49%, and **Level** −13 dB. Raise Tight to keep palm-muted notes more defined. Lower Tone to soften the edge after clipping. Use Level to match the bypassed volume.
+
+### Rivet hard-clipping distortion
+
+Find Rivet under **Gear → Pedals → Distortion**. Place it before the amp and start with **Drive** 47%, **Filter** 36%, **Asymmetry** 0%, and **Level** −12 dB. Raise Drive for more clipping and Filter for a darker sound. Raise **ASYM** to clip one half of the waveform earlier and bring out even harmonics. Use Level to match the bypassed volume.
+
+### Gravemark modern high-gain distortion
+
+Find Gravemark under **Gear → Pedals → Distortion**. Place it before a clean or lightly driven amp and start with **Drive** 62%, **Tight** 58%, **Contour** −4 dB, **Presence** +1 dB, and **Level** −14 dB. Raise Tight to keep low strings more defined during palm mutes. Raise Contour to bring back the mids around 820 Hz. Adjust Presence for the edge of the pick attack and Level to match the bypassed volume.
+
+### Slagline metal distortion
+
+Find Slagline under **Gear → Pedals → Distortion**. Start before a clean amp at **Drive** 60%, **Tight** 52%, **Mid Frequency** 760 Hz, **Scoop** 10 dB, **Edge** 55%, and **Level** −12 dB. Raise Tight to trim bass before distortion. Use **MID FREQ** to sweep the scoop and lower Scoop if chords lose definition. Raise Edge for more treble after clipping. Use Level to match the bypassed volume.
+
+### Quill silicon fuzz
+
+Find Quill under **Gear → Pedals → Distortion**. Start before a clean amp at **Fuzz** 57%, **Bias** 72%, **Tone** 46%, and **Level** −13 dB. Raise Bias to keep fading notes audible or lower it for a gated, sputtering decay. Raise Fuzz for denser clipping or Tone for more treble. Use Level to match the bypassed volume.
+
+### Patina germanium-style fuzz
+
+Find Patina under **Gear → Pedals → Distortion**. Start before a clean amp at **Fuzz** 58%, **Temperature** 24 °C, **Tone** 42%, and **Level** −12 dB. Roll back the guitar volume to clean up the fuzz. Raise **TEMP** for more asymmetric clipping and a stronger second harmonic. Use Tone to brighten the sound and Level to match bypassed volume.
+
+### Halation octave fuzz
+
+Find Halation under **Gear → Pedals → Distortion**. Start before the amp at **Fuzz** 57%, **Octave** 60%, **Tone** 49%, and **Level** −12 dB. At 0%, Octave gives you the base fuzz. As you turn it up, the upper octave becomes stronger and the original pitch recedes. Play single-note lines for a clear octave or chords for the rougher sum and difference tones. Adjust Tone for brightness and Level to match the bypassed volume.
+
+### Filament tube saturation
+
+Find Filament under **Gear → Pedals → Distortion**. Start before a clean amp at **Drive** 40%, **Bias** 52%, **Sag** 36%, **Tone** 50%, and **Level** −6 dB. Raise Drive for more breakup and lower Bias for stronger asymmetric clipping. Raise Sag for more compression on sustained notes. Adjust Tone for brightness and Level to match bypassed volume.
+
+### Oxide tape saturation
+
+Find Oxide under **Gear → Pedals → Distortion**. Start with **Drive** 40%, **Bump** +2.5 dB, **Wear** 25%, and **Level** −8 dB. Raise Drive to compress harder attacks. Bump adds weight around 95 Hz, while Wear rolls off high frequencies. Place Oxide before a clean amp for breakup or after the cabinet to round off the recorded tone.
+
+### Daybreak clean-to-crunch drive
+
+Find Daybreak under **Gear → Pedals → Distortion**. Start before a clean amp with **Drive** 36%, **Headroom** 38%, **Tone** 50%, and **Level** −7 dB. Increase Headroom to keep more of your attack clean at the same Drive setting, or lower it to get breakup from lighter picking. Turn Tone above center for more treble and use Level to match bypassed volume.
+
 ## Choose an amplifier
 
 Open **Gear → Amps** to choose an amplifier. The catalog changes the selected amp slot and opens its controls. If the rig has no amp, choosing a model adds one. Select an amp tile first to change its model in a dual-amp rig. Each amp slot retains its own model and controls.
@@ -42,6 +106,24 @@ Load **Harbor Clean**, **Sterling Clean**, or **Fieldnote Breakup** to start wit
 
 Choosing a model in Gear switches that slot to its circuit amp. Use **Capture** to load a NAM file into the slot. A loaded capture uses its own input and output trims. In a DAW, **Amp Model** selects the first circuit amp and **Amplifier 2 Amp Model** selects its copy.
 
+When a NAM capture is tagged as including a cabinet, the amp shows **Cab included** and a downstream cabinet on that path shows **NAM bypass**. Each branch of a split is handled independently. A cabinet after the branches rejoin only bypasses when both paths contain a cabinet-inclusive capture. Captures without a recognized cabinet tag follow the cabinet’s ordinary enable setting. [NAM file metadata](https://neural-amp-modeler.readthedocs.io/en/latest/model-file.html)
+
+To deliberately use a separate IR after a cabinet-inclusive capture, open the Cabinet panel’s **IR** menu and turn on **Keep cabinet active with NAM**. The setting saves independently for each cabinet slot. The cabinet’s regular enable switch still controls whether it processes audio.
+
+### Browse the NAM library
+
+Select the amp slot you want to use, then open **Capture → Browse NAM library**. Choose **Add captures…** to add one or more compatible `.nam` files. Cyfrin keeps local copies for the standalone app and plug-ins. Adding the same file again keeps its existing library entry and favorite.
+
+Search by capture name, filename, author, or gear. Use the category menu to narrow the results by capture type. Select a capture and choose **Add favorite** to find it under **Favorites**. Favorites persist across sessions.
+
+Choose **Load capture**, or double-click a row, to load the selected file into the amp named at the top of the library. The library shows the sample rate each model requires and displays your current audio rate when they differ. A capture with a different sample rate can stay in the library until your audio device or DAW uses the matching rate.
+
+### Calibrate a NAM capture
+
+Open **Calibration** beside the **Capture input** and **Capture output** trims. The panel shows the full-scale analog levels recorded in the capture’s metadata. Enter the dBu reference that corresponds to 0 dBFS for the signal feeding the capture or for the output scale you want. Enable **Calibrate input** or **Calibrate output** to apply that correction. The panel shows the correction in dB. [NAM calibration metadata](https://neural-amp-modeler.readthedocs.io/en/stable/tutorials/calibration.html)
+
+The manual input and output trims still apply. Each calibration is off by default and saves independently for both amp slots. A capture can provide one or both reference levels. A missing level leaves that side on its manual trim.
+
 ## Choose a cabinet
 
 Open **Gear → Cabs** or use **IR** in the Cabinet panel to choose a modeled cabinet.
@@ -55,10 +137,46 @@ Open **Gear → Cabs** or use **IR** in the Cabinet panel to choose a modeled ca
 | Windrow 2×10 | Open-back guitar cabinet with two stacked speakers, lighter bass, and clear upper mids |
 | Kindling 1×8 | Compact closed-back practice cabinet with focused mids and a softer top end |
 | Lark 1×10 | Compact partially open-back guitar cabinet with a broad midrange for clean tones |
+| Crossbeam 4×10 | Open-back guitar cabinet with four speakers, full low mids, and a smooth top end |
 
-**Harbor Single Ten** pairs Harbor 40 with Lark for compact clean tones. **Fieldnote Practice** pairs Fieldnote 25 with Kindling for small-cab breakup. **Sterling Twin Ten** pairs Sterling 65 with Windrow for bright clean tones. **Rookwell Closed Back** pairs Rookwell 45 with Anvil for crunch tones. **Fieldnote Open Back** pairs Fieldnote 25 with Bramble for clean and edge-of-breakup tones. **Trestle 8×10** pairs Trestle 300 with Bedrock. **Trestle Direct** bypasses the cabinet.
+**Juniper Four Ten** pairs Juniper 35 with Crossbeam for blues and roots tones. **Harbor Single Ten** pairs Harbor 40 with Lark for compact clean tones. **Fieldnote Practice** pairs Fieldnote 25 with Kindling for small-cab breakup. **Sterling Twin Ten** pairs Sterling 65 with Windrow for bright clean tones. **Rookwell Closed Back** pairs Rookwell 45 with Anvil for crunch tones. **Fieldnote Open Back** pairs Fieldnote 25 with Bramble for clean and edge-of-breakup tones. **Trestle 8×10** pairs Trestle 300 with Bedrock. **Trestle Direct** bypasses the cabinet.
 
 Select a cabinet tile in the signal chain before choosing its model or importing an IR. Each cabinet slot keeps its own model or WAV file, cut filters, and bypass state. The **IR** menu imports a custom WAV and switches back to a factory model. Rig presets and DAW projects recall factory choices and custom file paths. Keep custom source files available when reopening a rig.
+
+Use **Level** above the cut filters to adjust the selected cabinet's output from −24 dB to +12 dB. Double-click the knob to return to 0 dB. In a split rig, select each cabinet tile to balance the branches independently. Factory models and imported WAVs both support Level. Your DAW lists the controls as **Cabinet Level** and **Cabinet 2 Level**.
+
+Use **Pan** in the Cabinet header to place the selected cabinet in the stereo image. The range is **L 100** through **Center** to **R 100**. You can drag the knob, type a position, or double-click to center it. Mono output uses the centered signal. Your DAW lists the two controls as **Cabinet Pan** and **Cabinet 2 Pan**.
+
+### Choose cabinet convolution
+
+Open **IR → Convolution mode** in the Cabinet panel. The setting applies to both cabinet slots and saves with the rig.
+
+| Mode | Cabinet response length | Reported rig latency |
+| --- | ---: | ---: |
+| Standard | Up to 8,192 samples | 280 samples |
+| Low Latency | Up to 8,192 samples | 152 samples |
+| Extended IR | Up to 32,768 samples | 280 samples |
+
+Choose **Low Latency** for a shorter monitoring delay. Choose **Extended IR** to retain a longer imported response or more of a factory room microphone response at high sample rates. Longer responses use more CPU. Imported WAVs can contain up to 32,768 frames, both in the file and after resampling to the current audio rate. Standard and Low Latency use the first 8,192 resampled frames. The footer shows the active rig latency. Switching into or out of Low Latency resets cabinet and alignment buffers and can briefly interrupt playback. For recording, select the mode before the take.
+
+### Choose a cabinet microphone
+
+Select any factory cabinet in Gear. Open **Factory mic** in the Cabinet header and choose a microphone. Drag the mic capsule sideways and release to hear the nearest modeled position. You can also choose the exact position from the microphone menu. Choose **Factory mic** to restore the cabinet’s original response. Imported WAVs use the response in the file.
+
+| Microphone | Drag between |
+| --- | --- |
+| Coil D1 | Angled and on-axis at 8.5 cm, or on-axis and cone edge at 25 cm. Use **Distance** to switch. |
+| Weft R1 ribbon | Angled and on-axis at 18 cm. Its figure-eight response includes a reflection arriving behind the mic. |
+| Folio C1 condenser | Angled and on-axis at 18 cm. The cardioid condenser has a brighter upper range. |
+| Room 41 omni | Off-center and centered room positions, 1.10 m from the baffle. Both include modeled room reflections. |
+
+To blend two microphones, choose the first mic and click **Add second mic**. **Mic Blend** sets the balance from 0% for the first mic to 100% for the second. Choose **Mic 1** or **Mic 2** to position one when the capsules overlap. Each cabinet slot recalls its own mic positions and blend. Choose **Off** in the second mic menu to return to one mic. Both cut filters shape the combined sound.
+
+Click **Ø** next to the second mic selector to invert that mic's polarity. The button lights up when polarity is inverted. With both mics mixed in, the switch changes where their signals reinforce or cancel.
+
+Use **Mic Delay** to shift the timing between the two mics by up to 5 ms. Positive values delay **Mic 2**, negative values delay **Mic 1**, and zero aligns their first arrivals. Type a value below the knob for finer adjustment. Double-click the knob to return to zero.
+
+Each cabinet slot saves its mic choices, blend, polarity, and delay. You can automate **Mic Blend**, **Invert Second Mic**, and **Mic Delay** independently for both cabinet slots in a DAW. Loading a factory preset uses its factory voicing.
 
 ## Edit the signal chain
 
@@ -271,7 +389,7 @@ Use **Blend** to mix the branches. **0% B** plays branch A, **50% B** blends the
 
 ### Put a complete rig on each branch
 
-Split at **Vesper 50**, then use **Duplicate** on the amp and cabinet tiles. Use **Move to** on each tile to put an amp followed by a cabinet in each branch. Select a tile in the chain or **Gear** to edit that instance. The cabinet panel displays the selected cabinet's name and filters.
+Split at **Vesper 50**, then use **Duplicate** on the amp and cabinet tiles. Use **Move to** on each tile to put an amp followed by a cabinet in each branch. Select a tile in the chain or **Gear** to edit that instance. For a stereo pair, set the cabinet in branch A to **L 100** and the cabinet in branch B to **R 100**. Leave **Blend** at **50% B** for equal branch weights, then adjust each cabinet's **Level** to balance the two sounds.
 
 Open **Capture** on an amp to load a supported mono LSTM `.nam` capture at the current audio sample rate or switch back to the circuit model. When a capture is active, use **Capture input** and **Capture output** to adjust its levels. Full rig presets and DAW projects remember each capture's file path.
 

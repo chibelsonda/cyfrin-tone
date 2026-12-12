@@ -34,15 +34,22 @@ def main():
                 "rookwell_amp", "northwick_amp", "loxley_amp", "juniper_amp", "orison_amp", "strata_amp", "marlow_amp",
                 "alder_preamp", "trestle_amp",
                 "knob_brass", "amp_toggle_on", "amp_toggle_off", "cabinet", "bedrock_cabinet", "bramble_cabinet",
-                "anvil_cabinet", "windrow_cabinet", "kindling_cabinet", "lark_cabinet", "gate", "compressor",
+                "anvil_cabinet", "windrow_cabinet", "kindling_cabinet", "lark_cabinet", "crossbeam_cabinet",
+                "gate", "compressor", "coil_d1_crossbeam", "coil_d1_on_axis_crossbeam", "coil_d1_25cm_crossbeam",
+                "coil_d1_25cm_edge_crossbeam", "weft_r1_crossbeam", "folio_c1_crossbeam", "room_41_crossbeam",
                 "drive", "equalizer", "delay", "reverb",
                 "chorus", "flanger", "phaser", "tremolo", "harmonic_tremolo", "vibrato", "rotary", "vibe",
                 "auto_pan", "bucket_brigade", "tape_echo", "ping_pong", "reverse_delay", "multi_tap", "ducking_delay",
                 "modulated_delay", "shimmer_delay", "room_reverb", "plate_reverb", "spring_reverb", "chamber_reverb",
                 "cathedral_reverb", "ambient_reverb", "shimmer_reverb", "reverse_reverb", "convolution_reverb",
-                "graphic_eq", "ten_band_eq", "high_pass", "low_pass", "wah", "auto_wah", "envelope_filter", "resonant_filter", "acoustic_simulator", "knob", "microphone"}
+                "graphic_eq", "ten_band_eq", "high_pass", "low_pass", "wah", "auto_wah", "envelope_filter", "resonant_filter",
+                "acoustic_simulator", "transparent_overdrive", "blues_overdrive", "mid_boost_overdrive", "british_distortion",
+                "hard_clip_distortion", "modern_distortion", "metal_distortion", "silicon_fuzz", "germanium_fuzz",
+                "octave_fuzz", "tube_saturation", "tape_saturation", "clean_crunch", "optical_compressor", "fet_compressor", "guitar_sustainer", "noise_suppressor", "knob", "microphone"}
     included = {entry["id"] for entry in manifest["hardware"]}
     assert included == expected and len(manifest["hardware"]) == len(expected)
+    asset_sizes = {entry["id"]: (entry["width"], entry["height"]) for entry in manifest["hardware"]}
+    coil_positions = {}
     amp_voicing_switches = {
         "sterling_amp": "amp_bright",
         "ironwake_amp": "amp_tight",
@@ -61,6 +68,12 @@ def main():
     for item in manifest["hardware"]:
         size = (item["width"], item["height"])
         check_png(item["image"], size)
+        if "overlayFor" in item:
+            assert size == asset_sizes[item["overlayFor"]], item
+            check_anchor(item["capsule"])
+        if item["id"].startswith("coil_d1_"):
+            assert item["overlayFor"] == "crossbeam_cabinet", item
+            coil_positions[item["id"]] = item["capsule"]
         if item["category"] in ("amplifier", "pedal"):
             check_png(f'{item["id"]}_thumb.png')
         if "panel" not in item:
@@ -105,6 +118,12 @@ def main():
             assert item["switch"]["parameter"] in parameter_ids
             check_anchor(item["switch"])
         check_anchor(item["indicator"])
+    on_axis = coil_positions["coil_d1_on_axis_crossbeam"]
+    angled = coil_positions["coil_d1_crossbeam"]
+    centre = coil_positions["coil_d1_25cm_crossbeam"]
+    edge = coil_positions["coil_d1_25cm_edge_crossbeam"]
+    assert edge["x"] < centre["x"] == on_axis["x"] < angled["x"]
+    assert edge["y"] == centre["y"] == on_axis["y"] == angled["y"]
     print(f"{len(included)} hardware entries, {rotary} rotary controls, {faders} faders, {treadles} treadle, and {toggles} toggles verified")
 
 

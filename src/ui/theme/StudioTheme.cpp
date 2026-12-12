@@ -58,6 +58,17 @@ juce::Image hardwareImage(const char* id)
     return {};
 }
 
+const juce::var& hardwareManifest()
+{
+    static const auto manifest = []
+    {
+        int bytes = 0;
+        const auto* data = BinaryData::getNamedResource("manifest_json", bytes);
+        return data != nullptr ? juce::JSON::parse(String::fromUTF8(data, bytes)) : juce::var{};
+    }();
+    return manifest;
+}
+
 void drawPanel(Graphics& graphics, Rectangle<int> bounds)
 {
     const auto surface = bounds.toFloat();

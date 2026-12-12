@@ -26,6 +26,7 @@ void drawOutline(Graphics& graphics, Rectangle<float> bounds, float radius, Colo
 void drawChrome(Graphics& graphics, Rectangle<int> bounds, bool dividerAtTop);
 void drawHardwareBackdrop(Graphics& graphics, Rectangle<float> bounds);
 juce::Image hardwareImage(const char* id);
+const juce::var& hardwareManifest();
 
 class StudioLook final : public juce::LookAndFeel_V4
 {

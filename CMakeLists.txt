@@ -61,7 +61,24 @@ add_library(cyfrin_core STATIC
     src/features/effects/delay/ModulatedDelay.cpp
     src/features/effects/delay/ShimmerDelay.cpp
     src/features/effects/drive/EmberDistortion.cpp
+    src/features/effects/drive/TransparentOverdrive.cpp
+    src/features/effects/drive/BluesOverdrive.cpp
+    src/features/effects/drive/MidBoostOverdrive.cpp
+    src/features/effects/drive/BritishDistortion.cpp
+    src/features/effects/drive/HardClipDistortion.cpp
+    src/features/effects/drive/ModernDistortion.cpp
+    src/features/effects/drive/MetalDistortion.cpp
+    src/features/effects/drive/SiliconFuzz.cpp
+    src/features/effects/drive/GermaniumFuzz.cpp
+    src/features/effects/drive/OctaveFuzz.cpp
+    src/features/effects/drive/TubeSaturation.cpp
+    src/features/effects/drive/TapeSaturation.cpp
+    src/features/effects/drive/CleanCrunchDrive.cpp
     src/features/effects/dynamics/Compressor.cpp
+    src/features/effects/dynamics/OpticalCompressor.cpp
+    src/features/effects/dynamics/FetCompressor.cpp
+    src/features/effects/dynamics/GuitarSustainer.cpp
+    src/features/effects/dynamics/NoiseSuppressor.cpp
     src/features/effects/dynamics/NoiseGate.cpp
     src/features/effects/filters/Equalizer.cpp
     src/features/effects/filters/GraphicEqualizer.cpp
@@ -95,6 +112,7 @@ add_library(cyfrin_core STATIC
     src/features/effects/reverb/ReverseReverb.cpp
     src/features/effects/reverb/ConvolutionReverb.cpp
     src/core/audio/Engine.cpp
+    src/features/neural-modeling/NamFile.cpp
     src/features/neural-modeling/NamModel.cpp
     src/core/parameters/Preset.cpp
     src/core/graph/SignalRouting.cpp
@@ -203,9 +221,35 @@ if(CYFRIN_BUILD_DESKTOP)
         assets/hardware/windrow_cabinet.png
         assets/hardware/kindling_cabinet.png
         assets/hardware/lark_cabinet.png
+        assets/hardware/crossbeam_cabinet.png
+        assets/hardware/coil_d1_crossbeam.png
+        assets/hardware/coil_d1_on_axis_crossbeam.png
+        assets/hardware/coil_d1_25cm_crossbeam.png
+        assets/hardware/coil_d1_25cm_edge_crossbeam.png
+        assets/hardware/weft_r1_crossbeam.png
+        assets/hardware/folio_c1_crossbeam.png
+        assets/hardware/room_41_crossbeam.png
         assets/hardware/gate.png assets/hardware/gate_panel.png assets/hardware/gate_thumb.png
         assets/hardware/compressor.png assets/hardware/compressor_panel.png assets/hardware/compressor_thumb.png
         assets/hardware/drive.png assets/hardware/drive_panel.png assets/hardware/drive_thumb.png
+        assets/hardware/transparent_overdrive.png assets/hardware/transparent_overdrive_panel.png
+        assets/hardware/transparent_overdrive_thumb.png
+        assets/hardware/blues_overdrive.png assets/hardware/blues_overdrive_panel.png assets/hardware/blues_overdrive_thumb.png
+        assets/hardware/mid_boost_overdrive.png assets/hardware/mid_boost_overdrive_panel.png assets/hardware/mid_boost_overdrive_thumb.png
+        assets/hardware/british_distortion.png assets/hardware/british_distortion_panel.png assets/hardware/british_distortion_thumb.png
+        assets/hardware/hard_clip_distortion.png assets/hardware/hard_clip_distortion_panel.png assets/hardware/hard_clip_distortion_thumb.png
+        assets/hardware/modern_distortion.png assets/hardware/modern_distortion_panel.png assets/hardware/modern_distortion_thumb.png
+        assets/hardware/metal_distortion.png assets/hardware/metal_distortion_panel.png assets/hardware/metal_distortion_thumb.png
+        assets/hardware/silicon_fuzz.png assets/hardware/silicon_fuzz_panel.png assets/hardware/silicon_fuzz_thumb.png
+        assets/hardware/germanium_fuzz.png assets/hardware/germanium_fuzz_panel.png assets/hardware/germanium_fuzz_thumb.png
+        assets/hardware/octave_fuzz.png assets/hardware/octave_fuzz_panel.png assets/hardware/octave_fuzz_thumb.png
+        assets/hardware/tube_saturation.png assets/hardware/tube_saturation_panel.png assets/hardware/tube_saturation_thumb.png
+        assets/hardware/tape_saturation.png assets/hardware/tape_saturation_panel.png assets/hardware/tape_saturation_thumb.png
+        assets/hardware/clean_crunch.png assets/hardware/clean_crunch_panel.png assets/hardware/clean_crunch_thumb.png
+        assets/hardware/optical_compressor.png assets/hardware/optical_compressor_panel.png assets/hardware/optical_compressor_thumb.png
+        assets/hardware/fet_compressor.png assets/hardware/fet_compressor_panel.png assets/hardware/fet_compressor_thumb.png
+        assets/hardware/guitar_sustainer.png assets/hardware/guitar_sustainer_panel.png assets/hardware/guitar_sustainer_thumb.png
+        assets/hardware/noise_suppressor.png assets/hardware/noise_suppressor_panel.png assets/hardware/noise_suppressor_thumb.png
         assets/hardware/equalizer.png assets/hardware/equalizer_panel.png assets/hardware/equalizer_thumb.png
         assets/hardware/delay.png assets/hardware/delay_panel.png assets/hardware/delay_thumb.png
         assets/hardware/reverb.png assets/hardware/reverb_panel.png assets/hardware/reverb_thumb.png
@@ -248,7 +292,9 @@ if(CYFRIN_BUILD_DESKTOP)
     set_target_properties(CyfrinHardware PROPERTIES POSITION_INDEPENDENT_CODE ON)
     target_sources(CyfrinTone PRIVATE
         apps/plugin/Processor.cpp
+        src/features/neural-modeling/NamLibrary.cpp
         src/ui/screens/Editor.cpp
+        src/ui/components/NamLibraryView.cpp
         src/ui/hardware/CabinetPanel.cpp
         src/ui/components/GearBrowser.cpp
         src/ui/components/EqResponse.cpp
@@ -272,7 +318,7 @@ if(CYFRIN_BUILD_DESKTOP)
         endif()
     endif()
     target_link_libraries(CyfrinTone PRIVATE
-        cyfrin_core CyfrinHardware juce::juce_audio_utils juce::juce_dsp
+        cyfrin_core CyfrinHardware juce::juce_audio_utils juce::juce_dsp juce::juce_cryptography
         PUBLIC juce::juce_recommended_config_flags)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_sources(CyfrinTone_Standalone PRIVATE apps/standalone/Standalone.cpp)

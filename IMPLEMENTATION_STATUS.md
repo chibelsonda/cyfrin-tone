@@ -2,14 +2,14 @@
 
 ## Current studio
 
-The editor places the selected device, cabinet and signal chain between the preset library and Gear browser. The full-width footer shows input and output levels. Fifteen studio presets pair circuit amps with the Foundry cabinet. Alder Direct and Trestle Direct bypass the cabinet for full-range output. Trestle 8×10 pairs Trestle with Bedrock, Fieldnote Open Back pairs Fieldnote with Bramble, Rookwell Closed Back pairs Rookwell with Anvil, and Sterling Twin Ten pairs Sterling with Windrow. Fieldnote Practice pairs Fieldnote with Kindling, and Harbor Single Ten pairs Harbor with Lark. Ember is available in the focused rig. Hardware knobs, numeric controls and cabinet filters use the same parameter state for standalone and plug-in builds.
+The editor places the selected device, cabinet and signal chain between the preset library and Gear browser. The full-width footer shows input and output levels. Fifteen studio presets pair circuit amps with the Foundry cabinet. Alder Direct and Trestle Direct bypass the cabinet for full-range output. Trestle 8×10 pairs Trestle with Bedrock, Fieldnote Open Back pairs Fieldnote with Bramble, Rookwell Closed Back pairs Rookwell with Anvil, and Sterling Twin Ten pairs Sterling with Windrow. Fieldnote Practice pairs Fieldnote with Kindling, Harbor Single Ten pairs Harbor with Lark, and Juniper Four Ten pairs Juniper with Crossbeam. Ember is available in the focused rig. Hardware knobs, numeric controls and cabinet filters use the same parameter state for standalone and plug-in builds.
 
 | Area | State | Evidence or remaining gate |
 | --- | --- | --- |
 | Linux standalone, VST3 and LV2 | Built | GCC 13.3/JUCE 8.0.12 on Ubuntu 24.04 x64 |
-| Studio hardware controls | Tested | All 41 pedals use straight-on Blender renders with cables in the main hardware view and cable-free thumbnails in Gear. The assets and projected control coordinates passed validation. |
-| Serial chain editing | Tested | 43 built-in modules support insertion, removal, replacement, reordering and routing undo and redo. The Gear browser and the insert and replace menus group modules by type. |
-| Duplicate pedal instances | Tested | Each of the 41 pedals has one independent copy. REAPER saved and reopened Ember 2 with its own Gain automation. Version 1 and 2 test sessions migrated with their original routing and parameter values. |
+| Studio hardware controls | Tested | All 57 pedals use straight-on Blender renders with cables in the main hardware view and cable-free thumbnails in Gear. The assets and projected control coordinates passed validation. |
+| Serial chain editing | Tested | 59 built-in modules support insertion, removal, replacement, reordering and routing undo and redo. The Gear browser and the insert and replace menus group modules by type. |
+| Duplicate pedal instances | Tested | Each of the 57 pedals has one independent copy. REAPER saved and reopened Ember 2 with its own Gain automation. Version 1 and 2 test sessions migrated with their original routing and parameter values. |
 | Parallel chain editing | Tested | Two stereo branches with dry paths, an automatable blend and a fixed 280-sample latency. Impulse tests cover unequal branch latencies, independent echoes and live routing edits. |
 | Vintage clean amplifier | Tested | Harbor 40 has an oversampled circuit and a Headroom control for power-stage breakup. Its clean preset uses the Foundry cabinet. |
 | Black-panel clean amplifier | Tested | Sterling 65 has an oversampled clean circuit, a fixed mid scoop, a Bright selector and a factory preset. Each amp slot supports independent model selection. |
@@ -27,7 +27,18 @@ The editor places the selected device, cabinet and signal chain between the pres
 | Bass amplifier | Tested | Trestle 300 offers parallel Drive Blend and a switchable 47 Hz Deep boost. Bass probes verify low-B and low-E retention. |
 | Amp playing response | DSP tested | All fifteen amps passed dynamics, chord, pitch, sustain, and stereo checks at 44.1, 48, and 96 kHz. Recorded DI renders are available for human listening. |
 | Amp hardware switches | Tested | Each Power toggle controls the bypass state of its amp slot. Sterling, Ironwake, Crownline, Rookwell, Northwick, Loxley, Juniper, Orison, Strata, Marlow, Alder, and Trestle also have physical voicing switches. |
-| Cabinet browser | Tested | Gear and the IR menu select Foundry 4×12, Bedrock 8×10, Bramble 1×12, Anvil 2×12, Windrow 2×10, Kindling 1×8, or Lark 1×10. Each cabinet slot recalls a built-in model or a custom WAV independently. |
+| Cabinet browser | Tested | Gear and the IR menu select Foundry 4×12, Bedrock 8×10, Bramble 1×12, Anvil 2×12, Windrow 2×10, Kindling 1×8, Lark 1×10, or Crossbeam 4×10. Each cabinet slot recalls a built-in model or a custom WAV independently. |
+| Cabinet microphone | Tested | Every factory cabinet has its original factory response, four modeled Coil D1 placements, and two placements each for Weft R1, Folio C1, and Room 41. Each cabinet slot recalls its mic pair independently. |
+| Cabinet mic positioning | Tested | Drag any selected mic sideways and release to crossfade to the nearest modeled position. Coil D1 also has a Distance menu. Imported WAVs use their embedded response. |
+| Dual microphone blending | Tested | Each factory cabinet slot can blend two modeled microphones with a smoothed, automatable control. The placements and balance recall independently per slot. |
+| Cabinet mic polarity | Tested | Each factory cabinet slot can invert its second mic with a smoothed toggle. Polarity recalls and automates independently per slot. |
+| Cabinet mic delay alignment | Tested | Each factory cabinet mic pair has an automatable ±5 ms relative offset with sub-sample taps and a short crossfade. The first arrivals coincide at zero. |
+| Cabinet output levels | Tested | Both cabinet slots have independent, smoothed output levels for factory models and imported WAVs. The controls recall with the rig and automate independently. |
+| Stereo cabinet routing | Tested | Both cabinet slots have independent, automatable stereo pan. Panning opposite ways in parallel places the cabinets on separate outputs. Mono uses the centered cabinet path. |
+| Cabinet convolution modes | Tested | A rig-wide setting selects Standard, Low Latency, or Extended IR. Dry bypass and parallel branches match the selected host-reported latency. |
+| Combined NAM cabinet handling | Tested | Enabled captures with explicit cabinet metadata bypass downstream cabinet processing on their path. Each cabinet slot can override the automatic behavior. |
+| Local NAM library | Tested | Standalone and plug-ins browse local copies of compatible captures with metadata search, categories, persistent favorites, and sample-rate status. Either amp slot can load a capture from the library. |
+| NAM capture calibration | Tested | Both amp slots support independent input and output reference levels, opt-in correction from capture metadata, and manual trims. The settings save with the rig and can be automated. |
 | Dual amps and cabinets | Tested | Both branches can contain an independent amp and cabinet. Tests verify separate IRs, cabinet replacement, the second amp's NAM capture and its output trim, and sample-aligned blending. |
 | Stereo chorus | Tested | Tidelight exposes Rate, Depth, Width and Mix. Tests cover its fixed tap, stereo phase, smoothed automation and independent instances from 22.05 to 192 kHz. |
 | Stereo flanger | Tested | Slipstream exposes Rate, Depth, signed Feedback, Width and Mix. Tests cover comb filtering, channel isolation and bounded feedback during live changes. |
@@ -65,8 +76,24 @@ The editor places the selected device, cabinet and signal chain between the pres
 | Envelope filter | Tested | Kestrel offers low-pass, band-pass, and high-pass modes with adjustable resonance and a bidirectional sweep. Standalone and audio tests verify the live cutoff, and REAPER recalls both copies independently. |
 | Resonant filter | Tested | Aperture offers four filter modes, adjustable resonance, and dry/wet mix. Tests verify the filter response, notch depth, and independent mode automation. |
 | Acoustic simulator | Tested | Larkspur gives recorded electric-guitar DI two modeled body voicings with adjustable Body, Air, and Mix. Measured response matches the plot, and each instance supports independent automation. |
+| Transparent overdrive | Tested | Lucent preserves quiet transients at neutral settings and compresses louder notes with adjustable Drive, Treble, Blend, and Level. Each instance has independent controls. |
+| Blues overdrive | Tested | Briar follows picking strength with envelope-dependent drive and asymmetric soft clipping. Body, Tone, and Level act at separate points in the signal path. |
+| Mid-boost overdrive | Tested | Keystone sweeps the boosted mids from 450 to 1,600 Hz. Drive saturates the added mid band, and the two instances retain independent Focus and Level settings. |
+| British distortion | Tested | Redcrest combines a biased preamp and a harder diode stage. Tight cuts low frequencies before clipping, and Tone filters the resulting treble. |
+| Classic hard-clipping distortion | Tested | Rivet has a linear region below the clipping threshold, adjustable asymmetry, and a post-clipping low-pass. Both instances retain independent settings. |
+| Modern high-gain distortion | Tested | Gravemark limits the bass separately from upper-band saturation. Tight, Contour, and Presence adjust the measured low-end intermodulation, midrange, and treble response. |
+| Metal distortion | Tested | Slagline filters bass before clipping and sweeps a midrange cut from 300 to 1,800 Hz at depths up to 18 dB. Two instances retain independent controls and automation. |
+| Silicon fuzz | Tested | Quill models signal-dependent bias recovery and an adjustable conduction cutoff. Its Bias control changes the note decay from sustained fuzz to gated breakup. |
+| Germanium-style fuzz | Tested | Patina passes quieter notes through a smooth transfer and changes the harmonic balance with modeled temperature. Sustained playing shifts the bias gradually. |
+| Octave fuzz | Tested | Halation blends a symmetric fuzz voice with a full-wave upper-octave path. Tests measure the octave on single notes and the rectifier products from two notes. |
+| Tube saturation | Tested | Filament uses a loaded triode curve and a recovering supply. Bench tests measure the Bias harmonics, compression from Sag, and recovery after a loud note. |
+| Tape saturation | Tested | Oxide adds magnetic saturation with per-channel memory. Bench tests measure compression, head bump, playback loss, and the effect of prior polarity on a quiet note. |
+| Clean-to-crunch drive | Tested | Daybreak keeps soft notes clean and rounds off harder attacks. Headroom changes the clipping onset while preserving clean gain. |
+| Optical compressor | Tested | Phosphor uses stereo-linked optical gain reduction with fast and slow recovery, parallel Mix, and independent live metering for both slots. |
+| FET-style compressor | Tested | Latch uses a stereo-linked feedback detector and a nonlinear shunt gain stage. Attack, Release, Ratio, and both rack meters are covered by tests. |
+| Guitar sustainer | Tested | Longleaf lifts the tail of a note with adjustable onset and noise floor. Tests verify decay extension, unity on hard picks, and independent boost meters. |
 | Tail spillover | Tested | The nine delays, Stillroom, Silverline, Twangline, Glasshouse, Highvault, Nightbloom, Prismveil, Backwash, and Stonefield retain their tails on pedal bypass and clear their history when removed. A standalone JACK loopback captured both behaviors with Crosswind. |
-| Individual effect presets | Tested | All 43 module types round-trip their settings, including circuit model selection for the amp. The Linux standalone copied and pasted Ember controls, rejected their use on Vesper 50, and saved and loaded `.cyfrinfx` files while preserving Ember bypass. |
+| Individual effect presets | Tested | All 59 module types round-trip their settings, including circuit model selection for the amp. The Linux standalone copied and pasted Ember controls, rejected their use on Vesper 50, and saved and loaded `.cyfrinfx` files while preserving Ember bypass. |
 | Shared real-time engine | Tested | 44.1/48/88.2/96 kHz, changing block sizes, latency-aligned bypass, finite stereo output and meters |
 | Standalone virtual I/O | Tested | At 48 kHz, five minutes of playback with amp and pedal Gain sweeps across 128- and 256-frame buffers produced zero JACK xruns. A separate 60-second idle baseline at 128 frames recorded a single 128-frame gap. See [performance](PERFORMANCE.md). |
 | VST3 | Validated | Tracktion pluginval strictness level 5 passed on Linux. |
@@ -77,4 +104,4 @@ The editor places the selected device, cabinet and signal chain between the pres
 
 The DSP library provides the custom cabinet IR loader and bounded mono LSTM NAM loader. The offline CLI can render the full legacy reference rig.
 
-Pending work includes expanded effects, additional routing options, measured cabinet and microphone data, recording, practice, live scenes, capture training, calibration, tone analysis and full release validation.
+Pending work includes expanded effects, additional routing options, measured cabinet and microphone data, recording, practice, live scenes, capture training, NAM sample-rate conversion, tone analysis and full release validation.

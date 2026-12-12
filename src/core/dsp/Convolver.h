@@ -44,6 +44,7 @@ private:
 };
 
 using Convolver = PartitionedConvolver<128>;
+extern template class PartitionedConvolver<64>;
 extern template class PartitionedConvolver<128>;
 extern template class PartitionedConvolver<1024>;
 

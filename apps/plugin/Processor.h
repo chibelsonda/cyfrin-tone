@@ -7,6 +7,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -43,6 +44,7 @@ public:
     Values values() const noexcept;
     void setValues(const Values& settings);
     MeterReading meters() const noexcept { return engine.meters(); }
+    float dynamicsMeterDb(Slot slot) const noexcept { return engine.dynamicsMeterDb(slot); }
     const std::atomic<float>& autoWahPosition(Slot slot) const noexcept { return engine.autoWahPosition(slot); }
     const std::atomic<float>& envelopeFilterCutoff(Slot slot) const noexcept { return engine.envelopeFilterCutoff(slot); }
     SignalRouting::State routingState() const { return routing.state(); }
@@ -68,14 +70,31 @@ public:
     void setLocalTempo(double bpm) noexcept;
     double displayTempo() const noexcept;
     float displaySampleRate() const noexcept { return displayedRate.load(std::memory_order_relaxed); }
+    int displayLatency() const noexcept { return displayedLatency.load(std::memory_order_relaxed); }
+    struct CabinetModeStatus
+    {
+        CabinetConvolution selected, active;
+        juce::String error;
+    };
+    CabinetModeStatus cabinetModeStatus() const;
+    void selectCabinetConvolution(CabinetConvolution mode);
+    bool keepsCabinetWithCapture(Slot slot) const noexcept;
+    void setKeepCabinetWithCapture(Slot slot, bool keep);
+    bool cabinetAutoBypassed(Slot slot) const noexcept { return engine.cabinetAutoBypassed(slot); }
     struct AssetStatus
     {
         juce::String message;
         bool custom = false;
         CabinetModel cabinet = CabinetModel::foundry;
+        CabinetMicrophone microphone = CabinetMicrophone::factory;
+        std::optional<CabinetMicrophone> blendMicrophone;
+        bool loading = false;
+        NamCalibration calibration;
     };
     void requestAsset(Slot slot, juce::File chosen);
-    void selectCabinetModel(Slot slot, CabinetModel model);
+    void selectCabinetModel(Slot slot, CabinetModel model, bool resetMicrophone = false);
+    void selectCabinetMicrophone(Slot slot, CabinetMicrophone microphone);
+    void selectCabinetBlendMicrophone(Slot slot, std::optional<CabinetMicrophone> microphone);
     AssetStatus assetStatus(Slot slot) const;
     juce::String presetName() const;
     void setPresetName(juce::String name);
@@ -92,15 +111,20 @@ private:
     {
         juce::File file;
         juce::String message;
-        CabinetModel cabinet = CabinetModel::foundry;
+        CabinetVoicing cabinet;
+        NamCalibration calibration;
         unsigned request = 0;
         bool active = false;
         bool loading = false;
     };
     AssetState& assetFor(Slot slot) noexcept;
     const AssetState& assetFor(Slot slot) const noexcept;
-    void loadAsset(Slot slot, juce::File file, bool restoring, CabinetModel cabinet = CabinetModel::foundry);
-    void updateAsset(Slot slot, const juce::File& source, unsigned request, bool restoring, CabinetModel cabinet);
+    void loadAsset(Slot slot, juce::File file, bool restoring, CabinetVoicing cabinet = {});
+    void loadAssetLocked(Slot slot, juce::File file, bool restoring, CabinetVoicing cabinet);
+    void updateAsset(Slot slot, const juce::File& source, unsigned request, bool restoring, CabinetVoicing cabinet);
+    void selectCabinetConvolutionLocked(CabinetConvolution mode);
+    void updateCabinetConvolution(CabinetConvolution mode);
+    void reportLatency(CabinetConvolution mode);
     void handleAsyncUpdate() override;
 
     juce::AudioProcessorValueTreeState state;
@@ -109,11 +133,13 @@ private:
     SignalRouting routing;
     std::atomic<float> localTempo { 120 }, effectiveTempo { 120 };
     std::atomic<float> displayedRate { 48000.0f };
+    std::atomic<int> displayedLatency { static_cast<int>(Engine::latency) };
     bool midiBypass = false;
     Engine engine;
 
     mutable std::mutex assets;
     double rate = 0;
+    CabinetModeStatus cabinetMode { CabinetConvolution::standard, CabinetConvolution::standard, {} };
     std::array<std::array<AssetState, bankCount>, 3> slotAssets;
     juce::String name { "Vesper Lead" };
     juce::ThreadPool assetWorker { 1 };

@@ -54,7 +54,7 @@ MonitorView::MonitorView(Processor& owner)
         parameters[index(Param::protection)].id, protection);
 }
 
-void MonitorView::refresh(MeterReading measured)
+void MonitorView::refresh(MeterReading measured, int latencySamples)
 {
     levels.inputPeak = std::max(measured.inputPeak, levels.inputPeak * 0.82f);
     levels.outputPeak = std::max(measured.outputPeak, levels.outputPeak * 0.82f);
@@ -63,6 +63,11 @@ void MonitorView::refresh(MeterReading measured)
     protection.setButtonText(protection.getToggleState() ? "Protection on" : "Protection off");
     repaint(inputMeter);
     repaint(outputMeter);
+    if (displayedLatency != latencySamples)
+    {
+        displayedLatency = latencySamples;
+        repaint(latency);
+    }
 }
 
 void MonitorView::resized()
@@ -90,7 +95,7 @@ void MonitorView::paint(Graphics& graphics)
     drawChrome(graphics, getLocalBounds(), true);
     drawMeter(graphics, inputMeter, levels.inputPeak, levels.inputRms);
     drawMeter(graphics, outputMeter, levels.outputPeak, levels.outputRms);
-    drawText(graphics, String(static_cast<int>(Engine::latency)) + " samples DSP latency", latency,
+    drawText(graphics, String(displayedLatency) + " samples DSP latency", latency,
              10, muted, juce::Justification::centred);
 }
 } // namespace cyfrin::ui

@@ -228,18 +228,27 @@ void applyGain(std::vector<float>& response, float gain)
     for (auto& sample : response)
         sample *= gain;
 }
-} // namespace
-
-std::vector<float> prepareImpulse(const Wave& source, double targetRate)
+std::vector<float> monoImpulse(const Wave& source, double targetRate, std::size_t length)
 {
-    const auto length = impulseLength(source, targetRate, Convolver::maximumSamples,
-                                      "IR exceeds the 8192-sample convolution limit at this sample rate");
     auto output = resampleImpulse(targetRate / source.rate, source.left.size(), length, [&source](std::size_t frame)
     {
         return source.right.empty() ? source.left[frame] : 0.5f * (source.left[frame] + source.right[frame]);
     });
     applyGain(output, impulseGain(absoluteSum(output)));
     return output;
+}
+} // namespace
+
+std::vector<float> prepareImpulse(const Wave& source, double targetRate)
+{
+    return monoImpulse(source, targetRate, impulseLength(source, targetRate, Convolver::maximumSamples,
+        "IR exceeds the 8192-sample convolution limit at this sample rate"));
+}
+
+std::vector<float> prepareLimitedImpulse(const Wave& source, double targetRate, std::size_t frames, std::size_t limit)
+{
+    const auto length = impulseLength(source, targetRate, limit, "IR exceeds the convolution limit at this sample rate");
+    return monoImpulse(source, targetRate, std::min(length, frames));
 }
 
 Wave prepareStereoImpulse(const Wave& source, double targetRate, std::size_t maximumFrames)

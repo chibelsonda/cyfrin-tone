@@ -1,23 +1,180 @@
 #include "ui/hardware/CabinetPanel.h"
 
 #include "apps/plugin/Processor.h"
+#include "features/cabinets/CabinetGeometry.h"
 #include "ui/hardware/StudioDevices.h"
 #include "ui/theme/StudioTheme.h"
 
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <utility>
 
 namespace cyfrin::ui
 {
+namespace
+{
+constexpr int blendOff = 1;
+constexpr auto addMicLabel = "Add second mic";
+constexpr int positionRailWidth = 86;
+
+struct MicrophonePresentation
+{
+    const char* assetId;
+    const char* tooltip;
+};
+
+constexpr std::array microphonePresentation {
+    MicrophonePresentation { nullptr, "Select a modeled microphone for this cabinet" },
+    MicrophonePresentation { "coil_d1_crossbeam", "Coil D1 angled, 8.5 cm from the baffle and aimed at the speaker center" },
+    MicrophonePresentation { "coil_d1_on_axis_crossbeam", "Coil D1 on-axis, 8.5 cm from the baffle" },
+    MicrophonePresentation { "weft_r1_crossbeam", "Weft R1 figure-eight ribbon, angled at 18 cm" },
+    MicrophonePresentation { "folio_c1_crossbeam", "Folio C1 cardioid condenser, angled at 18 cm" },
+    MicrophonePresentation { "room_41_crossbeam", "Room 41 omnidirectional mic, 1.10 m from the baffle with early room reflections" },
+    MicrophonePresentation { "coil_d1_25cm_crossbeam", "Coil D1 on-axis, 25 cm from the baffle" },
+    MicrophonePresentation { "coil_d1_25cm_edge_crossbeam", "Coil D1 toward the cone edge, 25 cm from the baffle" }
+};
+
+CabinetMicrophone sourceMic(CabinetMicrophone position) noexcept
+{
+    switch (position)
+    {
+        case CabinetMicrophone::weftR1OnAxis: return CabinetMicrophone::weftR1;
+        case CabinetMicrophone::folioC1OnAxis: return CabinetMicrophone::folioC1;
+        case CabinetMicrophone::room41Centered: return CabinetMicrophone::room41;
+        default: return position;
+    }
+}
+
+const char* micTooltip(CabinetMicrophone position) noexcept
+{
+    switch (position)
+    {
+        case CabinetMicrophone::weftR1OnAxis: return "Weft R1 directly in front of the speaker, 18 cm from the baffle";
+        case CabinetMicrophone::folioC1OnAxis: return "Folio C1 directly in front of the speaker, 18 cm from the baffle";
+        case CabinetMicrophone::room41Centered: return "Room 41 centered, 1.10 m from the baffle";
+        default: return microphonePresentation[index(position)].tooltip;
+    }
+}
+
+struct PositionGroup
+{
+    const char* distance;
+    std::array<CabinetMicrophone, 2> positions;
+};
+
+constexpr std::array positionGroups {
+    PositionGroup { "8.5 cm", { CabinetMicrophone::coilD1OnAxis, CabinetMicrophone::coilD1 } },
+    PositionGroup { "25 cm", { CabinetMicrophone::coilD1EdgeAt25cm, CabinetMicrophone::coilD1At25cm } },
+    PositionGroup { nullptr, { CabinetMicrophone::weftR1OnAxis, CabinetMicrophone::weftR1 } },
+    PositionGroup { nullptr, { CabinetMicrophone::folioC1, CabinetMicrophone::folioC1OnAxis } },
+    PositionGroup { nullptr, { CabinetMicrophone::room41, CabinetMicrophone::room41Centered } }
+};
+
+const PositionGroup* positionGroup(std::optional<CabinetMicrophone> microphone)
+{
+    if (!microphone)
+        return nullptr;
+    const auto found = std::ranges::find_if(positionGroups, [position = *microphone](const auto& group)
+    {
+        return std::ranges::find(group.positions, position) != group.positions.end();
+    });
+    return found != positionGroups.end() ? &*found : nullptr;
+}
+
+struct Capsule
+{
+    juce::Point<float> centre;
+    float diameter = 0.0f;
+    float aspect = 0.0f;
+};
+
+struct CabinetProjection
+{
+    juce::Point<float> origin;
+    float horizontalScale, verticalScale;
+};
+
+// Speaker grid origin and normalized image units per metre of speaker spacing.
+constexpr std::array cabinetProjections {
+    CabinetProjection { { 0.52f, 0.67f }, 1.0f, 1.20f },
+    CabinetProjection { { 0.50f, 0.526f }, 0.755f, 0.427f },
+    CabinetProjection { { 0.50f, 0.584f }, 1.20f, 1.46f },
+    CabinetProjection { { 0.50f, 0.567f }, 1.138f, 1.96f },
+    CabinetProjection { { 0.50f, 0.522f }, 1.448f, 1.123f },
+    CabinetProjection { { 0.50f, 0.607f }, 1.37f, 1.52f },
+    CabinetProjection { { 0.554f, 0.552f }, 1.23f, 1.62f },
+    CabinetProjection { { 0.50f, 0.521f }, 1.1893f, 1.266f }
+};
+static_assert(cabinetProjections.size() == cabinetModels.size());
+
+const Capsule& capsule(CabinetMicrophone microphone)
+{
+    static const auto anchors = []
+    {
+        std::array<Capsule, microphonePresentation.size()> result {};
+        const auto hardware = hardwareManifest().getProperty("hardware", {});
+        if (const auto* entries = hardware.getArray())
+        {
+            for (const auto& entry : *entries)
+            {
+                const auto id = entry.getProperty("id", {}).toString();
+                const auto found = std::ranges::find_if(microphonePresentation, [&id](const auto& presentation)
+                {
+                    return presentation.assetId != nullptr && id == presentation.assetId;
+                });
+                const auto anchor = entry.getProperty("capsule", {});
+                if (found != microphonePresentation.end() && anchor.isObject())
+                {
+                    result[static_cast<std::size_t>(found - microphonePresentation.begin())] = {
+                        { static_cast<float>(anchor.getProperty("x", 0.0)),
+                          static_cast<float>(anchor.getProperty("y", 0.0)) },
+                        static_cast<float>(anchor.getProperty("diameter", 0.0)),
+                        static_cast<float>(entry.getProperty("height", 0.0))
+                            / static_cast<float>(entry.getProperty("width", 1.0))
+                    };
+                }
+            }
+        }
+        return result;
+    }();
+    return anchors[index(sourceMic(microphone))];
+}
+
+juce::Image microphoneOverlay(std::optional<CabinetMicrophone> microphone)
+{
+    const auto* id = microphone ? microphonePresentation[index(sourceMic(*microphone))].assetId : nullptr;
+    return id == nullptr ? juce::Image{} : hardwareImage((String(id) + "_png").toRawUTF8());
+}
+} // namespace
+
 CabinetPanel::CabinetPanel(Processor& owner)
     : processor(owner), lowCut(parameters[index(Param::cabLowCut)]),
-      highCut(parameters[index(Param::cabHighCut)]), image(hardwareImage("cabinet_png"))
+      highCut(parameters[index(Param::cabHighCut)]), micBlend(parameters[index(Param::cabMicBlend)]),
+      micDelay(parameters[index(Param::cabMicDelay)]), level(parameters[index(Param::cabLevel)]),
+      pan(parameters[index(Param::cabPan)]),
+      image(hardwareImage("cabinet_png"))
 {
-    for (auto* knob : { &lowCut, &highCut })
+    for (auto* knob : { &lowCut, &highCut, &micBlend, &micDelay, &level, &pan })
     {
         addAndMakeVisible(knob->title);
         addAndMakeVisible(knob->slider);
-        knob->slider.setTextValueSuffix(" Hz");
     }
+    lowCut.slider.setTextValueSuffix(" Hz");
+    highCut.slider.setTextValueSuffix(" Hz");
+    micBlend.slider.setTextValueSuffix("%");
+    micBlend.slider.setTooltip("0% uses the first mic. 100% uses the second mic.");
+    micBlend.show(false);
+    micDelay.slider.setTextValueSuffix(" ms");
+    micDelay.slider.setTooltip("Positive delays Mic 2. Negative delays Mic 1. Zero aligns their first arrivals.");
+    micDelay.show(false);
+    level.slider.setTitle("Cabinet output level");
+    level.slider.setTooltip("Adjust this cabinet's output level. Double-click the knob to reset to 0 dB.");
+    level.slider.setTextValueSuffix(" dB");
+    level.slider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 62, 20);
+    pan.slider.setTitle("Cabinet stereo pan");
+    pan.slider.setTooltip("Place this cabinet in the stereo output. Double-click the knob to center it.");
+    pan.slider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 53, 20);
 
     status.setTitle("Current cabinet impulse response");
     status.setColour(juce::Label::textColourId, secondary);
@@ -30,6 +187,76 @@ CabinetPanel::CabinetPanel(Processor& owner)
     impulse.setTitle("Select cabinet model or import a WAV impulse response");
     impulse.onClick = [this] { if (onAssetMenu) onAssetMenu(slot, impulse); };
     addAndMakeVisible(impulse);
+    microphone.setTitle("First cabinet microphone");
+    microphone.setTooltip(micTooltip(shownMicrophone));
+    blendMicrophone.setTitle("Second cabinet microphone");
+    blendMicrophone.setText(addMicLabel, juce::dontSendNotification);
+    blendMicrophone.setTooltip("Add a second microphone to this cabinet");
+    blendMicrophone.addItem("Off", blendOff);
+    for (const auto& info : cabinetMicrophones)
+    {
+        const auto id = static_cast<int>(index(info.microphone)) + 1;
+        microphone.addItem(info.name, id);
+        blendMicrophone.addItem(info.name, id + blendOff);
+    }
+    microphone.onChange = [this]
+    {
+        const auto i = microphone.getSelectedItemIndex();
+        if (i >= 0)
+            processor.selectCabinetMicrophone(slot, cabinetMicrophones[static_cast<std::size_t>(i)].microphone);
+    };
+    addChildComponent(microphone);
+    blendMicrophone.onChange = [this]
+    {
+        const auto id = blendMicrophone.getSelectedId();
+        if (id == blendOff)
+            processor.selectCabinetBlendMicrophone(slot, std::nullopt);
+        else if (id > blendOff)
+            processor.selectCabinetBlendMicrophone(slot, cabinetMicrophones[static_cast<std::size_t>(id - blendOff - 1)].microphone);
+    };
+    addChildComponent(blendMicrophone);
+    invertMic.setTitle("Invert the second microphone's polarity");
+    invertMic.setTooltip("Invert the second microphone's polarity");
+    invertMic.setClickingTogglesState(true);
+    addChildComponent(invertMic);
+    distanceLabel.setText("Distance", juce::dontSendNotification);
+    distanceLabel.setFont(font(12.0f));
+    distanceLabel.setColour(juce::Label::textColourId, secondary);
+    distanceLabel.setJustificationType(juce::Justification::centred);
+    distanceLabel.setInterceptsMouseClicks(false, false);
+    addChildComponent(distanceLabel);
+    distance.setTitle("Distance from the cabinet baffle");
+    distance.setTooltip("Set the Coil D1 distance. Drag its capsule across the speaker to move it sideways.");
+    for (std::size_t i = 0; i < positionGroups.size(); ++i)
+        if (positionGroups[i].distance != nullptr)
+            distance.addItem(positionGroups[i].distance, static_cast<int>(i + 1));
+    distance.onChange = [this]
+    {
+        const auto previous = shownPosition(positionMic);
+        const auto group = distance.getSelectedItemIndex();
+        if (previous && juce::isPositiveAndBelow(group, distance.getNumItems()))
+        {
+            const auto x = capsuleBounds(*previous).getCentreX();
+            const auto& positions = positionGroups[static_cast<std::size_t>(group)].positions;
+            const auto nearest = std::ranges::min_element(positions, {}, [this, x](CabinetMicrophone position)
+            {
+                return std::abs(x - capsuleBounds(position).getCentreX());
+            });
+            selectPosition(positionMic, *previous, *nearest);
+        }
+    };
+    addChildComponent(distance);
+    positionTarget.setTitle("Microphone to position");
+    positionTarget.setTooltip("Choose which capsule to drag when the microphones overlap");
+    positionTarget.addItem("Mic 1", 1);
+    positionTarget.addItem("Mic 2", 2);
+    positionTarget.onChange = [this]
+    {
+        positionMic = positionTarget.getSelectedId() == 2 ? Mic::second : Mic::first;
+        refreshPositionControls();
+        repaint(preview);
+    };
+    addChildComponent(positionTarget);
     show(Slot::cabinet);
 }
 
@@ -37,12 +264,18 @@ void CabinetPanel::show(Slot next)
 {
     if (next == slot || effectOf(next) != Effect::cabinet)
         return;
+    micDrag.reset();
+    positionMic = Mic::first;
     slot = next;
     setTitle(slotTitle(slot));
     enable.setTitle("Enable or bypass " + slotTitle(slot));
     auto& automation = processor.automation();
     for (const auto& [knob, parameter] : { std::pair { &lowCut, Param::cabLowCut },
-                                         std::pair { &highCut, Param::cabHighCut } })
+                                         std::pair { &highCut, Param::cabHighCut },
+                                         std::pair { &micBlend, Param::cabMicBlend },
+                                         std::pair { &micDelay, Param::cabMicDelay },
+                                         std::pair { &level, Param::cabLevel },
+                                         std::pair { &pan, Param::cabPan } })
     {
         knob->attachment.reset();
         knob->attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
@@ -51,6 +284,9 @@ void CabinetPanel::show(Slot next)
     enableLink.reset();
     enableLink = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
         automation, Processor::parameterId(slot, Param::cabOn), enable);
+    invertMicLink.reset();
+    invertMicLink = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+        automation, Processor::parameterId(slot, Param::cabMicInvert), invertMic);
     refresh();
     repaint();
 }
@@ -67,6 +303,51 @@ void CabinetPanel::setSelected(bool shouldHighlight)
 void CabinetPanel::refresh()
 {
     const auto asset = processor.assetStatus(slot);
+    loadingMic = asset.loading;
+    const auto showMicrophone = !asset.custom;
+    if (microphone.isVisible() != showMicrophone)
+    {
+        microphone.setVisible(showMicrophone);
+        blendMicrophone.setVisible(showMicrophone);
+        resized();
+        repaint();
+    }
+    if (showMicrophone)
+    {
+        microphone.setEnabled(!asset.loading);
+        microphone.setSelectedId(static_cast<int>(index(asset.microphone)) + 1, juce::dontSendNotification);
+        blendMicrophone.setEnabled(!asset.loading);
+        if (asset.blendMicrophone)
+            blendMicrophone.setSelectedId(static_cast<int>(index(*asset.blendMicrophone)) + blendOff + 1,
+                                          juce::dontSendNotification);
+        else if (blendMicrophone.getText() != addMicLabel)
+            blendMicrophone.setText(addMicLabel, juce::dontSendNotification);
+    }
+    const auto showBlend = showMicrophone && asset.blendMicrophone.has_value();
+    const auto blendLayoutChanged = micDelay.slider.isVisible() != showBlend;
+    micBlend.show(showBlend);
+    micDelay.show(showBlend);
+    invertMic.setVisible(showBlend);
+    if (blendLayoutChanged)
+    {
+        resized();
+        repaint();
+    }
+    if (shownMicrophone != asset.microphone)
+    {
+        shownMicrophone = asset.microphone;
+        microphoneImage = microphoneOverlay(shownMicrophone);
+        microphone.setTooltip(micTooltip(shownMicrophone));
+        repaint(preview);
+    }
+    if (shownBlendMicrophone != asset.blendMicrophone)
+    {
+        shownBlendMicrophone = asset.blendMicrophone;
+        blendMicrophoneImage = microphoneOverlay(shownBlendMicrophone);
+        blendMicrophone.setTooltip(shownBlendMicrophone ? micTooltip(*shownBlendMicrophone)
+                                                        : "Add a second microphone to this cabinet");
+        repaint(preview);
+    }
     if (status.getText() != asset.message)
     {
         status.setText(asset.message, juce::dontSendNotification);
@@ -74,18 +355,195 @@ void CabinetPanel::refresh()
     }
     if (shownModel != asset.cabinet || showingCustom != asset.custom)
     {
+        micDrag.reset();
         shownModel = asset.cabinet;
         showingCustom = asset.custom;
         const auto id = String(cabinetDevices[index(shownModel)].assetId) + "_png";
         image = showingCustom ? juce::Image() : hardwareImage(id.toRawUTF8());
         repaint(preview);
     }
-    if (const auto enabled = enable.getToggleState(); active != enabled)
+    if (micDrag && (loadingMic || shownPosition(micDrag->target) != micDrag->original))
     {
-        active = enabled;
-        enable.setButtonText(active ? "Enabled" : "Bypassed");
+        micDrag.reset();
         repaint(preview);
     }
+    const auto previousTarget = positionMic;
+    refreshPositionControls();
+    if (positionMic != previousTarget)
+        repaint(preview);
+    const auto enabled = enable.getToggleState();
+    const auto autoBypassed = enabled && processor.cabinetAutoBypassed(slot);
+    const auto effective = enabled && !autoBypassed;
+    const auto* text = autoBypassed ? "NAM bypass" : enabled ? "Enabled" : "Bypassed";
+    if (enable.getButtonText() != text)
+    {
+        enable.setButtonText(text);
+        enable.setTooltip(autoBypassed
+            ? "The NAM capture includes a cabinet. Use the IR menu to keep this cabinet active."
+            : "Enable or bypass this cabinet");
+    }
+    if (active != effective)
+    {
+        active = effective;
+        repaint(preview);
+    }
+}
+
+std::optional<CabinetMicrophone> CabinetPanel::shownPosition(Mic target) const noexcept
+{
+    if (showingCustom)
+        return std::nullopt;
+    return target == Mic::first ? std::optional{shownMicrophone} : shownBlendMicrophone;
+}
+
+void CabinetPanel::refreshPositionControls()
+{
+    const auto canPositionFirst = positionGroup(shownPosition(Mic::first)) != nullptr;
+    const auto canPositionSecond = positionGroup(shownPosition(Mic::second)) != nullptr;
+    if (canPositionFirst != canPositionSecond)
+        positionMic = canPositionFirst ? Mic::first : Mic::second;
+    const auto* group = positionGroup(shownPosition(positionMic));
+    const auto visible = group != nullptr && group->distance != nullptr;
+    const auto both = canPositionFirst && canPositionSecond;
+    const auto visibilityChanged = visible != distance.isVisible() || both != positionTarget.isVisible();
+    distanceLabel.setVisible(visible);
+    distance.setVisible(visible);
+    distance.setEnabled(!loadingMic);
+    positionTarget.setVisible(both);
+    positionTarget.setEnabled(!loadingMic);
+    positionTarget.setSelectedId(positionMic == Mic::first ? 1 : 2, juce::dontSendNotification);
+    if (visible)
+        distance.setSelectedId(static_cast<int>(group - positionGroups.data() + 1), juce::dontSendNotification);
+    if (visibilityChanged)
+    {
+        resized();
+        repaint(preview);
+    }
+}
+
+void CabinetPanel::selectPosition(Mic target, CabinetMicrophone previous, CabinetMicrophone next)
+{
+    if (previous == next)
+        return;
+    const auto asset = processor.assetStatus(slot);
+    if (asset.custom || asset.loading)
+        return;
+    if (target == Mic::first && asset.microphone == previous)
+        processor.selectCabinetMicrophone(slot, next);
+    else if (target == Mic::second && asset.blendMicrophone == previous)
+        processor.selectCabinetBlendMicrophone(slot, next);
+    refresh();
+}
+
+juce::Rectangle<float> CabinetPanel::previewDestination() const
+{
+    auto destination = preview.toFloat().reduced(shownModel == CabinetModel::foundry ? 0.0f : 5.0f);
+    if (distance.isVisible() || positionTarget.isVisible())
+        destination.removeFromLeft(static_cast<float>(positionRailWidth));
+    return destination;
+}
+
+juce::Rectangle<float> CabinetPanel::cabinetArtBounds() const
+{
+    const auto fillPreview = shownModel == CabinetModel::foundry && shownMicrophone == CabinetMicrophone::factory
+        && !shownBlendMicrophone;
+    const auto placement = fillPreview
+        ? juce::RectanglePlacement::fillDestination | juce::RectanglePlacement::xMid | juce::RectanglePlacement::yTop
+        : juce::RectanglePlacement::centred;
+    return juce::RectanglePlacement(placement).appliedTo(image.getBounds().toFloat(), previewDestination());
+}
+
+juce::Rectangle<float> CabinetPanel::microphoneArtBounds(CabinetMicrophone position) const
+{
+    const auto art = cabinetArtBounds();
+    if (shownModel == CabinetModel::crossbeam && originalCabinetMicrophone(position))
+        return art;
+
+    const auto placement = cabinetMicPlacement(shownModel, position);
+    const auto& projection = cabinetProjections[index(shownModel)];
+    const auto& anchor = capsule(position);
+    const auto width = art.getWidth() * (projection.horizontalScale / cabinetProjections.back().horizontalScale);
+    const auto height = width * anchor.aspect;
+    const auto x = art.getX() + art.getWidth() * (projection.origin.x
+        - projection.horizontalScale * static_cast<float>(placement.horizontalOffset));
+    const auto y = art.getY() + art.getHeight() * (projection.origin.y
+        - projection.verticalScale * static_cast<float>(placement.height));
+    return { x - anchor.centre.x * width, y - anchor.centre.y * height, width, height };
+}
+
+juce::Rectangle<float> CabinetPanel::capsuleBounds(CabinetMicrophone position) const
+{
+    const auto& anchor = capsule(position);
+    if (!image.isValid() || anchor.diameter <= 0.0f)
+        return {};
+    const auto art = microphoneArtBounds(position);
+    const auto diameter = anchor.diameter * art.getWidth();
+    return juce::Rectangle<float>(diameter, diameter).withCentre({ art.getX() + anchor.centre.x * art.getWidth(),
+                                                                  art.getY() + anchor.centre.y * art.getHeight() });
+}
+
+std::optional<CabinetPanel::Mic> CabinetPanel::micAt(juce::Point<float> point) const
+{
+    if (loadingMic || !preview.toFloat().contains(point))
+        return std::nullopt;
+    const auto other = positionMic == Mic::first ? Mic::second : Mic::first;
+    for (const auto target : { positionMic, other })
+        if (const auto position = shownPosition(target); position && positionGroup(position) != nullptr)
+        {
+            const auto bounds = capsuleBounds(*position);
+            if (!bounds.isEmpty() && bounds.getCentre().getDistanceFrom(point) <= std::max(9.0f, bounds.getWidth() * 0.5f + 3.0f))
+                return target;
+        }
+    return std::nullopt;
+}
+
+juce::MouseCursor CabinetPanel::getMouseCursor()
+{
+    if (micDrag)
+        return juce::MouseCursor::DraggingHandCursor;
+    if (micAt(getMouseXYRelative().toFloat()))
+        return juce::MouseCursor::PointingHandCursor;
+    return juce::MouseCursor::NormalCursor;
+}
+
+void CabinetPanel::mouseDown(const juce::MouseEvent& event)
+{
+    const auto target = micAt(event.position);
+    if (!event.mods.isLeftButtonDown() || !target)
+        return;
+    positionMic = *target;
+    const auto position = *shownPosition(positionMic);
+    micDrag = MicDrag { positionMic, position, position, event.position.x - capsuleBounds(position).getCentreX() };
+    refreshPositionControls();
+    repaint(preview);
+}
+
+void CabinetPanel::mouseDrag(const juce::MouseEvent& event)
+{
+    if (!micDrag)
+        return;
+    const auto* group = positionGroup(micDrag->original);
+    const auto x = event.position.x - micDrag->grabOffset;
+    const auto candidate = *std::ranges::min_element(group->positions, {}, [this, x](auto position)
+    {
+        return std::abs(x - capsuleBounds(position).getCentreX());
+    });
+    if (candidate != micDrag->candidate)
+    {
+        micDrag->candidate = candidate;
+        repaint(preview);
+    }
+}
+
+void CabinetPanel::mouseUp(const juce::MouseEvent& event)
+{
+    if (!micDrag)
+        return;
+    mouseDrag(event);
+    const auto drag = *std::exchange(micDrag, std::nullopt);
+    if (preview.toFloat().contains(event.position))
+        selectPosition(drag.target, drag.original, drag.candidate);
+    repaint(preview);
 }
 
 void CabinetPanel::paint(Graphics& graphics)
@@ -103,11 +561,33 @@ void CabinetPanel::paint(Graphics& graphics)
         const Graphics::ScopedSaveState scoped(graphics);
         graphics.reduceClipRegion(preview.reduced(1));
         graphics.setOpacity(active ? 1.0f : 0.58f);
-        const auto fillPreview = shownModel == CabinetModel::foundry;
-        const auto placement = fillPreview
-            ? juce::RectanglePlacement::fillDestination | juce::RectanglePlacement::xMid | juce::RectanglePlacement::yTop
-            : juce::RectanglePlacement::centred;
-        graphics.drawImage(image, preview.toFloat().reduced(fillPreview ? 0.0f : 5.0f), placement);
+        graphics.drawImage(image, cabinetArtBounds(), juce::RectanglePlacement::stretchToFit);
+        if (!showingCustom)
+        {
+            auto first = shownMicrophone;
+            auto second = shownBlendMicrophone;
+            if (micDrag)
+            {
+                if (micDrag->target == Mic::first)
+                    first = micDrag->candidate;
+                else
+                    second = micDrag->candidate;
+            }
+            const auto firstImage = first == shownMicrophone ? microphoneImage : microphoneOverlay(first);
+            const auto secondImage = second == shownBlendMicrophone ? blendMicrophoneImage : microphoneOverlay(second);
+            if (firstImage.isValid())
+                graphics.drawImage(firstImage, microphoneArtBounds(first), juce::RectanglePlacement::stretchToFit);
+            if (secondImage.isValid() && second != first)
+                graphics.drawImage(secondImage, microphoneArtBounds(*second), juce::RectanglePlacement::stretchToFit);
+            const auto selectedMic = positionMic == Mic::first ? std::optional{first} : second;
+            if (selectedMic && positionGroup(selectedMic) != nullptr)
+            {
+                const auto capsule = capsuleBounds(*selectedMic);
+                const auto diameter = juce::jmax(11.0f, capsule.getWidth() + 5.0f);
+                graphics.setColour(accent.withAlpha(micDrag ? 0.95f : 0.60f));
+                graphics.drawEllipse(juce::Rectangle<float>(diameter, diameter).withCentre(capsule.getCentre()), 1.0f);
+            }
+        }
     }
 }
 
@@ -119,15 +599,54 @@ void CabinetPanel::resized()
     enable.setBounds(header.removeFromRight(84).reduced(0, 1));
     header.removeFromRight(5);
     impulse.setBounds(header.removeFromRight(42).reduced(0, 1));
+    if (microphone.isVisible())
+    {
+        header.removeFromRight(5);
+        microphone.setBounds(header.removeFromRight(134).reduced(0, 1));
+    }
+    auto panRow = header.removeFromRight(113).reduced(1);
+    pan.title.setBounds(panRow.removeFromLeft(29));
+    pan.slider.setBounds(panRow);
     status.setBounds(header.reduced(3, 0));
     body.removeFromTop(5);
 
-    preview = body.removeFromLeft(body.getWidth() * 56 / 100);
+    const auto showMics = blendMicrophone.isVisible();
+    const auto showBlend = micDelay.slider.isVisible();
+    const auto blendWidth = showBlend ? std::clamp(body.getWidth() / 3, 172, 208) : juce::jmin(140, body.getWidth() / 4);
+    const auto previewPercentage = showBlend ? 42 : (showMics ? 48 : 56);
+    preview = body.removeFromLeft(body.getWidth() * previewPercentage / 100);
+    auto positionRail = preview.reduced(6, 4).removeFromLeft(positionRailWidth - 12);
+    if (distance.isVisible())
+    {
+        distanceLabel.setBounds(positionRail.removeFromTop(17));
+        distance.setBounds(positionRail.removeFromTop(26));
+        positionRail.removeFromTop(5);
+    }
+    positionTarget.setBounds(positionRail.removeFromTop(25));
     body.removeFromLeft(6);
-    lowBay = body.removeFromLeft((body.getWidth() - 6) / 2);
+    if (showMics)
+    {
+        auto blendBay = body.removeFromRight(blendWidth);
+        body.removeFromRight(6);
+        auto micRow = blendBay.removeFromTop(27);
+        if (showBlend)
+        {
+            invertMic.setBounds(micRow.removeFromRight(36).reduced(1));
+            micRow.removeFromRight(4);
+            const auto blendKnob = blendBay.removeFromLeft(blendBay.getWidth() / 2);
+            for (const auto& [control, bounds] : { std::pair { &micBlend, blendKnob }, std::pair { &micDelay, blendBay } })
+                control->place(bounds.withSizeKeepingCentre(juce::jmin(bounds.getWidth(), 94),
+                                                            juce::jmin(bounds.getHeight(), 106)));
+        }
+        blendMicrophone.setBounds(micRow.reduced(1, 1));
+    }
+    auto levelRow = body.removeFromTop(27);
+    levelRow = levelRow.withSizeKeepingCentre(juce::jmin(levelRow.getWidth(), 141), levelRow.getHeight());
+    level.title.setBounds(levelRow.removeFromLeft(35));
+    level.slider.setBounds(levelRow.reduced(1));
+    const auto lowBay = body.removeFromLeft((body.getWidth() - 6) / 2);
     body.removeFromLeft(6);
-    highBay = body;
-    for (const auto [control, bounds] : { std::pair { &lowCut, lowBay }, std::pair { &highCut, highBay } })
+    for (const auto [control, bounds] : { std::pair { &lowCut, lowBay }, std::pair { &highCut, body } })
         control->place(bounds.withSizeKeepingCentre(juce::jmin(bounds.getWidth() - 4, 94),
                                                     juce::jmin(bounds.getHeight() - 8, 114)));
 }

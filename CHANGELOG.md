@@ -86,4 +86,38 @@
 - Added the Windrow 2×10 open-back guitar cabinet, its front-facing sage enclosure with two stacked speakers, and the Sterling Twin Ten preset.
 - Added the Kindling 1×8 practice cabinet, its front-facing navy enclosure and single recessed speaker, and the Fieldnote Practice preset.
 - Added the Lark 1×10 partially open-back guitar cabinet, its front-facing ivory enclosure and offset speaker grille, and the Harbor Single Ten preset.
+- Added the Crossbeam 4×10 open-back guitar cabinet, its front-facing tobacco enclosure and four-speaker grille, and the Juniper Four Ten preset.
+- Added the selectable Coil D1 close dynamic microphone for Crossbeam 4×10 with a matching preview and independent recall per cabinet slot.
+- Added an on-axis Coil D1 placement at the same cabinet distance as the angled position, with its own modeled impulse and preview.
+- Added the Weft R1 figure-eight ribbon microphone for Crossbeam 4×10, with a fixed rear reflection and a matching side-address preview.
+- Added the Folio C1 cardioid condenser for Crossbeam 4×10, with a finite-diaphragm arrival model and a matching preview.
+- Added the Room 41 omni for Crossbeam 4×10, with an acoustically modeled room and a matching microphone, stand, and cable preview.
+- Added a second microphone selector and automatable Mic Blend control to each Crossbeam 4×10 slot.
+- Added 25 cm center and cone-edge Coil D1 placements to both microphone selectors for Crossbeam 4×10.
+- Added an automatable polarity switch for the second mic in each Crossbeam 4×10 slot.
+- Added front-panel mic dragging and a Distance menu for the modeled Coil D1 positions on Crossbeam 4×10.
+- Added automatable ±5 ms mic delay alignment for each Crossbeam 4×10 microphone pair.
+- Added independent automatable output levels for both cabinet slots, including imported WAVs.
+- Added independent stereo pan for both cabinet slots and documented left/right cabinet pairs in a split rig.
+- Added Standard, Low Latency and Extended IR cabinet convolution modes with rig recall and updated host latency compensation.
+- Added draggable Coil D1, Weft R1, Folio C1, and Room 41 microphones to all eight factory cabinets with independent mic pairs and preset recall.
+- Added path-aware cabinet bypass for cabinet-inclusive NAM captures, plus a saved override for each cabinet slot.
+- Added a shared local NAM library with search, metadata categories, persistent favorites, and loading into either amp slot.
+- Added opt-in NAM input and output calibration with independent references and manual trims for both amp slots.
+- Added Lucent transparent overdrive with Drive, Treble, Blend, and Level, plus two independently automatable rack slots.
+- Added Briar blues overdrive with touch-sensitive compression, adjustable pre-clipping Body, and post-clipping Tone.
+- Added Keystone mid-boost overdrive with a sweepable mid band and independent Drive, Mids, and Level.
+- Added Redcrest British distortion with cascaded clipping, 4× internal processing, and a Tight control before the gain stages.
+- Added Rivet hard-clipping distortion with adjustable clipping asymmetry and a post-clipping Filter.
+- Added Gravemark modern high-gain distortion with separate bass and clipping paths, an 820 Hz Contour, and Presence.
+- Added Slagline metal distortion with a pre-clipping Tight control, sweepable mid scoop, and post-clipping Edge.
+- Added Quill silicon fuzz with a waveform-dependent bias shift and adjustable cutoff for sustained or gated note decays.
+- Added Patina germanium-style fuzz with smooth clipping, temperature-dependent bias, and slow recovery after sustained input.
+- Added Halation octave fuzz with a blend between symmetric fuzz and an upper-octave rectifier.
+- Added Filament tube saturation with a loaded triode response, adjustable Bias, and supply Sag.
+- Added Oxide tape saturation with magnetic history, adjustable low-end Bump, and high-frequency Wear.
+- Added Daybreak clean-to-crunch drive with an independent clipping threshold and a frequency-dependent gain stage.
+- Added Phosphor optical compression with program-dependent recovery, parallel Mix, Makeup, and live gain-reduction metering.
+- Added Latch FET-style feedback compression with sub-millisecond attack settings, a variable ratio, and live gain-reduction metering.
+- Added Longleaf guitar sustain with gradual tail boost, an adjustable noise floor, and a live Boost meter.
 - Added a recorded DI-derived fixture, processed reference WAVs, automated checks and native build definitions.

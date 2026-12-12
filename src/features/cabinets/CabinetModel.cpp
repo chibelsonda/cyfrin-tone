@@ -1,4 +1,5 @@
 #include "features/cabinets/CabinetModel.h"
+#include "features/cabinets/CabinetGeometry.h"
 
 #include "core/dsp/DspPrimitives.h"
 #include "core/dsp/StateVariableFilter.h"
@@ -53,6 +54,8 @@ std::vector<float> foundryImpulse(double sampleRate)
 void addArrival(std::span<float> impulse, double seconds, double rate, float gain)
 {
     const auto arrival = seconds * rate;
+    if (impulse.size() < 2 || !(arrival >= 0.0 && arrival < static_cast<double>(impulse.size() - 1)))
+        return;
     const auto frame = static_cast<std::size_t>(arrival);
     const auto fraction = static_cast<float>(arrival - static_cast<double>(frame));
     impulse[frame] += gain * (1.0f - fraction);
@@ -102,7 +105,7 @@ struct OpenBackCutoffs
     float cabinetEdge, cone, air, coupling;
 };
 
-void filterOpenBack(std::span<float> front, std::span<const float> rear, double rate, OpenBackCutoffs cutoffs)
+void filterOpenBack(std::span<float> front, std::span<const float> secondary, double rate, OpenBackCutoffs cutoffs)
 {
     OnePole cabinetEdge, cone, air, coupling;
     const auto edgeCorner = lowpassCoefficient(cutoffs.cabinetEdge, rate);
@@ -111,7 +114,7 @@ void filterOpenBack(std::span<float> front, std::span<const float> rear, double 
     const auto couplingCorner = lowpassCoefficient(cutoffs.coupling, rate);
     for (std::size_t i = 0; i < front.size(); ++i)
     {
-        const auto radiated = front[i] + cabinetEdge.process(rear[i], edgeCorner);
+        const auto radiated = front[i] + cabinetEdge.process(secondary[i], edgeCorner);
         const auto filtered = air.process(cone.process(radiated, coneCorner), airCorner);
         front[i] = (filtered - coupling.process(filtered, couplingCorner)) * tailGain(front.size() - i, rate);
     }
@@ -224,12 +227,255 @@ std::vector<float> larkImpulse(double rate)
     filterOpenBack(impulse, rear, rate, { 1700.0f, 5300.0f, 4650.0f, 87.0f });
     return impulse;
 }
+
+constexpr auto soundSpeed = 343.0;
+
+struct Reflection { double seconds; float level; };
+struct MicCabinet
+{
+    double duration, directLevel;
+    OpenBackCutoffs cutoffs;
+    Reflection edge, firstReflection, secondReflection;
+    double rearRadiation, sealedFrequency = 0.0;
+    float sealedDamping = 1.0f;
+};
+
+constexpr std::array micCabinets {
+    MicCabinet { 0.027, 0.84, { 2600, 4700, 3150, 35 }, { 0.00048, 0.30f },
+                 { 0.00091, -0.25f }, { 0.00166, 0.20f }, 0.0, 60.0, 1.05f },
+    MicCabinet { 0.045, 0.92, { 2500, 4050, 5150, 22 }, { 0.00132, 0.11f },
+                 { 0.00261, -0.065f }, { 0.004, 0.0f }, 0.0, 38.0, 1.23f },
+    MicCabinet { 0.036, 0.83, { 1900, 6400, 4800, 66 }, { 0.00026, 0.052f },
+                 { 0.00075, -0.34f }, { 0.00310, -0.14f }, -0.39 },
+    MicCabinet { 0.030, 0.90, { 3000, 5750, 5000, 35 }, { 0.00088, -0.09f },
+                 { 0.00156, 0.11f }, { 0.003, 0.0f }, 0.0, 92.0, 1.12f },
+    MicCabinet { 0.034, 0.97, { 2400, 6900, 5600, 92 }, { 0.00028, 0.065f },
+                 { 0.00063, -0.35f }, { 0.00118, -0.22f }, -0.36 },
+    MicCabinet { 0.024, 0.84, { 3100, 3500, 4020, 40 }, { 0.00019, 0.10f },
+                 { 0.00061, -0.083f }, { 0.002, 0.0f }, 0.0, 155.0, 1.28f },
+    MicCabinet { 0.028, 0.81, { 1700, 5300, 4650, 87 }, { 0.00014, 0.09f },
+                 { 0.00056, -0.255f }, { 0.00197, -0.105f }, -0.20 },
+    MicCabinet { 0.038, 0.94, { 1900, 5850, 5200, 75 }, { 0.00042, 0.14f },
+                 { 0.00078, -0.28f }, { 0.00232, -0.10f }, -0.32 }
+};
+static_assert(micCabinets.size() == cabinetModels.size());
+
+template<class Visit>
+void forEachSpeaker(const SpeakerGrid& grid, Visit visit)
+{
+    for (int column = 0; column < grid.columns; ++column)
+        for (int row = 0; row < grid.rows; ++row)
+            visit(grid.x(column), grid.z(row));
+}
+
+void filterMicCabinet(std::span<float> impulse, std::span<const float> reflected, double rate,
+                      const MicCabinet& cabinet, bool room = false)
+{
+    auto cutoffs = cabinet.cutoffs;
+    if (room)
+        cutoffs.cabinetEdge = 3600.0f;
+    filterOpenBack(impulse, reflected, rate, cutoffs);
+    if (cabinet.sealedFrequency > 0.0)
+    {
+        const auto tuning = static_cast<float>(prewarpFrequency(rate, cabinet.sealedFrequency));
+        const auto sealed = StateVariableFilter<float>::design(tuning, cabinet.sealedDamping);
+        StateVariableFilter<float> enclosure;
+        for (std::size_t i = 0; i < impulse.size(); ++i)
+        {
+            const auto response = enclosure.process(impulse[i], sealed);
+            impulse[i] = (impulse[i] - response.low - sealed.k * response.band) * tailGain(impulse.size() - i, rate);
+        }
+    }
+}
+
+std::vector<float> closeMicImpulse(double rate, CabinetModel model, CabinetMicrophone microphone)
+{
+    const auto& cabinet = micCabinets[index(model)];
+    std::vector<float> impulse(static_cast<std::size_t>(rate * cabinet.duration));
+    std::vector<float> rear(impulse.size());
+
+    const auto [depth, horizontalOffset, height, aimOffset, pickup] = cabinetMicPlacement(model, microphone);
+    const auto directional = pickup != MicPickup::omni;
+    const auto ribbon = pickup == MicPickup::figureEight;
+    const auto condenser = microphone == CabinetMicrophone::folioC1 || microphone == CabinetMicrophone::folioC1OnAxis;
+    const auto aimLength = std::hypot(aimOffset, depth);
+    constexpr auto wallOffset = 0.55;
+    constexpr auto wallReflection = 0.62;
+    constexpr auto diaphragmDiameter = 0.022;
+    struct DriverPath { double distance, weight, reflectedDistance, reflectedWeight, coneDelay, apertureDelay; };
+    const auto& grid = cabinetSpeakerGrids[index(model)];
+    std::vector<DriverPath> paths;
+    paths.reserve(static_cast<std::size_t>(grid.columns * grid.rows));
+    double totalWeight = 0.0;
+    forEachSpeaker(grid, [&](double x, double z)
+    {
+        const auto dx = x + horizontalOffset;
+        const auto dz = z - height;
+        const auto distance = std::hypot(dx, dz, depth);
+        const auto onAxis = depth / distance;
+        auto weight = onAxis * onAxis / distance;
+        auto& path = paths.emplace_back();
+        if (model != CabinetModel::crossbeam)
+            path.coneDelay = 0.7 * grid.radius * std::hypot(dx, dz) / (distance * soundSpeed);
+        if (directional)
+        {
+            const auto direction = (depth * depth + dx * aimOffset) / (aimLength * distance);
+            weight *= ribbon ? direction : 0.5 * (1.0 + direction);
+            if (condenser)
+            {
+                // Approximate the arrival spread by sampling two points
+                // across the diaphragm for an oblique wave.
+                const auto across = std::sqrt(std::max(0.0, 1.0 - direction * direction));
+                path.apertureDelay = diaphragmDiameter * across / soundSpeed;
+            }
+        }
+        path.distance = distance;
+        path.weight = weight;
+        if (ribbon)
+        {
+            // Mirror the speaker across a wall behind the mic. This path
+            // arrives at the ribbon's rear lobe with the opposite polarity.
+            const auto reflectedDepth = depth + 2.0 * wallOffset;
+            const auto reflectedDistance = std::hypot(dx, dz, reflectedDepth);
+            const auto speakerCosine = reflectedDepth / reflectedDistance;
+            const auto ribbonCosine = (dx * aimOffset - reflectedDepth * depth) / (aimLength * reflectedDistance);
+            path.reflectedDistance = reflectedDistance;
+            path.reflectedWeight = wallReflection * speakerCosine * speakerCosine * ribbonCosine / reflectedDistance;
+        }
+        totalWeight += weight;
+    });
+    const auto closest = std::ranges::min_element(paths, {}, &DriverPath::distance)->distance;
+    for (const auto& path : paths)
+    {
+        const auto delay = (path.distance - closest) / soundSpeed;
+        const auto weight = static_cast<float>(cabinet.directLevel * path.weight / totalWeight);
+        // Approximate the oblique path spread across the speaker cone before
+        // applying the smaller spread across the condenser diaphragm.
+        const auto addDirect = [&](double time, float level)
+        {
+            if (path.coneDelay > 0.0)
+            {
+                addArrival(impulse, time, rate, 0.75f * level);
+                addArrival(impulse, time + path.coneDelay, rate, 0.25f * level);
+            }
+            else
+                addArrival(impulse, time, rate, level);
+        };
+        if (condenser)
+        {
+            addDirect(delay, 0.5f * weight);
+            addDirect(delay + path.apertureDelay, 0.5f * weight);
+        }
+        else
+            addDirect(delay, weight);
+        const auto reflected = [&](double seconds, float level)
+        {
+            const auto distanceGain = directional
+                ? static_cast<float>(path.distance / (path.distance + seconds * soundSpeed)) : 1.0f;
+            return level * weight * distanceGain;
+        };
+        addArrival(impulse, delay + cabinet.edge.seconds, rate, reflected(cabinet.edge.seconds, cabinet.edge.level));
+        for (const auto pathReflection : { cabinet.firstReflection, cabinet.secondReflection })
+            addArrival(rear, delay + pathReflection.seconds, rate, reflected(pathReflection.seconds, pathReflection.level));
+        if (ribbon)
+            addArrival(impulse, (path.reflectedDistance - closest) / soundSpeed, rate,
+                       static_cast<float>(cabinet.directLevel * path.reflectedWeight / totalWeight));
+    }
+    filterMicCabinet(impulse, rear, rate, cabinet);
+    if (ribbon)
+    {
+        OnePole element;
+        const auto cutoff = lowpassCoefficient(4500.0f, rate);
+        for (auto& sample : impulse)
+            sample = element.process(sample, cutoff);
+    }
+    else if (condenser)
+    {
+        // A broad, damped headbasket resonance adds a small presence lift.
+        StateVariableFilter<float> headbasket;
+        const auto resonance = std::min(6300.0, 0.42 * rate);
+        const auto response = StateVariableFilter<float>::design(static_cast<float>(prewarpFrequency(rate, resonance)), 1.42f);
+        for (auto& sample : impulse)
+            sample += 0.5f * headbasket.process(sample, response).band;
+    }
+    return impulse;
+}
+
+std::vector<float> roomMicImpulse(double rate, CabinetModel model, MicPlacement placement)
+{
+    std::vector<float> impulse(static_cast<std::size_t>(rate * 0.058));
+    std::vector<float> reflected(impulse.size());
+
+    // Metres measured from the baffle and the midpoint of the speaker grid.
+    // Mirror the receiver so normal incidence and rear radiation are evaluated
+    // in the actual departure direction from each speaker.
+    using Point = std::array<double, 3>;
+    const Point microphone { -placement.horizontalOffset, placement.depth, placement.height };
+    struct Boundary { std::size_t axis; double position, reflection; };
+    const auto& grid = cabinetSpeakerGrids[index(model)];
+    const auto floor = grid.z(0) < -0.35 ? grid.z(0) - 0.22 : -0.35;
+    const std::array boundaries {
+        Boundary { 0, -2.00, 0.42 }, Boundary { 0, 2.20, 0.37 },
+        Boundary { 1, -0.72, 0.56 }, Boundary { 1, 4.08, 0.31 },
+        Boundary { 2, floor, 0.55 }, Boundary { 2, 2.30, 0.33 }
+    };
+    const auto mirror = [](Point point, Boundary boundary)
+    {
+        auto& coordinate = point[boundary.axis];
+        coordinate = 2.0 * boundary.position - coordinate;
+        return point;
+    };
+    const auto distanceTo = [](Point point, double x, double z)
+    {
+        return std::hypot(point[0] - x, point[1], point[2] - z);
+    };
+
+    const auto& cabinet = micCabinets[index(model)];
+    const auto driveLevel = 0.88 / (grid.columns * grid.rows);
+    auto closest = distanceTo(microphone, grid.x(0), grid.z(0));
+    forEachSpeaker(grid, [&](double x, double z) { closest = std::min(closest, distanceTo(microphone, x, z)); });
+
+    forEachSpeaker(grid, [&](double x, double z)
+    {
+        const auto addPath = [&](std::span<float> destination, Point receiver, double reflection)
+        {
+            const auto distance = distanceTo(receiver, x, z);
+            const auto cosine = receiver[1] / distance;
+            const auto directionGain = receiver[1] >= 0.0 ? 1.0 : cabinet.rearRadiation;
+            const auto gain = driveLevel * directionGain * (0.24 + 0.76 * cosine * cosine) * reflection / distance;
+            addArrival(destination, (distance - closest) / soundSpeed, rate, static_cast<float>(gain));
+        };
+        addPath(impulse, microphone, 1.0);
+        for (std::size_t i = 0; i < boundaries.size(); ++i)
+        {
+            const auto first = boundaries[i];
+            const auto image = mirror(microphone, first);
+            addPath(reflected, image, first.reflection);
+            for (std::size_t j = i + 1; j < boundaries.size(); ++j)
+            {
+                const auto second = boundaries[j];
+                if (first.axis != second.axis)
+                    addPath(reflected, mirror(image, second), first.reflection * second.reflection);
+            }
+        }
+    });
+
+    // Boundary losses soften the reflected arrivals before the speaker response.
+    filterMicCabinet(impulse, reflected, rate, cabinet, true);
+    return impulse;
+}
 } // namespace
 
-std::vector<float> cabinetImpulse(double sampleRate, CabinetModel model)
+std::vector<float> cabinetImpulse(double sampleRate, CabinetModel model, CabinetMicrophone microphone)
 {
     if (!std::isfinite(sampleRate) || sampleRate < 8000 || sampleRate > 192000)
         sampleRate = 48000;
+    if (microphone != CabinetMicrophone::factory && supportsCabinetMicrophone(model, microphone))
+    {
+        const auto placement = cabinetMicPlacement(model, microphone);
+        return placement.pickup == MicPickup::omni ? roomMicImpulse(sampleRate, model, placement)
+                                                   : closeMicImpulse(sampleRate, model, microphone);
+    }
     switch (model)
     {
         case CabinetModel::bedrock: return bedrockImpulse(sampleRate);
@@ -238,6 +484,7 @@ std::vector<float> cabinetImpulse(double sampleRate, CabinetModel model)
         case CabinetModel::windrow: return windrowImpulse(sampleRate);
         case CabinetModel::kindling: return kindlingImpulse(sampleRate);
         case CabinetModel::lark: return larkImpulse(sampleRate);
+        case CabinetModel::crossbeam: return closeMicImpulse(sampleRate, model, CabinetMicrophone::factory);
         case CabinetModel::foundry: return foundryImpulse(sampleRate);
     }
     return foundryImpulse(sampleRate);

@@ -21,7 +21,13 @@ enum class Slot : unsigned
     shimmerReverb, shimmerReverb2, reverseReverb, reverseReverb2, convolutionReverb, convolutionReverb2,
     graphicEq, graphicEq2, tenBandEq, tenBandEq2, highPass, highPass2, lowPass, lowPass2, wah, wah2, autoWah, autoWah2,
     envelopeFilter, envelopeFilter2, resonantFilter, resonantFilter2,
-    acousticSimulator, acousticSimulator2, count
+    acousticSimulator, acousticSimulator2, transparentOverdrive, transparentOverdrive2, bluesOverdrive, bluesOverdrive2,
+    midBoostOverdrive, midBoostOverdrive2, britishDistortion, britishDistortion2, hardClipDistortion, hardClipDistortion2,
+    modernDistortion, modernDistortion2, metalDistortion, metalDistortion2, siliconFuzz, siliconFuzz2,
+    germaniumFuzz, germaniumFuzz2, octaveFuzz, octaveFuzz2, tubeSaturation, tubeSaturation2,
+    tapeSaturation, tapeSaturation2, cleanCrunch, cleanCrunch2,
+    opticalCompressor, opticalCompressor2, fetCompressor, fetCompressor2, guitarSustainer, guitarSustainer2,
+    noiseSuppressor, noiseSuppressor2, count
 };
 
 constexpr auto slotCount = static_cast<std::size_t>(Slot::count);
@@ -61,6 +67,23 @@ constexpr auto wahSlotCount = static_cast<std::size_t>(Slot::autoWah);
 constexpr auto autoWahSlotCount = static_cast<std::size_t>(Slot::envelopeFilter);
 constexpr auto envelopeFilterSlotCount = static_cast<std::size_t>(Slot::resonantFilter);
 constexpr auto resonantFilterSlotCount = static_cast<std::size_t>(Slot::acousticSimulator);
+constexpr auto acousticSimulatorSlotCount = static_cast<std::size_t>(Slot::transparentOverdrive);
+constexpr auto transparentOverdriveSlotCount = static_cast<std::size_t>(Slot::bluesOverdrive);
+constexpr auto bluesOverdriveSlotCount = static_cast<std::size_t>(Slot::midBoostOverdrive);
+constexpr auto midBoostOverdriveSlotCount = static_cast<std::size_t>(Slot::britishDistortion);
+constexpr auto britishDistortionSlotCount = static_cast<std::size_t>(Slot::hardClipDistortion);
+constexpr auto hardClipDistortionSlotCount = static_cast<std::size_t>(Slot::modernDistortion);
+constexpr auto modernDistortionSlotCount = static_cast<std::size_t>(Slot::metalDistortion);
+constexpr auto metalDistortionSlotCount = static_cast<std::size_t>(Slot::siliconFuzz);
+constexpr auto siliconFuzzSlotCount = static_cast<std::size_t>(Slot::germaniumFuzz);
+constexpr auto germaniumFuzzSlotCount = static_cast<std::size_t>(Slot::octaveFuzz);
+constexpr auto octaveFuzzSlotCount = static_cast<std::size_t>(Slot::tubeSaturation);
+constexpr auto tubeSaturationSlotCount = static_cast<std::size_t>(Slot::tapeSaturation);
+constexpr auto tapeSaturationSlotCount = static_cast<std::size_t>(Slot::cleanCrunch);
+constexpr auto cleanCrunchSlotCount = static_cast<std::size_t>(Slot::opticalCompressor);
+constexpr auto opticalCompressorSlotCount = static_cast<std::size_t>(Slot::fetCompressor);
+constexpr auto fetCompressorSlotCount = static_cast<std::size_t>(Slot::guitarSustainer);
+constexpr auto guitarSustainerSlotCount = static_cast<std::size_t>(Slot::noiseSuppressor);
 constexpr std::size_t bankCount = 2;
 using RackOrder = std::array<Slot, slotCount>;
 
@@ -164,7 +187,24 @@ inline constexpr std::array slotsByEffect {
     EffectSlots { Slot::highPass, Slot::highPass2 }, EffectSlots { Slot::lowPass, Slot::lowPass2 },
     EffectSlots { Slot::wah, Slot::wah2 }, EffectSlots { Slot::autoWah, Slot::autoWah2 },
     EffectSlots { Slot::envelopeFilter, Slot::envelopeFilter2 }, EffectSlots { Slot::resonantFilter, Slot::resonantFilter2 },
-    EffectSlots { Slot::acousticSimulator, Slot::acousticSimulator2 }
+    EffectSlots { Slot::acousticSimulator, Slot::acousticSimulator2 },
+    EffectSlots { Slot::transparentOverdrive, Slot::transparentOverdrive2 },
+    EffectSlots { Slot::bluesOverdrive, Slot::bluesOverdrive2 },
+    EffectSlots { Slot::midBoostOverdrive, Slot::midBoostOverdrive2 },
+    EffectSlots { Slot::britishDistortion, Slot::britishDistortion2 },
+    EffectSlots { Slot::hardClipDistortion, Slot::hardClipDistortion2 },
+    EffectSlots { Slot::modernDistortion, Slot::modernDistortion2 },
+    EffectSlots { Slot::metalDistortion, Slot::metalDistortion2 },
+    EffectSlots { Slot::siliconFuzz, Slot::siliconFuzz2 },
+    EffectSlots { Slot::germaniumFuzz, Slot::germaniumFuzz2 },
+    EffectSlots { Slot::octaveFuzz, Slot::octaveFuzz2 },
+    EffectSlots { Slot::tubeSaturation, Slot::tubeSaturation2 },
+    EffectSlots { Slot::tapeSaturation, Slot::tapeSaturation2 },
+    EffectSlots { Slot::cleanCrunch, Slot::cleanCrunch2 },
+    EffectSlots { Slot::opticalCompressor, Slot::opticalCompressor2 },
+    EffectSlots { Slot::fetCompressor, Slot::fetCompressor2 },
+    EffectSlots { Slot::guitarSustainer, Slot::guitarSustainer2 },
+    EffectSlots { Slot::noiseSuppressor, Slot::noiseSuppressor2 }
 };
 static_assert(slotsByEffect.size() == effectCount && slotCount == bankCount * effectCount);
 

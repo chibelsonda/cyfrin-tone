@@ -7,8 +7,6 @@
 #include "ui/controls/StudioControl.h"
 #include "ui/theme/StudioTheme.h"
 
-#include <BinaryData.h>
-
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -77,12 +75,7 @@ Anchor readAnchor(const juce::var& value)
 PanelLayout readLayout(std::string_view assetId)
 {
     PanelLayout panel;
-    int bytes = 0;
-    const auto* resource = BinaryData::getNamedResource("manifest_json", bytes);
-    if (resource == nullptr)
-        return panel;
-    const auto manifest = juce::JSON::parse(String::fromUTF8(resource, bytes));
-    const auto hardware = manifest.getProperty("hardware", {});
+    const auto hardware = hardwareManifest().getProperty("hardware", {});
     if (const auto* items = hardware.getArray())
     {
         for (const auto& item : *items)
@@ -159,9 +152,10 @@ private:
 class NumericField final : public juce::Component
 {
 public:
-    NumericField(const Parameter& definition, juce::RangedAudioParameter& control) : parameter(control)
+    NumericField(const Parameter& definition, juce::RangedAudioParameter& control, const char* captionText = nullptr)
+        : parameter(control)
     {
-        caption.setText(definition.name, juce::dontSendNotification);
+        caption.setText(captionText != nullptr ? captionText : definition.name, juce::dontSendNotification);
         caption.setJustificationType(juce::Justification::centred);
         caption.setFont(font(12));
         caption.setColour(juce::Label::textColourId, secondary);
@@ -217,6 +211,102 @@ private:
 };
 
 using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
+
+class CaptureCalibrationPanel final : public juce::Component
+{
+    class Channel final : public juce::Component
+    {
+    public:
+        Channel(Processor& processor, Slot slot, Param enabled, Param referenceLevel, const char* label)
+            : toggle(parameters[index(enabled)].name),
+              referenceParameter(*processor.automation().getParameter(Processor::parameterId(slot, referenceLevel))),
+              reference(parameters[index(referenceLevel)], referenceParameter, label)
+        {
+            toggle.setClickingTogglesState(true);
+            link = std::make_unique<ButtonAttachment>(processor.automation(), Processor::parameterId(slot, enabled), toggle);
+            captured.setFont(font(12.0f));
+            captured.setColour(juce::Label::textColourId, secondary);
+            captured.setJustificationType(juce::Justification::centred);
+            addAndMakeVisible(toggle);
+            addAndMakeVisible(captured);
+            addAndMakeVisible(reference);
+        }
+
+        float referenceDbu() const noexcept
+        {
+            return referenceParameter.convertFrom0to1(referenceParameter.getValue());
+        }
+
+        void refresh(std::optional<float> measurement, float offset)
+        {
+            toggle.setEnabled(measurement.has_value());
+            reference.setEnabled(measurement.has_value());
+            reference.refresh();
+            const auto text = measurement
+                ? "Capture " + String(*measurement, 1) + " dBu"
+                    + (toggle.getToggleState() ? String::fromUTF8(" · ") + (offset > 0 ? "+" : "") + String(offset, 1) + " dB" : String())
+                : String("No capture calibration");
+            if (captured.getText() != text)
+                captured.setText(text, juce::dontSendNotification);
+        }
+
+        void resized() override
+        {
+            auto area = getLocalBounds().reduced(6, 0);
+            toggle.setBounds(area.removeFromTop(25).reduced(7, 0));
+            captured.setBounds(area.removeFromTop(19));
+            reference.setBounds(area.removeFromTop(53));
+        }
+
+    private:
+        juce::TextButton toggle;
+        juce::Label captured;
+        juce::RangedAudioParameter& referenceParameter;
+        NumericField reference;
+        std::unique_ptr<ButtonAttachment> link;
+    };
+
+public:
+    CaptureCalibrationPanel(Processor& processor, Slot slot)
+        : input(processor, slot, Param::namCalibrateInput, Param::namInputReference, "Input reference (dBu)"),
+          output(processor, slot, Param::namCalibrateOutput, Param::namOutputReference, "Output reference (dBu)")
+    {
+        setTitle("Capture calibration");
+        setOpaque(true);
+        addAndMakeVisible(input);
+        addAndMakeVisible(output);
+        close.onClick = [this] { setVisible(false); };
+        addAndMakeVisible(close);
+    }
+
+    void refresh(const NamCalibration& calibration)
+    {
+        input.refresh(calibration.inputDbu, calibration.inputOffset(input.referenceDbu()));
+        output.refresh(calibration.outputDbu, calibration.outputOffset(output.referenceDbu()));
+    }
+
+    void paint(Graphics& graphics) override
+    {
+        graphics.fillAll(background);
+        drawPanel(graphics, getLocalBounds());
+        auto title = getLocalBounds().reduced(12, 6).removeFromTop(25);
+        title.removeFromRight(70);
+        drawText(graphics, "Capture calibration", title, 15.0f, foreground, juce::Justification::centredLeft, true);
+    }
+
+    void resized() override
+    {
+        auto area = getLocalBounds().reduced(12, 6);
+        close.setBounds(area.removeFromTop(25).removeFromRight(60));
+        area.removeFromTop(5);
+        input.setBounds(area.removeFromLeft(area.getWidth() / 2));
+        output.setBounds(area);
+    }
+
+private:
+    Channel input, output;
+    juce::TextButton close { "Done" };
+};
 } // namespace
 
 class HardwareStage::DeviceView final : public juce::Component
@@ -245,6 +335,33 @@ public:
         const auto effect = static_cast<std::size_t>(effectOf(slot));
         const auto switchId = Processor::parameterId(slot, effectSwitches[effect]);
         enableLink = std::make_unique<ButtonAttachment>(processor.automation(), switchId, enable);
+        const auto showsBoost = effectOf(slot) == Effect::guitarSustainer;
+        const auto showsHiss = effectOf(slot) == Effect::noiseSuppressor;
+        if (showsBoost || showsHiss || effectOf(slot) == Effect::opticalCompressor || effectOf(slot) == Effect::fetCompressor)
+        {
+            if (showsBoost)
+            {
+                dynamicsReading.setTitle("Sustain boost");
+                dynamicsReading.setTooltip("Sustain boost before Level");
+                dynamicsUnit = " dB Boost";
+            }
+            else if (showsHiss)
+            {
+                dynamicsReading.setTitle("Hiss reduction");
+                dynamicsReading.setTooltip("Attenuation in the high-frequency shelf");
+                dynamicsUnit = " dB Hiss";
+            }
+            else
+            {
+                dynamicsReading.setTitle("Gain reduction");
+                dynamicsReading.setTooltip("Gain reduction before Mix and Makeup");
+            }
+            dynamicsReading.setColour(juce::Label::textColourId, secondary);
+            dynamicsReading.setFont(font(11.0f));
+            dynamicsReading.setJustificationType(juce::Justification::centred);
+            dynamicsReading.setText(String("0.0") + dynamicsUnit, juce::dontSendNotification);
+            addAndMakeVisible(dynamicsReading);
+        }
         const auto isAmp = effectOf(slot) == Effect::amp;
         if (isAmp || effectOf(slot) == Effect::convolutionReverb)
         {
@@ -313,8 +430,23 @@ public:
             numeric[i] = std::move(field);
         };
         if (isAmp)
+        {
             for (const auto param : { Param::namInput, Param::namOutput })
                 addNumeric(param);
+            calibrationPanel = std::make_unique<CaptureCalibrationPanel>(processor, slot);
+            addChildComponent(*calibrationPanel);
+            calibrationButton.setTitle("Capture calibration");
+            calibrationButton.onClick = [this]
+            {
+                calibrationPanel->setVisible(!calibrationPanel->isVisible());
+                if (calibrationPanel->isVisible())
+                {
+                    calibrationPanel->toFront(false);
+                    calibrationPanel->refresh(processor.assetStatus(deviceSlot).calibration);
+                }
+            };
+            addChildComponent(calibrationButton);
+        }
         const auto addControl = [&](Param param)
         {
             const auto i = index(param);
@@ -383,9 +515,13 @@ public:
             if (usingCapture != showCaptureTrims)
             {
                 usingCapture = showCaptureTrims;
+                if (!usingCapture && calibrationPanel != nullptr)
+                    calibrationPanel->setVisible(false);
                 resized();
                 repaint();
             }
+            if (calibrationPanel != nullptr && calibrationPanel->isVisible())
+                calibrationPanel->refresh(asset.calibration);
         }
         const auto enabled = enable.getToggleState();
         if (enabled != active)
@@ -393,6 +529,17 @@ public:
             active = enabled;
             enable.setButtonText(active ? "Enabled" : "Bypassed");
             repaint();
+        }
+        if (dynamicsReading.isVisible())
+        {
+            const auto measured = enabled ? processor.dynamicsMeterDb(deviceSlot) : 0.0f;
+            const auto rounded = std::round(measured * 10.0f) * 0.1f;
+            if (rounded != dynamicsDb)
+            {
+                dynamicsDb = rounded;
+                dynamicsReading.setText(String(dynamicsDb, 1) + dynamicsUnit, juce::dontSendNotification);
+                repaint(dynamicsTrack);
+            }
         }
         if (response != nullptr)
             response->update(processor.displaySampleRate(), enabled);
@@ -424,6 +571,15 @@ public:
         title.removeFromRight(101);
         if (timing != nullptr)
             title.removeFromRight(timing->preferredWidth() + 6);
+        if (dynamicsReading.isVisible())
+        {
+            title.removeFromRight(108);
+            const auto track = dynamicsTrack.toFloat();
+            graphics.setColour(inactive);
+            graphics.fillRoundedRectangle(track, 1.5f);
+            graphics.setColour(accent);
+            graphics.fillRoundedRectangle(track.withWidth(track.getWidth() * std::min(dynamicsDb / 24.0f, 1.0f)), 1.5f);
+        }
         if (assetButton.isVisible())
             title = title.removeFromLeft(128);
         drawText(graphics, name, title, 19.0f, foreground, juce::Justification::centredLeft, true);
@@ -457,6 +613,13 @@ public:
         {
             toolbar.removeFromRight(6);
             timing->setBounds(toolbar.removeFromRight(timing->preferredWidth()));
+        }
+        if (dynamicsReading.isVisible())
+        {
+            toolbar.removeFromRight(8);
+            auto meter = toolbar.removeFromRight(100).withSizeKeepingCentre(100, 24);
+            dynamicsReading.setBounds(meter.removeFromTop(18));
+            dynamicsTrack = meter.removeFromTop(3).reduced(16, 0);
         }
         if (assetButton.isVisible())
         {
@@ -503,7 +666,7 @@ public:
         const auto isAmp = effectOf(deviceSlot) == Effect::amp;
         const auto extraCount = isAmp ? std::ranges::count_if(ampModelControls,
             [this](const auto& binding) { return binding.second == shownAmp; }) : 0;
-        const auto visibleControls = usingCapture ? 2 : controlCount + static_cast<int>(extraCount);
+        const auto visibleControls = usingCapture ? 3 : controlCount + static_cast<int>(extraCount);
         const auto width = std::min(104, shelf.getWidth() / visibleControls);
         shelf = shelf.withSizeKeepingCentre(width * visibleControls, shelf.getHeight());
         for (const auto param : { Param::namInput, Param::namOutput })
@@ -513,6 +676,20 @@ public:
                 if (usingCapture)
                     field->setBounds(shelf.removeFromLeft(width));
             }
+        if (calibrationPanel != nullptr)
+        {
+            calibrationButton.setVisible(usingCapture);
+            if (usingCapture)
+            {
+                constexpr int calibrationHeight = 143;
+                calibrationButton.setBounds(shelf.removeFromLeft(width).withSizeKeepingCentre(width - 8, 28));
+                auto panelArea = stage;
+                if (panelArea.getHeight() < calibrationHeight)
+                    panelArea.setBottom(contentBounds().getBottom());
+                calibrationPanel->setBounds(panelArea.withSizeKeepingCentre(std::min(panelArea.getWidth(), 404),
+                                                                            std::min(panelArea.getHeight(), calibrationHeight)));
+            }
+        }
         for (std::size_t i = 0; i < mountedControls.size(); ++i)
         {
             auto& control = mountedControls[i];
@@ -566,7 +743,9 @@ private:
     juce::Image assembled, panelArt;
     juce::TextButton enable { "Enabled" };
     juce::TextButton assetButton;
-    juce::Label assetStatus;
+    juce::TextButton calibrationButton { "Calibration" };
+    std::unique_ptr<CaptureCalibrationPanel> calibrationPanel;
+    juce::Label assetStatus, dynamicsReading;
     PhysicalSwitch footswitch { "Effect footswitch", "Enable or bypass this effect" };
     PhysicalSwitch ampPower { "Amp Power", "Switch this amplifier on or off", true };
     std::array<VoicingToggle, 12> voicingToggles {{
@@ -588,8 +767,10 @@ private:
     std::array<std::unique_ptr<StudioControl>, parameterCount> mountedControls;
     std::array<std::unique_ptr<NumericField>, parameterCount> numeric;
     std::unique_ptr<ButtonAttachment> enableLink, powerLink;
-    Rectangle<int> stage;
+    Rectangle<int> stage, dynamicsTrack;
     Rectangle<float> imageBounds;
+    const char* dynamicsUnit = " dB GR";
+    float dynamicsDb = 0.0f;
     int controlCount = 0;
     bool precision = false, active = true, usingCapture = false;
 };

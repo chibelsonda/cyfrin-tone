@@ -175,6 +175,7 @@ float PartitionedConvolver<PartitionSize>::process(float input) noexcept
     return output;
 }
 
+template class PartitionedConvolver<64>;
 template class PartitionedConvolver<128>;
 template class PartitionedConvolver<1024>;
 

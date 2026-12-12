@@ -20,20 +20,49 @@ public:
     void refresh();
     void paint(juce::Graphics& graphics) override;
     void resized() override;
+    juce::MouseCursor getMouseCursor() override;
+    void mouseDown(const juce::MouseEvent& event) override;
+    void mouseDrag(const juce::MouseEvent& event) override;
+    void mouseUp(const juce::MouseEvent& event) override;
 
     std::function<void(Slot, juce::Component&)> onAssetMenu;
 
 private:
+    enum class Mic { first, second };
+    struct MicDrag
+    {
+        Mic target;
+        CabinetMicrophone original, candidate;
+        float grabOffset;
+    };
+
+    std::optional<CabinetMicrophone> shownPosition(Mic target) const noexcept;
+    juce::Rectangle<float> previewDestination() const;
+    juce::Rectangle<float> cabinetArtBounds() const;
+    juce::Rectangle<float> microphoneArtBounds(CabinetMicrophone position) const;
+    juce::Rectangle<float> capsuleBounds(CabinetMicrophone position) const;
+    std::optional<Mic> micAt(juce::Point<float> point) const;
+    void refreshPositionControls();
+    void selectPosition(Mic target, CabinetMicrophone previous, CabinetMicrophone next);
+
     Processor& processor;
-    StudioControl lowCut, highCut;
-    juce::Image image;
-    juce::Label status;
+    StudioControl lowCut, highCut, micBlend, micDelay, level, pan;
+    juce::Image image, microphoneImage, blendMicrophoneImage;
+    juce::Label status, distanceLabel;
     juce::TextButton enable { "Enabled" };
     juce::TextButton impulse { "IR" };
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> enableLink;
-    juce::Rectangle<int> preview, lowBay, highBay;
+    juce::TextButton invertMic { juce::String::fromUTF8("Ø") };
+    juce::ComboBox microphone, blendMicrophone;
+    juce::ComboBox distance, positionTarget;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> enableLink, invertMicLink;
+    juce::Rectangle<int> preview;
     Slot slot = Slot::count;
     CabinetModel shownModel = CabinetModel::foundry;
+    CabinetMicrophone shownMicrophone = CabinetMicrophone::factory;
+    std::optional<CabinetMicrophone> shownBlendMicrophone;
+    std::optional<MicDrag> micDrag;
+    Mic positionMic = Mic::first;
+    bool loadingMic = false;
     bool showingCustom = false;
     bool selected = false;
     bool active = true;

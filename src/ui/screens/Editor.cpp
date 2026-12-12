@@ -7,6 +7,7 @@
 #include "ui/hardware/HardwareStage.h"
 #include "ui/hardware/StudioDevices.h"
 #include "ui/components/MonitorView.h"
+#include "ui/components/NamLibraryView.h"
 #include "ui/components/PresetLibrary.h"
 #include "ui/components/SignalChain.h"
 #include "ui/theme/StudioTheme.h"
@@ -115,6 +116,8 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
 
         chain.setBounds(area.removeFromBottom(chain.preferredHeight(compact)));
         area.removeFromBottom(gap);
+        if (namLibrary)
+            namLibrary->setBounds(area);
         if (cabinet.isVisible())
         {
             cabinet.setBounds(area.removeFromBottom(area.getHeight() * 36 / 100));
@@ -192,12 +195,14 @@ private:
         processor.setValues(selected.values);
         processor.setPresetName(String::fromUTF8(selected.name));
         processor.resetRouting();
+        for (const auto slot : { Slot::cabinet, Slot::cabinet2 })
+            processor.setKeepCabinetWithCapture(slot, false);
         if (ampModelFor(param(selected.values, Param::ampModel)) != AmpModel::vesper)
             processor.requestAsset(Slot::amp, {});
         const auto currentCabinet = processor.assetStatus(Slot::cabinet);
         if (selected.cabinet != CabinetModel::foundry
             || (param(selected.values, Param::cabOn) >= 0.5f && !currentCabinet.custom))
-            processor.selectCabinetModel(Slot::cabinet, selected.cabinet);
+            processor.selectCabinetModel(Slot::cabinet, selected.cabinet, true);
         refreshPreset();
     }
 
@@ -212,6 +217,8 @@ private:
 
     void showDevice(Slot effect)
     {
+        if (namLibrary)
+            namLibrary->setVisible(false);
         selectedEffect = effect;
         if (effectOf(effect) != Effect::cabinet)
             showHardware(effect);
@@ -345,6 +352,26 @@ private:
         });
         if (effect == Effect::cabinet)
         {
+            const auto status = processor.cabinetModeStatus();
+            juce::PopupMenu modes;
+            for (const auto& info : cabinetConvolutionModes)
+                modes.addItem(String::fromUTF8(info.name), true, status.selected == info.mode,
+                    [safe, mode = info.mode]
+                    {
+                        if (safe != nullptr)
+                            safe->processor.selectCabinetConvolution(mode);
+                    });
+            if (status.selected != status.active)
+                modes.addItem("Applying to both cabinets…", false, false, [] {});
+            if (status.error.isNotEmpty())
+                modes.addItem(status.error, false, false, [] {});
+            menu.addSubMenu("Convolution mode", modes);
+            const auto keep = processor.keepsCabinetWithCapture(slot);
+            menu.addItem("Keep cabinet active with NAM", true, keep, [safe, slot, keep]
+            {
+                if (safe != nullptr)
+                    safe->processor.setKeepCabinetWithCapture(slot, !keep);
+            });
             menu.addSeparator();
             const auto asset = processor.assetStatus(slot);
             for (const auto& info : cabinetModels)
@@ -356,12 +383,36 @@ private:
                     });
         }
         else
+        {
+            if (effect == Effect::amp)
+                menu.addItem("Browse NAM library", NamModel::available(), false, [safe, slot]
+                {
+                    if (safe != nullptr)
+                        safe->openNamLibrary(slot);
+                });
             menu.addItem(effect == Effect::amp ? "Use circuit model" : "Use factory IR", [safe, slot]
             {
                 if (safe != nullptr)
                     safe->processor.requestAsset(slot, {});
             });
+        }
         menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&target).withDeletionCheck(*this));
+    }
+
+    void openNamLibrary(Slot slot)
+    {
+        if (!namLibrary)
+        {
+            namLibrary = std::make_unique<ui::NamLibraryView>();
+            namLibrary->onLoad = [this](Slot target, const juce::File& file)
+            {
+                if (processor.routingState().chain.contains(target))
+                    processor.requestAsset(target, file);
+            };
+            addChildComponent(*namLibrary);
+            resized();
+        }
+        namLibrary->open(slot, processor.displaySampleRate());
     }
 
     static const char* assetLoadTitle(Slot slot) noexcept
@@ -427,18 +478,21 @@ private:
             gear.setCabinetModel(slot, asset.cabinet, asset.custom);
             chain.setCabinetModel(slot, asset.cabinet, asset.custom);
             if (slot == targetCabinet)
-                gear.setCabinetTarget(asset.cabinet, routing.contains(slot) && !asset.custom, processor.effectEnabled(slot));
+                gear.setCabinetTarget(asset.cabinet, routing.contains(slot) && !asset.custom,
+                                      processor.effectEnabled(slot) && !processor.cabinetAutoBypassed(slot));
         }
         hardware.refresh();
         cabinet.refresh();
+        if (namLibrary && namLibrary->isVisible())
+            namLibrary->updateSampleRate(processor.displaySampleRate());
         for (const auto slot : defaultRackOrder)
         {
-            const auto active = processor.effectEnabled(slot);
+            const auto active = processor.effectEnabled(slot) && !processor.cabinetAutoBypassed(slot);
             gear.setActive(slot, active);
             chain.setActive(slot, active);
         }
         chain.refresh();
-        monitor.refresh(processor.meters());
+        monitor.refresh(processor.meters(), processor.displayLatency());
     }
 
     void chooseFile(bool forSave, Slot effect = Slot::count)
@@ -540,6 +594,7 @@ private:
     ui::SignalChain chain;
     ui::MonitorView monitor;
     ui::StudioToolbar toolbar;
+    std::unique_ptr<ui::NamLibraryView> namLibrary;
     juce::Component::SafePointer<juce::DocumentWindow> standaloneWindow;
     std::unique_ptr<juce::FileChooser> chooser;
     juce::File effectPresetDirectory;

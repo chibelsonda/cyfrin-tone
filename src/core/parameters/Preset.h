@@ -14,7 +14,10 @@ enum class Effect : unsigned
     gate, compressor, drive, amp, cabinet, equalizer, delay, reverb, chorus, flanger, phaser, tremolo, harmonicTremolo,
     vibrato, rotary, vibe, autoPan, bucketBrigade, tapeEcho, pingPong, reverseDelay, multiTap, duckingDelay, modulatedDelay,
     shimmerDelay, roomReverb, plateReverb, springReverb, chamberReverb, cathedralReverb, ambientReverb, shimmerReverb,
-    reverseReverb, convolutionReverb, graphicEq, tenBandEq, highPass, lowPass, wah, autoWah, envelopeFilter, resonantFilter, acousticSimulator, count
+    reverseReverb, convolutionReverb, graphicEq, tenBandEq, highPass, lowPass, wah, autoWah, envelopeFilter, resonantFilter,
+    acousticSimulator, transparentOverdrive, bluesOverdrive, midBoostOverdrive, britishDistortion, hardClipDistortion,
+    modernDistortion, metalDistortion, siliconFuzz, germaniumFuzz, octaveFuzz, tubeSaturation, tapeSaturation, cleanCrunch,
+    opticalCompressor, fetCompressor, guitarSustainer, noiseSuppressor, count
 };
 constexpr auto effectCount = static_cast<std::size_t>(Effect::count);
 using Order = std::array<Effect, effectCount>;
@@ -27,7 +30,14 @@ inline constexpr Order serialOrder { Effect::gate, Effect::compressor, Effect::d
                                     Effect::roomReverb, Effect::plateReverb, Effect::springReverb, Effect::chamberReverb,
                                     Effect::cathedralReverb, Effect::ambientReverb, Effect::shimmerReverb,
                                     Effect::reverseReverb, Effect::convolutionReverb, Effect::graphicEq, Effect::tenBandEq,
-                                    Effect::highPass, Effect::lowPass, Effect::wah, Effect::autoWah, Effect::envelopeFilter, Effect::resonantFilter, Effect::acousticSimulator };
+                                    Effect::highPass, Effect::lowPass, Effect::wah, Effect::autoWah, Effect::envelopeFilter,
+                                    Effect::resonantFilter, Effect::acousticSimulator, Effect::transparentOverdrive,
+                                    Effect::bluesOverdrive, Effect::midBoostOverdrive, Effect::britishDistortion,
+                                    Effect::hardClipDistortion, Effect::modernDistortion, Effect::metalDistortion,
+                                    Effect::siliconFuzz, Effect::germaniumFuzz, Effect::octaveFuzz, Effect::tubeSaturation,
+                                    Effect::tapeSaturation, Effect::cleanCrunch,
+                                    Effect::opticalCompressor, Effect::fetCompressor, Effect::guitarSustainer,
+                                    Effect::noiseSuppressor };
 inline constexpr std::array effectNames { "Gate", "Compressor", "Overdrive", "Amplifier",
                                           "Cabinet", "Parametric EQ", "Stereo Delay", "Hall Reverb", "Stereo Chorus",
                                           "Stereo Flanger", "Four-Stage Phaser", "Stereo Tremolo", "Harmonic Tremolo",
@@ -36,7 +46,12 @@ inline constexpr std::array effectNames { "Gate", "Compressor", "Overdrive", "Am
                                           "Multi-Tap Delay", "Ducking Delay", "Modulated Delay", "Shimmer Delay", "Room Reverb",
                                           "Plate Reverb", "Spring Reverb", "Chamber Reverb", "Cathedral Reverb", "Ambient Reverb",
                                           "Shimmer Reverb", "Reverse Reverb", "Convolution Reverb", "Five-Band EQ",
-                                          "Ten-Band EQ", "High-Pass Filter", "Low-Pass Filter", "Wah", "Auto-Wah", "Envelope Filter", "Resonant Filter", "Acoustic Simulator" };
+                                          "Ten-Band EQ", "High-Pass Filter", "Low-Pass Filter", "Wah", "Auto-Wah",
+                                          "Envelope Filter", "Resonant Filter", "Acoustic Simulator", "Transparent Overdrive",
+                                          "Blues Overdrive", "Mid-Boost Overdrive", "British Distortion",
+                                          "Hard-Clipping Distortion", "Modern High-Gain Distortion", "Metal Distortion", "Silicon Fuzz",
+                                          "Germanium-Style Fuzz", "Octave Fuzz", "Tube Saturation", "Tape Saturation", "Clean-to-Crunch Drive",
+                                          "Optical Compressor", "FET Compressor", "Guitar Sustainer", "Noise Suppressor" };
 static_assert(effectNames.size() == effectCount);
 
 enum class Param : unsigned
@@ -103,10 +118,31 @@ enum class Param : unsigned
     ampModel, ampDepth, ampHeadroom, ampBright, ampBias, ampResonance, ampTight, ampCut, ampChime,
     ampChannelMix, ampBoost, ampDamping, ampLead, ampFocus, ampCascade, ampBloom, ampFat, ampSustain, ampSilk,
     ampLowDrive, ampContour, ampWarmth, ampPad, ampNotchFrequency, ampNotch, ampDriveBlend, ampDeep,
+    cabMicBlend, cabMicInvert, cabMicDelay, cabLevel, cabPan,
+    namCalibrateInput, namInputReference, namCalibrateOutput, namOutputReference,
+    transparentOn, transparentGain, transparentTone, transparentBlend, transparentLevel,
+    bluesOn, bluesGain, bluesBody, bluesTone, bluesLevel,
+    midBoostOn, midBoostDrive, midBoostFocus, midBoostMids, midBoostLevel,
+    britishOn, britishDrive, britishTight, britishTone, britishLevel,
+    hardClipOn, hardClipDrive, hardClipFilter, hardClipAsymmetry, hardClipLevel,
+    modernOn, modernDrive, modernTight, modernContour, modernPresence, modernLevel,
+    metalOn, metalDrive, metalTight, metalScoopFrequency, metalScoop, metalEdge, metalLevel,
+    siliconFuzzOn, siliconFuzzDrive, siliconFuzzBias, siliconFuzzTone, siliconFuzzLevel,
+    germaniumFuzzOn, germaniumFuzzDrive, germaniumFuzzTemperature, germaniumFuzzTone, germaniumFuzzLevel,
+    octaveFuzzOn, octaveFuzzDrive, octaveFuzzMix, octaveFuzzTone, octaveFuzzLevel,
+    tubeSaturationOn, tubeSaturationDrive, tubeSaturationBias, tubeSaturationSag, tubeSaturationTone, tubeSaturationLevel,
+    tapeSaturationOn, tapeSaturationDrive, tapeSaturationBump, tapeSaturationWear, tapeSaturationLevel,
+    cleanCrunchOn, cleanCrunchDrive, cleanCrunchHeadroom, cleanCrunchTone, cleanCrunchLevel,
+    optoOn, optoThreshold, optoAttack, optoMix, optoMakeup,
+    fetOn, fetThreshold, fetRatio, fetAttack, fetRelease, fetMix, fetMakeup,
+    sustainOn, sustainAmount, sustainBloom, sustainFloor, sustainLevel,
+    suppressOn, suppressHiss, suppressHum, suppressFloor, suppressCutoff,
     count
 };
 constexpr auto parameterCount = static_cast<std::size_t>(Param::count);
 constexpr auto index(Param parameter) noexcept { return static_cast<std::size_t>(parameter); }
+inline constexpr std::array namCalibrationParams { Param::namCalibrateInput, Param::namInputReference,
+                                                   Param::namCalibrateOutput, Param::namOutputReference };
 
 struct EffectControls
 {
@@ -156,7 +192,24 @@ inline constexpr std::array<EffectControls, effectCount> effectControls {{
     { Param::autoWahSensitivity, Param::autoWahRelease },
     { Param::envelopeFilterCutoff, Param::envelopeFilterMode },
     { Param::resonantFilterFrequency, Param::resonantFilterMode },
-    { Param::acousticSimulatorBody, Param::acousticSimulatorVoice }
+    { Param::acousticSimulatorBody, Param::acousticSimulatorVoice },
+    { Param::transparentGain, Param::transparentLevel },
+    { Param::bluesGain, Param::bluesLevel },
+    { Param::midBoostDrive, Param::midBoostLevel },
+    { Param::britishDrive, Param::britishLevel },
+    { Param::hardClipDrive, Param::hardClipLevel },
+    { Param::modernDrive, Param::modernLevel },
+    { Param::metalDrive, Param::metalLevel },
+    { Param::siliconFuzzDrive, Param::siliconFuzzLevel },
+    { Param::germaniumFuzzDrive, Param::germaniumFuzzLevel },
+    { Param::octaveFuzzDrive, Param::octaveFuzzLevel },
+    { Param::tubeSaturationDrive, Param::tubeSaturationLevel },
+    { Param::tapeSaturationDrive, Param::tapeSaturationLevel },
+    { Param::cleanCrunchDrive, Param::cleanCrunchLevel },
+    { Param::optoThreshold, Param::optoMakeup },
+    { Param::fetThreshold, Param::fetMakeup },
+    { Param::sustainAmount, Param::sustainLevel },
+    { Param::suppressHiss, Param::suppressCutoff }
 }};
 
 struct Parameter
