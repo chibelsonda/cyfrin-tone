@@ -2,6 +2,7 @@
 
 #include "features/presets/EffectPreset.h"
 #include "apps/plugin/Processor.h"
+#include "ui/controls/MidiSwitchMenu.h"
 #include "ui/theme/StudioTheme.h"
 
 #include <algorithm>
@@ -358,6 +359,16 @@ void SignalChain::showActions(GearTile& tile)
         if (safe != nullptr)
             safe->processor.setEffectEnabled(effect, enabled);
     });
+    if (auto* switches = processor.standaloneMidiSwitches())
+    {
+        addMidiLearnActions(menu, *switches, MidiSwitches::rackTarget(effect), *this);
+        if (const auto expression = MidiSwitches::expressionTarget(effect); expression != MidiSwitches::Target::none)
+        {
+            juce::PopupMenu expressionMenu;
+            addMidiLearnActions(expressionMenu, *switches, expression, *this);
+            menu.addSubMenu("MIDI expression", expressionMenu);
+        }
+    }
     const auto copy = duplicateSlot(effectOf(effect));
     if (copy != Slot::count && copy != effect)
         menu.addItem("Duplicate", !activeChain.contains(copy), false, [safe, effect, copy]

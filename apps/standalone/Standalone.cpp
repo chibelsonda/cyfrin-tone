@@ -2,6 +2,9 @@
 #include <juce_audio_plugin_client/detail/juce_PluginUtilities.h>
 #include <juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h>
 
+#include "apps/plugin/Processor.h"
+#include "features/midi/MidiPresetPrograms.h"
+#include "features/midi/MidiSwitches.h"
 #include "ui/screens/Editor.h"
 #include "ui/theme/StudioTheme.h"
 
@@ -9,6 +12,9 @@ namespace cyfrin
 {
 namespace
 {
+constexpr auto midiAssignments = "midiSwitchAssignments";
+constexpr auto midiPresetAssignments = "midiPresetAssignments";
+
 class FullscreenTitleButton final : public juce::Button
 {
 public:
@@ -91,7 +97,18 @@ public:
         storage.osxLibrarySubFolder = "Application Support";
         properties.setStorageParameters(storage);
 
-        auto holder = std::make_unique<juce::StandalonePluginHolder>(properties.getUserSettings(), false);
+        auto* settings = properties.getUserSettings();
+        auto holder = std::make_unique<juce::StandalonePluginHolder>(settings, false);
+        if (auto* processor = dynamic_cast<Processor*>(holder->processor.get()); processor && settings)
+        {
+            auto& switches = *processor->standaloneMidiSwitches();
+            if (const auto saved = settings->getXmlValue(midiAssignments))
+                switches.restoreAssignments(*saved);
+            else
+                switches.restoreLegacyLooperAssignments(settings->getValue("looperMidiAssignments"));
+            if (const auto saved = settings->getXmlValue(midiPresetAssignments))
+                processor->standaloneMidiPresets()->restoreAssignments(*saved);
+        }
         window = std::make_unique<StandaloneWindow>(getApplicationName(), std::move(holder));
         window->setVisible(true);
     }
@@ -114,6 +131,12 @@ public:
 
     void shutdown() override
     {
+        if (auto* settings = properties.getUserSettings(); window != nullptr && settings != nullptr)
+            if (auto* processor = dynamic_cast<Processor*>(window->getAudioProcessor()))
+            {
+                settings->setValue(midiAssignments, processor->standaloneMidiSwitches()->saveAssignments().get());
+                settings->setValue(midiPresetAssignments, processor->standaloneMidiPresets()->saveAssignments().get());
+            }
         window.reset();
         properties.saveIfNeeded();
     }

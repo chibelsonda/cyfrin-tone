@@ -1,5 +1,7 @@
 # Implementation plan
 
+See the [feature tracker](FEATURE_STATUS.md) for current implementation status, outstanding work, and verification evidence.
+
 | Phase | Deliverable | Acceptance gate |
 | --- | --- | --- |
 | 1 | Shared C++20 engine, JUCE wrappers, native device setup, gain, meters and host state | Build available formats. Verify pass-through, variable blocks, mono-to-stereo and state round-trip. Confirm a real device path when available. |

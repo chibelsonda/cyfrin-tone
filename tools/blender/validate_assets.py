@@ -45,7 +45,8 @@ def main():
                 "graphic_eq", "ten_band_eq", "high_pass", "low_pass", "wah", "auto_wah", "envelope_filter", "resonant_filter",
                 "acoustic_simulator", "transparent_overdrive", "blues_overdrive", "mid_boost_overdrive", "british_distortion",
                 "hard_clip_distortion", "modern_distortion", "metal_distortion", "silicon_fuzz", "germanium_fuzz",
-                "octave_fuzz", "tube_saturation", "tape_saturation", "clean_crunch", "optical_compressor", "fet_compressor", "guitar_sustainer", "noise_suppressor", "knob", "microphone"}
+                "octave_fuzz", "tube_saturation", "tape_saturation", "clean_crunch", "optical_compressor", "fet_compressor",
+                "guitar_sustainer", "noise_suppressor", "volume_pedal", "knob", "microphone"}
     included = {entry["id"] for entry in manifest["hardware"]}
     assert included == expected and len(manifest["hardware"]) == len(expected)
     asset_sizes = {entry["id"]: (entry["width"], entry["height"]) for entry in manifest["hardware"]}
@@ -124,7 +125,7 @@ def main():
     edge = coil_positions["coil_d1_25cm_edge_crossbeam"]
     assert edge["x"] < centre["x"] == on_axis["x"] < angled["x"]
     assert edge["y"] == centre["y"] == on_axis["y"] == angled["y"]
-    print(f"{len(included)} hardware entries, {rotary} rotary controls, {faders} faders, {treadles} treadle, and {toggles} toggles verified")
+    print(f"{len(included)} hardware entries, {rotary} rotary controls, {faders} faders, {treadles} treadles, and {toggles} toggles verified")
 
 
 if __name__ == "__main__":

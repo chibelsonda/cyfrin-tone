@@ -49,7 +49,7 @@ public:
     int getSliderThumbRadius(juce::Slider& slider) override;
 
 private:
-    juce::Image knob, brassKnob, wahTreadle;
+    juce::Image knob, brassKnob;
 };
 
 inline int panelFaderHalfHeight(float width) noexcept

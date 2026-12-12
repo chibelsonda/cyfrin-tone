@@ -1,0 +1,24 @@
+#pragma once
+
+#include "core/audio/Engine.h"
+#include "core/graph/SignalRouting.h"
+#include "features/recorder/ReampLibrary.h"
+#include "features/recorder/TakeAudioFiles.h"
+
+namespace cyfrin
+{
+struct ReampRig
+{
+    RackPlayback playback;
+    Values primary, duplicates;
+    double tempo = defaultTempo;
+    CabinetConvolution convolution = CabinetConvolution::standard;
+    unsigned cabinetOverrides = 0;
+    bool midiBypass = false;
+    // Owns the asset selections so the worker never needs the live processor.
+    std::function<Engine::RigAssets(int sampleRate)> prepareAssets;
+};
+
+// Render the saved DI to a new, latency-compensated stereo WAV on a worker.
+TakeFileResult reampTake(const Recorder::Take& take, const juce::File& destination, const ReampRig& rig);
+} // namespace cyfrin

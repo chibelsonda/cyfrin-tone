@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ui/controls/MidiSwitchMenu.h"
+
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <functional>
@@ -8,6 +10,7 @@
 namespace cyfrin
 {
 class Processor;
+class MidiSwitches;
 }
 
 namespace cyfrin::ui
@@ -24,6 +27,10 @@ public:
     void setPresetName(const juce::String& name);
     bool supportsFullscreen() const noexcept;
     void setFullscreen(bool enabled);
+    void setRecorderState(bool visible, bool recording, bool countingIn);
+    void setPracticeState(bool visible, bool playing);
+    void setLooperState(bool visible, bool running);
+    void setLiveState(bool visible, bool muted);
     void refresh();
 
     void paint(juce::Graphics& graphics) override;
@@ -31,15 +38,18 @@ public:
 
     std::function<void(int)> onPresetSelect, onPresetStep;
     std::function<void(bool)> onPrecisionChange;
-    std::function<void()> onFullscreenToggle;
+    std::function<void()> onFullscreenToggle, onRecorderToggle, onPracticeToggle, onLooperToggle, onLiveToggle;
 
 private:
     class FullscreenButton;
-
     juce::ComboBox preset;
     juce::TextButton previous { juce::String::fromUTF8("‹") }, next { juce::String::fromUTF8("›") };
-    juce::TextButton precision { "Parameters" }, bypass { "Bypass" };
+    juce::TextButton precision { "Parameters" }, recorder { "Recorder" }, practice { "Practice" };
+    MidiMenuButton bypass { "Bypass" };
+    juce::TextButton looper { "Looper" }, live { "Live" };
     std::unique_ptr<FullscreenButton> fullscreen;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassLink;
+    MidiSwitches* midiSwitches = nullptr;
+    bool rigIsLearning = false;
 };
 } // namespace cyfrin::ui

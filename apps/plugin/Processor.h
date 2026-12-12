@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/audio/Engine.h"
+#include "core/audio/Tempo.h"
 #include "features/amplifiers/AmpModel.h"
 #include "core/graph/SignalRouting.h"
 
@@ -8,12 +9,21 @@
 
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
 namespace cyfrin
 {
-class Processor final : public juce::AudioProcessor, private juce::AsyncUpdater
+class Recorder;
+class AudioFilePlayer;
+class PracticeSession;
+class PerformanceLooper;
+class MidiSwitches;
+class MidiPresetPrograms;
+struct ReampRig;
+
+class Processor final : public juce::AudioProcessor, private juce::AsyncUpdater, private juce::Timer
 {
 public:
     Processor();
@@ -33,6 +43,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     double getTailLengthSeconds() const override { return Engine::tailSeconds; }
     juce::AudioProcessorParameter* getBypassParameter() const override;
+    void setRigBypassed(bool bypassed);
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
     void setCurrentProgram(int) override {}
@@ -41,9 +52,16 @@ public:
     void getStateInformation(juce::MemoryBlock& destination) override;
     void setStateInformation(const void* data, int bytes) override;
 
+    Recorder* standaloneRecorder() noexcept { return recorder.get(); }
+    AudioFilePlayer* standalonePlayback() noexcept { return takePlayback.get(); }
+    PracticeSession* standalonePractice() noexcept { return practice.get(); }
+    PerformanceLooper* standaloneLooper() noexcept { return looper.get(); }
+    MidiSwitches* standaloneMidiSwitches() noexcept { return midiSwitches.get(); }
+    MidiPresetPrograms* standaloneMidiPresets() noexcept { return midiPresets.get(); }
+    ReampRig snapshotReampRig() const;
     Values values() const noexcept;
     void setValues(const Values& settings);
-    MeterReading meters() const noexcept { return engine.meters(); }
+    MeterReading meters() const noexcept;
     float dynamicsMeterDb(Slot slot) const noexcept { return engine.dynamicsMeterDb(slot); }
     const std::atomic<float>& autoWahPosition(Slot slot) const noexcept { return engine.autoWahPosition(slot); }
     const std::atomic<float>& envelopeFilterCutoff(Slot slot) const noexcept { return engine.envelopeFilterCutoff(slot); }
@@ -68,6 +86,7 @@ public:
     void undoRouting();
     void redoRouting();
     void setLocalTempo(double bpm) noexcept;
+    void tapLocalTempo(double milliseconds) noexcept;
     double displayTempo() const noexcept;
     float displaySampleRate() const noexcept { return displayedRate.load(std::memory_order_relaxed); }
     int displayLatency() const noexcept { return displayedLatency.load(std::memory_order_relaxed); }
@@ -98,7 +117,16 @@ public:
     AssetStatus assetStatus(Slot slot) const;
     juce::String presetName() const;
     void setPresetName(juce::String name);
+    bool selectFactoryPreset(std::size_t index);
     bool importState(const void* data, int bytes);
+    bool importPresetFile(const juce::File& file);
+    bool assignMidiPreset(int program, const juce::File& file);
+    bool recallMidiPreset(int program);
+    void clearMidiPreset(int program);
+    int activePresetProgram() const noexcept { return recalledProgram.load(std::memory_order_relaxed); }
+    void setMonitorMuted(bool muted) noexcept;
+    bool monitorMuted() const noexcept { return muteMonitor.load(std::memory_order_relaxed); }
+    const juce::String& midiPresetError() const noexcept { return failedMidiPreset; }
     juce::AudioProcessorValueTreeState& automation() noexcept { return state; }
 
 private:
@@ -107,6 +135,10 @@ private:
     Values duplicateValues() const noexcept;
     void setDuplicateValues(const Values& settings);
     void process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, bool bypassed);
+    void timerCallback() override;
+    enum class StateUse { apply, validate };
+    bool readState(const void* data, int bytes, StateUse use);
+    bool readPresetFile(const juce::File& file, StateUse use);
     struct AssetState
     {
         juce::File file;
@@ -131,11 +163,27 @@ private:
     std::array<const std::atomic<float>*, parameterCount> rawParameters {};
     std::array<const std::atomic<float>*, parameterCount> duplicateParameters {};
     SignalRouting routing;
-    std::atomic<float> localTempo { 120 }, effectiveTempo { 120 };
+    std::atomic<float> localTempo { defaultTempo }, effectiveTempo { defaultTempo };
+    std::optional<double> lastTempoTap;
     std::atomic<float> displayedRate { 48000.0f };
     std::atomic<int> displayedLatency { static_cast<int>(Engine::latency) };
-    bool midiBypass = false;
+    std::atomic<float> monitorPeak { 0.0f }, monitorRms { 0.0f };
+    std::atomic<bool> monitorMixActive { false };
+    std::atomic<bool> muteMonitor { false };
+    juce::SmoothedValue<float> monitorGain { 1.0f };
+    std::atomic<bool> midiBypass { false };
+    const std::span<const Preset> factoryCatalog = studioPresets();
+    std::atomic<int> pendingMidiProgram { -1 };
+    std::atomic<int> recalledProgram { 0 };
     Engine engine;
+    std::unique_ptr<AudioFilePlayer> takePlayback;
+    std::unique_ptr<PracticeSession> practice;
+    std::unique_ptr<PerformanceLooper> looper;
+    std::unique_ptr<MidiSwitches> midiSwitches;
+    std::unique_ptr<MidiPresetPrograms> midiPresets;
+    juce::String failedMidiPreset;
+    // Join the recording writer before destroying the backing track it can cue.
+    std::unique_ptr<Recorder> recorder;
 
     mutable std::mutex assets;
     double rate = 0;

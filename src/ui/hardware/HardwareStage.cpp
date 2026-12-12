@@ -20,6 +20,7 @@ struct Anchor
 {
     float x = 0, y = 0, width = 0, travel = 0, height = 0;
     bool brass = false;
+    String treadleSprite;
     bool valid() const noexcept { return width > 0; }
     StudioControl::Style style() const noexcept
     {
@@ -67,9 +68,10 @@ Anchor readAnchor(const juce::var& value)
     const auto fits = [y](float extent) { return extent > 0 && y - extent * 0.5f > 0 && y + extent * 0.5f < 1; };
     if ((fader && !fits(travel)) || (treadle && !fits(height)))
         return {};
-    const auto brass = value.getProperty("sprite", {}).toString() == "knob_brass.png";
+    const auto sprite = value.getProperty("sprite", {}).toString();
     return x > 0 && x < 1 && y > 0 && y < 1 && width > 0 && width < 0.3f
-        ? Anchor { x, y, width, travel, height, brass } : Anchor {};
+        ? Anchor { x, y, width, travel, height, sprite == "knob_brass.png",
+                   treadle ? sprite.replaceCharacter('.', '_') : String {} } : Anchor {};
 }
 
 PanelLayout readLayout(std::string_view assetId)
@@ -450,7 +452,8 @@ public:
         const auto addControl = [&](Param param)
         {
             const auto i = index(param);
-            auto control = std::make_unique<StudioControl>(parameters[i], layout.controls[i].style());
+            const auto& anchor = layout.controls[i];
+            auto control = std::make_unique<StudioControl>(parameters[i], anchor.style(), anchor.treadleSprite);
             const auto id = Processor::parameterId(slot, param);
             addChildComponent(control->title);
             addChildComponent(control->slider);

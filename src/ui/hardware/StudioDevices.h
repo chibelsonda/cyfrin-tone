@@ -105,7 +105,9 @@ inline constexpr std::array<StudioDevice, effectCount> studioDevices {{
     { Effect::guitarSustainer, DeviceCategory::dynamics, "guitar_sustainer", "Longleaf",
       "Note sustain with adjustable bloom and noise floor", "Guitar sustainer" },
     { Effect::noiseSuppressor, DeviceCategory::dynamics, "noise_suppressor", "Stillwire",
-      "Hum notches and dynamic high-frequency noise reduction", "Noise suppressor" }
+      "Hum notches and dynamic high-frequency noise reduction", "Noise suppressor" },
+    { Effect::volumePedal, DeviceCategory::dynamics, "volume_pedal", "Headland",
+      "Stereo volume pedal", "Volume pedal" }
 }};
 
 inline constexpr std::array ampDevices {

@@ -34,6 +34,7 @@ add_library(cyfrin_core STATIC
     src/core/dsp/WahResonator.cpp
     src/core/dsp/OversampledWaveshaper.cpp
     src/features/presets/EffectPreset.cpp
+    src/features/looper/PerformanceLooper.cpp
     src/features/amplifiers/ValveAmplifier.cpp
     src/features/amplifiers/VintageCleanAmplifier.cpp
     src/features/amplifiers/BlackPanelAmplifier.cpp
@@ -79,6 +80,7 @@ add_library(cyfrin_core STATIC
     src/features/effects/dynamics/FetCompressor.cpp
     src/features/effects/dynamics/GuitarSustainer.cpp
     src/features/effects/dynamics/NoiseSuppressor.cpp
+    src/features/effects/dynamics/VolumePedal.cpp
     src/features/effects/dynamics/NoiseGate.cpp
     src/features/effects/filters/Equalizer.cpp
     src/features/effects/filters/GraphicEqualizer.cpp
@@ -177,6 +179,11 @@ if(CYFRIN_BUILD_DESKTOP)
             URL_HASH SHA256=dec1a8baee5aaec4502b717a421b850e257ab7e9c2efd03766185ec1957cf102
             DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
         FetchContent_MakeAvailable(juce)
+    endif()
+
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        include(cmake/PatchJuceAlsa.cmake)
+        cyfrin_patch_juce_alsa()
     endif()
 
     set(formats Standalone VST3)
@@ -288,27 +295,55 @@ if(CYFRIN_BUILD_DESKTOP)
         assets/hardware/envelope_filter.png assets/hardware/envelope_filter_panel.png assets/hardware/envelope_filter_thumb.png
         assets/hardware/resonant_filter.png assets/hardware/resonant_filter_panel.png assets/hardware/resonant_filter_thumb.png
         assets/hardware/acoustic_simulator.png assets/hardware/acoustic_simulator_panel.png assets/hardware/acoustic_simulator_thumb.png
-        assets/hardware/knob.png assets/hardware/manifest.json)
+        assets/hardware/knob.png assets/hardware/manifest.json
+        assets/hardware/volume_pedal.png assets/hardware/volume_pedal_panel.png assets/hardware/volume_pedal_thumb.png
+        assets/hardware/volume_pedal_treadle.png)
     set_target_properties(CyfrinHardware PROPERTIES POSITION_INDEPENDENT_CODE ON)
     target_sources(CyfrinTone PRIVATE
         apps/plugin/Processor.cpp
+        src/features/looper/LoopExport.cpp
+        src/features/looper/LooperFootswitch.cpp
+        src/features/midi/MidiSwitches.cpp
+        src/features/midi/MidiPresetPrograms.cpp
         src/features/neural-modeling/NamLibrary.cpp
+        src/features/recorder/ReampLibrary.cpp
+        src/features/recorder/Recorder.cpp
+        src/features/recorder/RecordingWaveform.cpp
+        src/features/recorder/TakeAudioFiles.cpp
+        src/features/recorder/TakeExport.cpp
+        src/features/recorder/TakeLibrary.cpp
+        src/features/recorder/TakeReamp.cpp
+        src/features/practice/Metronome.cpp
+        src/features/practice/PracticeSession.cpp
+        src/features/practice/PracticeSessionFile.cpp
+        src/features/tuner/PitchTuner.cpp
+        src/infrastructure/devices/AudioFilePlayer.cpp
+        src/infrastructure/devices/AudioFileWriter.cpp
+        src/infrastructure/devices/LoopingFileSource.cpp
+        src/infrastructure/devices/PitchPreservingSource.cpp
         src/ui/screens/Editor.cpp
         src/ui/components/NamLibraryView.cpp
         src/ui/hardware/CabinetPanel.cpp
         src/ui/components/GearBrowser.cpp
         src/ui/components/EqResponse.cpp
         src/ui/components/GearTile.cpp
+        src/ui/components/LooperView.cpp
         src/ui/hardware/HardwareStage.cpp
         src/ui/components/MonitorView.cpp
+        src/ui/components/PracticeView.cpp
+        src/ui/components/LiveView.cpp
+        src/ui/components/RecorderView.cpp
+        src/ui/components/TunerView.cpp
         src/ui/components/PresetLibrary.cpp
         src/ui/components/SignalChain.cpp
         src/ui/controls/StudioControl.cpp
+        src/ui/controls/MidiSwitchMenu.cpp
         src/ui/controls/DelayTimingControls.cpp
+        src/ui/controls/MetronomeControls.cpp
         src/ui/theme/StudioTheme.cpp
         src/ui/components/StudioToolbar.cpp)
     target_compile_definitions(CyfrinTone PUBLIC
-        JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+        JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_USE_MP3AUDIOFORMAT=1)
     target_include_directories(CyfrinTone PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CYFRIN_ENABLE_JACK)
         find_path(CYFRIN_JACK_INCLUDE jack/jack.h)
@@ -320,10 +355,29 @@ if(CYFRIN_BUILD_DESKTOP)
     target_link_libraries(CyfrinTone PRIVATE
         cyfrin_core CyfrinHardware juce::juce_audio_utils juce::juce_dsp juce::juce_cryptography
         PUBLIC juce::juce_recommended_config_flags)
+    if(BUILD_TESTING)
+        add_executable(cyfrin-recorder-tests
+            tests/looper/LooperTests.cpp
+            tests/recorder/RecorderTests.cpp
+            tests/practice/PracticeTests.cpp
+            tests/tuner/TunerTests.cpp)
+        target_include_directories(cyfrin-recorder-tests PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}" src
+            $<TARGET_PROPERTY:juce::juce_audio_utils,INTERFACE_INCLUDE_DIRECTORIES>)
+        target_compile_definitions(cyfrin-recorder-tests PRIVATE JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1)
+        target_link_libraries(cyfrin-recorder-tests PRIVATE CyfrinTone)
+        add_test(NAME recorder COMMAND cyfrin-recorder-tests)
+        add_test(NAME looper COMMAND cyfrin-recorder-tests --looper)
+        add_test(NAME practice COMMAND cyfrin-recorder-tests --practice
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio/practice-tone.mp3")
+        add_test(NAME tuner COMMAND cyfrin-recorder-tests --tuner
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio/practice-tone.mp3")
+    endif()
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_sources(CyfrinTone_Standalone PRIVATE apps/standalone/Standalone.cpp)
-        target_include_directories(CyfrinTone_Standalone PRIVATE src)
+        target_include_directories(CyfrinTone_Standalone PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" src)
         target_compile_definitions(CyfrinTone_Standalone PRIVATE JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1)
+        cyfrin_enable_discrete_standalone_channels(CyfrinTone_Standalone)
     endif()
     set(artefacts "${CMAKE_CURRENT_BINARY_DIR}/CyfrinTone_artefacts/$<CONFIG>")
     install(FILES THIRD_PARTY_LICENSES.md DESTINATION share/doc/cyfrin-tone COMPONENT CyfrinRuntime)

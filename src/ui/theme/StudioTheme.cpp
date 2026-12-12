@@ -114,8 +114,7 @@ void drawHardwareBackdrop(Graphics& graphics, Rectangle<float> bounds)
     drawOutline(graphics, bounds, controlRadius, foreground.withAlpha(0.09f));
 }
 
-StudioLook::StudioLook() : knob(hardwareImage("knob_png")), brassKnob(hardwareImage("knob_brass_png")),
-                           wahTreadle(hardwareImage("wah_treadle_png"))
+StudioLook::StudioLook() : knob(hardwareImage("knob_png")), brassKnob(hardwareImage("knob_brass_png"))
 {
     setColour(juce::TextButton::buttonColourId, raised);
     setColour(juce::TextButton::buttonOnColourId, amberDark);
@@ -234,13 +233,14 @@ void StudioLook::drawRotarySlider(Graphics& graphics, int x, int y, int width, i
 {
     const auto area = Rectangle<int>(x, y, width, height).toFloat();
     const auto centre = area.getCentre();
-    if (static_cast<bool>(slider.getProperties()["panelTreadle"]) && wahTreadle.isValid())
+    const auto sprite = slider.getProperties()["panelTreadle"].toString();
+    if (const auto treadle = sprite.isNotEmpty() ? hardwareImage(sprite.toRawUTF8()) : juce::Image {}; treadle.isValid())
     {
         const auto tilt = 2.0f * position - 1.0f;
         const auto depth = area.getHeight();
         const auto pedal = area.reduced(0.0f, 0.06f * depth * std::abs(tilt))
                                .translated(0.0f, 0.05f * depth * tilt);
-        graphics.drawImage(wahTreadle, pedal, juce::RectanglePlacement::stretchToFit);
+        graphics.drawImage(treadle, pedal, juce::RectanglePlacement::stretchToFit);
         auto face = juce::Path();
         face.addRoundedRectangle(pedal.reduced(pedal.getWidth() * 0.039f, depth * 0.024f), 5.0f);
         const juce::Graphics::ScopedSaveState saved(graphics);

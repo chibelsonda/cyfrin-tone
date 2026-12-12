@@ -30,11 +30,7 @@ DelayTimingControls::DelayTimingControls(Processor& owner, Slot slot, DelayTimin
         tap.setTooltip("Tap quarter notes to set the standalone tempo");
         tap.onClick = [this]
         {
-            const auto now = juce::Time::getMillisecondCounterHiRes();
-            const auto interval = now - lastTap;
-            if (lastTap > 0 && interval >= 187.5 && interval <= 2000.0)
-                processor.setLocalTempo(60000.0 / interval);
-            lastTap = now;
+            processor.tapLocalTempo(juce::Time::getMillisecondCounterHiRes());
             refresh();
         };
         addAndMakeVisible(tap);

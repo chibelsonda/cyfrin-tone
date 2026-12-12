@@ -4,7 +4,7 @@
 
 namespace cyfrin::ui
 {
-StudioControl::StudioControl(const Parameter& parameter, Style style)
+StudioControl::StudioControl(const Parameter& parameter, Style style, const String& treadleSprite)
 {
     title.setText(parameter.name, juce::dontSendNotification);
     title.setJustificationType(juce::Justification::centred);
@@ -16,7 +16,7 @@ StudioControl::StudioControl(const Parameter& parameter, Style style)
     slider.getProperties().set("panelFader", fader);
     if (style == Style::treadle)
     {
-        slider.getProperties().set("panelTreadle", true);
+        slider.getProperties().set("panelTreadle", treadleSprite);
         slider.setSliderStyle(juce::Slider::RotaryVerticalDrag);
         slider.setMouseCursor(juce::MouseCursor::UpDownResizeCursor);
         slider.setWantsKeyboardFocus(true);

@@ -27,7 +27,7 @@ enum class Slot : unsigned
     germaniumFuzz, germaniumFuzz2, octaveFuzz, octaveFuzz2, tubeSaturation, tubeSaturation2,
     tapeSaturation, tapeSaturation2, cleanCrunch, cleanCrunch2,
     opticalCompressor, opticalCompressor2, fetCompressor, fetCompressor2, guitarSustainer, guitarSustainer2,
-    noiseSuppressor, noiseSuppressor2, count
+    noiseSuppressor, noiseSuppressor2, volumePedal, volumePedal2, count
 };
 
 constexpr auto slotCount = static_cast<std::size_t>(Slot::count);
@@ -84,6 +84,7 @@ constexpr auto cleanCrunchSlotCount = static_cast<std::size_t>(Slot::opticalComp
 constexpr auto opticalCompressorSlotCount = static_cast<std::size_t>(Slot::fetCompressor);
 constexpr auto fetCompressorSlotCount = static_cast<std::size_t>(Slot::guitarSustainer);
 constexpr auto guitarSustainerSlotCount = static_cast<std::size_t>(Slot::noiseSuppressor);
+constexpr auto noiseSuppressorSlotCount = static_cast<std::size_t>(Slot::volumePedal);
 constexpr std::size_t bankCount = 2;
 using RackOrder = std::array<Slot, slotCount>;
 
@@ -204,7 +205,8 @@ inline constexpr std::array slotsByEffect {
     EffectSlots { Slot::opticalCompressor, Slot::opticalCompressor2 },
     EffectSlots { Slot::fetCompressor, Slot::fetCompressor2 },
     EffectSlots { Slot::guitarSustainer, Slot::guitarSustainer2 },
-    EffectSlots { Slot::noiseSuppressor, Slot::noiseSuppressor2 }
+    EffectSlots { Slot::noiseSuppressor, Slot::noiseSuppressor2 },
+    EffectSlots { Slot::volumePedal, Slot::volumePedal2 }
 };
 static_assert(slotsByEffect.size() == effectCount && slotCount == bankCount * effectCount);
 

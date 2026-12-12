@@ -1,6 +1,7 @@
 #include "ui/components/StudioToolbar.h"
 
 #include "apps/plugin/Processor.h"
+#include "ui/controls/MidiSwitchMenu.h"
 #include "ui/theme/StudioTheme.h"
 
 #include <algorithm>
@@ -71,7 +72,7 @@ private:
     bool fullscreen = false;
 };
 
-StudioToolbar::StudioToolbar(Processor& processor)
+StudioToolbar::StudioToolbar(Processor& processor) : midiSwitches(processor.standaloneMidiSwitches())
 {
     preset.setTitle("Current preset");
     const auto choices = studioPresets();
@@ -100,9 +101,36 @@ StudioToolbar::StudioToolbar(Processor& processor)
     bypass.setClickingTogglesState(true);
     bypassLink = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
         processor.automation(), parameters[index(Param::bypass)].id, bypass);
+    if (midiSwitches != nullptr)
+    {
+        bypass.setTooltip("Toggle rig bypass. Right-click or Shift+F10 for MIDI Learn.");
+        bypass.onMenu = [this]
+        {
+            juce::PopupMenu menu;
+            menu.setLookAndFeel(&getLookAndFeel());
+            addMidiLearnActions(menu, *midiSwitches, MidiSwitches::Target::rigBypass, *this);
+            menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&bypass).withDeletionCheck(*this));
+        };
+    }
 
     for (auto* control : std::array<juce::Component*, 5> { &previous, &preset, &next, &precision, &bypass })
         addAndMakeVisible(*control);
+
+    if (processor.standaloneRecorder() != nullptr)
+    {
+        recorder.setTitle("Open recorder");
+        recorder.onClick = [this] { if (onRecorderToggle) onRecorderToggle(); };
+        addAndMakeVisible(recorder);
+        practice.setTitle("Open practice studio");
+        practice.onClick = [this] { if (onPracticeToggle) onPracticeToggle(); };
+        addAndMakeVisible(practice);
+        looper.setTitle("Open performance looper");
+        looper.onClick = [this] { if (onLooperToggle) onLooperToggle(); };
+        addAndMakeVisible(looper);
+        live.setTitle("Open the Live workspace");
+        live.onClick = [this] { if (onLiveToggle) onLiveToggle(); };
+        addAndMakeVisible(live);
+    }
 
     if (processor.wrapperType == juce::AudioProcessor::wrapperType_Standalone)
     {
@@ -129,9 +157,39 @@ void StudioToolbar::setFullscreen(bool enabled)
         fullscreen->setStateLabel(enabled);
 }
 
+void StudioToolbar::setRecorderState(bool visible, bool recording, bool countingIn)
+{
+    recorder.setToggleState(visible || recording || countingIn, juce::dontSendNotification);
+    recorder.setButtonText(countingIn ? "Count-in" : recording ? "Recording" : "Recorder");
+}
+
+void StudioToolbar::setPracticeState(bool visible, bool playing)
+{
+    practice.setToggleState(visible || playing, juce::dontSendNotification);
+}
+
+void StudioToolbar::setLooperState(bool visible, bool running)
+{
+    looper.setToggleState(visible || running, juce::dontSendNotification);
+}
+
+void StudioToolbar::setLiveState(bool visible, bool muted)
+{
+    live.setToggleState(visible || muted, juce::dontSendNotification);
+    live.setButtonText(muted ? "Muted" : "Live");
+    live.setTooltip(muted ? "Open Live to restore monitor audio" : "Open or close the Live workspace");
+}
+
 void StudioToolbar::refresh()
 {
     bypass.setButtonText(bypass.getToggleState() ? "Bypass on" : "Bypass");
+    const auto target = midiSwitches != nullptr ? midiSwitches->learning() : MidiSwitches::Target::none;
+    const auto listening = target >= MidiSwitches::Target::rigBypass && target < MidiSwitches::Target::none;
+    if (rigIsLearning != listening)
+    {
+        rigIsLearning = listening;
+        repaint(59, 0, 136, height);
+    }
 }
 
 void StudioToolbar::paint(Graphics& graphics)
@@ -145,16 +203,17 @@ void StudioToolbar::paint(Graphics& graphics)
     graphics.setColour(accent);
     graphics.strokePath(brandGlyph(), juce::PathStrokeType(1.8f, juce::PathStrokeType::curved,
                                                           juce::PathStrokeType::rounded));
-    if (compact)
+    if (compact && !rigIsLearning)
     {
         drawText(graphics, "CYFRIN TONE", { 62, 12, 113, 34 }, 15, foreground,
                  juce::Justification::centredLeft, true);
     }
     else
     {
-        drawText(graphics, "CYFRIN TONE", { 64, 9, 130, 25 }, 18, foreground,
+        drawText(graphics, "CYFRIN TONE", { 64, 9, 130, 25 }, compact ? 15.0f : 18.0f, foreground,
                  juce::Justification::centredLeft, true);
-        drawText(graphics, "GUITAR STUDIO", { 65, 34, 133, 13 }, 10, secondary);
+        drawText(graphics, rigIsLearning ? "LISTENING FOR MIDI" : "GUITAR STUDIO",
+                 { 65, 34, 133, 13 }, 10, rigIsLearning ? accent : secondary);
     }
 }
 
@@ -170,6 +229,17 @@ void StudioToolbar::resized()
     bypass.setBounds(area.removeFromRight(compact ? 79 : 88));
     area.removeFromRight(6);
     precision.setBounds(area.removeFromRight(compact ? 91 : 96));
+    if (recorder.isVisible())
+    {
+        area.removeFromRight(6);
+        recorder.setBounds(area.removeFromRight(compact ? 76 : 88));
+        area.removeFromRight(6);
+        practice.setBounds(area.removeFromRight(compact ? 66 : 76));
+        area.removeFromRight(6);
+        looper.setBounds(area.removeFromRight(compact ? 62 : 72));
+        area.removeFromRight(6);
+        live.setBounds(area.removeFromRight(compact ? 60 : 68));
+    }
     area.removeFromLeft(std::max(compact ? 169 : 196, getWidth() * 23 / 100 - area.getX()));
     area.removeFromRight(10);
     auto group = area.removeFromLeft(std::min(getWidth() * 31 / 100, area.getWidth()));

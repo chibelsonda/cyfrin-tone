@@ -63,6 +63,7 @@ GEAR = {
     "fet_compressor": ("LATCH", "FET COMPRESSOR", (0.10, 0.30, 0.43), "pedal"),
     "guitar_sustainer": ("LONGLEAF", "GUITAR SUSTAINER", (0.24, 0.39, 0.17), "pedal"),
     "noise_suppressor": ("STILLWIRE", "NOISE SUPPRESSOR", (0.46, 0.43, 0.39), "pedal"),
+    "volume_pedal": ("HEADLAND", "VOLUME PEDAL", (0.048, 0.22, 0.19), "pedal"),
     "equalizer": ("VECTOR", "PARAMETRIC EQUALIZER", (0.19, 0.19, 0.23), "pedal"),
     "delay": ("AFTERIMAGE", "STEREO DELAY", (0.088, 0.19, 0.27), "pedal"),
     "reverb": ("ATRIUM", "HALL REVERB", (0.21, 0.13, 0.27), "pedal"),
@@ -258,7 +259,7 @@ SWITCH_IDS = {"gate": "gate_on", "compressor": "comp_on", "drive": "drive_on", "
               "optical_compressor": "opto_on",
               "fet_compressor": "fet_on",
               "guitar_sustainer": "sustainer_on",
-              "noise_suppressor": "suppress_on",
+              "noise_suppressor": "suppress_on", "volume_pedal": "volume_pedal_on",
               "equalizer": "eq_on", "delay": "delay_on", "reverb": "reverb_on", "chorus": "chorus_on",
               "flanger": "flanger_on", "phaser": "phaser_on", "tremolo": "tremolo_on",
               "harmonic_tremolo": "harmonic_tremolo_on", "vibrato": "vibrato_on", "rotary": "rotary_on",
@@ -1586,15 +1587,15 @@ def four_speaker_cabinet(title, subtitle, surface, black, steel, gold, cream, cl
     port("Speaker input", 0.91, 0.985, 0.71, steel, rubber, axis=(0, 1, 0))
 
 
-def pedal_connections(width, top, jack_z, black, steel, rubber, cream):
+def pedal_connections(width, top, jack_z, black, steel, rubber, cream, label_inset=0.29):
     jacket = cable_jacket()
     for name, side in (("Output", -1), ("Input", 1)):
         axis = (side, 0, 0)
         socket = port(f"{name} jack", side * (width / 2 + 0.02), 0.035, jack_z, steel, rubber, axis=axis)
         audio_cable(f"{name} patch cable", socket, axis, (0, 0, -1), (),
                     1.38, steel, rubber, jacket, jacket_radius=0.048)
-    lettering("OUT", (-width / 2 + 0.29, -0.499, jack_z + 0.12), 0.071, cream)
-    lettering("IN", (width / 2 - 0.27, -0.499, jack_z + 0.12), 0.071, cream)
+    lettering("OUT", (-width / 2 + label_inset, -0.499, jack_z + 0.12), 0.071, cream)
+    lettering("IN", (width / 2 - label_inset + 0.02, -0.499, jack_z + 0.12), 0.071, cream)
     cylinder("Barrel jack nut", (0.58, -0.02, top), 0.142, 0.11, black, 48, front=False)
     cylinder("Barrel jack sleeve", (0.58, -0.02, top + 0.055), 0.092, 0.008, steel, 48, front=False)
     cylinder("Barrel jack recess", (0.58, -0.02, top + 0.060), 0.055, 0.006, rubber, 48, front=False)
@@ -1615,36 +1616,44 @@ def pedal_footswitch(asset_id, switch_z, led_x, led_z, steel, cream):
 
 
 
-def wah_pedal(asset_id, title, subtitle, surface, black, steel, gold, cream, cloth, rubber):
-    width, top = 2.84, 4.68
+def rocker_pedal(asset_id, title, subtitle, surface, black, steel, gold, cream, cloth, rubber):
+    volume = asset_id == "volume_pedal"
+    width, top = (3.04 if volume else 2.84), 4.68
+    rail = width / 2 - 0.365
     box("Rubber isolation base", (0, 0.48, 2.40), (width - 0.045, 0.22, 4.51), rubber, 0.16)
     box("Cast treadle chassis", (0, 0.03, 2.415), (width, 0.96, 4.53), surface, 0.18)
     box("Lower switch deck", (0, -0.459, 0.75), (2.57, 0.065, 0.94), black, 0.10)
     box("Recessed rocker well", (0, -0.484, 2.78), (2.24, 0.063, 3.61), black, 0.17)
     for side in (-1, 1):
-        box("Rocker support rail", (side * 1.055, -0.534, 2.77), (0.13, 0.19, 3.22), surface, 0.049)
-        pivot = cylinder("Rocker pivot cap", (side * 1.084, -0.548, 2.79), 0.14, 0.073, steel, front=False)
+        box("Rocker support rail", (side * rail, -0.534, 2.77), (0.13, 0.19, 3.22), steel if volume else surface, 0.049)
+        pivot = cylinder("Rocker pivot cap", (side * (rail + 0.029), -0.548, 2.79), 0.14, 0.073, steel, front=False)
         pivot.rotation_euler.y = math.pi / 2
         for z in (0.53, 4.39):
-            screw((side * 1.15, -0.506, z), steel, black, z)
+            screw((side * (rail + 0.095), -0.506, z), steel, black, z)
 
-    pedal_connections(width, top, 3.52, black, steel, rubber, cream)
+    pedal_connections(width, top, 3.52, black, steel, rubber, cream, label_inset=0.17 if volume else 0.29)
     switch, indicator = pedal_footswitch(asset_id, 0.84, 0.63, 0.84, steel, cream)
 
     treadle_z = 2.84
+    badge_z = 3.28 if volume else 2.80
     treadle = [
         box("Cast rocker plate", (0, -0.658, treadle_z), (1.73, 0.24, 3.18), black, 0.13),
         box("Rubber tread pad", (0, -0.796, treadle_z), (1.59, 0.089, 3.02), rubber, 0.12),
-        box("Brass badge", (0, -0.845, 2.80), (1.38, 0.024, 0.55), gold, 0.055),
-        lettering(title, (0, -0.865, 2.88), 0.175, cream),
-        lettering(subtitle, (0, -0.865, 2.67), 0.089, cream),
+        box("Model badge", (0, -0.845, badge_z), (1.38, 0.024, 0.55), surface if volume else gold, 0.055),
+        lettering(title, (0, -0.865, badge_z + 0.08), 0.175, cream),
+        lettering(subtitle, (0, -0.865, badge_z - 0.13), 0.089, cream),
     ]
     for index in range(14):
         z = 1.50 + index * 0.206
-        if abs(z - 2.80) > 0.32:
-            treadle.append(box("Molded grip rib", (0, -0.852, z), (1.42, 0.038, 0.107), rubber, 0.034))
+        if abs(z - badge_z) > 0.32:
+            if volume:
+                for side in (-1, 1):
+                    treadle.append(box("Split grip rib", (side * 0.365, -0.852, z), (0.63, 0.038, 0.107), rubber, 0.034))
+            else:
+                treadle.append(box("Molded grip rib", (0, -0.852, z), (1.42, 0.038, 0.107), rubber, 0.034))
 
-    return [("wah_position", "Position", (0, -0.8, treadle_z), 1.84, treadle, ("treadle", 3.30))], switch, indicator
+    parameter = "volume_pedal_position" if volume else "wah_position"
+    return [(parameter, "Position", (0, -0.8, treadle_z), 1.84, treadle, ("treadle", 3.30))], switch, indicator
 
 
 def pedal(asset_id, title, subtitle, surface, black, steel, gold, cream, cloth, rubber):
@@ -2038,8 +2047,8 @@ def render(asset_id, configuration, output, sources, resolution, samples, device
     ]
     model = {"amplifier": amplifier, "cabinet": cabinet, "pedal": pedal, "microphone": microphone,
              "knob": knob, "toggle": toggle_sprite}[kind]
-    if asset_id == "wah":
-        model = wah_pedal
+    if asset_id in ("wah", "volume_pedal"):
+        model = rocker_pedal
     mic_capsule = None
     if asset_id == "harbor_amp":
         layout = vintage_clean_amplifier(title, subtitle, *surfaces)

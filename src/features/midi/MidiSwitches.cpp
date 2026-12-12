@@ -1,0 +1,287 @@
+#include "features/midi/MidiSwitches.h"
+
+#include <charconv>
+#include <utility>
+
+namespace cyfrin
+{
+namespace
+{
+using Binding = MidiSwitches::Binding;
+using Kind = MidiSwitches::Kind;
+
+constexpr unsigned bindingBits = 14;
+constexpr unsigned bindingMask = (1u << bindingBits) - 1;
+constexpr unsigned loopTargets = static_cast<unsigned>(MidiSwitches::Target::rigBypass);
+constexpr auto switchTargets = MidiSwitches::switchCount;
+
+bool overlaps(Binding first, Binding second) noexcept
+{
+    return first.kind != Kind::none && first.kind == second.kind && first.number == second.number
+        && (first.channel == 0 || second.channel == 0 || first.channel == second.channel);
+}
+
+Binding midiInput(juce::MidiMessageMetadata event) noexcept
+{
+    if (event.numBytes != 3 || event.data[1] >= 128 || event.data[2] >= 128)
+        return {};
+
+    const auto message = event.data[0] & 0xf0;
+    const auto channel = (event.data[0] & 0x0f) + 1;
+    if (message == 0xb0 && event.data[1] != 102)
+        return { Kind::controller, event.data[1], channel };
+    if (message == 0x90 && event.data[2] > 0)
+        return { Kind::note, event.data[1], channel };
+    return {};
+}
+
+bool expressionInput(Binding input) noexcept
+{
+    return input.kind == Kind::controller && input.number != 0 && input.number != 32 && input.number < 120;
+}
+} // namespace
+
+MidiSwitches::MidiSwitches()
+{
+    resetLooper();
+}
+
+MidiSwitches::Binding MidiSwitches::decode(Encoded data) noexcept
+{
+    return { static_cast<Kind>(data >> 12), data & 0x7f, (data >> 7) & 0x1f };
+}
+
+MidiSwitches::Encoded MidiSwitches::encode(Binding value) noexcept
+{
+    return static_cast<Encoded>((static_cast<unsigned>(value.kind) << 12)
+        | (static_cast<unsigned>(value.channel) << 7) | static_cast<unsigned>(value.number));
+}
+
+MidiSwitches::Binding MidiSwitches::binding(Target target) const noexcept
+{
+    return number(target) < targetCount ? decode(assignments[number(target)].load(std::memory_order_relaxed)) : Binding{};
+}
+
+MidiSwitches::Target MidiSwitches::learning() const noexcept
+{
+    const auto armed = learnRequest.load(std::memory_order_relaxed) >> bindingBits;
+    return armed > 0 ? static_cast<Target>(armed - 1) : Target::none;
+}
+
+void MidiSwitches::learn(Target target) noexcept
+{
+    learnRequest.store(number(target) < targetCount ? (number(target) + 1) << bindingBits : 0, std::memory_order_relaxed);
+}
+
+void MidiSwitches::cancelLooperLearn() noexcept
+{
+    auto request = learnRequest.load(std::memory_order_relaxed);
+    const auto armed = request >> bindingBits;
+    if (armed > 0 && isLooper(static_cast<Target>(armed - 1)) && (request & bindingMask) == 0)
+        learnRequest.compare_exchange_strong(request, 0, std::memory_order_relaxed);
+}
+
+void MidiSwitches::clear(Target target) noexcept
+{
+    if (number(target) < targetCount)
+    {
+        if (learning() == target)
+            learn(Target::none);
+        assignments[number(target)].store(0, std::memory_order_relaxed);
+        if (isExpression(target))
+            pendingExpression[number(target) - switchTargets].store(0, std::memory_order_relaxed);
+    }
+}
+
+void MidiSwitches::resetLooper() noexcept
+{
+    if (isLooper(learning()))
+        learn(Target::none);
+    for (unsigned i = 0; i < loopTargets; ++i)
+        assign(static_cast<Target>(i), { Kind::controller, 80 + static_cast<int>(i), 0 });
+}
+
+void MidiSwitches::assign(Target target, Binding value) noexcept
+{
+    for (unsigned i = 0; i < targetCount; ++i)
+        if (overlaps(decode(assignments[i].load(std::memory_order_relaxed)), value))
+            assignments[i].store(0, std::memory_order_relaxed);
+    assignments[number(target)].store(encode(value), std::memory_order_relaxed);
+}
+
+MidiSwitches::Target MidiSwitches::match(juce::MidiMessageMetadata event) noexcept
+{
+    const auto input = midiInput(event);
+    if (input.kind == Kind::none)
+        return Target::none;
+    const auto pressed = input.kind == Kind::note || event.data[2] >= 64;
+    const auto continuous = expressionInput(input);
+
+    auto request = learnRequest.load(std::memory_order_relaxed);
+    if (request != 0)
+    {
+        const auto target = static_cast<Target>((request >> bindingBits) - 1);
+        if ((request & bindingMask) == 0 && (isExpression(target) ? continuous : pressed))
+            learnRequest.compare_exchange_strong(request, request | encode(input), std::memory_order_relaxed);
+        return Target::none;
+    }
+
+    if (continuous)
+        for (std::size_t i = 0; i < pendingExpression.size(); ++i)
+        {
+            const auto assigned = assignments[switchTargets + i].load(std::memory_order_relaxed);
+            if (overlaps(decode(assigned), input))
+            {
+                // Keep the source binding alongside the latest value so rebinding drops stale input.
+                pendingExpression[i].store((static_cast<unsigned>(assigned) << 8) | (event.data[2] + 1u),
+                                    std::memory_order_relaxed);
+                return Target::none;
+            }
+        }
+    if (!pressed)
+        return Target::none;
+
+    const auto first = looperEnabled() ? 0u : loopTargets;
+    for (auto i = first; i < switchTargets; ++i)
+        if (overlaps(decode(assignments[i].load(std::memory_order_relaxed)), input))
+            return static_cast<Target>(i);
+    return Target::none;
+}
+
+void MidiSwitches::finishLearn() noexcept
+{
+    const auto request = learnRequest.load(std::memory_order_relaxed);
+    const auto captured = static_cast<Encoded>(request & bindingMask);
+    if (captured != 0)
+    {
+        assign(static_cast<Target>((request >> bindingBits) - 1), decode(captured));
+        learnRequest.store(0, std::memory_order_relaxed);
+    }
+}
+
+void MidiSwitches::queueToggle(Target target) noexcept
+{
+    if (number(target) < loopTargets || number(target) >= switchTargets)
+        return;
+
+    pending[number(target)].fetch_xor(1, std::memory_order_relaxed);
+    hasToggles.store(true, std::memory_order_release);
+}
+
+MidiSwitches::Toggles MidiSwitches::takeToggles() noexcept
+{
+    finishLearn();
+    Toggles toggles {};
+    if (hasToggles.exchange(false, std::memory_order_acquire))
+        for (unsigned i = loopTargets; i < switchTargets; ++i)
+            toggles[i] = pending[i].exchange(0, std::memory_order_relaxed) != 0;
+    return toggles;
+}
+
+MidiSwitches::ExpressionPositions MidiSwitches::takeExpressionPositions() noexcept
+{
+    ExpressionPositions positions;
+    positions.fill(-1);
+    for (std::size_t i = 0; i < positions.size(); ++i)
+    {
+        const auto queued = pendingExpression[i].exchange(0, std::memory_order_relaxed);
+        if (queued != 0 && (queued >> 8) == assignments[switchTargets + i].load(std::memory_order_relaxed))
+            positions[i] = static_cast<int>(queued & 0xff) - 1;
+    }
+    return positions;
+}
+
+bool MidiSwitches::valid(Map entries) noexcept
+{
+    for (unsigned i = 0; i < targetCount; ++i)
+    {
+        const auto entry = decode(entries[i]);
+        if (entry.kind > Kind::note || entry.channel > 16 || (entry.kind == Kind::controller && entry.number == 102)
+            || (i >= switchTargets && entries[i] != 0 && !expressionInput(entry)))
+            return false;
+        if (entry.kind != Kind::none)
+            for (unsigned j = 0; j < i; ++j)
+                if (overlaps(entry, decode(entries[j])))
+                    return false;
+    }
+    return true;
+}
+
+std::unique_ptr<juce::XmlElement> MidiSwitches::saveAssignments() const
+{
+    auto xml = std::make_unique<juce::XmlElement>("MidiSwitchAssignments");
+    for (unsigned i = 0; i < targetCount; ++i)
+    {
+        const auto entry = assignments[i].load(std::memory_order_relaxed);
+        if (entry != 0)
+        {
+            auto* item = xml->createNewChildElement(i < switchTargets ? "Binding" : "Expression");
+            if (i < switchTargets)
+                item->setAttribute("target", static_cast<int>(i));
+            else
+                item->setAttribute("target", expressionControls[i - switchTargets].id);
+            item->setAttribute("input", static_cast<int>(entry));
+        }
+    }
+    return xml;
+}
+
+bool MidiSwitches::restoreAssignments(const juce::XmlElement& xml)
+{
+    if (!xml.hasTagName("MidiSwitchAssignments"))
+        return false;
+
+    Map entries {};
+    for (const auto* child : xml.getChildIterator())
+    {
+        unsigned target = targetCount;
+        if (child->hasTagName("Binding"))
+        {
+            target = static_cast<unsigned>(child->getIntAttribute("target", -1));
+            if (target >= switchTargets)
+                return false;
+        }
+        else if (child->hasTagName("Expression"))
+        {
+            const auto id = child->getStringAttribute("target");
+            for (std::size_t i = 0; i < expressionControls.size(); ++i)
+                if (id == expressionControls[i].id)
+                    target = switchTargets + static_cast<unsigned>(i);
+        }
+        else
+            continue;
+        const auto input = static_cast<unsigned>(child->getIntAttribute("input", -1));
+        if (target >= targetCount || input == 0 || input > bindingMask || entries[target] != 0)
+            return false;
+        entries[target] = static_cast<Encoded>(input);
+    }
+    if (!valid(entries))
+        return false;
+
+    learn(Target::none);
+    for (unsigned i = 0; i < targetCount; ++i)
+        assignments[i].store(entries[i], std::memory_order_relaxed);
+    for (auto& value : pendingExpression)
+        value.store(0, std::memory_order_relaxed);
+    return true;
+}
+
+bool MidiSwitches::restoreLegacyLooperAssignments(const juce::String& saved)
+{
+    const auto hex = saved.toStdString();
+    std::uint64_t entries = 0;
+    const auto* end = hex.data() + hex.size();
+    const auto parsed = std::from_chars(hex.data(), end, entries, 16);
+    if (parsed.ec != std::errc{} || parsed.ptr != end || entries >> (loopTargets * bindingBits) != 0)
+        return false;
+
+    Map map {};
+    for (unsigned i = 0; i < loopTargets; ++i)
+        map[i] = static_cast<Encoded>((entries >> (i * bindingBits)) & bindingMask);
+    if (!valid(map))
+        return false;
+    for (unsigned i = 0; i < loopTargets; ++i)
+        assign(static_cast<Target>(i), decode(map[i]));
+    return true;
+}
+} // namespace cyfrin

@@ -1,0 +1,22 @@
+#pragma once
+
+#include "features/midi/MidiSwitches.h"
+
+#include <juce_gui_basics/juce_gui_basics.h>
+
+namespace cyfrin::ui
+{
+class MidiMenuButton : public juce::TextButton
+{
+public:
+    using TextButton::TextButton;
+    void mouseDown(const juce::MouseEvent& event) override;
+    bool keyPressed(const juce::KeyPress& key) override;
+
+    std::function<void()> onMenu;
+};
+
+juce::String midiBindingText(MidiSwitches::Binding binding);
+void addMidiLearnActions(juce::PopupMenu& menu, MidiSwitches& switches, MidiSwitches::Target target,
+                         juce::Component& owner);
+} // namespace cyfrin::ui

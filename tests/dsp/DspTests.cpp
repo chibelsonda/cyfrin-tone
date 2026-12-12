@@ -6227,6 +6227,55 @@ void serialRoutingAudio()
     expect(difference > 1.0f, "Reordering the active amp and pedal did not change the rendered audio");
 }
 
+void volumePedalDsp()
+{
+    using namespace cyfrin;
+    auto values = defaults();
+    VolumePedal pedal;
+    constexpr Stereo input { 0.4f, -0.65f };
+    for (const auto rate : { 44100u, 96000u })
+    {
+        pedal.prepare(rate);
+        expect(pedal.process(input) == input, "A new volume pedal did not pass stereo at unity");
+        values[index(Param::volumePosition)] = 50;
+        pedal.configure(values, true);
+        expect(pedal.process(input) == Stereo { input[0] * 0.125f, input[1] * 0.125f },
+               "Volume pedal halfway gain or stereo tracking was incorrect");
+        values[index(Param::volumePosition)] = 0;
+        pedal.configure(values, false);
+        const auto first = pedal.process(input);
+        expect(first[0] > 0.04f && first[0] < input[0] * 0.125f, "Volume pedal did not smooth a sudden heel movement");
+        for (unsigned frame = 0; frame < rate / 5; ++frame)
+            pedal.process(input);
+        expect(pedal.process(input) == Stereo {}, "Volume pedal heel did not settle to exact mute");
+        values[index(Param::volumePosition)] = 100;
+        pedal.configure(values, false);
+        expect(pedal.process(input)[0] < 0.01f, "Volume pedal jumped directly from mute to unity");
+        for (unsigned frame = 0; frame < rate / 5; ++frame)
+            pedal.process(input);
+        expect(pedal.process(input) == input, "Volume pedal toe did not settle back to unity");
+    }
+
+    SignalRouting routing;
+    routing.restore({ defaultRackOrder, {} });
+    expect(routing.insert(Slot::volumePedal) && routing.insert(Slot::volumePedal2), "Could not install two volume pedals");
+    auto engine = std::make_unique<Engine>();
+    engine->prepare(48000);
+    values[index(Param::output)] = values[index(Param::protection)] = 0;
+    values[index(Param::volumePedalOn)] = 1;
+    values[index(Param::volumePosition)] = 50;
+    auto duplicates = values;
+    duplicates[index(Param::volumePosition)] = 80;
+    std::array<float, 2048> left, right;
+    left.fill(input[0]);
+    right.fill(input[1]);
+    engine->processRack(left.data(), right.data(), left.size(), values, duplicates, routing.audioPlayback(), 120.0, false);
+    constexpr auto expectedGain = 0.125f * 0.512f;
+    expect(std::abs(left.back() - input[0] * expectedGain) < 1.0e-6f
+           && std::abs(right.back() - input[1] * expectedGain) < 1.0e-6f,
+           "Serial routing did not apply both independent volume pedal settings");
+}
+
 void independentPedalSlots()
 {
     using cyfrin::Param;
@@ -6402,13 +6451,17 @@ void dualRigSnapshots()
 
     const auto encoded = SignalRouting::encodeRack(defaultRackOrder);
     constexpr std::string_view legacy = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_";
-    expect(SignalRouting::decodeRack(encoded) == defaultRackOrder && encoded.ends_with("52535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475")
-           && SignalRouting::encodeMembership(allSlots) == "18446744073709551615:18014398509481983"
-           && SignalRouting::decodeMembership("18446744073709551615:18014398509481983", allSlots) == allSlots
+    constexpr auto preNoiseSuppressorSlots = slotMaskFor(guitarSustainerSlotCount);
+    constexpr auto preNoiseSuppressorMembership = "18446744073709551615:18014398509481983";
+    expect(SignalRouting::decodeRack(encoded) == defaultRackOrder
+           && SignalRouting::decodeMembership(SignalRouting::encodeMembership(allSlots), allSlots) == allSlots
+           && SignalRouting::encodeMembership(preNoiseSuppressorSlots) == preNoiseSuppressorMembership
+           && SignalRouting::decodeMembership(preNoiseSuppressorMembership, allSlots) == preNoiseSuppressorSlots
            && SignalRouting::decodeMembership("18446744073709551615", slotMaskFor(shimmerReverbSlotCount))
                == slotMaskFor(shimmerReverbSlotCount)
            && !SignalRouting::decodeMembership("18446744073709551616", allSlots)
-           && !SignalRouting::decodeMembership("0:18014398509481984", allSlots)
+           && !SignalRouting::decodeMembership("0:18014398509481984", preNoiseSuppressorSlots)
+           && !SignalRouting::decodeMembership("0:9223372036854775808", allSlots)
            && !SignalRouting::decodeMembership("0::2", allSlots)
            && !SignalRouting::decodeMembership("0:2:", allSlots)
            && !SignalRouting::decodeMembership("0:2:1", allSlots)
@@ -6477,6 +6530,12 @@ void dualRigSnapshots()
     expect(latchRack.ends_with("52535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f70717273")
            && SignalRouting::decodeRack(latchRack, fetCompressorSlotCount) == defaultRackOrder,
            "Version 80 rack order did not migrate with the guitar sustainer slots appended");
+    expect(SignalRouting::decodeRack(encoded.substr(0, 2 * guitarSustainerSlotCount), guitarSustainerSlotCount)
+               == defaultRackOrder,
+           "Version 81 rack order did not migrate with the noise suppressor slots appended");
+    expect(SignalRouting::decodeRack(encoded.substr(0, 2 * noiseSuppressorSlotCount), noiseSuppressorSlotCount)
+               == defaultRackOrder,
+           "Version 82 rack order did not migrate with the volume pedal slots appended");
     expect(SignalRouting::decodeLegacyRack(legacy, shimmerReverbSlotCount) == defaultRackOrder,
            "Version 29 rack order did not migrate with the later reverb slots appended");
     expect(SignalRouting::decodeRack(encoded.substr(0, 2 * reverseReverbSlotCount), reverseReverbSlotCount) == defaultRackOrder,
@@ -7589,6 +7648,7 @@ int main()
         opticalCompressorDsp();
         fetCompressorDsp();
         guitarSustainerDsp();
+        volumePedalDsp();
         convolutionReverbReplacement();
         graphicEqualizerDsp<cyfrin::GraphicEqualizer>();
         graphicEqualizerDsp<cyfrin::TenBandEqualizer>();
@@ -7641,7 +7701,8 @@ int main()
                                        cyfrin::Param::germaniumFuzzOn, cyfrin::Param::octaveFuzzOn,
                                        cyfrin::Param::tubeSaturationOn,
                                        cyfrin::Param::tapeSaturationOn, cyfrin::Param::cleanCrunchOn,
-                                       cyfrin::Param::optoOn, cyfrin::Param::fetOn, cyfrin::Param::sustainOn })
+                                       cyfrin::Param::optoOn, cyfrin::Param::fetOn, cyfrin::Param::sustainOn,
+                                       cyfrin::Param::volumePedalOn })
                 expect(studio.values[cyfrin::index(effect)] == 0, "Focused preset enabled an effect outside the studio");
             expect(studio.values[cyfrin::index(cyfrin::Param::ampOn)] == 1, "Focused preset bypassed the amplifier");
         }

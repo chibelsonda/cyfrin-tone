@@ -1,0 +1,65 @@
+#pragma once
+
+#include "ui/controls/MetronomeControls.h"
+
+#include <juce_audio_utils/juce_audio_utils.h>
+
+#include <memory>
+#include <optional>
+
+namespace cyfrin { class PracticeSession; class Recorder; }
+
+namespace cyfrin::ui
+{
+class TunerView;
+
+class PracticeView final : public juce::Component, private juce::Timer
+{
+public:
+    enum class Layout { workspace, embedded };
+    PracticeView(Processor& processor, const juce::Value& colour, Layout layout);
+    ~PracticeView() override;
+
+    void paint(juce::Graphics& graphics) override;
+    void resized() override;
+    void visibilityChanged() override;
+    void mouseDown(const juce::MouseEvent& event) override;
+    void mouseDrag(const juce::MouseEvent& event) override;
+    void mouseUp(const juce::MouseEvent& event) override;
+
+private:
+    void timerCallback() override;
+    void refreshTuner();
+    void chooseTrack(bool relink = false);
+    void chooseSession(bool forSave);
+    bool transportLocked() const noexcept;
+    bool transportReady() const noexcept;
+    juce::Rectangle<int> waveformBounds() const noexcept;
+    double timeAt(int x) const noexcept;
+
+    PracticeSession& practice;
+    const Recorder& recorder;
+    juce::Value colourSelection;
+    const Layout layout;
+    std::unique_ptr<MetronomeControls> metronome;
+    std::unique_ptr<TunerView> tuner;
+    juce::TextButton tunerButton { "Tuner" };
+    juce::TextButton open { "Import track" }, play { "Play" }, stop { "Stop" };
+    juce::TextButton openSession { "Open session" }, saveSession { "Save session" };
+    juce::TextButton locateBacking { "Locate backing track" };
+    juce::TextButton setA { "Set A" }, setB { "Set B" }, loop { "Loop" }, clearLoop { "Clear" };
+    juce::TextButton keepPitch { "Keep pitch" };
+    juce::ComboBox speed, transpose;
+    juce::Slider position, backingLevel, guitarLevel;
+    juce::Label trackName, time, message, loopTimes, speedLabel, transposeLabel, backingLabel, guitarLabel;
+    juce::AudioFormatManager formats;
+    juce::AudioThumbnailCache cache { 2 };
+    juce::AudioThumbnail waveform { 512, formats, cache };
+    juce::File displayedFile;
+    std::unique_ptr<juce::FileChooser> chooser;
+    juce::Rectangle<int> panel, heading, waveArea;
+    unsigned displayedRevision = 0;
+    bool seeking = false, chooserOpen = false;
+    std::optional<double> selectionStart, selectionEnd;
+};
+} // namespace cyfrin::ui

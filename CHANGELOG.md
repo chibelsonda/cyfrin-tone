@@ -121,3 +121,40 @@
 - Added Latch FET-style feedback compression with sub-millisecond attack settings, a variable ratio, and live gain-reduction metering.
 - Added Longleaf guitar sustain with gradual tail boost, an adjustable noise floor, and a live Boost meter.
 - Added a recorded DI-derived fixture, processed reference WAVs, automated checks and native build definitions.
+- Added the standalone Recorder with paired 24-bit dry and processed WAV capture, pause and resume, waveform previews, and take playback.
+- Added standalone Practice with backing-track import, waveform seeking, playback controls, and independent backing and guitar monitor levels.
+- Added A/B looping in Practice, with waveform selection, playhead markers, and short fades to soften loop transitions.
+- Added MP3 backing tracks, a shared backing-track panel in Recorder, linked recording and backing playback, and a waveform color picker.
+- Added a Practice metronome with an accented downbeat, beat indicators, click level, BPM entry, and tap tempo shared with synced delays.
+- Added an optional one- or two-bar Recorder count-in with a beats-left display and sample-aligned backing playback.
+- Added a chromatic tuner in Practice with a cents scale, frequency display, and dry-input detection.
+- Added a shared 50%–150% varispeed control in Practice and Recorder that keeps the playhead and loop markers in original file time.
+- Added Keep pitch for backing tracks at 50%–150% speed, with stereo time stretching on the file read-ahead thread.
+- Added independent backing-track transposition by up to 12 semitones in either direction in Practice and Recorder.
+- Added a Recorder take browser with per-take duration, waveform previews, stem audition, and access to recordings from previous app sessions.
+- Added 16- and 24-bit WAV and FLAC export of either stem or both from a selected Recorder take.
+- Added offline reamping of a saved Dry DI through the current rig, with aligned stereo WAV output and four seconds for effect tails.
+- Added direct playback and aligned waveform previews of reamped versions, with links saved per take and a way to locate older renders.
+- Added optional stereo practice mix recording and playback alongside the Dry DI and Processed guitar stems.
+- Added editable Practice session files that reopen a backing track with its playhead, loop, speed, pitch options, and monitor levels.
+- Added **Locate backing track** to recover a Practice session after its backing audio moves.
+- Added the standalone performance looper with Record, Play, Stop, and Clear, and up to 30 seconds of stereo capture.
+- Added performance looper overdubs and single-pass Undo during playback or while stopped.
+- Fixed backing-track playback starting before the saved cue was buffered.
+- Fixed a Linux standalone crash when opening audio settings with a single input selected on an ALSA interface that captures multiple hardware channels.
+- Added Redo for the last undone Looper overdub, including during playback.
+- Added an independent Looper playback level with smooth changes and a mute endpoint.
+- Fixed Linux ALSA duplex playback startup and made the standalone input and output channels individually selectable.
+- Added optional 4/4 bar quantization for the first Looper recording at the standalone tempo.
+- Added Tempo sync for whole-bar loops, with playback speed following the Practice BPM.
+- Added stereo 24-bit WAV export of the current loop and its overdubs at the recorded speed and level.
+- Added opt-in standalone Looper footswitches on MIDI CC 80–83 for Record, Play, Overdub, Stop, Undo, and Redo.
+- Added Looper MIDI Learn for CC and note presses, with per-channel assignments saved by the Linux standalone app.
+- Extended standalone MIDI Learn to rig bypass and individual signal-chain switches, with existing Looper assignments migrated on Linux.
+- Added standalone MIDI Program Change recall for the factory preset catalog.
+- Added saved `.cyfrin` preset assignments for standalone MIDI programs 24–127, with recall and removal from the Presets panel.
+- Updated Sweet Child Lead with Redcrest British Distortion, more Loxley 90 gain, and a more audible Silverline plate reverb.
+- Added standalone MIDI expression learn for each Cinder Wah slot, with independent Position and bypass controls.
+- Added Headland, a stereo volume pedal with a rendered treadle, smooth attenuation, and per-slot MIDI expression learn.
+- Added the standalone Live workspace with large preset and effect controls, tap tempo, chromatic tuner, and a monitor mute.
+- Added live Dry DI and Processed recording waveforms with pause, resume, and saved-take handoff.

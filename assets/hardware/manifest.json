@@ -5672,6 +5672,38 @@
         "y": 0.70605,
         "diameter": 0.0165
       }
+    },
+    {
+      "id": "volume_pedal",
+      "image": "volume_pedal.png",
+      "width": 1295,
+      "height": 1062,
+      "title": "HEADLAND",
+      "category": "pedal",
+      "panel": "volume_pedal_panel.png",
+      "controls": [
+        {
+          "parameter": "volume_pedal_position",
+          "label": "Position",
+          "x": 0.5,
+          "y": 0.41797,
+          "diameter": 0.29472,
+          "type": "treadle",
+          "height": 0.64453,
+          "sprite": "volume_pedal_treadle.png"
+        }
+      ],
+      "switch": {
+        "parameter": "volume_pedal_on",
+        "x": 0.5,
+        "y": 0.80859,
+        "diameter": 0.0913
+      },
+      "indicator": {
+        "x": 0.60091,
+        "y": 0.80859,
+        "diameter": 0.0165
+      }
     }
   ]
 }

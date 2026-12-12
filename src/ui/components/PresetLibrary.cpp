@@ -1,6 +1,7 @@
 #include "ui/components/PresetLibrary.h"
 
 #include "core/parameters/Preset.h"
+#include "features/midi/MidiPresetPrograms.h"
 #include "ui/theme/StudioTheme.h"
 
 #include <algorithm>
@@ -48,7 +49,7 @@ private:
 };
 } // namespace
 
-PresetLibrary::PresetLibrary()
+PresetLibrary::PresetLibrary(bool showMidiPrograms)
 {
     load.setTitle("Import a saved preset");
     load.onClick = [this] { if (onLoad) onLoad(); };
@@ -56,6 +57,12 @@ PresetLibrary::PresetLibrary()
     save.setTitle("Export the current preset");
     save.onClick = [this] { if (onSave) onSave(); };
     addAndMakeVisible(save);
+    if (showMidiPrograms)
+    {
+        setMidiProgramError({});
+        midiPrograms.onClick = [this] { if (onMidiPrograms) onMidiPrograms(midiPrograms); };
+        addAndMakeVisible(midiPrograms);
+    }
 
     search.setTitle("Search presets");
     search.setTextToShowWhenEmpty("Search presets", muted);
@@ -78,6 +85,8 @@ PresetLibrary::PresetLibrary()
     for (std::size_t i = 0; i < presets.size(); ++i)
     {
         auto row = std::make_unique<PresetRow>(presets[i]);
+        if (showMidiPrograms && i < MidiPresetPrograms::firstUserProgram)
+            row->setTooltip("MIDI Program Change " + String(static_cast<int>(i)) + " (zero-based)");
         row->onClick = [this, i]
         {
             if (onSelect)
@@ -86,6 +95,15 @@ PresetLibrary::PresetLibrary()
         list.addAndMakeVisible(*row);
         rows.push_back(std::move(row));
     }
+}
+
+void PresetLibrary::setMidiProgramError(const String& error)
+{
+    const auto tooltip = error.isEmpty() ? String("Manage MIDI Program Change assignments for saved presets") : error;
+    if (midiPrograms.getTooltip() == tooltip)
+        return;
+    midiPrograms.setButtonText(error.isEmpty() ? "MIDI presets" : "MIDI recall failed");
+    midiPrograms.setTooltip(tooltip);
 }
 
 void PresetLibrary::setCurrent(const String& name)
@@ -131,6 +149,11 @@ void PresetLibrary::resized()
     load.setBounds(body.removeFromTop(28));
     body.removeFromTop(4);
     save.setBounds(body.removeFromTop(28));
+    if (midiPrograms.isVisible())
+    {
+        body.removeFromTop(4);
+        midiPrograms.setBounds(body.removeFromTop(28));
+    }
     body.removeFromTop(15);
     search.setBounds(body.removeFromTop(30));
     body.removeFromTop(34);

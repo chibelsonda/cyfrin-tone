@@ -22,7 +22,8 @@ constexpr std::array<std::string_view, effectCount> effectIds {
     "graphic_eq", "ten_band_eq", "high_pass", "low_pass", "wah", "auto_wah", "envelope_filter", "resonant_filter",
     "acoustic_simulator", "transparent_overdrive", "blues_overdrive", "mid_boost_overdrive", "british_distortion",
     "hard_clip_distortion", "modern_distortion", "metal_distortion", "silicon_fuzz", "germanium_fuzz",
-    "octave_fuzz", "tube_saturation", "tape_saturation", "clean_crunch", "optical_compressor", "fet_compressor", "guitar_sustainer", "noise_suppressor"
+    "octave_fuzz", "tube_saturation", "tape_saturation", "clean_crunch", "optical_compressor", "fet_compressor",
+    "guitar_sustainer", "noise_suppressor", "volume_pedal"
 };
 
 struct ParameterList

@@ -437,7 +437,9 @@ const std::array<Parameter, parameterCount> parameters {{
     { "suppress_hiss", "Hiss", "dB", 0, 24, 12, 0.1f },
     { "suppress_hum", "Hum", "", 0, 2, 0, 1 },
     { "suppress_floor", "Floor", "dB", -88, -28, -58, 0.1f },
-    { "suppress_cutoff", "Cutoff", "Hz", 2500, 7000, 4200, 1 }
+    { "suppress_cutoff", "Cutoff", "Hz", 2500, 7000, 4200, 1 },
+    { "volume_pedal_on", "Volume Pedal", "", 0, 1, 0, 1, true },
+    { "volume_pedal_position", "Position", "%", 0, 100, 100, 0.1f }
 }};
 
 const std::array<Param, effectCount> effectSwitches { Param::gateOn, Param::compOn, Param::driveOn, Param::ampOn,
@@ -449,7 +451,8 @@ const std::array<Param, effectCount> effectSwitches { Param::gateOn, Param::comp
     Param::highPassOn, Param::lowPassOn, Param::wahOn, Param::autoWahOn, Param::envelopeFilterOn, Param::resonantFilterOn,
     Param::acousticSimulatorOn, Param::transparentOn, Param::bluesOn, Param::midBoostOn, Param::britishOn,
     Param::hardClipOn, Param::modernOn, Param::metalOn, Param::siliconFuzzOn, Param::germaniumFuzzOn,
-    Param::octaveFuzzOn, Param::tubeSaturationOn, Param::tapeSaturationOn, Param::cleanCrunchOn, Param::optoOn, Param::fetOn, Param::sustainOn, Param::suppressOn };
+    Param::octaveFuzzOn, Param::tubeSaturationOn, Param::tapeSaturationOn, Param::cleanCrunchOn, Param::optoOn,
+    Param::fetOn, Param::sustainOn, Param::suppressOn, Param::volumePedalOn };
 
 Values defaults() noexcept
 {

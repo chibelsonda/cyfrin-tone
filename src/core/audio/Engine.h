@@ -31,6 +31,7 @@
 #include "features/effects/dynamics/OpticalCompressor.h"
 #include "features/effects/dynamics/NoiseGate.h"
 #include "features/effects/dynamics/NoiseSuppressor.h"
+#include "features/effects/dynamics/VolumePedal.h"
 #include "features/effects/filters/AcousticSimulator.h"
 #include "features/effects/filters/AutoWah.h"
 #include "features/effects/filters/EnvelopeFilter.h"
@@ -82,6 +83,8 @@ struct MeterReading
 class Engine
 {
 public:
+    static constexpr double minimumSampleRate = 22050.0;
+    static constexpr double maximumSampleRate = 192000.0;
     static constexpr std::size_t latencyFor(CabinetConvolution mode) noexcept
     {
         return bankCount * (2 * OversampledWaveshaper::latency + cabinetConvolutionInfo(mode).partitionSize);
@@ -190,6 +193,7 @@ private:
         FetCompressor fetCompressor;
         GuitarSustainer guitarSustainer;
         NoiseSuppressor noiseSuppressor;
+        VolumePedal volumePedal;
         EmberDistortion drive;
         TransparentOverdrive transparentOverdrive;
         BluesOverdrive bluesOverdrive;

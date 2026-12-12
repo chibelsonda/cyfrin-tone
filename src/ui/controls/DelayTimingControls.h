@@ -28,7 +28,6 @@ private:
     juce::TextButton sync { "Sync" }, tap { "Tap" };
     juce::ComboBox division;
     juce::Label tempo;
-    double lastTap = 0;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> syncLink;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> divisionLink;
 };

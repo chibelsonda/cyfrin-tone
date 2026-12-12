@@ -1,5 +1,7 @@
 # Implementation status
 
+The [feature tracker](docs/FEATURE_STATUS.md) records what is implemented, what remains, and current verification blockers. The checks below include results from earlier milestones.
+
 ## Current studio
 
 The editor places the selected device, cabinet and signal chain between the preset library and Gear browser. The full-width footer shows input and output levels. Fifteen studio presets pair circuit amps with the Foundry cabinet. Alder Direct and Trestle Direct bypass the cabinet for full-range output. Trestle 8×10 pairs Trestle with Bedrock, Fieldnote Open Back pairs Fieldnote with Bramble, Rookwell Closed Back pairs Rookwell with Anvil, and Sterling Twin Ten pairs Sterling with Windrow. Fieldnote Practice pairs Fieldnote with Kindling, Harbor Single Ten pairs Harbor with Lark, and Juniper Four Ten pairs Juniper with Crossbeam. Ember is available in the focused rig. Hardware knobs, numeric controls and cabinet filters use the same parameter state for standalone and plug-in builds.
@@ -72,6 +74,7 @@ The editor places the selected device, cabinet and signal chain between the pres
 | High-pass filter | Tested | Airlock has a 20 Hz–2 kHz cutoff, 12 and 24 dB/octave Butterworth slopes, and a live response curve. Tests measure both slopes, cutoff automation and independent project recall. |
 | Low-pass filter | Tested | Dusk has a 120 Hz–10 kHz cutoff, 12 and 24 dB/octave Butterworth slopes, and a live response curve. Tests measure both slopes and verify hardware interaction, independent project recall and version 34 state migration. |
 | Wah pedal | Tested | Cinder sweeps a resonant band-pass from 350 Hz to 2.2 kHz. DSP and standalone tests verify the treadle and live response. REAPER recalls independent automation and migrates version 35 projects. |
+| Volume pedal | Tested | Headland applies a smoothed stereo audio taper from mute to unity. Both slots support independent treadle automation, effect-preset recall, and standalone MIDI expression. Tests cover version 82 migration. |
 | Auto-wah | Tested | Glint opens a resonant filter in response to picking level. Four pedal knobs set sensitivity, range, attack and release. The live plot follows the active sweep. |
 | Envelope filter | Tested | Kestrel offers low-pass, band-pass, and high-pass modes with adjustable resonance and a bidirectional sweep. Standalone and audio tests verify the live cutoff, and REAPER recalls both copies independently. |
 | Resonant filter | Tested | Aperture offers four filter modes, adjustable resonance, and dry/wet mix. Tests verify the filter response, notch depth, and independent mode automation. |
@@ -96,6 +99,18 @@ The editor places the selected device, cabinet and signal chain between the pres
 | Individual effect presets | Tested | All 59 module types round-trip their settings, including circuit model selection for the amp. The Linux standalone copied and pasted Ember controls, rejected their use on Vesper 50, and saved and loaded `.cyfrinfx` files while preserving Ember bypass. |
 | Shared real-time engine | Tested | 44.1/48/88.2/96 kHz, changing block sizes, latency-aligned bypass, finite stereo output and meters |
 | Standalone virtual I/O | Tested | At 48 kHz, five minutes of playback with amp and pedal Gain sweeps across 128- and 256-frame buffers produced zero JACK xruns. A separate 60-second idle baseline at 128 frames recorded a single 128-frame gap. See [performance](PERFORMANCE.md). |
+| Standalone recorder | Tested | Paired 24-bit DI and processed WAV capture, backing playback linked to record, pause, resume and stop, and waveform previews with selectable colors. The disk writer uses a bounded queue and preserves completed audio on a device change. |
+| Saved-take browser | Tested | Asynchronous scan of the chosen folder, previews and audition of either stem, and access to the selected take’s files. The scan skips incomplete or mismatched WAV pairs. |
+| Take export | Tested | Worker-based 16- or 24-bit WAV and FLAC export of either stem or both. Outputs retain sample rate and channel layout, and repeat exports get separate folders. |
+| In-app reamping | Tested | Recorder renders saved DI to an aligned stereo 24-bit WAV with four seconds for tails. Reamped versions can be selected and auditioned alongside the original stems, and links are kept with the take. |
+| Standalone backing tracks | Tested | MP3, WAV, AIFF, FLAC, and Ogg Vorbis import, waveform seeking, A/B looping, 50%–150% speed, optional pitch preservation, and transposition by up to 12 semitones in either direction. Recorder and Practice share the backing track and its settings. Audio streams through read-ahead and mixes after the guitar recording taps. |
+| Practice metronome | Tested | Four-beat click, accented downbeat, shared standalone BPM and Tap, and an independent monitor level. Audio tests verify beat timing across variable callback sizes and isolation from both captured WAVs. |
+| Recorder count-in | Tested | Optional one- or two-bar lead-in at the Practice tempo. Recorder and linked backing playback start at the same sample, and Stop cancels the lead-in without replacing the previous take. |
+| Practice mix recording | Tested | Optional stereo 24-bit WAV of the processed guitar and backing monitor audio, captured before the click and aligned with the original guitar stems. Recorder can audition the mix from a saved take. |
+| Editable Practice sessions | Tested | Save and open `.cyfrinpractice` files with the backing track reference, playhead, loop, speed, pitch options, and monitor levels. Reopening leaves playback paused and restores the backing settings in Practice and Recorder. |
+| Relink Practice backing audio | Tested | Locate a moved or renamed backing file, restore its session settings, and save the new path. Missing, unreadable, and too-short replacements preserve the current session. |
+| Standalone performance looper | Tested | Record, Play, Stop, and Clear for up to 30 seconds of stereo rig output. Includes bar quantization, tempo sync, playback level, overdub with undo and redo, stereo 24-bit WAV export, and opt-in MIDI footswitch control with MIDI Learn. |
+| Practice chromatic tuner | Tested | Note, frequency, and cents from the dry input. Analysis runs on a worker and monitoring stays active. Tests cover harmonic guitar and bass tones, noise, and isolation from backing playback and click. |
 | VST3 | Validated | Tracktion pluginval strictness level 5 passed on Linux. |
 | Physical audio and sound quality | Pending | USB interfaces, physical round-trip measurement and human listening |
 | Windows/macOS | Configured | Native builds, packages, signing and DAW tests require their corresponding environments |
@@ -104,4 +119,4 @@ The editor places the selected device, cabinet and signal chain between the pres
 
 The DSP library provides the custom cabinet IR loader and bounded mono LSTM NAM loader. The offline CLI can render the full legacy reference rig.
 
-Pending work includes expanded effects, additional routing options, measured cabinet and microphone data, recording, practice, live scenes, capture training, NAM sample-rate conversion, tone analysis and full release validation.
+See the [feature tracker](docs/FEATURE_STATUS.md) for the current backlog and next milestone.

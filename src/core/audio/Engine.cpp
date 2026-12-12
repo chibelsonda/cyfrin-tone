@@ -1,6 +1,5 @@
 #include "core/audio/Engine.h"
-
-
+#include "core/audio/Tempo.h"
 #include "core/graph/SignalRouting.h"
 #include "features/effects/delay/DelayTiming.h"
 
@@ -66,7 +65,7 @@ std::size_t stageLatency(Slot slot, std::size_t cabinetPartition) noexcept
 
 double supportedRate(double rate) noexcept
 {
-    return std::isfinite(rate) && rate >= 22050 && rate <= 192000 ? rate : 48000;
+    return std::isfinite(rate) && rate >= Engine::minimumSampleRate && rate <= Engine::maximumSampleRate ? rate : 48000.0;
 }
 } // namespace
 
@@ -208,6 +207,7 @@ void Engine::prepareRig(double rate, RigAssets assets, CabinetConvolution mode)
         bank.fetCompressor.prepare(sampleRate);
         bank.guitarSustainer.prepare(sampleRate);
         bank.noiseSuppressor.prepare(sampleRate);
+        bank.volumePedal.prepare(sampleRate);
         bank.drive.prepare(sampleRate);
         bank.transparentOverdrive.prepare(sampleRate);
         bank.bluesOverdrive.prepare(sampleRate);
@@ -312,6 +312,7 @@ void Engine::setTargets(const std::array<Values, bankCount>& settings, double bp
         bank.fetCompressor.configure(controls, immediate);
         bank.guitarSustainer.configure(controls, immediate);
         bank.noiseSuppressor.configure(controls, immediate);
+        bank.volumePedal.configure(controls, immediate);
         bank.drive.configure(controls, immediate);
         bank.transparentOverdrive.configure(controls, immediate);
         bank.bluesOverdrive.configure(controls, immediate);
@@ -593,6 +594,7 @@ Stereo Engine::processEffect(Slot slot, Stereo input, bool stereoOutput) noexcep
         case Effect::fetCompressor: processed = bank.fetCompressor.process(input); break;
         case Effect::guitarSustainer: processed = bank.guitarSustainer.process(input); break;
         case Effect::noiseSuppressor: processed = bank.noiseSuppressor.process(input); break;
+        case Effect::volumePedal: processed = bank.volumePedal.process(input); break;
         case Effect::drive: processed = bank.drive.process(input); break;
         case Effect::transparentOverdrive: processed = bank.transparentOverdrive.process(input); break;
         case Effect::bluesOverdrive: processed = bank.bluesOverdrive.process(input); break;
@@ -708,7 +710,7 @@ void Engine::renderRack(float* left, float* right, std::size_t frames, const Val
     if (!prepared || left == nullptr || frames == 0)
         return;
     const std::array settings { bounded(primary), bounded(duplicates) };
-    const auto tempo = std::isfinite(bpm) ? std::clamp(bpm, 30.0, 320.0) : 120.0;
+    const auto tempo = std::isfinite(bpm) ? std::clamp(bpm, minimumTempo, maximumTempo) : defaultTempo;
     setTargets(settings, tempo, hostBypass, initial);
 
     if (initial)

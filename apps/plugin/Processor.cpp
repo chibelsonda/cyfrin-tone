@@ -1,4 +1,11 @@
 #include "apps/plugin/Processor.h"
+#include "features/looper/LooperFootswitch.h"
+#include "features/looper/PerformanceLooper.h"
+#include "features/midi/MidiPresetPrograms.h"
+#include "features/recorder/Recorder.h"
+#include "features/recorder/TakeReamp.h"
+#include "features/practice/PracticeSession.h"
+#include "infrastructure/devices/AudioFilePlayer.h"
 
 #include "features/effects/delay/DelayTiming.h"
 #include "features/presets/EffectPreset.h"
@@ -41,7 +48,8 @@ constexpr int opticalCompressorVersion = 79;
 constexpr int fetCompressorVersion = 80;
 constexpr int guitarSustainerVersion = 81;
 constexpr int noiseSuppressorVersion = 82;
-constexpr int stateVersion = noiseSuppressorVersion;
+constexpr int volumePedalVersion = 83;
+constexpr int stateVersion = volumePedalVersion;
 
 constexpr std::array recentRackAdditions {
     std::pair { Effect::transparentOverdrive, transparentOverdriveVersion },
@@ -60,7 +68,8 @@ constexpr std::array recentRackAdditions {
     std::pair { Effect::opticalCompressor, opticalCompressorVersion },
     std::pair { Effect::fetCompressor, fetCompressorVersion },
     std::pair { Effect::guitarSustainer, guitarSustainerVersion },
-    std::pair { Effect::noiseSuppressor, noiseSuppressorVersion }
+    std::pair { Effect::noiseSuppressor, noiseSuppressorVersion },
+    std::pair { Effect::volumePedal, volumePedalVersion }
 };
 
 bool requiresExpandedCabinetMicrophones(CabinetModel model, CabinetMicrophone mic) noexcept
@@ -371,6 +380,7 @@ StateLayout layoutForVersion(int version) noexcept
         case opticalCompressorVersion: return { opticalCompressorSlotCount, index(Param::fetOn) };
         case fetCompressorVersion: return { fetCompressorSlotCount, index(Param::sustainOn) };
         case guitarSustainerVersion: return { guitarSustainerSlotCount, index(Param::suppressOn) };
+        case noiseSuppressorVersion: return { noiseSuppressorSlotCount, index(Param::volumePedalOn) };
         default: return { slotCount, parameterCount };
     }
 }
@@ -434,6 +444,15 @@ Processor::Processor()
                                       .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       state(*this, nullptr, "CyfrinAutomation", createParameters())
 {
+    if (wrapperType == wrapperType_Standalone)
+    {
+        recorder = std::make_unique<Recorder>();
+        takePlayback = std::make_unique<AudioFilePlayer>();
+        practice = std::make_unique<PracticeSession>();
+        looper = std::make_unique<PerformanceLooper>();
+        midiSwitches = std::make_unique<MidiSwitches>();
+        midiPresets = std::make_unique<MidiPresetPrograms>();
+    }
     for (std::size_t i = 0; i < parameters.size(); ++i)
         rawParameters[i] = state.getRawParameterValue(parameters[i].id);
     forEachDuplicateParameter([this](Effect effect, Param param)
@@ -443,12 +462,44 @@ Processor::Processor()
     for (const auto& asset : assetKeys)
         assetFor(asset.slot).message = factoryAssetTitle(asset.slot);
     setLatencySamples(static_cast<int>(Engine::latency));
+    if (midiSwitches)
+        startTimerHz(120);
 }
 
 Processor::~Processor()
 {
+    stopTimer();
     assetWorker.removeAllJobs(true, -1);
     cancelPendingUpdate();
+}
+
+void Processor::timerCallback()
+{
+    const auto program = pendingMidiProgram.exchange(-1, std::memory_order_relaxed);
+    if (program >= 0)
+        recallMidiPreset(program);
+
+    // Use the same parameter path as the on-screen switches. JUCE host and UI notifications stay off the audio thread.
+    const auto toggles = midiSwitches->takeToggles();
+    if (toggles[static_cast<unsigned>(MidiSwitches::Target::rigBypass)])
+        setRigBypassed(getBypassParameter()->getValue() < 0.5f);
+
+    for (const auto slot : defaultRackOrder)
+        if (toggles[static_cast<unsigned>(MidiSwitches::rackTarget(slot))])
+            setEffectEnabled(slot, !effectEnabled(slot));
+
+    const auto positions = midiSwitches->takeExpressionPositions();
+    if (std::ranges::any_of(positions, [](int value) { return value >= 0; }))
+    {
+        const auto chain = routing.state().chain;
+        for (std::size_t i = 0; i < positions.size(); ++i)
+        {
+            const auto& control = MidiSwitches::expressionControls[i];
+            if (positions[i] >= 0 && chain.contains(control.slot))
+                setParameterValue(control.parameter, static_cast<float>(positions[i]) * (100.0f / 127.0f),
+                                  isDuplicate(control.slot));
+        }
+    }
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameters()
@@ -648,13 +699,13 @@ juce::String Processor::parameterId(Slot slot, Param parameter)
     return parameterKey(parameter, isDuplicate(slot));
 }
 
-void Processor::prepareToPlay(double sampleRate, int)
+void Processor::prepareToPlay(double sampleRate, int blockSize)
 {
     const juce::ScopedLock lock(getCallbackLock());
     std::unique_lock assetLock(assets);
     rate = sampleRate;
     const auto mode = cabinetMode.selected;
-    midiBypass = false;
+    midiBypass.store(false, std::memory_order_relaxed);
     Engine::RigAssets prepared;
     for (const auto& key : assetKeys)
     {
@@ -682,10 +733,27 @@ void Processor::prepareToPlay(double sampleRate, int)
     displayedRate.store(static_cast<float>(sampleRate), std::memory_order_relaxed);
     assetLock.unlock();
     reportLatency(mode);
+    if (recorder)
+    {
+        monitorGain.reset(sampleRate, 0.008);
+        monitorGain.setCurrentAndTargetValue(monitorMuted() ? 0.0f : 1.0f);
+        recorder->prepare(sampleRate, getTotalNumInputChannels(), getTotalNumOutputChannels());
+        takePlayback->prepare(blockSize, sampleRate);
+        practice->prepare(blockSize, sampleRate);
+        looper->prepare(sampleRate);
+    }
 }
 
 void Processor::releaseResources()
 {
+    if (recorder)
+    {
+        monitorMixActive.store(false, std::memory_order_relaxed);
+        recorder->deviceStopped();
+        takePlayback->release();
+        practice->release();
+        looper->release();
+    }
     const std::scoped_lock lock(assets);
     rate = 0;
 }
@@ -705,15 +773,24 @@ void Processor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::Mid
 void Processor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, bool bypassed)
 {
     juce::ScopedNoDenormals noDenormals;
+    int program = -1;
     for (const auto event : midi)
     {
         const auto* data = event.data;
         if (event.numBytes == 3 && (data[0] & 0xf0) == 0xb0 && data[1] == 102)
-            midiBypass = data[2] >= 64;
+            midiBypass.store(data[2] >= 64, std::memory_order_relaxed);
+        if (midiPresets && event.numBytes == 2 && (data[0] & 0xf0) == 0xc0)
+            if ((data[1] < MidiPresetPrograms::firstUserProgram && data[1] < factoryCatalog.size())
+                || midiPresets->isAssigned(data[1]))
+                program = data[1];
     }
-    midi.clear();
+    if (program >= 0)
+        pendingMidiProgram.store(program, std::memory_order_relaxed);
     if (buffer.getNumChannels() < 1 || buffer.getNumSamples() < 1)
+    {
+        midi.clear();
         return;
+    }
 
     auto bpm = static_cast<double>(localTempo.load(std::memory_order_relaxed));
     if (wrapperType != wrapperType_Standalone)
@@ -721,20 +798,111 @@ void Processor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
             if (const auto position = playhead->getPosition())
                 if (const auto hostTempo = position->getBpm(); hostTempo && std::isfinite(*hostTempo))
                     bpm = *hostTempo;
-    effectiveTempo.store(static_cast<float>(std::clamp(bpm, 30.0, 320.0)), std::memory_order_relaxed);
+    bpm = std::clamp(bpm, minimumTempo, maximumTempo);
+    effectiveTempo.store(static_cast<float>(bpm), std::memory_order_relaxed);
 
+    if (practice && getTotalNumInputChannels() > 0)
+        practice->tuner().push(buffer.getReadPointer(0), buffer.getNumSamples());
+    const auto recording = recorder ? recorder->beginBlock(buffer) : Recorder::Block {};
     const auto stereo = buffer.getNumChannels() > 1;
     if (stereo && getTotalNumInputChannels() == 1)
         buffer.copyFrom(1, 0, buffer, 0, 0, buffer.getNumSamples());
     const auto playback = routing.audioPlayback();
     engine.processRack(buffer.getWritePointer(0), stereo ? buffer.getWritePointer(1) : nullptr,
                        static_cast<std::size_t>(buffer.getNumSamples()), values(), duplicateValues(),
-                       playback, bpm, bypassed || midiBypass);
+                       playback, bpm, bypassed || midiBypass.load(std::memory_order_relaxed));
+    if (recorder)
+    {
+        recorder->endBlock(buffer);
+        const auto wasAuditioning = takePlayback->isPlaying() && !recording.capturesPracticeMix;
+        auto auditioning = wasAuditioning;
+        const auto loopMixed = renderStandaloneLoop(*midiSwitches, *looper, buffer, midi, auditioning, bpm);
+        if (wasAuditioning && !auditioning)
+            takePlayback->pause();
+        bool mixed = false;
+        if (auditioning)
+        {
+            practice->backingTrack().pause();
+            takePlayback->render(buffer, buffer.getNumSamples());
+            mixed = true;
+        }
+        else
+        {
+            auto& metronome = practice->metronome();
+            const auto mix = [&](juce::AudioBuffer<float>& audio, int linkedFrames, double tempo, bool countIn = false)
+            {
+                const auto backing = practice->mix(audio, linkedFrames);
+                if (!countIn && recording.capturesPracticeMix)
+                    recorder->endPracticeMixBlock(buffer);
+                return metronome.mix(audio, tempo, countIn) || backing;
+            };
+            if (recording.countInFrames > 0)
+            {
+                if (recording.startsCountIn)
+                    metronome.restart();
+                juce::AudioBuffer<float> leadIn(buffer.getArrayOfWritePointers(), buffer.getNumChannels(),
+                                                recording.countInFrames);
+                mixed = mix(leadIn, 0, recording.countInTempo, true);
+                if (const auto frames = buffer.getNumSamples() - recording.countInFrames; frames > 0)
+                {
+                    juce::AudioBuffer<float> take(buffer.getArrayOfWritePointers(), buffer.getNumChannels(),
+                                                  recording.countInFrames, frames);
+                    mixed = mix(take, recording.linkedFrames, bpm) || mixed;
+                }
+            }
+            else
+            {
+                mixed = mix(buffer, recording.linkedFrames, bpm);
+            }
+        }
+        const auto frames = buffer.getNumSamples();
+        const auto muted = monitorMuted();
+        monitorGain.setTargetValue(muted ? 0.0f : 1.0f);
+        const auto fading = monitorGain.isSmoothing();
+        // Apply the monitor mute after the recorder and looper have consumed the rig audio.
+        if (fading)
+            monitorGain.applyGain(buffer, frames);
+        else if (muted)
+            buffer.clear();
+
+        const auto useMonitorMeters = mixed || loopMixed || muted || fading;
+        if (useMonitorMeters)
+        {
+            const auto left = buffer.getRMSLevel(0, 0, frames);
+            const auto right = stereo ? buffer.getRMSLevel(1, 0, frames) : left;
+            monitorPeak.store(buffer.getMagnitude(0, frames), std::memory_order_relaxed);
+            monitorRms.store(std::sqrt(0.5f * (left * left + right * right)), std::memory_order_relaxed);
+        }
+        monitorMixActive.store(useMonitorMeters, std::memory_order_relaxed);
+    }
+    midi.clear();
+}
+
+void Processor::setMonitorMuted(bool muted) noexcept
+{
+    if (recorder)
+        muteMonitor.store(muted, std::memory_order_relaxed);
+}
+
+MeterReading Processor::meters() const noexcept
+{
+    auto reading = engine.meters();
+    if (monitorMixActive.load(std::memory_order_relaxed))
+    {
+        reading.outputPeak = monitorPeak.load(std::memory_order_relaxed);
+        reading.outputRms = monitorRms.load(std::memory_order_relaxed);
+    }
+    return reading;
 }
 
 juce::AudioProcessorParameter* Processor::getBypassParameter() const
 {
     return state.getParameter(parameters[index(Param::bypass)].id);
+}
+
+void Processor::setRigBypassed(bool bypassed)
+{
+    setParameterValue(Param::bypass, bypassed ? 1.0f : 0.0f);
 }
 
 Values Processor::values() const noexcept
@@ -944,12 +1112,71 @@ void Processor::setLocalTempo(double bpm) noexcept
 {
     if (std::isfinite(bpm))
     {
-        const auto tempo = static_cast<float>(std::clamp(bpm, 30.0, 320.0));
+        const auto tempo = static_cast<float>(std::clamp(bpm, minimumTempo, maximumTempo));
         localTempo.store(tempo, std::memory_order_relaxed);
         effectiveTempo.store(tempo, std::memory_order_relaxed);
     }
 }
+
+void Processor::tapLocalTempo(double milliseconds) noexcept
+{
+    if (wrapperType != wrapperType_Standalone || !std::isfinite(milliseconds))
+        return;
+
+    const auto interval = milliseconds - lastTempoTap.value_or(milliseconds);
+    constexpr double millisecondsPerMinute = 60000.0;
+    if (interval >= millisecondsPerMinute / maximumTempo && interval <= millisecondsPerMinute / minimumTempo)
+        setLocalTempo(millisecondsPerMinute / interval);
+    lastTempoTap = milliseconds;
+}
+
 double Processor::displayTempo() const noexcept { return effectiveTempo.load(std::memory_order_relaxed); }
+
+ReampRig Processor::snapshotReampRig() const
+{
+    ReampRig rig;
+    rig.playback.chain = routing.state().chain;
+    rig.primary = values();
+    rig.duplicates = duplicateValues();
+    rig.tempo = displayTempo();
+    rig.cabinetOverrides = engine.cabinetOverrides();
+    rig.midiBypass = midiBypass.load(std::memory_order_relaxed);
+
+    struct Source
+    {
+        juce::File file;
+        CabinetVoicing cabinet;
+    };
+    std::array<Source, assetKeys.size()> sources;
+    {
+        const std::scoped_lock lock(assets);
+        rig.convolution = cabinetMode.active;
+        for (std::size_t i = 0; i < sources.size(); ++i)
+        {
+            const auto slot = assetKeys[i].slot;
+            const auto& controls = isDuplicate(slot) ? rig.duplicates : rig.primary;
+            const auto effect = static_cast<std::size_t>(effectOf(slot));
+            if (!rig.playback.chain.contains(slot) || controls[index(effectSwitches[effect])] <= 0.5f)
+                continue;
+            const auto& asset = assetFor(slot);
+            if (asset.loading)
+                throw std::runtime_error("Wait for the rig's audio assets to finish loading.");
+            sources[i] = { asset.active ? asset.file : juce::File {}, asset.cabinet };
+        }
+    }
+    rig.prepareAssets = [sources = std::move(sources), mode = rig.convolution](int sampleRate)
+    {
+        Engine::RigAssets prepared;
+        for (std::size_t i = 0; i < sources.size(); ++i)
+        {
+            const auto& source = sources[i];
+            if (source.file != juce::File {} || source.cabinet != CabinetVoicing {})
+                prepareAsset(assetKeys[i].slot, source.file, sampleRate, source.cabinet, mode).storeIn(prepared, assetKeys[i].slot);
+        }
+        return prepared;
+    };
+    return rig;
+}
 
 juce::String Processor::presetName() const
 {
@@ -960,6 +1187,68 @@ void Processor::setPresetName(juce::String preset)
 {
     const std::scoped_lock lock(assets);
     name = preset.substring(0, 100);
+    recalledProgram.store(-1, std::memory_order_relaxed);
+}
+
+bool Processor::selectFactoryPreset(std::size_t index)
+{
+    if (index >= factoryCatalog.size())
+        return false;
+
+    const auto& selected = factoryCatalog[index];
+    setValues(selected.values);
+    setPresetName(juce::String::fromUTF8(selected.name));
+    recalledProgram.store(static_cast<int>(index), std::memory_order_relaxed);
+    resetRouting();
+    for (const auto slot : { Slot::cabinet, Slot::cabinet2 })
+        setKeepCabinetWithCapture(slot, false);
+    if (ampModelFor(param(selected.values, Param::ampModel)) != AmpModel::vesper)
+        requestAsset(Slot::amp, {});
+    const auto currentCabinet = assetStatus(Slot::cabinet);
+    if (selected.cabinet != CabinetModel::foundry
+        || (param(selected.values, Param::cabOn) >= 0.5f && !currentCabinet.custom))
+        selectCabinetModel(Slot::cabinet, selected.cabinet, true);
+    return true;
+}
+
+bool Processor::assignMidiPreset(int program, const juce::File& file)
+{
+    if (!midiPresets || !MidiPresetPrograms::isUserProgram(program)
+        || !readPresetFile(file, StateUse::validate) || !midiPresets->assign(program, file))
+        return false;
+    failedMidiPreset.clear();
+    return true;
+}
+
+bool Processor::recallMidiPreset(int program)
+{
+    if (!midiPresets || program < 0 || program >= MidiPresetPrograms::programCount)
+        return false;
+    if (program < MidiPresetPrograms::firstUserProgram)
+    {
+        if (!selectFactoryPreset(static_cast<std::size_t>(program)))
+            return false;
+        failedMidiPreset.clear();
+        return true;
+    }
+    const auto file = midiPresets->file(program);
+    if (file == juce::File {})
+        return false;
+    if (!importPresetFile(file))
+    {
+        failedMidiPreset = "Program " + juce::String(program) + " could not open " + file.getFileName() + ".";
+        return false;
+    }
+    recalledProgram.store(program, std::memory_order_relaxed);
+    failedMidiPreset.clear();
+    return true;
+}
+
+void Processor::clearMidiPreset(int program)
+{
+    if (midiPresets)
+        midiPresets->clear(program);
+    failedMidiPreset.clear();
 }
 
 void Processor::getStateInformation(juce::MemoryBlock& destination)
@@ -1058,7 +1347,32 @@ void Processor::getStateInformation(juce::MemoryBlock& destination)
     copyXmlToBinary(root, destination);
 }
 
+bool Processor::importPresetFile(const juce::File& file)
+{
+    return readPresetFile(file, StateUse::apply);
+}
+
+bool Processor::readPresetFile(const juce::File& file, StateUse use)
+{
+    if (!file.hasFileExtension("cyfrin"))
+        return false;
+    juce::FileInputStream input(file);
+    if (!input.openedOk())
+        return false;
+    const auto size = input.getTotalLength();
+    if (size < 8 || size > stateByteLimit)
+        return false;
+    juce::MemoryBlock data(static_cast<std::size_t>(size));
+    const auto bytes = input.read(data.getData(), static_cast<int>(size));
+    return bytes == size && input.isExhausted() && readState(data.getData(), bytes, use);
+}
+
 bool Processor::importState(const void* data, int bytes)
+{
+    return readState(data, bytes, StateUse::apply);
+}
+
+bool Processor::readState(const void* data, int bytes, StateUse use)
 {
     if (data == nullptr || bytes < 8 || bytes > stateByteLimit)
         return false;
@@ -1158,10 +1472,12 @@ bool Processor::importState(const void* data, int bytes)
             cabinet.blendMicrophone = *microphone;
         }
     }
+    if (use == StateUse::validate)
+        return true;
     setPresetName(document->getStringAttribute("name", "Custom Rig"));
     setValues(restored[0]);
     setDuplicateValues(restored[1]);
-    setLocalTempo(document->getDoubleAttribute("tempo", 120));
+    setLocalTempo(document->getDoubleAttribute("tempo", defaultTempo));
     engine.setCabinetOverrides(cabinetOverrides);
     {
         const std::scoped_lock lock(assets);

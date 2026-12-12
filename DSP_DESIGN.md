@@ -268,3 +268,9 @@ The rack identifies upstream cabinet-inclusive NAM captures from explicit file m
 NAM calibration reads optional numeric `input_level_dbu` and `output_level_dbu` metadata. The input correction is the playback source reference minus the capture input reference. The output correction is the capture output reference minus the target output reference. These offsets add to the existing capture trims and use their gain smoothers. The switches and reference levels are independent per amp slot, and each voice uses its own metadata during model crossfades. [Reference NAM gain calculations](https://github.com/sdatkinson/NeuralAmpModelerPlugin/blob/main/NeuralAmpModeler/NeuralAmpModeler.cpp)
 
 The tone generator is a local deterministic keyword mapper with bounded values. It builds on the four factory presets.
+
+## Backing-track time stretch
+
+Keep pitch aligns overlapping stereo waveform segments on the file read-ahead thread. Each 32 ms hop is placed on the requested source timeline. A normalized stereo correlation search aligns the overlap within 16 ms of that position, and a raised-cosine fade joins the matched waveforms. Both channels use the same offset.
+
+The player applies the semitone ratio through resampling alongside device sample-rate conversion. The stretch stage uses the requested speed divided by the pitch multiplier to account for the tempo change introduced by resampling. The stretched loop uses an integer output length mapped to the original source loop length. Seeks reset the overlap history at the cue, and count-in uses the same prepared stream as manual playback. With speed at 100% and transposition at zero, the player sends the file directly to read-ahead.

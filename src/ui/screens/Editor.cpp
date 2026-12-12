@@ -1,12 +1,18 @@
 #include "ui/screens/Editor.h"
 
 #include "features/presets/EffectPreset.h"
+#include "features/midi/MidiPresetPrograms.h"
 #include "apps/plugin/Processor.h"
 #include "ui/hardware/CabinetPanel.h"
 #include "ui/components/GearBrowser.h"
 #include "ui/hardware/HardwareStage.h"
 #include "ui/hardware/StudioDevices.h"
 #include "ui/components/MonitorView.h"
+#include "ui/components/LiveView.h"
+#include "ui/components/LooperView.h"
+#include "ui/components/RecorderView.h"
+#include "ui/components/PracticeView.h"
+#include "features/practice/PracticeSession.h"
 #include "ui/components/NamLibraryView.h"
 #include "ui/components/PresetLibrary.h"
 #include "ui/components/SignalChain.h"
@@ -44,7 +50,8 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
 {
     Studio(Editor& hostEditor, Processor& owner)
         : editor(hostEditor), processor(owner),
-          hardware(owner), cabinet(owner), chain(owner), monitor(owner), toolbar(owner)
+          hardware(owner), cabinet(owner), library(owner.standaloneMidiSwitches() != nullptr),
+          chain(owner), monitor(owner), toolbar(owner)
     {
         setLookAndFeel(&look);
         for (auto* child : std::array<juce::Component*, 7> { &toolbar, &library, &hardware, &cabinet,
@@ -55,9 +62,71 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
         toolbar.onPresetStep = [this](int delta) { movePreset(delta); };
         toolbar.onPrecisionChange = [this](bool enabled) { hardware.setPrecision(enabled); };
         toolbar.onFullscreenToggle = [this] { toggleFullscreen(); };
+        toolbar.onRecorderToggle = [this]
+        {
+            hideOtherWorkspaces(recorderView.get());
+            if (recorderView)
+                recorderView->setVisible(!recorderView->isVisible());
+            else
+            {
+                recorderView = std::make_unique<ui::RecorderView>(processor, waveformColour);
+                addAndMakeVisible(*recorderView);
+            }
+            if (recorderView->isVisible())
+                recorderView->toFront(false);
+            resized();
+        };
+        toolbar.onPracticeToggle = [this]
+        {
+            hideOtherWorkspaces(practiceView.get());
+            if (practiceView)
+                practiceView->setVisible(!practiceView->isVisible());
+            else
+            {
+                practiceView = std::make_unique<ui::PracticeView>(processor, waveformColour, ui::PracticeView::Layout::workspace);
+                addAndMakeVisible(*practiceView);
+            }
+            if (practiceView->isVisible())
+            {
+                processor.standalonePlayback()->pause();
+                practiceView->toFront(false);
+            }
+            resized();
+        };
+        toolbar.onLooperToggle = [this]
+        {
+            hideOtherWorkspaces(looperView.get());
+            if (looperView)
+                looperView->setVisible(!looperView->isVisible());
+            else
+            {
+                looperView = std::make_unique<ui::LooperView>(processor);
+                addAndMakeVisible(*looperView);
+            }
+            if (looperView->isVisible())
+                looperView->toFront(false);
+            resized();
+        };
+        toolbar.onLiveToggle = [this]
+        {
+            hideOtherWorkspaces(liveView.get());
+            if (liveView)
+                liveView->setVisible(!liveView->isVisible());
+            else
+            {
+                liveView = std::make_unique<ui::LiveView>(processor);
+                addAndMakeVisible(*liveView);
+            }
+            if (liveView->isVisible())
+                liveView->toFront(false);
+            setStudioPanelsVisible(!liveView->isVisible());
+            toolbar.setLiveState(liveView->isVisible(), processor.monitorMuted());
+            resized();
+        };
         library.onSelect = [this](int id) { applyPreset(id); };
         library.onSave = [this] { chooseFile(true); };
         library.onLoad = [this] { chooseFile(false); };
+        library.onMidiPrograms = [this](juce::Component& target) { showMidiPresetMenu(target); };
         gear.onSelect = [this](Slot effect) { selectGear(effect); };
         gear.onAmpSelect = [this](AmpModel model) { selectAmp(model); };
         gear.onCabinetSelect = [this](CabinetModel model) { selectCabinet(model); };
@@ -108,6 +177,14 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
         toolbar.setBounds(area.removeFromTop(ui::StudioToolbar::height));
         monitor.setBounds(area.removeFromBottom(compact ? 58 : 66));
         area.reduce(gap, gap);
+        if (recorderView)
+            recorderView->setBounds(area);
+        if (practiceView)
+            practiceView->setBounds(area);
+        if (looperView)
+            looperView->setBounds(area);
+        if (liveView)
+            liveView->setBounds(area);
         const auto width = area.getWidth();
         library.setBounds(area.removeFromLeft(std::clamp(width * 16 / 100, 123, 280)));
         area.removeFromLeft(gap);
@@ -127,6 +204,32 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
     }
 
 private:
+    void hideOtherWorkspaces(juce::Component* active)
+    {
+        for (auto* view : std::array<juce::Component*, 3> { recorderView.get(), practiceView.get(), looperView.get() })
+            if (view != nullptr && view != active)
+                view->setVisible(false);
+        if (liveView && liveView.get() != active && liveView->isVisible())
+        {
+            liveView->setVisible(false);
+            setStudioPanelsVisible(true);
+        }
+    }
+
+    void setStudioPanelsVisible(bool visible)
+    {
+        for (auto* panel : std::array<juce::Component*, 4> { &library, &hardware, &gear, &chain })
+            panel->setVisible(visible);
+        if (visible)
+            refreshCabinet(processor.routingState().chain);
+        else
+        {
+            cabinet.setVisible(false);
+            if (namLibrary)
+                namLibrary->setVisible(false);
+        }
+    }
+
     bool keyPressed(const juce::KeyPress& key, juce::Component*) override
     {
         if (key == juce::KeyPress(juce::KeyPress::F11Key))
@@ -188,22 +291,8 @@ private:
 
     void applyPreset(int id)
     {
-        const auto choices = studioPresets();
-        if (id < 1 || static_cast<std::size_t>(id) > choices.size())
-            return;
-        const auto& selected = choices[static_cast<std::size_t>(id - 1)];
-        processor.setValues(selected.values);
-        processor.setPresetName(String::fromUTF8(selected.name));
-        processor.resetRouting();
-        for (const auto slot : { Slot::cabinet, Slot::cabinet2 })
-            processor.setKeepCabinetWithCapture(slot, false);
-        if (ampModelFor(param(selected.values, Param::ampModel)) != AmpModel::vesper)
-            processor.requestAsset(Slot::amp, {});
-        const auto currentCabinet = processor.assetStatus(Slot::cabinet);
-        if (selected.cabinet != CabinetModel::foundry
-            || (param(selected.values, Param::cabOn) >= 0.5f && !currentCabinet.custom))
-            processor.selectCabinetModel(Slot::cabinet, selected.cabinet, true);
-        refreshPreset();
+        if (id > 0 && processor.selectFactoryPreset(static_cast<std::size_t>(id - 1)))
+            refreshPreset();
     }
 
     void movePreset(int delta)
@@ -459,8 +548,35 @@ private:
     void timerCallback() override
     {
         refreshPreset();
+        if (processor.standaloneMidiPresets())
+            library.setMidiProgramError(processor.midiPresetError());
         toolbar.refresh();
+        if (const auto* recorder = processor.standaloneRecorder())
+        {
+            const auto state = recorder->state();
+            toolbar.setRecorderState(recorderView && recorderView->isVisible(),
+                                     state == Recorder::State::recording || state == Recorder::State::paused,
+                                     state == Recorder::State::countingIn);
+        }
+        if (auto* practice = processor.standalonePractice())
+            toolbar.setPracticeState(practiceView && practiceView->isVisible(), practice->backingTrack().isPlaying());
+        if (auto* looper = processor.standaloneLooper())
+        {
+            const auto state = looper->status().state;
+            toolbar.setLooperState(looperView && looperView->isVisible(),
+                state == PerformanceLooper::State::recording || state == PerformanceLooper::State::playing
+                    || state == PerformanceLooper::State::overdubbing);
+        }
         const auto routing = processor.routingState().chain;
+        monitor.refresh(processor.meters(), processor.displayLatency());
+        if (liveView)
+        {
+            const auto liveVisible = liveView->isVisible();
+            toolbar.setLiveState(liveVisible, processor.monitorMuted());
+            liveView->refresh(routing);
+            if (liveVisible)
+                return;
+        }
         refreshMembership(routing);
         for (const auto slot : { Slot::amp, Slot::amp2 })
         {
@@ -492,19 +608,56 @@ private:
             chain.setActive(slot, active);
         }
         chain.refresh();
-        monitor.refresh(processor.meters(), processor.displayLatency());
     }
 
-    void chooseFile(bool forSave, Slot effect = Slot::count)
+    void showMidiPresetMenu(juce::Component& target)
+    {
+        const auto& assignments = *processor.standaloneMidiPresets();
+        const juce::Component::SafePointer<Studio> safe(this);
+        juce::PopupMenu assign, recall, clear;
+        constexpr int programsPerGroup = 16;
+        for (int first = MidiPresetPrograms::firstUserProgram; first < MidiPresetPrograms::programCount;
+             first += programsPerGroup)
+        {
+            juce::PopupMenu range;
+            const auto end = std::min(first + programsPerGroup, MidiPresetPrograms::programCount);
+            for (int program = first; program < end; ++program)
+            {
+                const auto file = assignments.file(program);
+                auto label = "Program " + String(program);
+                if (file != juce::File {})
+                {
+                    label += "  " + file.getFileNameWithoutExtension();
+                    recall.addItem(label, [safe, program] { if (safe) safe->processor.recallMidiPreset(program); });
+                    clear.addItem(label, [safe, program] { if (safe) safe->processor.clearMidiPreset(program); });
+                }
+                range.addItem(label, [safe, program] { if (safe) safe->chooseFile(false, Slot::count, program); });
+            }
+            assign.addSubMenu(String(first) + "–" + String(end - 1), range);
+        }
+        juce::PopupMenu menu;
+        menu.addSectionHeader("MIDI programs (0–127)");
+        if (processor.midiPresetError().isNotEmpty())
+            menu.addSectionHeader(processor.midiPresetError());
+        menu.addSubMenu("Assign preset file", assign);
+        menu.addSubMenu("Recall assigned preset", recall, recall.getNumItems() > 0);
+        menu.addSubMenu("Clear assignment", clear, clear.getNumItems() > 0);
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&target).withDeletionCheck(*this));
+    }
+
+    void chooseFile(bool forSave, Slot effect = Slot::count, std::optional<int> program = std::nullopt)
     {
         if (chooserOpen)
             return;
         const auto effectPreset = effect != Slot::count;
         const auto extension = effectPreset ? ".cyfrinfx" : ".cyfrin";
-        const String title = effectPreset ? (forSave ? "Save effect preset" : "Load effect preset")
+        const String title = program ? "Assign preset to MIDI program " + String(*program)
+                           : effectPreset ? (forSave ? "Save effect preset" : "Load effect preset")
                                           : (forSave ? "Export preset" : "Import preset");
-        auto suggestedFile = effectPreset && effectPresetDirectory.isDirectory()
-            ? effectPresetDirectory : juce::File::getSpecialLocation(juce::File::userDocumentsDirectory);
+        auto suggestedFile = program ? processor.standaloneMidiPresets()->file(*program) : juce::File {};
+        if (suggestedFile == juce::File {})
+            suggestedFile = effectPreset && effectPresetDirectory.isDirectory()
+                ? effectPresetDirectory : juce::File::getSpecialLocation(juce::File::userDocumentsDirectory);
         if (forSave)
         {
             const auto name = effectPreset ? ui::slotTitle(effect, processor.ampModel(effect))
@@ -516,7 +669,7 @@ private:
         juce::Component::SafePointer<Studio> safe(this);
         chooser->launchAsync((forSave ? juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting
                                       : juce::FileBrowserComponent::openMode) | juce::FileBrowserComponent::canSelectFiles,
-            [safe, forSave, effect](const juce::FileChooser& dialog)
+            [safe, forSave, effect, program](const juce::FileChooser& dialog)
             {
                 if (safe == nullptr)
                     return;
@@ -524,7 +677,13 @@ private:
                 const auto file = dialog.getResult();
                 if (file == juce::File())
                     return;
-                if (effect == Slot::count)
+                if (program)
+                {
+                    if (!safe->processor.assignMidiPreset(*program, file))
+                        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,
+                            "Unable to assign MIDI preset", "Choose a valid Cyfrin Tone preset file.", {}, safe.getComponent());
+                }
+                else if (effect == Slot::count)
                     safe->transferRigPreset(file, forSave);
                 else
                     safe->transferEffectPreset(file, effect, forSave);
@@ -541,8 +700,7 @@ private:
                 juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,
                     "Unable to export preset", file.getFullPathName());
         }
-        else if (file.getSize() > 65536 || !file.loadFileAsData(data)
-                 || !processor.importState(data.getData(), static_cast<int>(data.getSize())))
+        else if (!processor.importPresetFile(file))
         {
             juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,
                 "Unable to import preset", "Choose a valid Cyfrin Tone preset file.");
@@ -594,6 +752,11 @@ private:
     ui::SignalChain chain;
     ui::MonitorView monitor;
     ui::StudioToolbar toolbar;
+    juce::Value waveformColour { 1 };
+    std::unique_ptr<ui::RecorderView> recorderView;
+    std::unique_ptr<ui::PracticeView> practiceView;
+    std::unique_ptr<ui::LooperView> looperView;
+    std::unique_ptr<ui::LiveView> liveView;
     std::unique_ptr<ui::NamLibraryView> namLibrary;
     juce::Component::SafePointer<juce::DocumentWindow> standaloneWindow;
     std::unique_ptr<juce::FileChooser> chooser;
