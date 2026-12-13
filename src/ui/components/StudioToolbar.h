@@ -25,8 +25,8 @@ public:
 
     int selectedPreset() const;
     void setPresetName(const juce::String& name);
-    bool supportsFullscreen() const noexcept;
-    void setFullscreen(bool enabled);
+    bool supportsWindowMaximize() const noexcept;
+    void setWindowMaximized(bool enabled);
     void setStudioReturnVisible(bool visible);
     void setRecorderState(bool visible, bool recording, bool countingIn);
     void setPracticeState(bool visible, bool playing);
@@ -40,17 +40,17 @@ public:
     std::function<void(int)> onPresetSelect, onPresetStep;
     std::function<void(bool)> onPrecisionChange;
     std::function<void()> onReturnToStudio;
-    std::function<void()> onFullscreenToggle, onRecorderToggle, onPracticeToggle, onLooperToggle, onLiveToggle;
+    std::function<void()> onMaximizeToggle, onRecorderToggle, onPracticeToggle, onLooperToggle, onLiveToggle;
 
 private:
-    class FullscreenButton;
+    class MaximizeButton;
     juce::ComboBox preset;
     juce::TextButton previous { juce::String::fromUTF8("‹") }, next { juce::String::fromUTF8("›") };
     juce::TextButton returnToStudio { "Back to Studio" };
     juce::TextButton precision { "Parameters" }, recorder { "Recorder" }, practice { "Practice" };
     MidiMenuButton bypass { "Bypass" };
     juce::TextButton looper { "Looper" }, live { "Live" };
-    std::unique_ptr<FullscreenButton> fullscreen;
+    std::unique_ptr<MaximizeButton> maximize;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassLink;
     MidiSwitches* midiSwitches = nullptr;
     bool rigIsLearning = false;

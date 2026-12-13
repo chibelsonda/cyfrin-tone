@@ -8,6 +8,14 @@
 #include "ui/screens/Editor.h"
 #include "ui/theme/StudioTheme.h"
 
+#if JUCE_LINUX
+#include <X11/Xatom.h>
+#include <X11/Xlib.h>
+#endif
+
+#include <algorithm>
+#include <optional>
+
 namespace cyfrin
 {
 namespace
@@ -15,12 +23,81 @@ namespace
 constexpr auto midiAssignments = "midiSwitchAssignments";
 constexpr auto midiPresetAssignments = "midiPresetAssignments";
 
-class FullscreenTitleButton final : public juce::Button
+#if JUCE_LINUX
+class X11Maximize final
 {
 public:
-    FullscreenTitleButton() : Button("Fullscreen")
+    X11Maximize()
     {
-        setTooltip("Enter fullscreen (F11)");
+        if (display == nullptr)
+            return;
+
+        root = DefaultRootWindow(display.get());
+        state = XInternAtom(display.get(), "_NET_WM_STATE", True);
+        horizontal = XInternAtom(display.get(), "_NET_WM_STATE_MAXIMIZED_HORZ", True);
+        vertical = XInternAtom(display.get(), "_NET_WM_STATE_MAXIMIZED_VERT", True);
+        const auto supported = XInternAtom(display.get(), "_NET_SUPPORTED", True);
+        available = containsMaximizeAtoms(root, supported);
+    }
+
+    bool isAvailable() const { return available; }
+
+    bool isMaximized(Window window) const { return containsMaximizeAtoms(window, state); }
+
+    void request(Window window, bool maximize) const
+    {
+        XEvent event {};
+        event.xclient.type = ClientMessage;
+        event.xclient.display = display.get();
+        event.xclient.window = window;
+        event.xclient.message_type = state;
+        event.xclient.format = 32;
+        event.xclient.data.l[0] = maximize ? 1 : 0;
+        event.xclient.data.l[1] = static_cast<long>(horizontal);
+        event.xclient.data.l[2] = static_cast<long>(vertical);
+        event.xclient.data.l[3] = 1;
+        XSendEvent(display.get(), root, False, SubstructureRedirectMask | SubstructureNotifyMask, &event);
+        XFlush(display.get());
+    }
+
+private:
+    bool containsMaximizeAtoms(Window window, Atom property) const
+    {
+        if (state == None || property == None || horizontal == None || vertical == None || window == None)
+            return false;
+
+        Atom type = None;
+        int format = 0;
+        unsigned long count = 0, remaining = 0;
+        unsigned char* data = nullptr;
+        const auto result = XGetWindowProperty(display.get(), window, property, 0, 1024, False, XA_ATOM,
+                                               &type, &format, &count, &remaining, &data);
+        const std::unique_ptr<unsigned char, decltype(&XFree)> storage(data, XFree);
+        if (result != Success || type != XA_ATOM || format != 32 || count == 0 || data == nullptr)
+            return false;
+
+        const auto* atoms = reinterpret_cast<const Atom*>(data);
+        const auto* end = atoms + count;
+        return std::find(atoms, end, horizontal) != end && std::find(atoms, end, vertical) != end;
+    }
+
+    std::unique_ptr<Display, decltype(&XCloseDisplay)> display { XOpenDisplay(nullptr), XCloseDisplay };
+    Window root = None;
+    Atom state = None, horizontal = None, vertical = None;
+    bool available = false;
+};
+#endif
+
+class WindowTitleButton final : public juce::Button
+{
+public:
+    explicit WindowTitleButton(int type)
+        : Button(type == juce::DocumentWindow::minimiseButton ? "Minimize window"
+                 : type == juce::DocumentWindow::closeButton ? "Close window" : "Maximize window"),
+          buttonType(type)
+    {
+        setTooltip(buttonType == juce::DocumentWindow::maximiseButton
+                       ? juce::String("Maximize or restore window (F11)") : getName());
     }
 
     void paintButton(juce::Graphics& graphics, bool hovered, bool pressed) override
@@ -28,13 +105,39 @@ public:
         const auto bounds = getLocalBounds().toFloat();
         if (hovered || pressed)
         {
-            graphics.setColour(juce::Colours::white.withAlpha(pressed ? 0.17f : 0.09f));
+            const auto hoverColour = buttonType == juce::DocumentWindow::closeButton ? juce::Colours::red : ui::foreground;
+            graphics.setColour(hoverColour.withAlpha(pressed ? 0.20f : 0.11f));
             graphics.fillRoundedRectangle(bounds.reduced(2.0f), 3.0f);
         }
 
+        const auto glyph = bounds.withSizeKeepingCentre(12.0f, 12.0f);
         graphics.setColour(ui::foreground);
-        graphics.drawRect(bounds.withSizeKeepingCentre(10.0f, 10.0f), 1.2f);
+        if (buttonType == juce::DocumentWindow::minimiseButton)
+        {
+            graphics.drawHorizontalLine(juce::roundToInt(glyph.getCentreY()), glyph.getX(), glyph.getRight());
+        }
+        else if (buttonType == juce::DocumentWindow::closeButton)
+        {
+            graphics.drawLine({ glyph.getTopLeft(), glyph.getBottomRight() }, 1.3f);
+            graphics.drawLine({ glyph.getTopRight(), glyph.getBottomLeft() }, 1.3f);
+        }
+        else if (getToggleState())
+        {
+            graphics.drawRect(glyph.withTrimmedLeft(3.0f).withTrimmedBottom(3.0f), 1.2f);
+            const auto front = bounds.withSizeKeepingCentre(9.0f, 9.0f).translated(-1.5f, 1.5f);
+            graphics.setColour(ui::background);
+            graphics.fillRect(front);
+            graphics.setColour(ui::foreground);
+            graphics.drawRect(front, 1.2f);
+        }
+        else
+        {
+            graphics.drawRect(glyph, 1.2f);
+        }
     }
+
+private:
+    int buttonType;
 };
 
 class WindowLook final : public juce::LookAndFeel_V4
@@ -48,13 +151,11 @@ public:
 
     juce::Button* createDocumentWindowButton(int buttonType) override
     {
-        if (buttonType == juce::DocumentWindow::maximiseButton)
-            return new FullscreenTitleButton;
-        return LookAndFeel_V4::createDocumentWindowButton(buttonType);
+        return new WindowTitleButton(buttonType);
     }
 };
 
-class StandaloneWindow final : public juce::StandaloneFilterWindow
+class StandaloneWindow final : public juce::StandaloneFilterWindow, public Editor::WindowControls
 {
 public:
     StandaloneWindow(const juce::String& title, std::unique_ptr<juce::StandalonePluginHolder> holder)
@@ -66,14 +167,65 @@ public:
 
     ~StandaloneWindow() override { setLookAndFeel(nullptr); }
 
-    void maximiseButtonPressed() override
+    void maximiseButtonPressed() override { setWindowMaximized(!isWindowMaximized()); }
+
+    bool isWindowMaximized() const override
     {
-        if (auto* processor = getAudioProcessor())
-            if (auto* editor = dynamic_cast<Editor*>(processor->getActiveEditor()))
-                editor->toggleFullscreen();
+#if JUCE_MAC
+        return normalWindowBounds.has_value();
+#else
+#if JUCE_LINUX
+        if (x11Maximize.isAvailable())
+            return x11Maximize.isMaximized(x11Window());
+#endif
+        return isFullScreen();
+#endif
+    }
+
+    void setWindowMaximized(bool enabled) override
+    {
+#if JUCE_MAC
+        // AppKit fullscreen moves the window to a separate Space and disables minimization there.
+        if (enabled)
+        {
+            const auto& displays = juce::Desktop::getInstance().getDisplays();
+            if (const auto* display = displays.getDisplayForRect(getScreenBounds()))
+            {
+                normalWindowBounds = getBounds();
+                setBounds(display->userArea);
+            }
+        }
+        else if (normalWindowBounds)
+        {
+            const auto bounds = *normalWindowBounds;
+            normalWindowBounds.reset();
+            setBounds(bounds);
+        }
+#else
+#if JUCE_LINUX
+        if (const auto window = x11Window(); x11Maximize.isAvailable() && window != None)
+        {
+            x11Maximize.request(window, enabled);
+            return;
+        }
+#endif
+        setFullScreen(enabled);
+#endif
     }
 
 private:
+#if JUCE_LINUX
+    Window x11Window() const
+    {
+        const auto* peer = getPeer();
+        return peer != nullptr ? reinterpret_cast<Window>(peer->getNativeHandle()) : None;
+    }
+
+    X11Maximize x11Maximize;
+#elif JUCE_MAC
+    std::optional<juce::Rectangle<int>> normalWindowBounds;
+#endif
+
     WindowLook look;
 };
 } // namespace
@@ -89,11 +241,13 @@ public:
         juce::PropertiesFile::Options storage;
         storage.applicationName = getApplicationName();
         storage.filenameSuffix = ".settings";
+#if JUCE_LINUX
         const auto xdgConfig = juce::SystemStats::getEnvironmentVariable("XDG_CONFIG_HOME", {});
         const auto configDirectory = juce::File::isAbsolutePath(xdgConfig)
             ? juce::File(xdgConfig)
             : juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory);
         storage.folderName = configDirectory.getChildFile("Cyfrin").getFullPathName();
+#endif
         storage.osxLibrarySubFolder = "Application Support";
         properties.setStorageParameters(storage);
 

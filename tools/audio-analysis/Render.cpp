@@ -1,4 +1,6 @@
 #include "core/audio/Engine.h"
+#include "core/audio/Tempo.h"
+#include "core/graph/SignalRouting.h"
 #include "core/serialization/Wave.h"
 
 #include <algorithm>
@@ -34,15 +36,73 @@ std::size_t parseBlockSize(std::string_view argument)
         throw std::runtime_error("Block size must be an integer from 32 to 2048");
     return size;
 }
+void renderBlock(cyfrin::Engine& engine, float* left, float* right, std::size_t frames,
+                 const cyfrin::Preset& selected, const cyfrin::RackPlayback& playback)
+{
+    if (selected.chain.empty())
+        engine.process(left, right, frames, selected.values);
+    else
+        engine.processRack(left, right, frames, selected.values, {}, playback, cyfrin::defaultTempo, false);
+}
+
+void applyParameterOverride(cyfrin::Values& values, std::string_view argument)
+{
+    const auto separator = argument.find('=');
+    if (separator == std::string_view::npos || separator + 1 == argument.size())
+        throw std::runtime_error("Use --set PARAM=VALUE");
+    const auto id = argument.substr(0, separator);
+    const auto parameter = std::ranges::find_if(cyfrin::parameters, [id](const auto& item) { return item.id == id; });
+    if (parameter == cyfrin::parameters.end())
+        throw std::runtime_error("Unknown parameter: " + std::string(id));
+    const auto number = argument.substr(separator + 1);
+    const auto end = number.data() + number.size();
+    float value = 0.0f;
+    const auto parsed = std::from_chars(number.data(), end, value);
+    if (parsed.ec != std::errc {} || parsed.ptr != end || !std::isfinite(value)
+        || value < parameter->minimum || value > parameter->maximum || (parameter->toggle && value != 0.0f && value != 1.0f))
+        throw std::runtime_error("Invalid or out-of-range value for " + std::string(id));
+    values[static_cast<std::size_t>(parameter - cyfrin::parameters.begin())] = value;
+}
+
+std::vector<float> renderOptions(cyfrin::Preset& selected, std::span<char*> arguments, unsigned rate)
+{
+    std::vector<float> impulse;
+    if (!arguments.empty() && std::string_view(arguments.front()) != "--set")
+    {
+        impulse = cyfrin::prepareImpulse(cyfrin::readWave(arguments.front(), 32768, 1024 * 1024), rate);
+        arguments = arguments.subspan(1);
+    }
+    while (!arguments.empty())
+    {
+        if (arguments.size() < 2 || std::string_view(arguments[0]) != "--set")
+            throw std::runtime_error("Expected --set PARAM=VALUE after the optional cabinet IR");
+        applyParameterOverride(selected.values, arguments[1]);
+        arguments = arguments.subspan(2);
+    }
+    return impulse;
+}
+
+cyfrin::SlotMask renderMembership(const cyfrin::Preset& selected)
+{
+    if (!selected.chain.empty())
+        return cyfrin::presetRack(selected).included;
+    cyfrin::SlotMask enabled {};
+    for (std::size_t effect = 0; effect < cyfrin::effectSwitches.size(); ++effect)
+        if (cyfrin::param(selected.values, cyfrin::effectSwitches[effect]) >= 0.5f)
+            enabled |= cyfrin::slotBit(cyfrin::primarySlot(static_cast<cyfrin::Effect>(effect)));
+    return enabled;
+}
+
 void process(cyfrin::Wave& audio, const cyfrin::Preset& selected, std::span<const float> impulse = {})
 {
     if (audio.right.empty())
         audio.right = audio.left;
     cyfrin::Engine engine;
     engine.prepare(audio.rate, impulse, {}, selected.cabinet);
+    const cyfrin::RackPlayback playback { cyfrin::presetRack(selected) };
     constexpr std::size_t block = 128;
     for (std::size_t i = 0; i < audio.left.size(); i += block)
-        engine.process(audio.left.data() + i, audio.right.data() + i, std::min(block, audio.left.size() - i), selected.values);
+        renderBlock(engine, audio.left.data() + i, audio.right.data() + i, std::min(block, audio.left.size() - i), selected, playback);
 }
 void analyze(const cyfrin::Wave& audio)
 {
@@ -82,6 +142,7 @@ void benchmark(const cyfrin::Preset& selected, std::size_t blockSize)
     std::vector<float> left(blockSize), right(blockSize);
     cyfrin::Engine engine;
     engine.prepare(sampleRate, {}, {}, selected.cabinet);
+    const cyfrin::RackPlayback playback { cyfrin::presetRack(selected) };
     for (unsigned block = 0; block < blocks + warmup; ++block)
     {
         for (std::size_t i = 0; i < blockSize; ++i)
@@ -90,7 +151,7 @@ void benchmark(const cyfrin::Preset& selected, std::size_t blockSize)
             left[i] = right[i] = static_cast<float>(0.20 * std::sin(phase) + 0.05 * std::sin(3 * phase));
         }
         const auto start = std::chrono::steady_clock::now();
-        engine.process(left.data(), right.data(), left.size(), selected.values);
+        renderBlock(engine, left.data(), right.data(), left.size(), selected, playback);
         const auto stop = std::chrono::steady_clock::now();
         if (block >= warmup)
             elapsed.push_back(std::chrono::duration<double, std::micro>(stop - start).count());
@@ -125,20 +186,20 @@ int main(int argc, char** argv)
                 throw std::runtime_error("Microphone is unavailable for the selected cabinet");
             cyfrin::writeWave(argv[2], { 48000, cyfrin::cabinetImpulse(48000, *model, *microphone), {} });
         }
-        else if (command == "--render" && (argc == 5 || argc == 6))
+        else if (command == "--render" && argc >= 5)
         {
             constexpr std::size_t maximumBytes = 128u * 1024u * 1024u;
             auto audio = cyfrin::readWave(argv[2], maximumBytes / 2, maximumBytes);
-            std::vector<float> impulse;
-            if (argc == 6)
-                impulse = cyfrin::prepareImpulse(cyfrin::readWave(argv[5], 32768, 1024 * 1024), audio.rate);
-            const auto padding = static_cast<std::size_t>(audio.rate) * 4 + cyfrin::Engine::latency;
+            auto selected = preset(argv[4]);
+            const auto impulse = renderOptions(selected, { argv + 5, static_cast<std::size_t>(argc - 5) }, audio.rate);
+            const auto latency = cyfrin::Engine::latencyFor(cyfrin::CabinetConvolution::standard, renderMembership(selected), audio.rate);
+            const auto padding = static_cast<std::size_t>(audio.rate) * 4 + latency;
             audio.left.resize(audio.left.size() + padding);
             if (!audio.right.empty())
                 audio.right.resize(audio.right.size() + padding);
-            process(audio, preset(argv[4]), impulse);
-            audio.left.erase(audio.left.begin(), audio.left.begin() + static_cast<std::ptrdiff_t>(cyfrin::Engine::latency));
-            audio.right.erase(audio.right.begin(), audio.right.begin() + static_cast<std::ptrdiff_t>(cyfrin::Engine::latency));
+            process(audio, selected, impulse);
+            audio.left.erase(audio.left.begin(), audio.left.begin() + static_cast<std::ptrdiff_t>(latency));
+            audio.right.erase(audio.right.begin(), audio.right.begin() + static_cast<std::ptrdiff_t>(latency));
             cyfrin::writeWave(argv[3], audio);
             analyze(audio);
         }
@@ -148,7 +209,7 @@ int main(int argc, char** argv)
             benchmark(preset(argv[2]), argc == 4 ? parseBlockSize(argv[3]) : 64u);
         else
         {
-            std::cerr << "cyfrin-render --presets | --render INPUT.wav OUTPUT.wav PRESET [CAB.wav]\n"
+            std::cerr << "cyfrin-render --presets | --render INPUT.wav OUTPUT.wav PRESET [CAB.wav] [--set PARAM=VALUE]...\n"
                       << "              --analyze FILE.wav | --bench PRESET [BLOCK_SIZE] | --cabinet-ir OUTPUT.wav [MODEL [MIC]]\n";
             return EXIT_FAILURE;
         }

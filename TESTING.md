@@ -14,6 +14,14 @@ python3 tools/blender/validate_assets.py
 
 Debug NAM builds enable Eigen's per-call allocation check during inference. The AddressSanitizer/UndefinedBehaviorSanitizer preset tests the portable build. On restricted environments where LeakSanitizer cannot inspect the process, run `ASAN_OPTIONS=detect_leaks=0 ctest --preset sanitized` and report that limitation.
 
+## Desktop control sizing verification
+
+At 100% UI scale on Ubuntu, the Recorder button measured 28 pixels high at 900 × 640 and 1850 × 1050 in windowed mode and at 2560 × 1440 and 3840 × 2160 in fullscreen. The 1440p run checked the Studio, Practice, Looper, and Live layouts. The 4K run started and stopped a guitar take with virtual ALSA.
+
+With 100% system scaling in isolated Linux X11 displays, fullscreen Auto set the editor to 125% at 2560 × 1440 and 150% at 3840 × 2160. At 4K, the Recorder Record button measured 28 pixels at 100%, about 42 at Auto, and 49 at 175%. At the minimum window width the editor fit the controls at 100% and restored the 175% preference in fullscreen after relaunch. On an isolated 4K display with GNOME scaling set to 200%, the standalone app used 100% UI scale in Auto, preserving the system-rendered size.
+
+In REAPER 7.86 on Linux, the VST3 editor used 100% UI scale in Auto on an unscaled 4K display. Selecting 150% enlarged the controls within the floating window. Shrinking the window capped the scale at 124%, and expanding it restored 150%. The scaled **Spectrum** button opened the analyzer. The desktop build and all 15 tests passed. Native Windows and macOS display-scaling checks remain open.
+
 ## Performance Studio on Windows, macOS, and Linux
 
 With FFmpeg and ffprobe available, run `ctest --preset desktop -R '^(recorder|performance-video|practice)$'`. The desktop CI matrix installs both tools and runs these tests on all three systems. Generated-media tests cover timestamp alignment, cancel and retry, backing in reamped exports, and camera list parsing. On Linux, a generated camera feed verifies the preview-to-recording handoff and ends the video stream mid-take. The recorder preserves the footage and timing, continues capturing guitar, and reopens the idle preview. The test reads the WAV to confirm it includes audio from after camera loss. Physical USB disconnect testing remains open.
@@ -42,6 +50,12 @@ The Ubuntu desktop suite passed all nine tests with camera microphone recovery a
 The Ubuntu standalone UI smoke test used an isolated X display and a silent virtual ALSA device. It reopened a generated four-second take, saved a 0.5-to-3.5-second edit with a fade, played the video inline, and exported a 1080 × 1920 MP4 at 30 fps and exactly three seconds. The source MP4's SHA-256 was unchanged. The capture controls saved aligned 32-bit float Dry DI, Processed, and Input Gain DI WAVs. A relaunch restored the test destination and format and wrote the same three stems again. All nine desktop tests passed after the preferences change.
 
 After the delivery and reamp changes, the Ubuntu UI exported the reopened take through YouTube Shorts and loaded Portrait 9:16, 1080 px, and 30 fps in the Custom video dialog. FFprobe confirmed the portrait dimensions and frame rate. All ten desktop tests passed after adding audio export progress and cancellation. The video test verified a reamped export that applied a 0.7-second selection, a 125 ms video offset, both fades, and individual stem gains.
+
+The full-width Recorder layout was checked in the Ubuntu standalone at 900 × 640 and 1800 × 980. The check moved the shared playhead from the ruler, opened and resized the saved video preview, hid it to reclaim timeline space, and imported a backing track through the collapsed row. The Settings menu retained the configured 32-bit float capture format. A record, pause, resume, and stop pass with the virtual ALSA device produced three aligned WAV stems. All eleven desktop tests passed.
+
+A follow-up Ubuntu standalone check imported a generated WAV and saw its waveform with the detail controls collapsed. After a relaunch, Recorder loaded the same file paused. Record advanced the backing playhead and showed Playing with Record. After pause, resume, and stop, the backing stem and practice mix contained the generated tone and matched the guitar WAVs' frame count. The virtual guitar input was silent throughout.
+
+The Recorder icons were checked at 900 × 640 and 1800 × 980 in the Ubuntu standalone. The record dot lit red during capture, dimmed on pause, and returned to red when Enter activated the focused Resume control. Enter also toggled the backing transport between its play and pause icons. The video, settings, and files buttons retained their labels. All twelve desktop tests passed, and the Linux runtime staging contained the original Lucide license notice.
 
 Manual acceptance includes the hardware knob and footswitch hit areas, parameter entry, persistence, compact layout, keyboard operation, real guitar monitoring and loudness-matched listening. The Linux fullscreen check covers the toolbar button, F11, Esc and restoration of window size and position at 2560×1440 and 800×600. See [implementation status](IMPLEMENTATION_STATUS.md) for which gates ran here.
 
@@ -511,6 +525,8 @@ Live playback used REAPER's Dummy Audio device at 48 kHz and 256 samples. Spectr
 
 ### Photographic hardware verification
 
+Fieldnote 25's eight rotary centers, power switch, and pilot light were measured on the front panel artwork. The Linux standalone test dragged each knob at its corrected center, confirmed the exported values changed, and verified the switch and indicator. The fittings stayed aligned at 1600×1050 fullscreen.
+
 The Linux standalone smoke test displayed all 15 amp models and eight cabinet models. It dragged Vesper Gain and Ember Gain, toggled the Vesper power switch and Ember footswitch, selected Aureole’s fourth knob, moved a Ridgeline fader and Cinder’s treadle, and dragged a Coil D1 on the new Crossbeam body. The exported rig retained the changes. The artwork review checked vertical nameplate spacing in stage art and cable-free previews. The validator checks all 115 manifest entries, including 464 rotary anchors, 15 faders, three treadles, and 29 toggle anchors.
 
 The Sterling 65 control row was aligned to the photographed shaft and collar centers. The Linux standalone smoke test moved all seven knobs, switched Bright and Power, checked the pilot light, and verified the changed parameters in the exported preset. The row was also inspected in fullscreen at 1600×1050.
@@ -535,11 +551,112 @@ The `preset-favorites` desktop suite verifies an empty index, duplicate addition
 
 With a temporary Linux configuration profile, the standalone app added Sweet Child Lead, reopened it after restart, and found it by name. The VST3 in REAPER opened the same favorite from that profile. The exported rigs from both editors retained the expected routing, Loxley model and gain, Redcrest distortion, and Silverline reverb. The smoke test also checked the compact layout, rejection of a corrupt preset, missing-file feedback, and an unchanged source checksum after removal. All ten desktop suites passed.
 
+The suite also reads a version 1 index with saved favorites, adds factory IDs without changing the saved references or order, rejects a duplicate factory ID in a damaged index, and retains version 1 compatibility for saved-only lists.
+
+The Linux standalone check starred a factory preset while a different rig was active, removed and restored the star, and reopened the mixed list after restart. It covered search and the compact sidebar. Standalone and REAPER's VST3 editor both recalled Ember Crunch and the original Sweet Child Lead file from the same list. Removing the factory favorite in REAPER left the saved favorite and its source file intact. All twelve desktop suites passed. Native macOS and Windows UI verification remains pending.
+
 ## Managed user preset verification
 
 The `user-presets` suite verifies that browsing an empty folder leaves it empty, duplicate names create separate UUIDs and files, the first file survives a second save, and recalling the saved rig preserves its routing and name. It also covers Unicode names, copied `.cyfrin` files, rejection of invalid names and malformed snapshots, and exclusion of temporary and effect files from the browser. [Test cases](tests/presets/UserPresetsTests.cpp)
 
 The Linux standalone check saved two different rigs under the same requested name, canceled a third save, and verified both files after restarting. It copied an existing rig into the folder, refreshed the User tab, searched and recalled the copied rig, and checked the compact layout. REAPER's VST3 editor found the same managed folder. Both editors recalled and exported the same numbered preset with its expected routing and controls. All eleven desktop suites passed. Native macOS and Windows UI checks remain pending.
+
+Rename tests verify title collisions, stable paths and UUIDs, renaming older files, and recalling the result through a saved standalone MIDI assignment. The Linux standalone smoke test renamed a bookmarked preset, duplicated it, and compared the stored rig fields and UUIDs. The favorite recalled the renamed rig, the duplicate reopened after restart, and REAPER's VST3 editor found and recalled the renamed original. [Test cases](tests/presets/UserPresetsTests.cpp)
+
+## User preset classification verification
+
+The `user-presets` suite covers Unicode labels, whitespace and case-insensitive duplicate tags, invalid input leaving the file intact, and presets saved before classification was added. It checks that classification preserves the rig data and UUID, survives rename and duplicate, and round-trips through export and host session state. [Test cases](tests/presets/PresetMetadataTests.cpp)
+
+The Linux standalone smoke test edited a saved rig's category and tags, confirmed its UUID and audio settings stayed intact, and combined both filters with search. It also checked the empty search result and recalled the classified rig after restarting. The VST3 editor in REAPER recalled and exported the same rig with its category and tags. All eleven desktop suites passed. Native macOS and Windows UI verification remains pending.
+
+## Recent preset verification
+
+The `recent-presets` suite checks factory IDs, Unicode file paths, recall order, duplicate suppression, the 24-entry limit, updates from two library instances, and preservation of malformed indexes. It verifies that assignment, validation, failed recall, and DAW session restore leave the history intact. Successful standalone MIDI recalls of saved and factory rigs enter the history. [Test cases](tests/presets/RecentPresetsTests.cpp)
+
+The Linux standalone smoke test recalled factory and imported presets, searched the Recent tab, reopened the history after restart, and confirmed missing files were hidden. It also checked the two-row tabs at the minimum editor width. REAPER's VST3 editor reopened the same saved rig from the shared history. Both exports retained the expected routing, amp gain, distortion drive, and reverb mix. All twelve desktop suites passed. Native macOS and Windows UI verification remains pending.
+
+## Live setlist verification
+
+The `setlists` desktop suite covers named lists, duplicate-name rejection, repeated rig references, active selection, reordering, rename, deletion, entry limits, malformed indexes, and two editors attempting to edit the same setlist. It also verifies that a saved rig renamed in User presets retains its path, and that a failed recall leaves the active rig reference intact. [Test cases](tests/presets/SetlistTests.cpp)
+
+An isolated Linux standalone run created a setlist from a factory rig and a saved file, reordered and renamed it, stepped forward and backward, and reopened it after restart. Both navigation buttons stopped at the ends. The exported saved rig kept its routing and amp, distortion, and reverb settings. Moving the saved file displayed a warning and preserved the active rig. Direct recall then loaded the remaining factory rig. The setlist also fit the compact window. Native macOS and Windows UI verification remains pending.
+
+The `setlists` suite sends simulated MIDI messages through the standalone audio callback to verify Learn, channel matching, release filtering, ordered presses within one block, queue limits, and cancellation on leaving Live. It also checks that MIDI Program Change still recalls its own preset, clearing a binding drops its queued steps, and both bindings round-trip through settings. [MIDI test cases](tests/presets/LiveNavigationMidiTests.cpp)
+
+An isolated Linux standalone run learned Next from a virtual ALSA CC and Previous from a note at the start of a setlist. It checked both endpoints, the unchanged rig during learning and outside Live, and reuse of both bindings after restart. Removing Next retained the Previous assignment. A physical foot controller remains untested.
+
+The `setlists` suite reads an original setlist without cue labels, then checks that song and section text can be added, reordered with the corresponding preset, and cleared. It checks Unicode and confirms that invalid multiline text preserves the stored list. In the Linux standalone app, virtual MIDI advanced from Verse to Chorus while both entries used the same factory rig. The cue changed above the rig name, and the next press recalled the saved rig. Editing labels preserved the current position, and the labels survived restart. All thirteen desktop suites passed.
+
+## Live scene verification
+
+The `live-scenes` suite checks independent primary and duplicate switches, high-index effects, new and removed effects, scene clearing, and rig save and recall. It verifies that scene recall preserves routing, tempo, global bypass, and the preset reference. An audio test renders during the first host switch update while a second volume pedal is still enabled in host state. The output follows the complete scene target. [Test cases](tests/presets/LiveScenesTests.cpp)
+
+The Linux standalone check switched Ember with two scenes and compared exported rig data. Other controls, signal order, and the setlist cue stayed in place. Next recalled the following cue. Import restored both scene slots, and clearing one left the other available after restart. All fourteen desktop suites passed. Native macOS and Windows UI verification remains pending.
+
+## Melodic Lead reference verification
+
+The factory **Melodic Lead** preset is the eight-stage Section 21 reference. The desktop test checks the order and enabled state of every stage, the Orison and Foundry models, and a saved-preset round trip. It processes the original guitar phrase through the desktop engine and checks finite output, peak headroom, and the stereo tail with and without delay and plate. The Linux standalone UI test loaded the preset from Factory search and verified the rack order after export and reimport. All fifteen desktop suites passed. [Preset definition](src/features/presets/MelodicLeadPreset.cpp) · [Test cases](tests/presets/MelodicLeadTests.cpp)
+
+The dry fixture is an original arrangement of recorded bridge-pickup notes with programmed bends and vibrato. The 48 kHz stereo reference peaked at −8.81 dBFS with no clipped frames. Phrase RMS was −22.21 dBFS, and the first second after the dry phrase measured −57.98 dBFS RMS. The comparison varies one setting at a time across input trim, preamp gain, compression, midrange EQ, cabinet IR and high cut, delay time, feedback and mix, and plate decay, pre-delay and mix. It includes a delay-and-plate bypass control. None of the 25 renders clipped. Human level-matched listening and live pickup checks remain pending. [Original dry WAV](tests/fixtures/audio/reference-di.wav)
+
+```sh
+cmake --build --preset desktop --target cyfrin-render
+python3 tools/audio-analysis/compare_melodic_lead.py build/desktop/cyfrin-render out/reports/melodic-lead
+build/desktop/cyfrin-render --render tests/fixtures/audio/reference-di.wav out/reports/melodic-lead/short-echo.wav melodic-lead --set delay_time=260
+```
+
+The comparison command writes the reference WAV and `comparisons.csv`. Phrase and tail measurements use the same input and trim unless that setting is under test. The treble column measures the mono sum through a 4 kHz high-pass filter, and tail side level measures half the left-minus-right signal.
+
+### Melodic Lead listening comparison
+
+The listening command renders the same original phrase through **A** Orison Lead, **B** Melodic Lead, and **C** Melodic Lead with delay and plate bypassed. It matches all three to −23.0 LUFS over the 7.6 s source window using constant gain after rendering. Each 48 kHz stereo WAV is 11.6 s long and includes the full tail. The loudest matched clip measured −12.7 dBTP. `listening-levels.csv` records the original loudness, applied gain, verified level, and note measurements.
+
+```sh
+cmake --build --preset desktop --target cyfrin-render
+python3 tools/audio-analysis/make_melodic_lead_listening.py build/desktop/cyfrin-render out/reports/melodic-lead/listening
+```
+
+Play A and B at the same playback volume. Compare the pick at 0.10 s, the bend near 1.08 s, the faster passage at 3.62–4.8 s, and the held final note at 5.79–7.36 s. Use C to hear the drive and amp with the time effects bypassed.
+
+On this phrase, the final note's late-to-early RMS change was −5.47 dB in A and −8.18 dB in C. The windows were 5.90–6.15 s and 6.95–7.20 s. C's first pick peak was 10.05 dB above its note body RMS, compared with 8.57 dB in A. These measurements provide cues for listening. Human evaluation of sustain and articulation remains pending. [Listening render script](tools/audio-analysis/make_melodic_lead_listening.py)
+
+### Melodic Lead sustain check
+
+The sustain sweep measures 18 renders across nine settings with delay and plate enabled and bypassed. It changes one control per render. `sustain-sweep.csv` records the late note level after applying the gain for −23 LUFS, the drop from the early to late window, and pick attack measurements. Fast-note attack contrast is the median across the five note onsets from 3.62 to 4.25 s. It compares the first 35 ms after each onset to the preceding 30 ms ending 6 ms before it.
+
+```sh
+python3 tools/audio-analysis/compare_melodic_lead_sustain.py build/desktop/cyfrin-render out/reports/melodic-lead/listening
+```
+
+With delay and plate enabled, these are the results on the reference phrase.
+
+| Setting | Matched late note RMS | Held note late to early RMS | Fast-note attack contrast |
+| --- | ---: | ---: | ---: |
+| Factory | −34.19 dBFS | −9.52 dB | 6.02 dB |
+| Orison Sustain at 100% | −32.78 dBFS | −8.15 dB | 4.94 dB |
+| Relay Threshold at −30 dB | −32.36 dBFS | −7.04 dB | 6.02 dB |
+
+Clip **D** changes Relay Threshold from −23 dB to −30 dB. The late note measures 1.83 dB louder than in **B**. The first pick peak relative to its note body rises from 9.81 to 12.26 dB. At −32 dB threshold it rises further to 13.06 dB, so D uses the less compressed setting for the first listening pass. B and D both measure −23.0 LUFS over the phrase. D peaks at −12.0 dBTP and contains the full 11.6 s stereo render. The factory preset still uses −23 dB. Listen to the opening pick, fast phrase, and final held note before selecting a threshold for the factory rig. [Sustain sweep script](tools/audio-analysis/compare_melodic_lead_sustain.py)
+
+### Melodic Lead input trim check
+
+The input trim sweep feeds the same bridge-pickup recording through the full rig at the factory trim and 6 dB on either side. It compares the factory Relay Threshold of −23 dB to the −30 dB candidate, with delay and plate enabled. Each of the six renders has at least 7.7 dB of true-peak headroom before matching.
+
+```sh
+python3 tools/audio-analysis/compare_melodic_lead_sustain.py build/desktop/cyfrin-render out/reports/melodic-lead/listening --input-trim
+```
+
+| Input trim | Change in matched late-note RMS | Change in fast-note attack contrast | Change in first-pick peak to body |
+| ---: | ---: | ---: | ---: |
+| −10 dB | +0.80 dB | +0.04 dB | +1.60 dB |
+| −4 dB (factory) | +1.83 dB | 0.00 dB | +2.45 dB |
+| +2 dB | +1.40 dB | +0.57 dB | +2.05 dB |
+
+`input-trim-sweep.csv` records the measured levels and headroom for each render. Clips **E** and **F** are the +2 dB input pair with factory Relay and −30 dB Relay, respectively. Both are matched to −23.0 LUFS over the phrase. Use B/D at the factory trim and E/F at the hotter trim to judge the stronger opening pick. This verifies response to level changes on one recording. Listening and live checks with different pickups remain pending. [Input trim sweep](tools/audio-analysis/compare_melodic_lead_sustain.py)
+
+### Melodic Lead preset comparison
+
+The `melodic-lead` desktop test recalls **Melodic Lead** and **Melodic Lead Sustain** through the same factory picker path. It checks that both have the same cabinet and chain, Relay Threshold is the sole parameter difference, and neither uses a reserved MIDI program. Switching back restores the reference values. The `melodic-lead-sustain` reference DI render matches `melodic-lead --set comp_threshold=-30` byte for byte. The original preset's render matches the previous reference. Both are available in Studio and can be added to a Live setlist for an in-person comparison. [Test cases](tests/presets/MelodicLeadTests.cpp) · [Live comparison](docs/USER_GUIDE.md#compare-live-sustain)
 
 ## Sweet Child Lead preset
 

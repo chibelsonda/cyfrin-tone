@@ -20,8 +20,8 @@ constexpr std::array speeds { AudioFilePlayer::minimumSpeed, 0.6f, 0.7f, 0.75f, 
                               AudioFilePlayer::maximumSpeed };
 }
 
-PracticeView::PracticeView(Processor& processor, const juce::Value& colour, Layout viewLayout)
-    : practice(*processor.standalonePractice()), recorder(*processor.standaloneRecorder()),
+PracticeView::PracticeView(Processor& owner, const juce::Value& colour, Layout viewLayout)
+    : processor(owner), practice(*owner.standalonePractice()), recorder(*owner.standaloneRecorder()),
       colourSelection(colour), layout(viewLayout)
 {
     setOpaque(layout == Layout::workspace);
@@ -78,6 +78,9 @@ PracticeView::PracticeView(Processor& processor, const juce::Value& colour, Layo
             track.play();
     };
     stop.setTitle("Stop backing track");
+    stop.setTooltip("Stop backing playback and return to the cue start");
+    if (layout == Layout::embedded)
+        stop.setIcon(IconButton::Icon::stop);
     stop.onClick = [this] { if (transportReady()) practice.backingTrack().stop(); };
     setA.setTitle("Set loop start");
     setA.setTooltip("Mark A at the playhead");
@@ -222,6 +225,19 @@ void PracticeView::visibilityChanged()
     refreshTuner();
 }
 
+void PracticeView::setDetailsVisible(bool visible)
+{
+    if (layout != Layout::embedded || detailsVisible == visible)
+        return;
+    detailsVisible = visible;
+    for (auto* child : std::array<juce::Component*, 12> { &setA, &setB, &loop, &clearLoop, &loopTimes, &keepPitch,
+                                                        &speed, &speedLabel, &transpose, &transposeLabel,
+                                                        &backingLevel, &backingLabel })
+        child->setVisible(visible);
+    resized();
+    repaint();
+}
+
 void PracticeView::refreshTuner()
 {
     if (tuner)
@@ -360,6 +376,9 @@ void PracticeView::timerCallback()
         trackName.setText("No backing track selected", juce::dontSendNotification);
 
     const auto playing = track.isPlaying();
+    const auto linked = transportLocked();
+    const auto playingWithTake = linked && recorder.state() == Recorder::State::recording
+        && track.isPlaying(AudioFilePlayer::Playback::recording);
     const auto controlsReady = transportReady();
     const auto editable = loaded && controlsReady;
     open.setEnabled(controlsReady && !chooserOpen);
@@ -380,7 +399,13 @@ void PracticeView::timerCallback()
         guitarLevel.setValue(practice.guitarLevel(), juce::dontSendNotification);
     }
     play.setEnabled(editable && track.isPrepared());
-    play.setButtonText(playing ? "Pause" : "Play");
+    play.setButtonText(playingWithTake ? "Playing" : playing ? "Pause" : "Play");
+    const auto playLabel = playingWithTake ? "Backing track playing with Record"
+                          : playing ? "Pause backing track" : "Play backing track";
+    play.setTitle(playLabel);
+    play.setTooltip(playLabel);
+    if (layout == Layout::embedded)
+        play.setIcon(playingWithTake ? IconButton::Icon::none : playing ? IconButton::Icon::pause : IconButton::Icon::play);
     const auto start = imported.loop.enabled && imported.loop.a ? *imported.loop.a : 0.0;
     stop.setEnabled(editable && (playing || track.position() > start));
     speed.setEnabled(controlsReady);
@@ -415,10 +440,29 @@ void PracticeView::timerCallback()
         notice = String::fromUTF8("Updating loop…");
     else if (practice.isUpdatingPlayback())
         notice = String::fromUTF8("Updating backing playback…");
-    else if (transportLocked())
-        notice = "Backing transport follows Recorder.";
+    else if (linked)
+    {
+        switch (recorder.state())
+        {
+            case Recorder::State::countingIn: notice = "Starts after count-in"; break;
+            case Recorder::State::paused: notice = "Backing paused"; break;
+            case Recorder::State::recording: notice = playingWithTake ? "Playing with Record" : "Backing finished"; break;
+            default: notice = "Backing follows Recorder"; break;
+        }
+    }
     else if (notice.isEmpty() && loaded && !track.isPrepared())
         notice = "Select an audio device to play the backing track.";
+    if (playing || playingWithTake)
+    {
+        using Channel = PracticeSession::MixerChannel;
+        if (processor.monitorMuted())
+            notice = "Monitor is muted";
+        else if (practice.isMixerEnabled() && practice.mixerSettings(Channel::master).mute)
+            notice = "Master is muted in Mixer";
+        else if ((practice.isMixerEnabled() && practice.mixerSettings(Channel::backing).mute)
+                 || practice.backingLevel() <= PracticeSession::minimumMonitorLevel)
+            notice = "Backing channel is muted";
+    }
     message.setText(notice, juce::dontSendNotification);
     message.setTooltip(notice);
     time.setText(transportTime(seeking ? position.getValue() : track.position()) + " / " + transportTime(duration),
@@ -530,7 +574,7 @@ void PracticeView::resized()
 {
     const auto compact = layout == Layout::embedded;
     auto body = compact ? getLocalBounds() : getLocalBounds().reduced(14);
-    panel = body.withSizeKeepingCentre(std::min(1050, body.getWidth()), body.getHeight());
+    panel = compact ? body : body.withSizeKeepingCentre(std::min(1050, body.getWidth()), body.getHeight());
     body = panel.reduced(compact ? 12 : 16, compact ? 7 : 16);
     heading = body.removeFromTop(compact ? 23 : 38);
     if (compact)
@@ -547,12 +591,12 @@ void PracticeView::resized()
         tuner->setBounds(body.removeFromTop(80));
         body.removeFromTop(8);
     }
-    auto transport = body.removeFromTop(compact ? 28 : 34);
+    auto transport = body.removeFromTop(compact ? compactButtonHeight : desktopButtonHeight);
     open.setBounds(transport.removeFromLeft(108));
     transport.removeFromLeft(6);
-    play.setBounds(transport.removeFromLeft(82));
+    play.setBounds(transport.removeFromLeft(compact ? 62 : 82));
     transport.removeFromLeft(6);
-    stop.setBounds(transport.removeFromLeft(70));
+    stop.setBounds(transport.removeFromLeft(compact ? iconButtonWidth : 70));
     transport.removeFromLeft(12);
     time.setBounds(transport.removeFromRight(152));
     if (!compact)
@@ -573,6 +617,12 @@ void PracticeView::resized()
             feedback.removeFromRight(8);
         }
         message.setBounds(feedback);
+    }
+    if (!detailsVisible)
+    {
+        position.setBounds(body.removeFromBottom(18));
+        waveArea = body.reduced(0, 2);
+        return;
     }
     auto loopControls = body.removeFromTop(compact ? 25 : 30);
     transpose.setBounds(loopControls.removeFromRight(78));

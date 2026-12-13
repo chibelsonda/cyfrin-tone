@@ -42,6 +42,8 @@ struct RackPlayback
     std::array<unsigned, slotCount> removalRevisions {};
 };
 
+RackChain presetRack(const Preset& preset) noexcept;
+
 class SignalRouting final
 {
 public:

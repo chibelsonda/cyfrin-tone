@@ -9,6 +9,7 @@
 | Eigen | MPL-2.0 for the headers used by the NAM build. [Eigen licensing](https://libeigen.gitlab.io/eigen/docs-nightly/TopicLicensing.html) |
 | nlohmann/json | MIT. [Upstream license](https://github.com/nlohmann/json/blob/v3.11.3/LICENSE.MIT) |
 | Signalsmith Linear 0.6.6 | MIT. Chordline uses the vendored FFT header. [Pinned upstream source](https://github.com/Signalsmith-Audio/linear/tree/0.6.6) · [Included license](third-party/signalsmith-linear/LICENSE.txt) |
+| Lucide 0.468.0 | Four ISC-licensed SVG icons for Recorder. [Pinned upstream source](https://github.com/lucide-icons/lucide/tree/0.468.0) · [Included license](third-party/lucide/LICENSE.txt) |
 | Blender | Build-time rendering software. Original geometry, materials and artwork are generated from the project script. [Blender licensing](https://www.blender.org/about/license/) |
 | FreePats FSBS Electric Guitar Direct | CC0 1.0. The example and regression fixture arrange several direct samples from the bridge pickup edition. [Original sample library and license](https://freepats.zenvoid.org/ElectricGuitar/clean-electric-guitar.html#fsbs-electric-guitar-direct) |
 | pluginval 1.0.4 | Development tool only. [Upstream license](https://github.com/Tracktion/pluginval/blob/v1.0.4/LICENSE.md) |

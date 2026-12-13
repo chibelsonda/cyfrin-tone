@@ -98,8 +98,8 @@ void runUserPresetsTests(const juce::File& folder)
            "Rename moved the preset or changed its UUID");
     expect(library.displayName(first) == "Stage Lead"
            && listedFiles(library) == std::vector { second, copied, first }, "The User list still showed the old name or order");
-    std::vector<juce::File> links;
-    expect(favorites.read(links).wasOk() && links == std::vector { first }
+    std::vector<cyfrin::PresetReference> links;
+    expect(favorites.read(links).wasOk() && links == std::vector<cyfrin::PresetReference> { first }
            && processor->standaloneMidiPresets()->restoreAssignments(*savedAssignments)
            && processor->recallMidiPreset(program) && processor->presetName() == "Stage Lead"
            && processor->routingState().chain == originalChain, "Rename broke a favorite or saved MIDI assignment");

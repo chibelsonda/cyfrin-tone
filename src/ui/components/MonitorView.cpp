@@ -72,12 +72,21 @@ MonitorView::MonitorView(Processor& owner)
     oscilloscope.setTooltip("View the input or output waveform over time");
     oscilloscope.onClick = [this] { if (onOscilloscopeToggle) onOscilloscopeToggle(); };
     addAndMakeVisible(oscilloscope);
+    uiScale.setTitle("UI scale");
+    uiScale.setTooltip("Set the size of text, buttons, and icons across Cyfrin Tone");
+    uiScale.onClick = [this] { if (onUiScaleMenu) onUiScaleMenu(uiScale); };
+    addAndMakeVisible(uiScale);
 }
 
 void MonitorView::setAnalysisVisible(bool spectrumVisible, bool oscilloscopeVisible)
 {
     spectrum.setToggleState(spectrumVisible, juce::dontSendNotification);
     oscilloscope.setToggleState(oscilloscopeVisible, juce::dontSendNotification);
+}
+
+void MonitorView::setUiScale(int percentage)
+{
+    uiScale.setButtonText("UI " + String(percentage) + "%");
 }
 
 void MonitorView::refresh(MeterReading measured, int latencySamples)
@@ -98,13 +107,15 @@ void MonitorView::refresh(MeterReading measured, int latencySamples)
 
 void MonitorView::resized()
 {
-    constexpr int middleWidth = 444;
+    constexpr int scaleButtonWidth = 70;
+    constexpr int middleWidth = 444 + 8 + scaleButtonWidth;
     auto body = getLocalBounds().reduced(11, 6);
     const auto endpointWidth = std::clamp((body.getWidth() - middleWidth) / 2, 0, 228);
     const auto placeEndpoint = [](StudioControl& knob, Rectangle<int> endpoint)
     {
-        knob.title.setBounds(endpoint.removeFromLeft(44));
-        knob.slider.setBounds(endpoint.removeFromLeft(56));
+        const auto compact = endpoint.getWidth() < 150;
+        knob.title.setBounds(endpoint.removeFromLeft(compact ? 36 : 44));
+        knob.slider.setBounds(endpoint.removeFromLeft(compact ? 48 : 56));
         endpoint.removeFromLeft(8);
         return endpoint.withSizeKeepingCentre(endpoint.getWidth(), 35);
     };
@@ -112,16 +123,18 @@ void MonitorView::resized()
     outputMeter = placeEndpoint(output, body.removeFromRight(endpointWidth));
 
     auto middle = body.withSizeKeepingCentre(std::min(body.getWidth(), middleWidth), 44);
-    const auto buttonSize = [](Rectangle<int> area) { return area.withSizeKeepingCentre(area.getWidth(), 30); };
+    const auto buttonSize = [](Rectangle<int> area) { return area.withSizeKeepingCentre(area.getWidth(), compactButtonHeight); };
     spectrum.setBounds(buttonSize(middle.removeFromLeft(78)));
     middle.removeFromLeft(8);
     oscilloscope.setBounds(buttonSize(middle.removeFromLeft(60)));
+    middle.removeFromLeft(8);
+    uiScale.setBounds(buttonSize(middle.removeFromLeft(scaleButtonWidth)));
     middle.removeFromLeft(12);
     auto blendArea = middle.removeFromLeft(160);
     blendTitle = blendArea.removeFromTop(17);
     cleanBlend.setBounds(blendArea);
     middle.removeFromLeft(12);
-    protection.setBounds(middle.removeFromTop(28));
+    protection.setBounds(middle.removeFromTop(compactButtonHeight));
     latency = middle;
 }
 

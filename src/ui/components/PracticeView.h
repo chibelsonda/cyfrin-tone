@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ui/controls/IconButton.h"
 #include "ui/controls/MetronomeControls.h"
 
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -26,19 +27,21 @@ public:
     void mouseDown(const juce::MouseEvent& event) override;
     void mouseDrag(const juce::MouseEvent& event) override;
     void mouseUp(const juce::MouseEvent& event) override;
-
-private:
     bool isInterestedInFileDrag(const juce::StringArray& files) override;
     void filesDropped(const juce::StringArray& files, int x, int y) override;
+    void chooseTrack(bool relink = false);
+    void setDetailsVisible(bool visible);
+
+private:
     void timerCallback() override;
     void refreshTuner();
-    void chooseTrack(bool relink = false);
     void chooseSession(bool forSave);
     bool transportLocked() const noexcept;
     bool transportReady() const noexcept;
     juce::Rectangle<int> waveformBounds() const noexcept;
     double timeAt(int x) const noexcept;
 
+    Processor& processor;
     PracticeSession& practice;
     const Recorder& recorder;
     juce::Value colourSelection;
@@ -46,7 +49,8 @@ private:
     std::unique_ptr<MetronomeControls> metronome;
     std::unique_ptr<TunerView> tuner;
     juce::TextButton tunerButton { "Tuner" };
-    juce::TextButton open { "Import track" }, play { "Play" }, stop { "Stop" };
+    juce::TextButton open { "Import track" };
+    IconButton play { "Play" }, stop { "Stop" };
     juce::TextButton openSession { "Open session" }, saveSession { "Save session" };
     juce::TextButton locateBacking { "Locate backing track" };
     juce::TextButton setA { "Set A" }, setB { "Set B" }, loop { "Loop" }, clearLoop { "Clear" };
@@ -61,7 +65,7 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Rectangle<int> panel, heading, waveArea;
     unsigned displayedRevision = 0;
-    bool seeking = false, chooserOpen = false;
+    bool seeking = false, chooserOpen = false, detailsVisible = true;
     std::optional<double> selectionStart, selectionEnd;
 };
 } // namespace cyfrin::ui

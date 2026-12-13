@@ -2,6 +2,7 @@
 #include "features/neural-modeling/NamFile.h"
 
 #include "features/amplifiers/AmpModel.h"
+#include "features/presets/MelodicLeadPreset.h"
 
 #include <algorithm>
 #include <cctype>
@@ -839,7 +840,9 @@ std::span<const Preset> studioPresets()
             Preset { "sterling-twin-ten", "Sterling Twin Ten", "Open-back clean", sterlingTwin, CabinetModel::windrow },
             Preset { "fieldnote-practice", "Fieldnote Practice", "Small-cab breakup", fieldnotePractice, CabinetModel::kindling },
             Preset { "harbor-single-ten", "Harbor Single Ten", "Compact clean", harborSingle, CabinetModel::lark },
-            Preset { "juniper-four-ten", "Juniper Four Ten", "Open-back blues", juniperFourTen, CabinetModel::crossbeam }
+            Preset { "juniper-four-ten", "Juniper Four Ten", "Open-back blues", juniperFourTen, CabinetModel::crossbeam },
+            melodicLeadPreset(),
+            melodicLeadSustainPreset()
         };
     }();
     return presets;

@@ -1,76 +1,14 @@
 #include "ui/components/PresetLibrary.h"
 
 #include "core/parameters/Preset.h"
-#include "features/midi/MidiPresetPrograms.h"
+#include "ui/components/PresetRow.h"
 #include "ui/theme/StudioTheme.h"
 
 #include <algorithm>
-#include <utility>
 
 namespace cyfrin::ui
 {
-class PresetLibrary::PresetRow final : public juce::Button
-{
-public:
-    PresetRow(String name, String description)
-        : Button(std::move(name)), description(std::move(description))
-    {
-        setTitle(getName() + " preset");
-        setMouseCursor(juce::MouseCursor::PointingHandCursor);
-    }
-
-    const String& subtitle() const noexcept { return description; }
-
-    void setAction(String icon, const String& label, std::function<void(juce::Component&)> invoke, bool highlighted = false)
-    {
-        action.setButtonText(std::move(icon));
-        action.setTitle(label);
-        action.setTooltip(label);
-        if (highlighted)
-            action.setColour(juce::TextButton::textColourOffId, accent);
-        action.onClick = [this, invoke = std::move(invoke)] { invoke(action); };
-        addAndMakeVisible(action);
-    }
-
-    void resized() override
-    {
-        if (action.isVisible())
-            action.setBounds(getWidth() - 28, (getHeight() - 24) / 2, 24, 24);
-    }
-
-    void paintButton(Graphics& graphics, bool hovered, bool down) override
-    {
-        const auto bounds = getLocalBounds().toFloat();
-        const auto selected = getToggleState();
-        if (selected || hovered || down)
-        {
-            graphics.setColour(selected ? amberDark : raised);
-            graphics.fillRoundedRectangle(bounds, controlRadius);
-        }
-        if (hasKeyboardFocus(true))
-            drawOutline(graphics, bounds, controlRadius, accent, focusThickness);
-        if (selected)
-        {
-            graphics.setColour(accent);
-            const Rectangle<float> marker(7.0f, bounds.getCentreY() - 8.0f, 2.0f, 16.0f);
-            graphics.fillRoundedRectangle(marker, 1.0f);
-        }
-
-        auto text = getLocalBounds().reduced(15, 3);
-        if (action.isVisible())
-            text.removeFromRight(18);
-        const auto title = description.isEmpty() ? text : text.removeFromTop(17);
-        drawText(graphics, getName(), title, 13, foreground,
-                 juce::Justification::centredLeft, true);
-        drawText(graphics, description, text, 11, secondary);
-    }
-
-private:
-    String description;
-    juce::TextButton action;
-};
-
-PresetLibrary::PresetLibrary(bool showMidiPrograms)
+PresetLibrary::PresetLibrary(bool showMidiPrograms, const RecentPresets* history) : recentPresets(history)
 {
     load.setTitle("Import a saved preset");
     load.onClick = [this] { if (onLoad) onLoad(); };
@@ -96,6 +34,13 @@ PresetLibrary::PresetLibrary(bool showMidiPrograms)
         repaint();
     };
     addAndMakeVisible(search);
+    filters.onChange = [this]
+    {
+        scroller.setViewPosition(0, 0);
+        resized();
+        repaint();
+    };
+    addChildComponent(filters);
 
     for (std::size_t i = 0; i < tabs.size(); ++i)
     {
@@ -139,18 +84,8 @@ PresetLibrary::PresetLibrary(bool showMidiPrograms)
 
     const auto presets = studioPresets();
     for (std::size_t i = 0; i < presets.size(); ++i)
-    {
-        auto row = std::make_unique<PresetRow>(String::fromUTF8(presets[i].name), String::fromUTF8(presets[i].category));
-        if (showMidiPrograms && i < MidiPresetPrograms::firstUserProgram)
-            row->setTooltip("MIDI Program Change " + String(static_cast<int>(i)) + " (zero-based)");
-        row->onClick = [this, i]
-        {
-            if (onSelect)
-                onSelect(static_cast<int>(i + 1));
-        };
-        list.addAndMakeVisible(*row);
-        rows[indexOf(Tab::factory)].push_back(std::move(row));
-    }
+        addFactoryRow(i, Tab::factory);
+    refreshFactoryFavorites();
 }
 
 PresetLibrary::~PresetLibrary() = default;
@@ -163,116 +98,40 @@ void PresetLibrary::showTab(Tab next)
     addPreset.setVisible(next == Tab::favorites);
     saveUser.setVisible(next == Tab::user);
     openFolder.setVisible(next == Tab::user);
+    filters.setVisible(next == Tab::user);
     scroller.setViewPosition(0, 0);
-    if (next != Tab::factory)
-        refreshFiles(next);
-    else
+    switch (next)
     {
-        resized();
-        repaint();
+        case Tab::factory:
+            refreshFactoryFavorites();
+            resized();
+            repaint();
+            break;
+        case Tab::user: refreshUserPresets(); break;
+        case Tab::favorites: refreshFavorites(); break;
+        case Tab::recent: refreshRecentPresets(); break;
+        case Tab::count: break;
     }
 }
 
-void PresetLibrary::refreshFiles(Tab target)
+void PresetLibrary::updateRecentPresets(unsigned revision)
 {
-    std::vector<UserPresets::Entry> files;
-    const auto bookmarked = target == Tab::favorites;
-    const auto readFiles = [&]() -> juce::Result
+    if (recentRevision == revision)
+        return;
+    recentRevision = revision;
+    if (activeTab == Tab::recent)
     {
-        if (!bookmarked)
-            return userPresets.list(files);
-        std::vector<juce::File> bookmarks;
-        const auto result = favorites.read(bookmarks);
-        for (const auto& file : bookmarks)
-            files.push_back({ file, userPresets.displayName(file) });
-        return result;
-    };
-    const auto result = readFiles();
-    const auto index = indexOf(target);
-    errors[index] = result.getErrorMessage();
-    auto& updated = rows[index];
-    updated.clear();
-    const SafePointer<PresetLibrary> safe(this);
-    for (const auto& entry : files)
-    {
-        const auto& file = entry.file;
-        auto row = std::make_unique<PresetRow>(entry.name, bookmarked ? file.getParentDirectory().getFileName() : String {});
-        if (bookmarked)
-            row->setAction(String::fromUTF8("★"), "Remove " + entry.name + " from favorites", [safe, file](juce::Component&)
-            {
-                // Rebuilding the list would destroy the button that is delivering this click.
-                juce::MessageManager::callAsync([safe, file]
+        const auto& recentRows = rows[indexOf(Tab::recent)];
+        const auto rowHadFocus = std::ranges::any_of(recentRows, [](const auto& row) { return row->hasKeyboardFocus(false); });
+        scroller.setViewPosition(0, 0);
+        refreshRecentPresets();
+        if (rowHadFocus)
+            for (const auto& row : recentRows)
+                if (row->isShowing())
                 {
-                    if (safe)
-                        safe->changeFavorite(file, false);
-                });
-            }, true);
-        else
-            row->setAction(String::fromUTF8("…"), "Actions for " + entry.name, [safe, entry](juce::Component& targetButton)
-            {
-                if (safe)
-                    safe->showUserActions(entry, targetButton);
-            });
-        row->setTooltip(file.getFullPathName());
-        row->onClick = [this, file] { if (onRecallFile) onRecallFile(file); };
-        list.addChildComponent(*row);
-        updated.push_back(std::move(row));
-    }
-    resized();
-    repaint();
-}
-
-void PresetLibrary::showUserActions(const UserPresets::Entry& entry, juce::Component& target)
-{
-    juce::PopupMenu menu;
-    menu.setLookAndFeel(&getLookAndFeel());
-    const SafePointer<PresetLibrary> safe(this);
-    menu.addItem("Rename", [safe, entry]
-    {
-        if (safe)
-            safe->requestName("Rename user preset", entry.name, "Rename", [safe, file = entry.file](const String& name)
-            {
-                const auto result = safe->userPresets.rename(file, name);
-                if (result.wasOk())
-                    safe->revealUserPreset(file);
-                return result;
-            });
-    });
-    menu.addItem("Duplicate", [safe, entry]
-    {
-        if (safe)
-            safe->requestName("Duplicate user preset", "Copy of " + entry.name, "Duplicate", [safe, file = entry.file](const String& name)
-            {
-                juce::File saved;
-                const auto result = safe->userPresets.duplicate(file, name, saved);
-                if (result.wasOk())
-                    safe->revealUserPreset(saved);
-                return result;
-            });
-    });
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&target).withDeletionCheck(*this));
-}
-
-void PresetLibrary::requestName(const String& title, const String& name, const String& action,
-                                std::function<juce::Result(const String&)> apply)
-{
-    auto* prompt = new juce::AlertWindow(title, {}, juce::MessageBoxIconType::NoIcon, this);
-    prompt->addTextEditor("name", name, "Preset name");
-    prompt->addButton(action, 1, juce::KeyPress(juce::KeyPress::returnKey));
-    prompt->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
-    prompt->enterModalState(true, juce::ModalCallbackFunction::create(
-        [safe = SafePointer<PresetLibrary>(this), dialog = SafePointer<juce::AlertWindow>(prompt), apply = std::move(apply)](int choice)
-        {
-            if (!safe || !dialog || choice != 1)
-                return;
-            if (const auto result = apply(dialog->getTextEditorContents("name")); result.failed())
-                juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,
-                    "Unable to update preset", result.getErrorMessage(), {}, safe.getComponent());
-        }), true);
-    if (auto* editor = prompt->getTextEditor("name"))
-    {
-        editor->grabKeyboardFocus();
-        editor->selectAll();
+                    row->grabKeyboardFocus();
+                    break;
+                }
     }
 }
 
@@ -284,33 +143,16 @@ void PresetLibrary::revealUserPreset(const juce::File& file)
     for (const auto& row : rows[indexOf(Tab::user)])
         if (row->getName() == name)
         {
+            if (!row->isVisible())
+            {
+                filters.reset();
+                resized();
+                repaint();
+            }
             revealRow(*row);
             row->grabKeyboardFocus();
             break;
         }
-}
-
-void PresetLibrary::addFavorite(const juce::File& file)
-{
-    changeFavorite(file, true);
-}
-
-void PresetLibrary::changeFavorite(const juce::File& file, bool favorite)
-{
-    if (const auto result = favorites.setFavorite(file, favorite); result.failed())
-    {
-        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,
-            "Preset favorites", result.getErrorMessage(), {}, this);
-        return;
-    }
-    if (favorite)
-    {
-        search.clear();
-        scroller.setViewPosition(0, 0);
-    }
-    refreshFiles(Tab::favorites);
-    if (!favorite && activeTab == Tab::favorites)
-        addPreset.grabKeyboardFocus();
 }
 
 void PresetLibrary::setMidiProgramError(const String& error)
@@ -364,7 +206,8 @@ void PresetLibrary::paint(Graphics& graphics)
     if (emptyResult)
     {
         const auto index = indexOf(activeTab);
-        constexpr std::array emptyLabels { "No matching presets", "No saved user presets", "No favorites yet" };
+        constexpr std::array emptyLabels { "No matching presets", "No saved user presets", "No favorites yet",
+                                           "No recent presets yet" };
         const auto label = errors[index].isNotEmpty() ? errors[index]
             : rows[index].empty() ? String(emptyLabels[index]) : String("No matching presets");
         const auto area = scroller.getBounds().withHeight(42).reduced(4, 0);
@@ -389,16 +232,32 @@ void PresetLibrary::resized()
     body.removeFromTop(15);
     search.setBounds(body.removeFromTop(30));
     body.removeFromTop(6);
-    auto tabBar = body.removeFromTop(22);
+    constexpr int tabHeight = 22;
     constexpr int tabGap = 4;
-    const auto tabWidth = tabBar.getWidth() - 2 * tabGap;
-    const auto userWidth = tabWidth / 4;
-    const auto factoryWidth = (tabWidth - userWidth) / 2 - tabGap;
-    tabs[indexOf(Tab::factory)].setBounds(tabBar.removeFromLeft(factoryWidth));
-    tabBar.removeFromLeft(tabGap);
-    tabs[indexOf(Tab::user)].setBounds(tabBar.removeFromLeft(userWidth));
-    tabBar.removeFromLeft(tabGap);
-    tabs[indexOf(Tab::favorites)].setBounds(tabBar);
+    auto tabBar = body.removeFromTop(tabHeight);
+    if (tabBar.getWidth() >= 176)
+    {
+        const auto widths = tabBar.getWidth() - 3 * tabGap;
+        tabs[indexOf(Tab::factory)].setBounds(tabBar.removeFromLeft(widths * 28 / 100));
+        tabBar.removeFromLeft(tabGap);
+        tabs[indexOf(Tab::user)].setBounds(tabBar.removeFromLeft(widths * 17 / 100));
+        tabBar.removeFromLeft(tabGap);
+        tabs[indexOf(Tab::favorites)].setBounds(tabBar.removeFromLeft(widths * 32 / 100));
+        tabBar.removeFromLeft(tabGap);
+        tabs[indexOf(Tab::recent)].setBounds(tabBar);
+    }
+    else
+    {
+        const auto buttonWidth = (tabBar.getWidth() - tabGap) / 2;
+        tabs[indexOf(Tab::factory)].setBounds(tabBar.removeFromLeft(buttonWidth));
+        tabBar.removeFromLeft(tabGap);
+        tabs[indexOf(Tab::user)].setBounds(tabBar);
+        body.removeFromTop(tabGap);
+        tabBar = body.removeFromTop(tabHeight);
+        tabs[indexOf(Tab::favorites)].setBounds(tabBar.removeFromLeft(buttonWidth));
+        tabBar.removeFromLeft(tabGap);
+        tabs[indexOf(Tab::recent)].setBounds(tabBar);
+    }
     if (activeTab == Tab::favorites)
     {
         body.removeFromTop(4);
@@ -411,6 +270,8 @@ void PresetLibrary::resized()
         openFolder.setBounds(actions.removeFromRight(49));
         actions.removeFromRight(4);
         saveUser.setBounds(actions);
+        body.removeFromTop(4);
+        filters.setBounds(body.removeFromTop(PresetFilters::height));
     }
     body.removeFromTop(4);
     const auto query = search.getText().trim();
@@ -423,8 +284,9 @@ void PresetLibrary::resized()
                 row->setVisible(false);
     for (const auto& row : activeRows)
     {
-        const auto matches = query.isEmpty() || row->getName().containsIgnoreCase(query)
-                                            || row->subtitle().containsIgnoreCase(query);
+        const auto searchMatches = query.isEmpty() || row->getName().containsIgnoreCase(query)
+                                                   || row->subtitle().containsIgnoreCase(query);
+        const auto matches = searchMatches && (activeTab != Tab::user || filters.accepts(row->metadata()));
         row->setVisible(matches);
         if (matches)
         {

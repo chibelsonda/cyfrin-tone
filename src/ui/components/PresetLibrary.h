@@ -1,25 +1,31 @@
 #pragma once
 
 #include "features/presets/PresetFavorites.h"
+#include "features/presets/RecentPresets.h"
 #include "features/presets/UserPresets.h"
+#include "ui/components/PresetFilters.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <array>
 #include <functional>
 #include <memory>
+#include <span>
 #include <vector>
 
 namespace cyfrin::ui
 {
+class PresetRow;
+
 class PresetLibrary final : public juce::Component
 {
 public:
-    explicit PresetLibrary(bool showMidiPrograms);
+    PresetLibrary(bool showMidiPrograms, const RecentPresets* history);
     ~PresetLibrary() override;
     void setCurrent(const juce::String& name);
     void setMidiProgramError(const juce::String& error);
     void addFavorite(const juce::File& file);
+    void updateRecentPresets(unsigned revision);
     const juce::File& userPresetDirectory() const noexcept { return userPresets.directory(); }
     juce::String presetDisplayName(const juce::File& file) const { return userPresets.displayName(file); }
     void paint(juce::Graphics& graphics) override;
@@ -34,13 +40,20 @@ public:
     std::function<void(const juce::File&)> onRecallFile;
 
 private:
-    class PresetRow;
-    enum class Tab { factory, user, favorites };
+    enum class Tab { factory, user, favorites, recent, count };
+    static constexpr auto tabCount = static_cast<std::size_t>(Tab::count);
     static constexpr auto indexOf(Tab value) noexcept { return static_cast<std::size_t>(value); }
     void showTab(Tab next);
-    void refreshFiles(Tab target);
-    void changeFavorite(const juce::File& file, bool favorite);
+    void refreshUserPresets();
+    void refreshFavorites();
+    void refreshRecentPresets();
+    void refreshPresetLinks(Tab target, std::span<const PresetReference> entries, const juce::Result& result);
+    void addFactoryRow(std::size_t presetIndex, Tab target);
+    void refreshFactoryFavorites();
+    void setFavoriteAction(PresetRow& row, const PresetReference& entry, bool favorite);
+    void changeFavorite(const PresetReference& entry, bool favorite);
     void showUserActions(const UserPresets::Entry& entry, juce::Component& target);
+    void editMetadata(const UserPresets::Entry& entry);
     void requestName(const juce::String& title, const juce::String& name, const juce::String& action,
                      std::function<juce::Result(const juce::String&)> apply);
     void revealUserPreset(const juce::File& file);
@@ -48,18 +61,21 @@ private:
     void revealRow(const PresetRow& row);
 
     juce::TextEditor search;
+    PresetFilters filters;
     juce::TextButton save { "Export preset" }, load { "Import preset" };
     juce::TextButton midiPrograms { "MIDI presets" };
-    std::array<juce::TextButton, 3> tabs { juce::TextButton { "Factory" }, juce::TextButton { "User" },
-                                         juce::TextButton { "Favorites" } };
+    std::array<juce::TextButton, tabCount> tabs { juce::TextButton { "Factory" }, juce::TextButton { "User" },
+                                                juce::TextButton { "Favorites" }, juce::TextButton { "Recent" } };
     juce::TextButton addPreset { juce::String::fromUTF8("Add preset…") };
     juce::TextButton saveUser { juce::String::fromUTF8("Save rig…") }, openFolder { "Folder" };
     juce::Component list;
     juce::Viewport scroller;
-    std::array<std::vector<std::unique_ptr<PresetRow>>, 3> rows;
-    std::array<juce::String, 3> errors;
+    std::array<std::vector<std::unique_ptr<PresetRow>>, tabCount> rows;
+    std::array<juce::String, tabCount> errors;
     PresetFavorites favorites;
     UserPresets userPresets;
+    const RecentPresets* recentPresets;
+    unsigned recentRevision = 0;
     juce::String currentPreset;
     Tab activeTab = Tab::factory;
     bool emptyResult = false;

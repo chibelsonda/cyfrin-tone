@@ -1,6 +1,6 @@
 #pragma once
 
-#include <juce_core/juce_core.h>
+#include "features/presets/PresetFiles.h"
 
 #include <vector>
 
@@ -12,8 +12,8 @@ public:
     PresetFavorites();
     explicit PresetFavorites(juce::File indexFile);
 
-    juce::Result read(std::vector<juce::File>& files) const;
-    juce::Result setFavorite(const juce::File& file, bool favorite) const;
+    juce::Result read(std::vector<PresetReference>& entries) const;
+    juce::Result setFavorite(const PresetReference& entry, bool favorite) const;
 
 private:
     juce::File indexFile;

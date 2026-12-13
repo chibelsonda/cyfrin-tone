@@ -1,8 +1,8 @@
 #include "ui/components/LiveView.h"
 
 #include "apps/plugin/Processor.h"
-#include "features/midi/MidiPresetPrograms.h"
 #include "features/practice/PracticeSession.h"
+#include "ui/components/LivePerformanceButton.h"
 #include "ui/controls/MidiSwitchMenu.h"
 #include "ui/hardware/StudioDevices.h"
 #include "ui/theme/StudioTheme.h"
@@ -16,78 +16,20 @@ namespace
 constexpr int gap = 10;
 constexpr int scrollBarWidth = 7;
 const Colour muteBackground(0xff512b2d), muteText(0xfff5bbad);
-
-void reveal(juce::Viewport& scroll, const juce::Component& item)
-{
-    const auto top = scroll.getViewPositionY();
-    if (item.getY() < top)
-        scroll.setViewPosition(0, item.getY());
-    else if (item.getBottom() > top + scroll.getViewHeight())
-        scroll.setViewPosition(0, item.getBottom() - scroll.getViewHeight());
-}
 } // namespace
 
-class LiveView::PerformanceButton final : public MidiMenuButton
-{
-public:
-    explicit PerformanceButton(bool isPreset = false) : preset(isPreset) {}
-
-    void update(const String& title, const String& description, bool active, String details = {})
-    {
-        if (getButtonText() == title && subtitle == description && getToggleState() == active && getTooltip() == details)
-            return;
-        setButtonText(title);
-        subtitle = description;
-        setTitle(title + ", " + description);
-        setToggleState(active, juce::dontSendNotification);
-        setTooltip(std::move(details));
-        repaint();
-    }
-
-    void paintButton(Graphics& graphics, bool highlighted, bool down) override
-    {
-        const auto active = getToggleState();
-        getLookAndFeel().drawButtonBackground(graphics, *this, active ? amberDark : raised, highlighted, down);
-        if (active)
-            drawOutline(graphics, getLocalBounds().toFloat(), controlRadius, accent);
-
-        auto label = getLocalBounds().reduced(15, 0).withSizeKeepingCentre(getWidth() - 30, preset ? 43 : 51);
-        const auto statusColour = active ? accent : secondary;
-        drawText(graphics, getButtonText(), label.removeFromTop(preset ? 25 : 31), preset ? 17.0f : 21.0f,
-                 foreground, juce::Justification::centredLeft, true);
-        if (!preset)
-        {
-            const auto indicator = label.removeFromLeft(16).withSizeKeepingCentre(8, 8).toFloat();
-            graphics.setColour(active ? green : muted);
-            graphics.fillEllipse(indicator);
-        }
-        drawText(graphics, subtitle, label, preset ? 11.0f : 13.0f, statusColour);
-    }
-
-private:
-    const bool preset;
-    String subtitle;
-};
-
-struct LiveView::PresetButton
-{
-    int program;
-    String title, description;
-    std::unique_ptr<PerformanceButton> button;
-};
-
-struct LiveView::Footswitch
-{
-    Slot slot;
-    std::unique_ptr<PerformanceButton> button;
-};
-
-LiveView::LiveView(Processor& owner) : processor(owner), tuner(owner.standalonePractice()->tuner()), aby(owner)
+LiveView::LiveView(Processor& owner)
+    : processor(owner), tuner(owner.standalonePractice()->tuner()), aby(owner), setlists(owner), scenes(owner)
 {
     presetName.setFont(font(32.0f, true));
     presetName.setMinimumHorizontalScale(0.68f);
     presetName.setColour(juce::Label::textColourId, foreground);
     presetName.setTitle("Current preset");
+    currentCue.setFont(font(13.0f));
+    currentCue.setMinimumHorizontalScale(0.8f);
+    currentCue.setColour(juce::Label::textColourId, secondary);
+    currentCue.setTitle("Current song and section");
+    currentCue.setText("Current preset", juce::dontSendNotification);
     tempo.setFont(font(18.0f, true));
     tempo.setColour(juce::Label::textColourId, foreground);
     tempo.setJustificationType(juce::Justification::centred);
@@ -98,6 +40,32 @@ LiveView::LiveView(Processor& owner) : processor(owner), tuner(owner.standaloneP
     next.setTitle("Next Live preset");
     previous.onClick = [this] { stepPreset(-1); };
     next.onClick = [this] { stepPreset(1); };
+    const auto addNavigationMenu = [this](MidiMenuButton& button, MidiSwitches::Target target)
+    {
+        button.onMenu = [this, anchor = &button, target]
+        {
+            juce::PopupMenu menu;
+            menu.setLookAndFeel(&getLookAndFeel());
+            addMidiLearnActions(menu, *processor.standaloneMidiSwitches(), target, *this);
+            menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(anchor).withDeletionCheck(*anchor));
+        };
+    };
+    addNavigationMenu(previous, MidiSwitches::Target::livePrevious);
+    addNavigationMenu(next, MidiSwitches::Target::liveNext);
+    setlists.onChange = [this](bool resetPosition)
+    {
+        if (resetPosition)
+        {
+            processor.standaloneMidiSwitches()->setLiveNavigationEnabled(false);
+            setlistPosition = -1;
+            setlistNotice.clear();
+            presetScroll.setViewPosition(0, 0);
+        }
+        rebuildPresets();
+        refresh(processor.routingState().chain);
+        updateMidiNavigation();
+        repaint();
+    };
     tap.setTooltip("Tap twice at the beat to set the tempo");
     tap.onClick = [this] { processor.tapLocalTempo(juce::Time::getMillisecondCounterHiRes()); };
     tunerButton.setClickingTogglesState(true);
@@ -116,8 +84,8 @@ LiveView::LiveView(Processor& owner) : processor(owner), tuner(owner.standaloneP
         refresh(processor.routingState().chain);
     };
 
-    for (auto* child : std::array<juce::Component*, 10> { &presetName, &tempo, &notice, &previous, &next, &tap,
-                                                         &tunerButton, &mute, &presetScroll, &switchScroll })
+    for (auto* child : std::array<juce::Component*, 13> { &presetName, &currentCue, &tempo, &notice, &previous, &next,
+                                                        &tap, &tunerButton, &mute, &setlists, &scenes, &presetScroll, &switchScroll })
         addAndMakeVisible(*child);
     addChildComponent(tuner);
     addChildComponent(aby);
@@ -130,37 +98,59 @@ LiveView::LiveView(Processor& owner) : processor(owner), tuner(owner.standaloneP
     }
 }
 
-LiveView::~LiveView() = default;
+LiveView::~LiveView()
+{
+    stopTimer();
+    processor.standaloneMidiSwitches()->setLiveNavigationEnabled(false);
+}
 
 void LiveView::visibilityChanged()
 {
     tuner.refresh();
+    updateMidiNavigation();
     if (isShowing())
     {
-        rebuildPresets();
+        loadPresets();
         refresh(processor.routingState().chain);
     }
 }
 
-void LiveView::rebuildPresets()
+void LiveView::loadPresets()
 {
-    presets.clear();
-    selectedProgram = -1;
-    const auto addPreset = [this](int program, String title, String description)
+    presetsLoaded = true;
+    setlists.refresh();
+    rebuildPresets();
+    updateMidiNavigation();
+}
+
+void LiveView::updateMidiNavigation()
+{
+    const auto active = isShowing();
+    processor.standaloneMidiSwitches()->setLiveNavigationEnabled(active);
+    if (active)
     {
-        auto button = std::make_unique<PerformanceButton>(true);
-        button->onClick = [this, program] { recallPreset(program); };
-        presetList.addAndMakeVisible(*button);
-        presets.push_back({ program, std::move(title), std::move(description), std::move(button) });
-    };
-    const auto factory = studioPresets();
-    for (int program = 0; program < MidiPresetPrograms::firstUserProgram && program < static_cast<int>(factory.size()); ++program)
-        addPreset(program, String::fromUTF8(factory[static_cast<std::size_t>(program)].name), String::fromUTF8("Factory · MIDI ") + String(program));
-    const auto& assigned = *processor.standaloneMidiPresets();
-    for (int program = MidiPresetPrograms::firstUserProgram; program < MidiPresetPrograms::programCount; ++program)
-        if (const auto file = assigned.file(program); file != juce::File {})
-            addPreset(program, file.getFileNameWithoutExtension(), String::fromUTF8("Saved · MIDI ") + String(program));
-    layoutLists();
+        if (!isTimerRunning())
+            startTimerHz(120);
+    }
+    else
+        stopTimer();
+}
+
+void LiveView::timerCallback()
+{
+    auto& switches = *processor.standaloneMidiSwitches();
+    const auto active = isShowing();
+    switches.setLiveNavigationEnabled(active);
+    if (!active)
+        return;
+    constexpr int stepsPerTick = 4;
+    for (int i = 0; i < stepsPerTick; ++i)
+    {
+        const auto step = switches.takeLivePresetStep();
+        if (!step)
+            break;
+        stepPreset(*step);
+    }
 }
 
 void LiveView::rebuildFootswitches(const RackChain& chain)
@@ -170,7 +160,7 @@ void LiveView::rebuildFootswitches(const RackChain& chain)
     footswitches.clear();
     const auto addSwitch = [this](Slot slot)
     {
-        auto button = std::make_unique<PerformanceButton>();
+        auto button = std::make_unique<LivePerformanceButton>();
         auto* target = button.get();
         button->onMenu = [this, slot, target]
         {
@@ -207,59 +197,27 @@ void LiveView::rebuildFootswitches(const RackChain& chain)
     layoutLists();
 }
 
-void LiveView::recallPreset(int program)
-{
-    processor.recallMidiPreset(program);
-    refresh(processor.routingState().chain);
-}
-
-void LiveView::stepPreset(int direction)
-{
-    if (presets.empty())
-        return;
-    const auto current = std::ranges::find(presets, selectedProgram, &PresetButton::program);
-    const auto count = static_cast<int>(presets.size());
-    const auto position = current == presets.end() ? (direction > 0 ? -1 : 0) : static_cast<int>(current - presets.begin());
-    recallPreset(presets[static_cast<std::size_t>((position + direction + count) % count)].program);
-}
-
 void LiveView::refresh(const RackChain& chain)
 {
     tuner.refresh();
     if (!isShowing())
         return;
-    if (presets.empty())
-        rebuildPresets();
+    if (!presetsLoaded)
+        loadPresets();
     if (!displayedChain || *displayedChain != chain)
         rebuildFootswitches(chain);
 
     const auto name = processor.presetName();
     presetName.setText(name, juce::dontSendNotification);
     tempo.setText(String(processor.displayTempo(), 1) + " BPM", juce::dontSendNotification);
-    notice.setText(processor.midiPresetError(), juce::dontSendNotification);
+    notice.setText(setlistNotice.isNotEmpty() ? setlistNotice : processor.midiPresetError(), juce::dontSendNotification);
     const auto muted = processor.monitorMuted();
     mute.setButtonText(muted ? "Unmute output" : "Mute output");
     mute.setToggleState(muted, juce::dontSendNotification);
     mute.setTooltip(muted ? "Monitor output is muted" : "Silence the monitor while keeping recording and playback running");
 
-    auto program = processor.activePresetProgram();
-    if (program < 0)
-    {
-        const auto factory = std::ranges::find_if(presets, [&name](const PresetButton& choice)
-        {
-            return choice.program < MidiPresetPrograms::firstUserProgram && choice.title == name;
-        });
-        if (factory != presets.end())
-            program = factory->program;
-    }
-    for (auto& choice : presets)
-    {
-        const auto active = choice.program == program;
-        choice.button->update(choice.title, choice.description, active);
-        if (active && selectedProgram != program)
-            reveal(presetScroll, *choice.button);
-    }
-    selectedProgram = program;
+    refreshPresets();
+    scenes.refresh(chain.included);
 
     const auto& switches = *processor.standaloneMidiSwitches();
     for (const auto& [slot, button] : footswitches)
@@ -296,33 +254,36 @@ void LiveView::paint(Graphics& graphics)
     drawPanel(graphics, header);
     drawPanel(graphics, presetPanel);
     drawPanel(graphics, switchPanel);
-    drawText(graphics, "Current preset", { header.getX() + 18, header.getY() + 12, 112, 18 }, 13.0f, secondary);
     drawText(graphics, "Presets", presetPanel.reduced(15, 9).removeFromTop(26), 18.0f, foreground);
+    if (setlists.active() != nullptr && presets.empty())
+        drawText(graphics, "Use Manage to add presets", presetScroll.getBounds().withHeight(34).reduced(5, 0),
+                 13.0f, secondary);
     drawText(graphics, "Footswitches", switchPanel.reduced(15, 9).removeFromTop(26), 18.0f, foreground);
 }
 
 void LiveView::resized()
 {
     auto area = getLocalBounds();
-    header = area.removeFromTop(108);
-    auto controls = header.reduced(16, 14);
+    header = area.removeFromTop(92);
+    auto controls = header.reduced(16, 10);
     auto monitor = controls.removeFromRight(118);
-    mute.setBounds(monitor.withSizeKeepingCentre(monitor.getWidth(), 56));
+    mute.setBounds(monitor.withSizeKeepingCentre(monitor.getWidth(), desktopButtonHeight));
     controls.removeFromRight(gap);
     auto tuning = controls.removeFromRight(66);
-    tunerButton.setBounds(tuning.withSizeKeepingCentre(tuning.getWidth(), 56));
+    tunerButton.setBounds(tuning.withSizeKeepingCentre(tuning.getWidth(), desktopButtonHeight));
     controls.removeFromRight(gap);
     auto beat = controls.removeFromRight(90);
-    tempo.setBounds(beat.removeFromTop(30));
-    tap.setBounds(beat.reduced(0, 4));
+    tempo.setBounds(beat.removeFromTop(compactButtonHeight));
+    tap.setBounds(beat.withSizeKeepingCentre(beat.getWidth(), desktopButtonHeight));
     controls.removeFromRight(gap * 2);
     auto forward = controls.removeFromRight(66);
-    next.setBounds(forward.withSizeKeepingCentre(forward.getWidth(), 56));
+    next.setBounds(forward.withSizeKeepingCentre(forward.getWidth(), desktopButtonHeight));
     controls.removeFromRight(gap);
     auto back = controls.removeFromRight(76);
-    previous.setBounds(back.withSizeKeepingCentre(back.getWidth(), 56));
+    previous.setBounds(back.withSizeKeepingCentre(back.getWidth(), desktopButtonHeight));
     controls.removeFromRight(gap);
-    controls.removeFromTop(19);
+    currentCue.setBounds(controls.withHeight(20));
+    controls.removeFromTop(15);
     notice.setBounds(controls.removeFromBottom(16));
     presetName.setBounds(controls);
 
@@ -332,9 +293,14 @@ void LiveView::resized()
     switchPanel = area;
     auto list = presetPanel.reduced(gap);
     list.removeFromTop(31);
+    setlists.setBounds(list.removeFromTop(30));
+    list.removeFromTop(8);
     presetScroll.setBounds(list);
     auto switches = switchPanel.reduced(gap);
     aby.setBounds(switches.removeFromTop(31).removeFromRight(155).reduced(0, 2));
+    auto sceneRow = switches.removeFromTop(34);
+    scenes.setBounds(sceneRow.removeFromLeft(std::min(sceneRow.getWidth(), 440)));
+    switches.removeFromTop(8);
     if (tuner.isVisible())
     {
         tuner.setBounds(switches.removeFromTop(78));
@@ -346,15 +312,7 @@ void LiveView::resized()
 
 void LiveView::layoutLists()
 {
-    constexpr int presetHeight = 62;
-    const auto presetListHeight = static_cast<int>(presets.size()) * presetHeight;
-    const auto presetWidth = std::max(0, presetScroll.getWidth() - (presetListHeight > presetScroll.getHeight() ? scrollBarWidth : 0));
-    presetList.setSize(presetWidth, presetListHeight);
-    for (std::size_t i = 0; i < presets.size(); ++i)
-        presets[i].button->setBounds(0, static_cast<int>(i) * presetHeight, presetWidth, presetHeight - 5);
-    const auto selected = std::ranges::find(presets, selectedProgram, &PresetButton::program);
-    if (selected != presets.end())
-        reveal(presetScroll, *selected->button);
+    layoutPresets();
 
     constexpr int switchHeight = 103;
     const auto columns = std::max(1, (switchScroll.getWidth() - scrollBarWidth + gap) / 184);

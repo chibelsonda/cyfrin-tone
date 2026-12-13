@@ -1,6 +1,9 @@
 #pragma once
 
 #include "core/audio/Engine.h"
+#include "features/presets/PresetMetadata.h"
+#include "features/presets/LiveScenes.h"
+#include "features/presets/RecentPresets.h"
 #include "core/audio/Tempo.h"
 #include "features/analyzer/SignalCapture.h"
 #include "features/amplifiers/AmpModel.h"
@@ -27,7 +30,7 @@ struct ReampRig;
 class Processor final : public juce::AudioProcessor, private juce::AsyncUpdater, private juce::Timer
 {
 public:
-    Processor();
+    explicit Processor(std::optional<RecentPresets> recentPresets = {});
     ~Processor() override;
 
     void prepareToPlay(double sampleRate, int) override;
@@ -68,7 +71,6 @@ public:
     const std::atomic<float>& autoWahPosition(Slot slot) const noexcept { return engine.autoWahPosition(slot); }
     const std::atomic<float>& envelopeFilterCutoff(Slot slot) const noexcept { return engine.envelopeFilterCutoff(slot); }
     SignalRouting::State routingState() const { return routing.state(); }
-    void resetRouting();
     void moveEffect(Slot source, Slot target);
     void moveEffectToSection(Slot slot, ChainSection section);
     void splitRoutingBefore(Slot slot);
@@ -82,6 +84,11 @@ public:
     void triggerEffectFootswitch(Slot slot);
     Freeze::State freezeState(Slot slot) const noexcept { return engine.freezeState(slot); }
     bool effectEnabled(Slot effect) const noexcept;
+    LiveScenes liveScenes() const;
+    bool storeLiveScene(std::size_t index);
+    bool recallLiveScene(std::size_t index);
+    void clearLiveScene(std::size_t index);
+    bool matchesLiveScene(const LiveScene& scene, SlotMask installed) const noexcept;
     AmpModel ampModel(Slot slot) const noexcept;
     void selectAmpModel(Slot slot, AmpModel model);
     std::string exportEffectPreset(Slot effect) const;
@@ -121,10 +128,13 @@ public:
     AssetStatus assetStatus(Slot slot) const;
     juce::String presetName() const;
     void setPresetName(juce::String name);
+    std::optional<PresetReference> activePresetReference() const;
     bool selectFactoryPreset(std::size_t index);
     bool importState(const void* data, int bytes);
     bool importPresetFile(const juce::File& file);
     bool validatePresetFile(const juce::File& file);
+    const RecentPresets* recentPresets() const noexcept { return presetHistory ? &*presetHistory : nullptr; }
+    unsigned recentPresetRevision() const noexcept { return historyRevision.load(std::memory_order_relaxed); }
     bool assignMidiPreset(int program, const juce::File& file);
     bool recallMidiPreset(int program);
     void clearMidiPreset(int program);
@@ -139,11 +149,16 @@ private:
     void setParameterValue(Param id, float value, bool duplicate = false);
     Values duplicateValues() const noexcept;
     void setDuplicateValues(const Values& settings);
+    void resetRouting(const RackChain& chain);
     void process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, bool bypassed);
     void timerCallback() override;
     enum class StateUse { apply, validate };
-    bool readState(const void* data, int bytes, StateUse use);
+    bool readState(const void* data, int bytes, StateUse use, std::optional<PresetReference> source = {});
     bool readPresetFile(const juce::File& file, StateUse use);
+    void rememberPreset(const RecentPresets::Entry& entry);
+    void setPresetIdentity(juce::String preset, PresetMetadata metadata, std::optional<PresetReference> source,
+                           LiveScenes restoredScenes = {});
+    LiveScene captureLiveScene(SlotMask installed) const noexcept;
     struct AssetState
     {
         juce::File file;
@@ -180,9 +195,14 @@ private:
     juce::AudioBuffer<float> microphoneMonitor;
     std::atomic<bool> midiBypass { false };
     const std::span<const Preset> factoryCatalog = studioPresets();
+    const std::optional<RecentPresets> presetHistory;
+    std::atomic<unsigned> historyRevision { 0 };
     std::atomic<int> pendingMidiProgram { -1 };
     std::atomic<int> recalledProgram { 0 };
     Engine engine;
+    std::mutex sceneWriter;
+    RealtimeSnapshot<LiveScene> sceneTarget;
+    std::atomic<unsigned> sceneRevision { 0 };
     SignalCapture signals;
     std::unique_ptr<AudioFilePlayer> takePlayback;
     std::unique_ptr<PracticeSession> practice;
@@ -198,6 +218,9 @@ private:
     CabinetModeStatus cabinetMode { CabinetConvolution::standard, CabinetConvolution::standard, {} };
     std::array<std::array<AssetState, bankCount>, 3> slotAssets;
     juce::String name { "Vesper Lead" };
+    PresetMetadata presetMetadata;
+    LiveScenes scenes;
+    std::optional<PresetReference> presetSource;
     juce::ThreadPool assetWorker { 1 };
 };
 } // namespace cyfrin

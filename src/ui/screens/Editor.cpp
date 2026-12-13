@@ -41,6 +41,23 @@ constexpr int minimumEditorWidth = 900;
 constexpr int minimumEditorHeight = 640;
 constexpr int maximumEditorWidth = 1850;
 constexpr int maximumEditorHeight = 1150;
+constexpr int maximumStandaloneEditorSize = 16384;
+constexpr std::array uiScaleChoices { 0, 100, 125, 150, 175, 200 };
+constexpr auto uiScaleKey = "editorScalePercent";
+
+juce::PropertiesFile::Options uiScaleStorage()
+{
+    juce::PropertiesFile::Options storage;
+    storage.applicationName = "Cyfrin Tone UI";
+    storage.filenameSuffix = ".settings";
+    const auto xdgConfig = juce::SystemStats::getEnvironmentVariable("XDG_CONFIG_HOME", {});
+    const auto configDirectory = juce::File::isAbsolutePath(xdgConfig)
+        ? juce::File(xdgConfig)
+        : juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory);
+    storage.folderName = configDirectory.getChildFile("Cyfrin").getFullPathName();
+    storage.osxLibrarySubFolder = "Application Support";
+    return storage;
+}
 
 } // namespace
 
@@ -50,7 +67,7 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
 
     Studio(Editor& hostEditor, Processor& owner)
         : editor(hostEditor), processor(owner),
-          hardware(owner), cabinet(owner), library(owner.standaloneMidiSwitches() != nullptr),
+          hardware(owner), cabinet(owner), library(owner.standaloneMidiSwitches() != nullptr, owner.recentPresets()),
           chain(owner), monitor(owner), toolbar(owner)
     {
         setLookAndFeel(&look);
@@ -61,7 +78,7 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
         toolbar.onPresetSelect = [this](int id) { applyPreset(id); };
         toolbar.onPresetStep = [this](int delta) { movePreset(delta); };
         toolbar.onPrecisionChange = [this](bool enabled) { hardware.setPrecision(enabled); };
-        toolbar.onFullscreenToggle = [this] { toggleFullscreen(); };
+        toolbar.onMaximizeToggle = [this] { toggleWindowMaximized(); };
         toolbar.onReturnToStudio = [this]
         {
             hideOtherWorkspaces(nullptr);
@@ -71,6 +88,7 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
         };
         monitor.onSpectrumToggle = [this] { toggleAnalysis(spectrumView); };
         monitor.onOscilloscopeToggle = [this] { toggleAnalysis(oscilloscopeView); };
+        monitor.onUiScaleMenu = [this](juce::Component& target) { showUiScaleMenu(target); };
         toolbar.onRecorderToggle = [this]
         {
             hideOtherWorkspaces(recorderView.get());
@@ -175,11 +193,27 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
         setLookAndFeel(nullptr);
     }
 
-    bool toggleFullscreen() { return setFullscreen(!isFullscreen()); }
+    bool toggleWindowMaximized() { return setWindowMaximized(!isWindowMaximized()); }
+
+    void layoutEditor()
+    {
+        const auto fit = std::max(1.0f, std::min(static_cast<float>(editor.getWidth()) / minimumEditorWidth,
+                                                static_cast<float>(editor.getHeight()) / minimumEditorHeight));
+        const auto scale = std::min(fit, uiScalePercent == 0 ? automaticUiScale()
+                                                           : static_cast<float>(uiScalePercent) / 100.0f);
+        if (scale != appliedUiScale)
+        {
+            appliedUiScale = scale;
+            setTransform(juce::AffineTransform::scale(scale));
+            monitor.setUiScale(juce::roundToInt(scale * 100.0f));
+        }
+        setSize(static_cast<int>(std::ceil(static_cast<float>(editor.getWidth()) / scale)),
+                static_cast<int>(std::ceil(static_cast<float>(editor.getHeight()) / scale)));
+    }
 
     void parentHierarchyChanged() override
     {
-        if (!toolbar.supportsFullscreen())
+        if (!toolbar.supportsWindowMaximize())
             return;
 
         auto* window = findParentComponentOfClass<juce::DocumentWindow>();
@@ -238,6 +272,52 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
     }
 
 private:
+    float automaticUiScale() const
+    {
+        const auto* window = standaloneWindow.getComponent();
+        if (window == nullptr || window->getPeer() == nullptr)
+            return 1.0f;
+
+        const auto& displays = juce::Desktop::getInstance().getDisplays();
+        const auto* display = displays.getDisplayForRect(window->getScreenBounds());
+        if (display == nullptr)
+            return 1.0f;
+
+        const auto width = display->totalArea.getWidth();
+        const auto height = display->totalArea.getHeight();
+        const auto shortEdge = std::min(width, height) * display->scale;
+        const auto longEdge = std::max(width, height) * display->scale;
+        auto targetScale = 1.0;
+        if (shortEdge >= 1800 && longEdge >= 3200)
+            targetScale = 1.5;
+        else if (shortEdge >= 1280 && longEdge >= 2300)
+            targetScale = 1.25;
+
+        // High-DPI display scaling already supplies some or all of the desired size.
+        return static_cast<float>(std::max(1.0, targetScale / display->scale));
+    }
+
+    void showUiScaleMenu(juce::Component& target)
+    {
+        juce::PopupMenu menu;
+        menu.addSectionHeader("UI scale");
+        for (const auto percentage : uiScaleChoices)
+        {
+            menu.addItem(percentage == 0 ? String("Auto") : String(percentage) + "%", true,
+                         percentage == uiScalePercent,
+                         [safe = juce::Component::SafePointer<Studio>(this), percentage]
+            {
+                if (auto* self = safe.getComponent())
+                {
+                    self->uiScalePercent = percentage;
+                    self->uiScaleSettings.setValue(uiScaleKey, percentage);
+                    self->layoutEditor();
+                }
+            });
+        }
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&target).withDeletionCheck(*this));
+    }
+
     std::array<juce::Component*, 6> workspaces() const noexcept
     {
         return { recorderView.get(), practiceView.get(), looperView.get(), liveView.get(), spectrumView.get(), oscilloscopeView.get() };
@@ -286,59 +366,45 @@ private:
     bool keyPressed(const juce::KeyPress& key, juce::Component*) override
     {
         if (key == juce::KeyPress(juce::KeyPress::F11Key))
-            return toggleFullscreen();
-        if (key == juce::KeyPress(juce::KeyPress::escapeKey) && isFullscreen())
-            return setFullscreen(false);
+            return toggleWindowMaximized();
+        if (key == juce::KeyPress(juce::KeyPress::escapeKey) && isWindowMaximized())
+            return setWindowMaximized(false);
         return false;
     }
 
-    bool isFullscreen() const
+    bool isWindowMaximized() const
     {
-        const auto* window = standaloneWindow.getComponent();
-        return window != nullptr && juce::Desktop::getInstance().getKioskModeComponent() == window;
+        const auto* controls = dynamic_cast<const WindowControls*>(standaloneWindow.getComponent());
+        return controls != nullptr && controls->isWindowMaximized();
     }
 
-    bool setFullscreen(bool enabled)
+    bool setWindowMaximized(bool enabled)
     {
         auto* window = standaloneWindow.getComponent();
-        if (window == nullptr || window->getPeer() == nullptr || enabled == isFullscreen())
+        auto* controls = dynamic_cast<WindowControls*>(window);
+        if (controls == nullptr || window->getPeer() == nullptr || enabled == controls->isWindowMaximized())
             return false;
 
-        auto& desktop = juce::Desktop::getInstance();
-        if (enabled)
-        {
-            const auto* display = desktop.getDisplays().getDisplayForRect(window->getScreenBounds());
-            if (display == nullptr)
-                return false;
-
-            const auto bounds = display->totalArea;
-            normalTitleBarHeight = window->getTitleBarHeight();
-            editor.setResizeLimits(1, 1,
-                                   std::max(maximumEditorWidth, bounds.getWidth()),
-                                   std::max(maximumEditorHeight, bounds.getHeight()));
-            desktop.setKioskModeComponent(window, false);
-            window->setTitleBarHeight(0);
-        }
-        else
-        {
-            window->setTitleBarHeight(normalTitleBarHeight);
-            desktop.setKioskModeComponent(nullptr);
-            editor.setResizeLimits(minimumEditorWidth, minimumEditorHeight,
-                                   maximumEditorWidth, maximumEditorHeight);
-        }
-
-        toolbar.setFullscreen(enabled);
+        controls->setWindowMaximized(enabled);
+        refreshWindowControls();
         return true;
+    }
+
+    void refreshWindowControls()
+    {
+        if (auto* window = standaloneWindow.getComponent(); window != nullptr && !window->isMinimised())
+        {
+            const auto maximized = isWindowMaximized();
+            if (auto* button = window->getMaximiseButton())
+                button->setToggleState(maximized, juce::dontSendNotification);
+            toolbar.setWindowMaximized(maximized);
+        }
     }
 
     void detachFromWindow()
     {
         if (auto* window = standaloneWindow.getComponent())
-        {
             window->removeKeyListener(this);
-            if (isFullscreen())
-                setFullscreen(false);
-        }
         standaloneWindow = nullptr;
     }
 
@@ -600,7 +666,11 @@ private:
 
     void timerCallback() override
     {
+        refreshWindowControls();
+        if (uiScalePercent == 0 && standaloneWindow != nullptr)
+            layoutEditor();
         refreshPreset();
+        library.updateRecentPresets(processor.recentPresetRevision());
         if (processor.standaloneMidiPresets())
             library.setMidiProgramError(processor.midiPresetError());
         toolbar.refresh();
@@ -831,26 +901,30 @@ private:
     String displayedPreset;
     std::optional<SlotMask> displayedModules;
     Slot selectedEffect = Slot::count, selectedHardware = Slot::count;
-    int normalTitleBarHeight = 0;
     bool chooserOpen = false;
+    juce::PropertiesFile uiScaleSettings { uiScaleStorage() };
+    int uiScalePercent = [this]
+    {
+        const auto saved = uiScaleSettings.getIntValue(uiScaleKey);
+        return std::ranges::find(uiScaleChoices, saved) != uiScaleChoices.end() ? saved : 0;
+    }();
+    float appliedUiScale = 1.0f;
 };
 
 Editor::Editor(Processor& processor) : AudioProcessorEditor(processor), studio(std::make_unique<Studio>(*this, processor))
 {
     addAndMakeVisible(*studio);
     setResizable(true, true);
-    setResizeLimits(minimumEditorWidth, minimumEditorHeight, maximumEditorWidth, maximumEditorHeight);
+    const auto standalone = processor.standaloneMidiSwitches() != nullptr;
+    setResizeLimits(minimumEditorWidth, minimumEditorHeight,
+                    standalone ? maximumStandaloneEditorSize : maximumEditorWidth,
+                    standalone ? maximumStandaloneEditorSize : maximumEditorHeight);
     setSize(defaultEditorWidth, defaultEditorHeight);
 }
 Editor::~Editor() = default;
 void Editor::paint(juce::Graphics& graphics) { graphics.fillAll(background); }
 void Editor::resized()
 {
-    const auto width = static_cast<float>(getWidth());
-    const auto height = static_cast<float>(getHeight());
-    const auto scale = std::clamp(std::min(width / defaultEditorWidth, height / defaultEditorHeight), 1.0f, 2.0f);
-    studio->setTransform(juce::AffineTransform::scale(scale));
-    studio->setSize(static_cast<int>(std::ceil(width / scale)), static_cast<int>(std::ceil(height / scale)));
+    studio->layoutEditor();
 }
-void Editor::toggleFullscreen() { studio->toggleFullscreen(); }
 } // namespace cyfrin

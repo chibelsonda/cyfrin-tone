@@ -28,7 +28,8 @@ public:
     {
         loopAdvance, loopStop, loopUndo, loopRedo, rigBypass, firstRackSwitch,
         firstAby = firstRackSwitch + slotCount,
-        firstExpression = firstAby + abyModes.size(), none = firstExpression + expressionControls.size()
+        firstExpression = firstAby + abyModes.size(),
+        livePrevious = firstExpression + expressionControls.size(), liveNext, none
     };
     enum class Kind { none, controller, note };
     struct Binding
@@ -58,7 +59,7 @@ public:
 
     static constexpr bool isExpression(Target target) noexcept
     {
-        return target >= Target::firstExpression && target < Target::none;
+        return target >= Target::firstExpression && target < Target::livePrevious;
     }
 
     static constexpr Target abyTarget(AbyMode mode) noexcept
@@ -76,7 +77,11 @@ public:
     bool looperEnabled() const noexcept { return loopEnabled.load(std::memory_order_relaxed); }
     void setLooperEnabled(bool value) noexcept { loopEnabled.store(value, std::memory_order_relaxed); }
 
-    // The audio callback handles learning, publishes expression values, and returns matched switches.
+    // The message thread owns Live activation and consumes its queued navigation.
+    void setLiveNavigationEnabled(bool enabled) noexcept;
+    std::optional<int> takeLivePresetStep() noexcept;
+
+    // The audio callback handles learning, publishes expression and navigation, and returns matched rack switches.
     Target match(juce::MidiMessageMetadata event) noexcept;
     void queueToggle(Target target) noexcept;
     Toggles takeToggles() noexcept;
@@ -97,6 +102,15 @@ private:
     static bool valid(Map entries) noexcept;
     void assign(Target target, Binding binding) noexcept;
     void finishLearn() noexcept;
+    void cancelUncapturedLearn(Target first, Target end) noexcept;
+    void queueLivePresetStep(Binding input) noexcept;
+
+    struct LivePresetPress
+    {
+        unsigned session;
+        Target target;
+        Encoded binding;
+    };
 
     static_assert(std::atomic<Encoded>::is_always_lock_free);
     static_assert(std::atomic<unsigned>::is_always_lock_free);
@@ -105,6 +119,10 @@ private:
     std::array<std::atomic<unsigned>, std::tuple_size_v<Toggles>> pending {};
     std::array<std::atomic<unsigned>, expressionControls.size()> pendingExpression {};
     std::atomic<unsigned> pendingAby { 0 };
+    std::array<LivePresetPress, 32> livePresses {};
+    juce::AbstractFifo liveQueue { static_cast<int>(livePresses.size()) };
+    // The low bit enables navigation. The remaining bits distinguish separate Live visits.
+    std::atomic<unsigned> liveSession { 0 };
     // Upper bits identify the armed target. Lower bits carry the first captured press.
     std::atomic<unsigned> learnRequest { 0 };
     std::atomic<bool> loopEnabled { false }, hasToggles { false };

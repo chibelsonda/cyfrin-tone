@@ -10,6 +10,8 @@ Choose a factory preset from the preset library or the toolbar. Use the library 
 
 Click the fullscreen icon at the far right of the studio toolbar or press **F11** in the standalone app. On Linux, you can also click the square button between minimize and close. To restore the previous window size and position, click the fullscreen icon again or press **F11** or **Esc**.
 
+To make text, buttons, and icons easier to read, open **UI scale** in the footer beside **Scope**. Choose **Auto** or a saved scale from **100%** to **200%**. In the standalone app, Auto uses the current display and accounts for system scaling. At 100% system scaling, it targets 125% on a 2560 × 1440 display and 150% on a 3840 × 2160 display. In a DAW, Auto follows the host and system scaling. The percentage in the footer shows the app's own magnification. The editor may use a lower percentage to fit a smaller window.
+
 From **Recorder**, **Practice**, **Looper**, **Live**, **Spectrum Analyzer**, or **Oscilloscope**, click **Back to Studio** at the upper left to return to the rig editor. Any recording, loop, or backing track already running continues while you edit the rig.
 
 ## Save and browse user presets
@@ -18,11 +20,27 @@ Open **Presets → User** and choose **Save rig…**. Enter a name to save the c
 
 Click **Folder** to open the managed directory. To bring an existing `.cyfrin` file into the library, copy it there and click **User** again to refresh the list. Standalone and plug-in editors in the same local profile share the folder. **Export preset** still saves a copy to a location you choose.
 
-## Favorite a saved rig
+Use the **…** button beside a User preset for **Rename** and **Duplicate**. Rename saves the new display name in the existing file, so favorites and MIDI assignments keep opening that rig. Duplicate creates a separate file from the selected saved rig. Give it a name to distinguish it in the library.
 
-In **Presets**, open **Favorites** and click **Add preset…**. Choose a saved `.cyfrin` file from the managed folder or another location. To favorite a rig you are editing, use **Save rig…** or **Export preset** first. The list shows each file's name and folder. Use **Search presets** to filter the visible list, and click a favorite to recall its rig.
+Choose **… → Category and tags…** to organize a saved rig. Enter one optional category, such as Rock, and separate multiple tags with commas, such as Wide, Live. Leave a field empty to clear it. Use the category and tag dropdowns together with **Search presets**. Choose **Without a category** to find unclassified presets, or **All categories** and **All tags** to clear the filters.
 
-Favorites are shared between standalone and plug-in editors in the same local profile. They link to the original files. If a preset moves, remove the old entry with its star and add the file from its new location. Clicking the star removes the entry and keeps the file on disk. Switch to **Factory** to browse the bundled presets.
+The labels travel with the saved `.cyfrin` file and its duplicates. After editing labels on the current rig, click its library entry to recall the saved version before exporting.
+
+## Favorite a preset
+
+In **Presets → Factory**, click the outline star beside a preset. The filled star marks it as a favorite. Click the filled star in **Factory** or **Favorites** to remove it.
+
+To favorite a saved rig, open **Favorites**, click **Add preset…**, and choose a `.cyfrin` file. Use **Save rig…** or **Export preset** first if you are still editing the rig. Use **Search presets** to filter the combined list, and click a favorite's name to recall it.
+
+Favorites are shared between standalone and plug-in editors in the same local profile. Saved favorites link to the original files. If a preset moves, use its star to remove the old entry and add the file from its new location. Removing a favorite keeps the rig file on disk.
+
+Use an updated build in both editors to open a list that contains factory favorites.
+
+## Reopen a recent rig
+
+Open **Presets → Recent** and click a rig to recall it. The list keeps up to 24 distinct presets with the most recently recalled first. **Search presets** filters the list. Factory selections, imported rigs, and standalone MIDI Program Change recalls appear automatically after they load successfully.
+
+History is shared between standalone and plug-in editors in the same local profile. Reopen **Recent** to pick up changes from another editor. Saved rigs open from their original files. If a rig moved, import it from its new location to add that path to the list.
 
 ## Compare the input and output spectra
 
@@ -50,29 +68,29 @@ Select a result to use it in your rig. Click **Clear** to browse the current tab
 
 ## Record a guitar take
 
-Open **Recorder** in the standalone toolbar. Choose **Choose folder** to set the recording destination, or use the default **Cyfrin Tone/Recordings** folder under Music. The app falls back to Documents when the Music folder is unavailable. Recorder remembers your chosen folder, WAV format, stem choices, and count-in settings between launches.
+Open **Recorder** in the standalone toolbar. The workspace fills the window, with transport controls above the timeline. Use **Settings → Choose recording folder** to change the destination. The default is **Cyfrin Tone/Recordings** under Music, with Documents as the fallback. Recorder remembers your chosen folder, WAV format, stem choices, and count-in settings between launches.
 
-Click **Record**, then **Pause** and **Resume** as needed. Click **Stop** to finish the take. Recorder defaults to 24-bit WAV at the audio device's sample rate. **Dry DI.wav** captures the selected guitar input before the rig. **Processed.wav** captures the rig output. Both files share a start time and length. The processed audio includes the rig's DSP latency. Recorder leaves out paused intervals and stops after 30 minutes of captured audio.
+Click **Record**. The dot turns red while the take is recording. Use the pause bars to pause and the triangle in that same button to resume. Click the stop square to finish the take. Hover over any transport icon to see its action. Recorder defaults to 24-bit WAV at the audio device's sample rate. **Dry DI.wav** captures the selected guitar input before the rig. **Processed.wav** captures the rig output. Both files share a start time and length. The processed audio includes the rig's DSP latency. Recorder leaves out paused intervals and stops after 30 minutes of captured audio.
 
-Use **Capture settings** to choose 16-bit PCM, 24-bit PCM, or 32-bit float WAV and select the guitar stems to save. At least one guitar stem is required. **Save Input Gain DI** adds a separate WAV after the engine's input gain and before the rack. Reamping continues to use the raw Dry DI. Video with the processed guitar soundtrack requires the Processed stem. The menu shows the free space on the recording volume. If space falls below the reserve, Recorder stops and attempts to finish the take. After an interruption, choose **Capture settings → Recover interrupted take** and select the folder containing the partial WAVs. Recovery copies readable checkpoints to a new take folder.
+Use **Settings** to choose 16-bit PCM, 24-bit PCM, or 32-bit float WAV and select the guitar stems to save. At least one guitar stem is required. **Save Input Gain DI** adds a separate WAV after the engine's input gain and before the rack. Reamping continues to use the raw Dry DI. Video with the processed guitar soundtrack requires the Processed stem. The menu shows the free space on the recording volume. If space falls below the reserve, Recorder stops and attempts to finish the take. After an interruption, choose **Settings → Recover interrupted take** and select the folder containing the partial WAVs. Recovery copies readable checkpoints to a new take folder.
 
-For a separate microphone stem, enable two inputs under **Options → Audio/MIDI Settings** and choose **Capture settings → Use second input for microphone**. The first enabled input feeds the guitar rig. The second saves an independent mono **Microphone.wav**. It starts muted in the monitor mix. Open **Mixer**, enable it, and unmute the microphone only when your monitoring setup is ready.
+For a separate microphone stem, enable two inputs under **Options → Audio/MIDI Settings** and choose **Settings → Use second input for microphone**. The first enabled input feeds the guitar rig. The second saves an independent mono **Microphone.wav**. It starts muted in the monitor mix. Open **Mixer**, enable it, and unmute the microphone only when your monitoring setup is ready.
 
-**Count-in** defaults to **Off**. Choose **1 bar** or **2 bars** to hear four or eight beats before the take starts. The count uses the tempo and click level from **Practice**, including when the metronome is off. While counting, **Stop** cancels the take and preserves the previous recording. The lead-in stays out of both WAVs. With **Play backing with Record** checked, the backing track starts with the take on the next downbeat.
+**Settings → Count-in** defaults to **Off**. Choose **1 bar** or **2 bars** to hear four or eight beats before the take starts. The count uses the tempo and click level from **Practice**, including when the metronome is off. While counting, **Stop** cancels the take and preserves the previous recording. The lead-in stays out of both WAVs. With **Play with Record** checked in the backing section, the backing track starts with the take on the next downbeat.
 
-To record over music, drop a mono or stereo MP3, WAV, AIFF, FLAC, or Ogg Vorbis file in the **Backing track** panel or click **Import track**. Click the waveform to cue playback and use the backing level to balance it with your guitar. With **Play backing with Record** checked, **Record** plays from the cue and the take controls pause, resume, and stop both together. The backing playhead stays where the take stops. Uncheck the option to control backing playback separately.
+To record over music, drop a mono or stereo MP3, WAV, AIFF, FLAC, or Ogg Vorbis file on Recorder or click **Add backing track**. The imported waveform stays visible below the take timeline. Click the waveform to cue the song and open **More controls** for loop points, speed, pitch, and volume. With **Play with Record** checked, **Record** starts the backing at the cue and follows the take's pause, resume, and stop controls. Recorder remembers the last imported audio file and opens it paused on restart. Use a saved Practice session to restore the cue and loop settings as well.
 
 Enable **Save practice mix** before recording to save **Practice Mix.wav** alongside the guitar stems. The stereo file captures the processed guitar, backing, and any microphone audio enabled in the monitor mix. It shares the guitar stems’ start, length, sample rate, and bit depth. Count-in clicks, metronome clicks, and paused intervals stay out of the mix. A mono monitor is saved identically in both channels. The **Mixer** provides volume, pan, mute, solo for input channels, peak and RMS readings, and an optional master limiter. Use **Restore take mix** to recall the settings from the start of a saved take.
 
 Enable **Save backing stem** to save **Backing Track.wav** as a separate stereo file aligned with the guitar stems. It captures the backing player's speed, pitch, and loops before the monitor volume. Choose **Backing track** in the playback selector to audition it or in **Export…** to convert it to WAV or FLAC.
 
-**Waveform color** changes the take and backing waveforms for the current app session. The backing track and A/B markers are shared with Practice.
+**Settings → Waveform color** changes the take and backing waveforms for the current app session. The backing track and A/B markers are shared with Practice.
 
-Open **Saved takes** to select a recording. The list shows complete takes in the chosen folder, newest first, with their durations. Recorder selects a new take after saving it. On restart, it reopens the current recordings folder when available. Choose a different parent folder to browse another library, or use **Refresh** after moving take folders into or out of the current one.
+Open **Saved take** to select a recording. The list shows complete takes in the chosen folder, newest first, with their durations. Recorder selects a new take after saving it. On restart, it reopens the current recordings folder when available. Choose a different parent folder under **Settings** to browse another library, or use **Files → Refresh saved takes** after moving take folders.
 
-The **Dry DI** and **Processed** waveforms grow as you record. They hold their position during Pause and continue from the same point when you resume. After Stop, the saved take opens for playback. Select **Dry DI**, **Processed**, or **Practice mix** when available, then click **Play**. **Show take files** opens the selected take’s folder so you can drag the WAVs onto tracks in your DAW.
+The **Dry DI** and **Processed** waveforms grow as you record. They hold their position during Pause and continue from the same point when you resume. After Stop, the saved take opens for playback. Select **Dry DI**, **Processed**, or **Practice mix** when available, then click **Play**. **Files → Show take files** opens the selected take’s folder so you can drag the WAVs onto tracks in your DAW.
 
-Click a saved waveform to seek. Use **Timeline** to set the in and out points, fades, common gain, track gains, and video delay, zoom to the edited range, show the separate backing and microphone lanes, or undo and redo edits in the current session. Edits are saved in **Take Edit.json** and applied during preview and new exports.
+Click the shared time ruler or a saved waveform to seek. The ruler and playhead align the guitar, saved backing, microphone, and video lanes. Use **Timeline** to set the in and out points, fades, common gain, track gains, and video delay, zoom to the edited range, toggle the separate backing and microphone lanes, or undo and redo edits in the current session. Edits are saved in **Take Edit.json** and applied during preview and new exports.
 
 To export a take, click **Export…** and choose the available audio stems or practice mix. Choose 16- or 24-bit WAV or FLAC, 32-bit float WAV, or MP3 with an FFmpeg build that includes `libmp3lame`. Recorder shows progress while writing the new subfolder. **Cancel export** removes any partial export files and keeps the source take. WAV and FLAC retain the capture sample rate and channel count. Choose WAV if the FLAC encoder reports an unsupported sample rate. Use **Export… → Show last export** to open the new folder.
 
@@ -84,9 +102,9 @@ Use **Video → Camera microphone** to select a microphone exposed alongside the
 
 Install FFmpeg with `libx264`, AAC, and the camera input for your OS. Recorder uses Video4Linux2 on Linux, AVFoundation on macOS, and DirectShow on Windows. Make FFmpeg available on the app's `PATH`. On macOS, Recorder also checks common Homebrew and MacPorts locations. Allow camera access when your OS prompts for it. [FFmpeg input devices](https://ffmpeg.org/ffmpeg-devices.html)
 
-**Camera preview** opens beside the guitar waveforms when video is on. Choose **Camera capture format** for modes reported by the device. Recorder prefers 1080p at 30 fps when advertised. **Compatible mode** uses the default input and caps the encoded picture at 720p. Use **Video framing** for a centered landscape, portrait, or square crop. **Mirror preview** affects the live view. Use **Fullscreen** to check framing. Preview stays live during count-in, recording, and pause. Choose **Video off** or leave Recorder to release the camera between takes.
+**Camera preview** opens beside the timeline when video is on. Drag the divider to resize it or choose **Fullscreen** to check framing. **Hide preview** frees timeline space while the current video capture continues. Choose **Camera capture format** for modes reported by the device. Recorder prefers 1080p at 30 fps when advertised. **Compatible mode** uses the default input and caps the encoded picture at 720p. Use **Video framing** for a centered landscape, portrait, or square crop. **Mirror preview** affects the live view. The preview can stay visible during count-in, recording, and pause. Choose **Video off** or leave Recorder to release the camera between takes.
 
-Click **Record** and wait for the camera to open. The existing count-in, pause, resume, and stop controls also apply to the video. The camera stays active until you stop. The exported video omits the count-in and paused intervals. After **Stop**, Recorder shows export progress as it saves `Performance.mp4` beside the guitar WAVs. Use **Show take files** or **Open saved video** in the Video menu to find it.
+Click **Record** and wait for the camera to open. The existing count-in, pause, resume, and stop controls also apply to the video. The camera stays active until you stop. The exported video omits the count-in and paused intervals. After **Stop**, Recorder shows export progress as it saves `Performance.mp4` beside the guitar WAVs. Use **Files → Show take files** or **Open saved video** in the Video menu to find it.
 
 **Cancel video** stops the export and keeps the saved WAVs, `Camera Source.mkv`, and `Video Timeline.json`. Select the take in **Saved takes** and choose **Retry video export** from the Video menu. The source camera file includes everything the camera captured while it was active. Keep the source and timing files with the take to retry the export later. Camera interruptions may leave partial footage in the take folder. Recorder reports the failure and saves any complete WAVs it can finalize.
 
@@ -202,6 +220,30 @@ Click **Live** in the standalone toolbar. Select a factory preset or a saved pre
 Click an effect footswitch to toggle it. Its indicator and status show whether it is on, off, or automatically bypassed. Right-click a footswitch or press **Shift+F10** on it to learn a MIDI switch or assign expression to Cinder or Headland. **Rig bypass** sends the dry signal through the monitor. **Mute output** silences the monitor while loops, playback and recording keep running. The toolbar shows **Muted** until you reopen Live and unmute.
 
 Use **Tap tempo** to update the rig BPM. Open **Tuner** to tune from the dry input, including while the monitor is muted.
+
+### Arrange Live setlists
+
+In **Live**, choose **Manage → New setlist…** and enter a name. Open **Manage** again to add factory presets or saved `.cyfrin` files. Use **…** on a row to move or remove that entry. You can repeat a rig at different points in the set. **Manage** also lets you rename or delete a list.
+
+Use **… → Edit song and section…** to label a row, for example **Night Drive** and **Chorus**. Either field can be blank. The labels appear on the row and above the rig name when that cue is active. Editing labels keeps the current rig and your place in the setlist.
+
+Choose a setlist from the dropdown above the preset cards. Click a card to load it, or click **Next** to start at the first entry. **Previous** and **Next** stop at the ends. A missing or unreadable file leaves the current rig playing. Click another card to carry on.
+
+Cyfrin saves the list order and selected setlist across restarts. Opening a list leaves the current rig playing. Choose **MIDI presets** to return to the factory and MIDI-assigned list. MIDI Program Change still recalls its assigned rig when a setlist is open.
+
+### Step through a setlist with MIDI
+
+Right-click **Previous** or **Next** in Live, or focus the button and press **Shift+F10**. Choose **Learn MIDI switch**, then press the footswitch you want to assign. Cyfrin learns the CC or note and its MIDI channel. The learning press leaves the current rig active.
+
+The learned switches follow the same order and stop at the same ends as the on-screen buttons. They work while Live is open, and Cyfrin saves them when you quit. Use the button menu to remove an assignment or cancel learning.
+
+### Switch effect combinations with Live scenes
+
+Set the rig's effect footswitches, then click **Store A**, **Store B**, **Store C**, or **Store D**. Click a stored scene to recall its switches. Use the scene's right-click menu or **Shift+F10** to replace it with the current switches or clear it.
+
+A scene applies to the captured effects that are still installed. The rig, knob settings, and setlist cue stay in place. The active scene highlight clears if you change one of its captured switches.
+
+Use **Save rig…** or **Export preset** in Studio to keep the scene bank with the rig. To use those scenes in a setlist, add the saved rig to it.
 
 ## Tune your guitar
 
@@ -370,6 +412,22 @@ Choose **Load capture**, or double-click a row, to load the selected file into t
 Open **Calibration** beside the **Capture input** and **Capture output** trims. The panel shows the full-scale analog levels recorded in the capture’s metadata. Enter the dBu reference that corresponds to 0 dBFS for the signal feeding the capture or for the output scale you want. Enable **Calibrate input** or **Calibrate output** to apply that correction. The panel shows the correction in dB. [NAM calibration metadata](https://neural-amp-modeler.readthedocs.io/en/stable/tutorials/calibration.html)
 
 The manual input and output trims still apply. Each calibration is off by default and saves independently for both amp slots. A capture can provide one or both reference levels. A missing level leaves that side on its manual trim.
+
+## Play the Melodic Lead reference rig
+
+In **Presets → Factory**, search for **Melodic Lead** and choose the **Instrumental lead** entry. It loads Hush → Relay → Keystone → Orison 55 → Foundry 4×12 → Vector → Afterimage → Silverline.
+
+The preset starts with **Input** at −4 dB, Orison **Gain** at 52%, and **Silk** on. Afterimage uses 325 ms with 24% feedback and 18% mix. Silverline starts at 2.6 s decay, 26 ms pre-delay, and 14% mix. Every stage is editable. Use **Save rig…** to keep your adjustments.
+
+The original dry guitar phrase covers sustained notes, bends, vibrato, and both slow and fast passages. [Dry guitar WAV](../tests/fixtures/audio/reference-di.wav) · [Render and comparison commands](../TESTING.md#melodic-lead-reference-verification)
+
+The listening comparison generates level-matched WAVs for Orison Lead, Melodic Lead, and Melodic Lead with delay and plate bypassed. You can compare the factory Relay **Threshold** with −30 dB at the factory input or with 6 dB more input trim. [Listening comparison and cue times](../TESTING.md#melodic-lead-listening-comparison) · [Sustain comparison](../TESTING.md#melodic-lead-sustain-check) · [Hotter input comparison](../TESTING.md#melodic-lead-input-trim-check)
+
+### Compare live sustain
+
+Search **Melodic Lead** in **Presets → Factory** to find both rigs. **Melodic Lead** sets Relay **Threshold** to −23 dB. **Melodic Lead Sustain** sets it to −30 dB and uses the same amp, cabinet, and other settings. Play the same held note and fast phrase on each preset. Repeat with a different pickup to hear how it responds.
+
+For footswitch control, add both presets to the same Live setlist and step between them with **Previous** and **Next**. Those buttons also support MIDI Learn. [Setlist setup](#arrange-live-setlists) · [MIDI setup](#step-through-a-setlist-with-midi)
 
 ## Choose a cabinet
 

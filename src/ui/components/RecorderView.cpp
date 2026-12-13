@@ -68,12 +68,17 @@ std::optional<double> readNumber(const String& text)
     return number;
 }
 
+constexpr int trackHeaderWidth = 128;
+constexpr double initialTimelineSeconds = 6.0;
+
 Rectangle<int> waveformArea(Graphics& graphics, Rectangle<int> area, const String& caption)
 {
     graphics.setColour(recessed);
-    graphics.fillRoundedRectangle(area.toFloat(), panelRadius);
-    area.reduce(12, 5);
-    drawText(graphics, caption, area.removeFromTop(20), 13.0f, foreground, juce::Justification::centredLeft, true);
+    graphics.fillRect(area);
+    auto header = area.removeFromLeft(trackHeaderWidth);
+    graphics.setColour(raised);
+    graphics.fillRect(header);
+    drawText(graphics, caption, header.reduced(11, 0), 13.0f, foreground, juce::Justification::centredLeft, true);
     graphics.setColour(inactive);
     graphics.drawHorizontalLine(area.getCentreY(), static_cast<float>(area.getX()), static_cast<float>(area.getRight()));
     return area;
@@ -138,7 +143,7 @@ private:
         }
     }
     void paint(juce::Graphics& graphics) override { drawCamera(graphics, getLocalBounds(), displayed, mirrored, layout); }
-    void resized() override { close.setBounds(getLocalBounds().reduced(12).removeFromTop(32).removeFromRight(120)); }
+    void resized() override { close.setBounds(getLocalBounds().reduced(12).removeFromTop(desktopButtonHeight).removeFromRight(120)); }
 
     std::shared_ptr<CameraPreview> camera;
     const bool mirrored;
@@ -294,10 +299,14 @@ RecorderView::RecorderView(Processor& owner, const juce::Value& colour)
         updateAuditionSource();
     };
     play.setTitle("Play recorded take");
-    for (auto* component : std::array<juce::Component*, 23> { &record, &pause, &stop, &play, &folder, &reveal,
-        &playbackSource, &status, &elapsed, &path, &backing, &linkBacking, &colourLabel, &colourChoice, &countInLabel,
-        &countIn, &takeLabel, &takeChoice, &refresh, &exportButton, &reampButton, &savePracticeMix, &saveBackingTrack })
+    play.setTooltip("Play the selected track from this take");
+    pause.setTitle("Pause recording");
+    for (auto* component : std::array<juce::Component*, 16> { &record, &pause, &stop, &play, &takeActions,
+        &playbackSource, &status, &elapsed, &takeLabel, &takeChoice, &exportButton, &reampButton,
+        &addBacking, &backingName, &backingControls, &playBackingWithRecord })
         addAndMakeVisible(*component);
+    addChildComponent(backing);
+    backing.setDetailsVisible(false);
     const auto depth = preferences.getIntValue("bits", 24);
     if (depth == 16 || depth == 24 || depth == 32)
         captureBits = depth;
@@ -306,16 +315,15 @@ RecorderView::RecorderView(Processor& owner, const juce::Value& colour)
     if (!saveDry && !saveProcessed)
         saveDry = saveProcessed = true;
     saveInputGainDI = preferences.getBoolValue("inputGainDI", false);
-    linkBacking.setToggleState(preferences.getBoolValue("linkBacking", true), juce::dontSendNotification);
-    savePracticeMix.setToggleState(preferences.getBoolValue("practiceMix", false), juce::dontSendNotification);
-    saveBackingTrack.setToggleState(preferences.getBoolValue("backingStem", false), juce::dontSendNotification);
-    for (auto* option : { &linkBacking, &savePracticeMix, &saveBackingTrack })
-        option->onClick = [this] { saveCapturePreferences(); };
-    linkBacking.setTooltip("Start the backing track from its playhead and follow the recording transport");
-    savePracticeMix.setTooltip("Save a stereo WAV with the processed guitar and backing at the Practice monitor levels");
-    saveBackingTrack.setTooltip("Save the backing playback as a separate stereo WAV before its monitor volume");
+    playBackingWithRecord.setToggleState(preferences.getBoolValue("linkBacking", true), juce::dontSendNotification);
+    playBackingWithRecord.setTooltip("Start the backing track at its playhead when recording begins");
+    playBackingWithRecord.onClick = [this] { saveCapturePreferences(); };
+    savePracticeMix = preferences.getBoolValue("practiceMix", false);
+    saveBackingTrack = preferences.getBoolValue("backingStem", false);
+    countIn = std::clamp(preferences.getIntValue("countIn", 1), 1, 3);
+    colourSelection.referTo(colour);
     addAndMakeVisible(captureSettings);
-    captureSettings.setTooltip("Choose the WAV bit depth and check available recording space");
+    captureSettings.setTooltip("Recording format, count-in, stems, and destination");
     captureSettings.onClick = [this] { showCaptureSettings(); };
     addAndMakeVisible(timelineButton);
     timelineButton.setTooltip("Zoom, trim, and fade the saved take");
@@ -325,9 +333,19 @@ RecorderView::RecorderView(Processor& owner, const juce::Value& colour)
     mixerButton.onClick = [this] { showMixer(); };
 #if JUCE_LINUX || JUCE_MAC || JUCE_WINDOWS
     addAndMakeVisible(videoButton);
-    videoButton.setTitle("Performance video options");
+    videoButton.setTitle("Video off. Performance video options");
     videoButton.setTooltip("Choose a webcam and the audio to include in the performance video");
     videoButton.onClick = [this] { showVideoMenu(); };
+    addChildComponent(previewToggle);
+    previewToggle.setTooltip("Show or hide the picture while keeping the camera selection");
+    previewToggle.onClick = [this]
+    {
+        previewExpanded = !previewExpanded;
+        refreshCameraPreview();
+        refreshVideoReview();
+        resized();
+        repaint();
+    };
     addChildComponent(cameraFullscreen);
     cameraFullscreen.setTitle("Show camera preview fullscreen");
     cameraFullscreen.onClick = [this]
@@ -338,24 +356,7 @@ RecorderView::RecorderView(Processor& owner, const juce::Value& colour)
             openCameraFullscreen();
     };
 #endif
-    colourLabel.setText("Waveform color", juce::dontSendNotification);
-    colourLabel.setFont(font(12.0f));
-    colourLabel.setColour(juce::Label::textColourId, secondary);
-    colourChoice.setTitle("Waveform color");
-    for (std::size_t i = 0; i < waveformColours.size(); ++i)
-        colourChoice.addItem(waveformColours[i].name, static_cast<int>(i + 1));
-    colourChoice.getSelectedIdAsValue().referTo(colour);
-    countInLabel.setText("Count-in", juce::dontSendNotification);
-    countInLabel.setFont(font(12.0f));
-    countInLabel.setColour(juce::Label::textColourId, secondary);
-    countIn.setTitle("Recording count-in");
-    countIn.setTooltip("Count in using the tempo and click level from Practice");
-    countIn.addItem("Off", 1);
-    countIn.addItem("1 bar", 2);
-    countIn.addItem("2 bars", 3);
-    countIn.setSelectedId(std::clamp(preferences.getIntValue("countIn", 1), 1, 3), juce::dontSendNotification);
-    countIn.onChange = [this] { saveCapturePreferences(); };
-    takeLabel.setText("Saved takes", juce::dontSendNotification);
+    takeLabel.setText("Saved take", juce::dontSendNotification);
     takeLabel.setFont(font(12.0f));
     takeLabel.setColour(juce::Label::textColourId, secondary);
     takeChoice.setTitle("Saved takes");
@@ -365,8 +366,19 @@ RecorderView::RecorderView(Processor& owner, const juce::Value& colour)
         if (index >= 0 && static_cast<std::size_t>(index) < savedTakes.size())
             setTake(savedTakes[static_cast<std::size_t>(index)]);
     };
-    refresh.setTooltip("Rescan the recording folder for saved takes");
-    refresh.onClick = [this] { requestTakeScan(); };
+    takeActions.setTooltip("Refresh saved takes or open the selected take's folder");
+    takeActions.onClick = [this] { showTakeActions(); };
+    addBacking.setTooltip("Open an audio file to play along with your guitar");
+    addBacking.onClick = [this] { backing.chooseTrack(); };
+    backingControls.setTooltip("Show or hide backing playback, looping, speed, and volume");
+    backingControls.onClick = [this]
+    {
+        backingExpanded = !backingExpanded;
+        resized();
+        repaint();
+    };
+    backingName.setFont(font(13.0f));
+    backingName.setColour(juce::Label::textColourId, secondary);
     exportButton.setTitle("Export saved take");
     exportButton.setTooltip("Export audio stems or deliver a saved performance video");
     exportButton.onClick = [this]
@@ -389,10 +401,6 @@ RecorderView::RecorderView(Processor& owner, const juce::Value& colour)
     elapsed.setColour(juce::Label::textColourId, accent);
     elapsed.setFont(font(18.0f, true));
     elapsed.setJustificationType(juce::Justification::centredRight);
-    path.setColour(juce::Label::textColourId, secondary);
-    path.setFont(font(12.0f));
-    path.setText(destination.getFullPathName(), juce::dontSendNotification);
-    path.setTooltip(destination.getFullPathName());
 
     record.onClick = [this] { startTake(); };
     pause.onClick = [this] { recorder.togglePause(); };
@@ -427,12 +435,13 @@ RecorderView::RecorderView(Processor& owner, const juce::Value& colour)
         if (player.load(std::move(reader), initial).failed() || !player.play())
             showMessage("Could not open this recording for playback.");
     };
-    folder.onClick = [this] { selectFolder(); };
-    reveal.onClick = [this]
+    const auto savedBacking = preferences.getValue("backingFile");
+    if (juce::File::isAbsolutePath(savedBacking))
     {
-        if (take)
-            take->folder.startAsProcess();
-    };
+        rememberedBacking = juce::File(savedBacking);
+        if (practice.importStatus().file == juce::File {})
+            practice.importBackingTrack(rememberedBacking);
+    }
     timerCallback();
     if (!scanning)
         requestTakeScan();
@@ -452,40 +461,60 @@ void RecorderView::visibilityChanged()
 
 void RecorderView::mouseDown(const juce::MouseEvent& event)
 {
-    if (!take || readingEdit || writingEdit || Recorder::busy(recorder.state()))
-        return;
-    auto lane = thumbnailLane;
-    const auto inVideoStrip = thumbnailLane.contains(event.getPosition());
-    if (!lane.contains(event.getPosition()))
+    if (cameraDivider.contains(event.getPosition()))
     {
-        if (dryLane.contains(event.getPosition()))
-            lane = dryLane;
-        else if (backingLane.contains(event.getPosition()))
-            lane = backingLane;
-        else if (microphoneLane.contains(event.getPosition()))
-            lane = microphoneLane;
-        else
-            lane = wetLane;
-        lane.reduce(12, 5);
-        lane.removeFromTop(20);
-    }
-    if (!lane.contains(event.getPosition()))
+        resizingCamera = true;
+        cameraDragStart = cameraArea.getWidth();
         return;
-    const auto zoom = zoomToEdit && !inVideoStrip;
-    const auto begin = zoom ? static_cast<double>(takeEdit.start) / take->sampleRate : 0.0;
-    const auto end = zoom ? static_cast<double>(takeEdit.endFrame(take->frames)) / take->sampleRate
-                         : take->seconds() + (!inVideoStrip && auditionItem >= firstReampItem ? reampTailSeconds : 0.0);
-    auditionPosition = begin + (end - begin) * static_cast<double>(event.x - lane.getX()) / lane.getWidth();
+    }
+    const auto canvas = timelineArea.withTrimmedLeft(trackHeaderWidth);
+    if (!take || readingEdit || writingEdit || Recorder::busy(recorder.state()) || !canvas.contains(event.getPosition()))
+        return;
+    const auto range = timelineRange(false);
+    auditionPosition = range.start + (range.end - range.start) * static_cast<double>(event.x - canvas.getX()) / canvas.getWidth();
     if (player.isPlaying())
         player.seek(auditionPosition - static_cast<double>(takeEdit.start) / take->sampleRate);
-    repaint();
+    repaint(timelineArea);
+}
+
+void RecorderView::mouseDrag(const juce::MouseEvent& event)
+{
+    if (resizingCamera)
+    {
+        cameraWidth = std::max(1, cameraDragStart - event.getDistanceFromDragStartX());
+        resized();
+        repaint();
+    }
+}
+
+void RecorderView::mouseMove(const juce::MouseEvent& event)
+{
+    setMouseCursor(cameraDivider.contains(event.getPosition()) ? juce::MouseCursor::LeftRightResizeCursor
+                                                               : juce::MouseCursor::NormalCursor);
+}
+
+void RecorderView::mouseUp(const juce::MouseEvent& event)
+{
+    resizingCamera = false;
+    mouseMove(event);
+}
+
+bool RecorderView::isInterestedInFileDrag(const juce::StringArray& files)
+{
+    return !Recorder::busy(recorder.state()) && backing.isInterestedInFileDrag(files);
+}
+
+void RecorderView::filesDropped(const juce::StringArray& files, int x, int y)
+{
+    if (isInterestedInFileDrag(files))
+        backing.filesDropped(files, x, y);
 }
 
 void RecorderView::refreshCameraPreview()
 {
     if (!cameraPreview)
         return;
-    if (videoOptions && isShowing() && !readingCameraModes && !reviewingVideo)
+    if (videoOptions && isShowing() && previewExpanded && !readingCameraModes && !reviewingVideo)
         cameraPreview->show(videoOptions->camera, videoOptions->mode);
     else
         cameraPreview->show({});
@@ -515,11 +544,12 @@ void RecorderView::startTake()
 {
     if (Recorder::busy(recorder.state()) || readingCameraModes)
         return;
-    if (linkBacking.getToggleState() && practice.isChangingTrack())
+    const auto linkBacking = playBackingWithRecord.getToggleState();
+    if (linkBacking && practice.isChangingTrack())
         return;
     if (!saveProcessed && videoOptions && videoOptions->audio == VideoAudio::processed)
     {
-        showMessage("Enable Processed in Capture settings or choose Practice mix in the Video menu.");
+        showMessage("Enable Processed in Settings or choose Practice mix in the Video menu.");
         return;
     }
     closeVideoReview();
@@ -531,10 +561,10 @@ void RecorderView::startTake()
     player.stop();
     auto& track = practice.backingTrack();
     Recorder::StartOptions options;
-    options.countInBeats = countIn.getSelectedItemIndex() * Metronome::beatsPerBar;
+    options.countInBeats = (countIn - 1) * Metronome::beatsPerBar;
     options.tempo = processor.displayTempo();
-    options.savePracticeMix = savePracticeMix.getToggleState();
-    options.saveBackingTrack = saveBackingTrack.getToggleState() && track.duration() > 0.0;
+    options.savePracticeMix = savePracticeMix;
+    options.saveBackingTrack = saveBackingTrack && track.duration() > 0.0;
     options.bitsPerSample = captureBits;
     options.mixerState = practice.snapshotMixer();
     options.saveMicrophone = recorder.isMicrophoneInputEnabled();
@@ -548,7 +578,7 @@ void RecorderView::startTake()
         options.video->preview = cameraPreview;
         options.video->processedLatencySamples = processor.getLatencySamples();
     }
-    if (linkBacking.getToggleState() && track.duration() > 0.0)
+    if (linkBacking && track.duration() > 0.0)
     {
         track.pause();
         options.cueBacking = [&track] { return track.cueForRecording(); };
@@ -589,15 +619,30 @@ void RecorderView::showCaptureSettings()
             menu.addItem(16, "16-bit WAV", true, self->captureBits == 16);
             menu.addItem(24, "24-bit WAV", true, self->captureBits == 24);
             menu.addItem(32, "32-bit float WAV", true, self->captureBits == 32);
+            juce::PopupMenu count;
+            count.addItem(41, "Off", true, self->countIn == 1);
+            count.addItem(42, "1 bar", true, self->countIn == 2);
+            count.addItem(43, "2 bars", true, self->countIn == 3);
+            menu.addSubMenu("Count-in", count);
+            juce::PopupMenu colours;
+            for (std::size_t i = 0; i < waveformColours.size(); ++i)
+                colours.addItem(51 + static_cast<int>(i), waveformColours[i].name, true,
+                                static_cast<int>(self->colourSelection.getValue()) == static_cast<int>(i + 1));
+            menu.addSubMenu("Waveform color", colours);
             menu.addSeparator();
             menu.addItem(3, "Save Dry DI", self->saveProcessed || !self->saveDry, self->saveDry);
             menu.addItem(4, "Save Processed", self->saveDry || !self->saveProcessed, self->saveProcessed);
             menu.addItem(6, "Save Input Gain DI", true, self->saveInputGainDI);
+            const auto hasTrack = self->practice.backingTrack().duration() > 0.0;
+            menu.addItem(7, "Save backing stem", hasTrack, self->saveBackingTrack);
+            menu.addItem(8, "Save practice mix", true, self->savePracticeMix);
             menu.addItem(1, "Use second input for microphone", self->recorder.canUseMicrophone(),
                          self->recorder.isMicrophoneInputEnabled());
             if (!self->recorder.canUseMicrophone())
                 menu.addItem(2, "Enable two audio inputs in Audio/MIDI Settings", false);
             menu.addSeparator();
+            menu.addSectionHeader(self->destination.getFullPathName());
+            menu.addItem(10, String::fromUTF8("Choose recording folder…"));
             menu.addItem(5, String::fromUTF8("Recover interrupted take…"), !self->writingOutput);
             menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(self->captureSettings).withDeletionCheck(*self),
                 [safe](int choice)
@@ -623,9 +668,19 @@ void RecorderView::showCaptureSettings()
                         safe->chooseRecoveryFolder();
                     else if (choice == 6)
                         safe->saveInputGainDI = !safe->saveInputGainDI;
+                    else if (choice == 7)
+                        safe->saveBackingTrack = !safe->saveBackingTrack;
+                    else if (choice == 8)
+                        safe->savePracticeMix = !safe->savePracticeMix;
+                    else if (choice == 10)
+                        safe->selectFolder();
                     else if (choice == 16 || choice == 24 || choice == 32)
                         safe->captureBits = choice;
-                    if (choice == 3 || choice == 4 || choice == 6 || choice == 16 || choice == 24 || choice == 32)
+                    else if (choice >= 41 && choice <= 43)
+                        safe->countIn = choice - 40;
+                    else if (choice >= 51 && choice < 51 + static_cast<int>(waveformColours.size()))
+                        safe->colourSelection.setValue(choice - 50);
+                    if (choice != 0)
                         safe->saveCapturePreferences();
                 });
         });
@@ -638,10 +693,10 @@ void RecorderView::saveCapturePreferences()
     preferences.setValue("dry", saveDry);
     preferences.setValue("processed", saveProcessed);
     preferences.setValue("inputGainDI", saveInputGainDI);
-    preferences.setValue("linkBacking", linkBacking.getToggleState());
-    preferences.setValue("practiceMix", savePracticeMix.getToggleState());
-    preferences.setValue("backingStem", saveBackingTrack.getToggleState());
-    preferences.setValue("countIn", countIn.getSelectedId());
+    preferences.setValue("linkBacking", playBackingWithRecord.getToggleState());
+    preferences.setValue("practiceMix", savePracticeMix);
+    preferences.setValue("backingStem", saveBackingTrack);
+    preferences.setValue("countIn", countIn);
 }
 
 void RecorderView::chooseRecoveryFolder()
@@ -970,6 +1025,7 @@ void RecorderView::startVideoReview()
         ? practiceMixItem : processedItem;
     playbackSource.setSelectedId(soundtrack, juce::sendNotificationSync);
     reviewingVideo = true;
+    previewExpanded = true;
     cameraFullscreen.setButtonText("Close preview");
     cameraFullscreen.setTitle("Close saved video preview");
     refreshCameraPreview();
@@ -999,7 +1055,7 @@ void RecorderView::closeVideoReview()
 
 void RecorderView::refreshVideoReview()
 {
-    if (!reviewingVideo || !take || !isShowing())
+    if (!reviewingVideo || !take || !previewExpanded || !isShowing())
         return;
     if (player.isPlaying())
         auditionPosition = player.position() + static_cast<double>(takeEdit.start) / take->sampleRate;
@@ -1069,7 +1125,10 @@ void RecorderView::selectVideoCamera(const VideoCamera& camera, VideoAudio audio
 {
     const auto updateLabel = [camera, audio](RecorderView& view)
     {
+        view.previewExpanded = true;
         view.videoButton.setButtonText("Video on");
+        view.videoButton.setTitle("Video on. Performance video options");
+        view.videoButton.setIcon(IconButton::Icon::video);
         view.videoButton.setTooltip(camera.name + (audio == VideoAudio::practiceMix ? " with practice mix" : " with processed guitar"));
         view.refreshCameraPreview();
         view.resized();
@@ -1085,6 +1144,8 @@ void RecorderView::selectVideoCamera(const VideoCamera& camera, VideoAudio audio
         cameraPreview = std::make_shared<CameraPreview>();
     readingCameraModes = true;
     videoButton.setButtonText(String::fromUTF8("Checking…"));
+    videoButton.setTitle("Checking the selected camera");
+    videoButton.setIcon(IconButton::Icon::video);
     timerCallback();
     fileJobs.addJob([safe = juce::Component::SafePointer<RecorderView>(this), preview = cameraPreview,
                      device = camera.device, audio, updateLabel]
@@ -1294,6 +1355,8 @@ void RecorderView::showVideoMenu(const std::vector<VideoCamera>& cameras, const 
                 safe->videoOptions.reset();
                 safe->cameraModes.clear();
                 safe->videoButton.setButtonText("Video off");
+                safe->videoButton.setTitle("Video off. Performance video options");
+                safe->videoButton.setIcon(IconButton::Icon::videoOff);
                 safe->videoButton.setTooltip("Choose a webcam and the audio to include in the performance video");
                 safe->refreshCameraPreview();
                 safe->resized();
@@ -1330,12 +1393,20 @@ void RecorderView::selectFolder()
                     }
                     self->destination = chosen;
                     self->preferences.setValue("destination", chosen.getFullPathName());
-                    self->path.setText(chosen.getFullPathName(), juce::dontSendNotification);
-                    self->path.setTooltip(chosen.getFullPathName());
                     self->requestTakeScan();
                 }
             }
         });
+}
+
+void RecorderView::showTakeActions()
+{
+    const juce::Component::SafePointer<RecorderView> safe(this);
+    juce::PopupMenu menu;
+    menu.addItem("Refresh saved takes", !scanning, false, [safe] { if (safe != nullptr) safe->requestTakeScan(); });
+    if (take)
+        menu.addItem("Show take files", [file = take->folder] { file.startAsProcess(); });
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&takeActions).withDeletionCheck(*this));
 }
 
 void RecorderView::showExportMenu()
@@ -1675,7 +1746,6 @@ void RecorderView::finishOutput(OutputAction action, const juce::File& takeFolde
 void RecorderView::requestTakeScan()
 {
     takeChoice.setTextWhenNothingSelected(String::fromUTF8("Reading saved takes…"));
-    refresh.setEnabled(false);
     if (scanning)
     {
         scanRequested = true;
@@ -1751,6 +1821,7 @@ void RecorderView::setTake(std::optional<Recorder::Take> selected)
         pendingReampSelection = juce::File {};
     }
     take = std::move(selected);
+    takeChoice.setTooltip(take ? take->folder.getFileName() : "Choose a saved take");
     if (take)
     {
         dryWave.setSource(new juce::FileInputSource(take->dryFile(), true));
@@ -1771,6 +1842,7 @@ void RecorderView::setTake(std::optional<Recorder::Take> selected)
             backingWave.setSource(new juce::FileInputSource(take->backingFile(), true));
         if (take && take->hasMicrophone)
             microphoneWave.setSource(new juce::FileInputSource(take->microphoneFile(), true));
+        resized();
     }
     requestTimelineThumbnails();
     requestReampScan();
@@ -2007,7 +2079,7 @@ void RecorderView::timerCallback()
                 else if (videoOptions)
                     showMessage("Camera unavailable. Recording audio only.");
                 else
-                    showMessage(savePracticeMix.getToggleState() ? "Recording guitar and practice mix" : "Recording guitar");
+                    showMessage(savePracticeMix ? "Recording guitar and practice mix" : "Recording guitar");
                 break;
             case Recorder::State::paused: showMessage("Recording paused"); break;
             case Recorder::State::saved:
@@ -2067,26 +2139,53 @@ void RecorderView::timerCallback()
     }
 
     const auto updatingBacking = practice.isChangingTrack();
-    record.setEnabled(!active && ready && !readingCameraModes && !(linkBacking.getToggleState() && updatingBacking));
-    linkBacking.setEnabled(!active && practice.backingTrack().duration() > 0.0);
-    savePracticeMix.setEnabled(!active);
-    saveBackingTrack.setEnabled(!active && practice.backingTrack().duration() > 0.0);
+    record.setEnabled(!active && ready && !readingCameraModes && !(playBackingWithRecord.getToggleState() && updatingBacking));
+    const auto imported = practice.importStatus();
+    const auto hasBacking = imported.file != juce::File {};
+    if (hasBacking && imported.file != rememberedBacking)
+    {
+        rememberedBacking = imported.file;
+        preferences.setValue("backingFile", rememberedBacking.getFullPathName());
+    }
+    const auto live = showsLiveTimeline();
+    if (backingLoaded != hasBacking || displayedLiveTimeline != live)
+    {
+        backingLoaded = hasBacking;
+        displayedLiveTimeline = live;
+        resized();
+        repaint();
+    }
+    const auto backingText = updatingBacking ? String::fromUTF8("Opening backing track…")
+        : imported.error.isNotEmpty() ? imported.error : imported.file.getFileName();
+    backingName.setText(backingText, juce::dontSendNotification);
+    backingName.setTooltip(backingText);
+    addBacking.setEnabled(!active && !updatingBacking);
+    playBackingWithRecord.setEnabled(!active && !updatingBacking);
     videoButton.setEnabled(!active && !readingCameras && !readingCameraModes);
-    pause.setEnabled(state == Recorder::State::recording || state == Recorder::State::paused);
-    pause.setButtonText(state == Recorder::State::paused ? "Resume" : "Pause");
-    stop.setEnabled(exportingVideo ? !cancelingVideo : playing || countingIn || state == Recorder::State::opening
-                    || state == Recorder::State::recording || state == Recorder::State::paused);
-    stop.setButtonText(exportingVideo ? "Cancel video" : "Stop");
-    stop.setTooltip(exportingVideo ? "Cancel the export and keep the captured footage" : "Stop the take or cancel the count-in");
-    countIn.setEnabled(!active);
+    const auto recording = state == Recorder::State::recording;
+    const auto paused = state == Recorder::State::paused;
+    record.setIconColour(recording ? juce::Colour(0xffef7167) : juce::Colours::transparentBlack);
+    pause.setEnabled(recording || paused);
+    pause.setButtonText(paused ? "Resume" : "Pause");
+    pause.setTitle(paused ? "Resume recording" : "Pause recording");
+    pause.setTooltip(paused ? "Resume recording" : "Pause recording");
+    pause.setIcon(paused ? IconButton::Icon::play : IconButton::Icon::pause);
+    stop.setEnabled(exportingVideo ? !cancelingVideo : playing || countingIn || state == Recorder::State::opening || recording || paused);
+    const auto stopLabel = exportingVideo ? "Cancel video" : "Stop";
+    if (stop.getButtonText() != stopLabel)
+    {
+        stop.setButtonText(stopLabel);
+        resized();
+    }
+    stop.setTitle(exportingVideo ? "Cancel video export" : "Stop recording or playback");
+    stop.setTooltip(exportingVideo ? "Cancel the export and keep the captured footage" : "Stop the take, playback, or count-in");
+    stop.setIcon(exportingVideo ? IconButton::Icon::none : IconButton::Icon::stop);
     captureSettings.setEnabled(!active && !readingCaptureSettings);
-    folder.setEnabled(!active);
-    refresh.setEnabled(!active && !scanning);
+    takeActions.setEnabled(!active);
     takeChoice.setEnabled(!active && !writingEdit && !writingOutput && !savedTakes.empty());
     playbackSource.setEnabled(take.has_value() && !active && !playing);
     play.setEnabled(take.has_value() && !active && !playing && !readingEdit && !writingEdit && player.isPrepared());
     timelineButton.setEnabled(take.has_value() && !active && !readingEdit && !writingEdit && !writingOutput);
-    reveal.setEnabled(take.has_value() && !active);
     if (!active && pendingOutputNotice.isNotEmpty())
         showMessage(std::exchange(pendingOutputNotice, {}));
     const auto cancelingAudioExport = audioExport && audioExport->cancelRequested.load(std::memory_order_relaxed);
@@ -2111,62 +2210,72 @@ void RecorderView::timerCallback()
         seconds += reampTailSeconds;
     elapsed.setText(transportTime(seconds), juce::dontSendNotification);
     if (isShowing())
+        repaint(timelineArea);
+}
+
+bool RecorderView::showsLiveTimeline() const
+{
+    const auto loadingPreviewTake = previewTake != juce::File {} && (pendingSelection == previewTake
+        || (take && take->folder == previewTake && auditionItem <= processedItem
+            && (!dryWave.isFullyLoaded() || !wetWave.isFullyLoaded())));
+    return (Recorder::busy(recorder.state()) && !exportingSavedVideo) || loadingPreviewTake;
+}
+
+RecorderView::TimelineRange RecorderView::timelineRange(bool live) const
+{
+    if (live)
     {
-        repaint(dryLane);
-        repaint(wetLane);
-        repaint(backingLane);
-        repaint(microphoneLane);
+        const auto recorded = liveWaveform.rate > 0 ? static_cast<double>(liveWaveform.frames) / liveWaveform.rate : 0.0;
+        return { 0.0, std::max(initialTimelineSeconds, recorded) };
     }
+    if (!take)
+        return { 0.0, initialTimelineSeconds };
+    if (zoomToEdit)
+        return { static_cast<double>(takeEdit.start) / take->sampleRate,
+                 static_cast<double>(takeEdit.endFrame(take->frames)) / take->sampleRate };
+    return { 0.0, take->seconds() + (auditionItem >= firstReampItem ? reampTailSeconds : 0.0) };
 }
 
 void RecorderView::drawWaveform(Graphics& graphics, Rectangle<int> area, const String& caption,
-                                juce::AudioThumbnail& thumbnail, double seconds, bool dry, bool showPlayhead)
+                                juce::AudioThumbnail& thumbnail, TimelineRange range, bool dry)
 {
     area = waveformArea(graphics, area, caption);
+    if (area.isEmpty() || thumbnail.getTotalLength() <= 0.0 || range.end <= range.start)
+        return;
 
-    if (seconds <= 0.0 || area.isEmpty() || thumbnail.getTotalLength() <= 0.0)
-        return;
-    const auto colour = waveformColour(colourChoice.getSelectedId());
-    const auto rate = take ? take->sampleRate : 1;
-    const auto editStart = static_cast<double>(takeEdit.start) / rate;
-    const auto editEnd = take ? static_cast<double>(takeEdit.endFrame(take->frames)) / rate : seconds;
-    const auto start = zoomToEdit ? editStart : 0.0;
-    const auto end = zoomToEdit ? editEnd : seconds;
-    if (end <= start)
-        return;
+    const auto colour = waveformColour(static_cast<int>(colourSelection.getValue()));
     graphics.setColour(dry ? colour.interpolatedWith(secondary, 0.4f) : colour);
-    const auto trackEnd = std::min(end, thumbnail.getTotalLength());
-    if (trackEnd > start)
+    const auto trackEnd = std::min(range.end, thumbnail.getTotalLength());
+    if (trackEnd > range.start)
     {
-        const auto width = juce::roundToInt(area.getWidth() * (trackEnd - start) / (end - start));
-        thumbnail.drawChannels(graphics, area.withWidth(width), start, trackEnd, 1.0f);
+        const auto width = juce::roundToInt(area.getWidth() * (trackEnd - range.start) / (range.end - range.start));
+        thumbnail.drawChannels(graphics, area.reduced(0, 3).withWidth(width), range.start, trackEnd, 1.0f);
     }
-    const auto xAt = [&](double time) { return area.getX() + juce::roundToInt(area.getWidth() * std::clamp((time - start) / (end - start), 0.0, 1.0)); };
-    if ((takeEdit.start != 0 || takeEdit.end != 0) && !zoomToEdit)
+    if (take && (takeEdit.start != 0 || takeEdit.end != 0) && !zoomToEdit)
     {
+        const auto xAt = [&](std::int64_t frame)
+        {
+            const auto seconds = static_cast<double>(frame) / take->sampleRate;
+            return area.getX() + juce::roundToInt(area.getWidth() * std::clamp((seconds - range.start) / (range.end - range.start), 0.0, 1.0));
+        };
         graphics.setColour(recessed.withAlpha(0.68f));
-        graphics.fillRect(area.withWidth(xAt(editStart) - area.getX()));
-        graphics.fillRect(area.withLeft(xAt(editEnd)));
+        graphics.fillRect(area.withWidth(xAt(takeEdit.start) - area.getX()));
+        graphics.fillRect(area.withLeft(xAt(takeEdit.endFrame(take->frames))));
     }
-    const auto x = xAt(showPlayhead ? player.position() + editStart : auditionPosition);
-    graphics.setColour(foreground.withAlpha(showPlayhead ? 1.0f : 0.45f));
-    graphics.drawVerticalLine(std::min(x, area.getRight() - 1), static_cast<float>(area.getY()), static_cast<float>(area.getBottom()));
 }
 
-void RecorderView::drawLiveWaveform(Graphics& graphics, Rectangle<int> area, bool dry)
+void RecorderView::drawLiveWaveform(Graphics& graphics, Rectangle<int> area, TimelineRange range, bool dry)
 {
-    area = waveformArea(graphics, area, dry ? "Dry DI" : "Processed");
+    area = waveformArea(graphics, area, dry ? "Dry DI" : "Processed").reduced(0, 3);
     if (area.isEmpty() || liveWaveform.bins.empty())
         return;
 
-    constexpr int initialSeconds = 6;
-    const auto totalFrames = std::max<std::int64_t>(initialSeconds * liveWaveform.rate, liveWaveform.frames);
-    const auto framesPerPixel = static_cast<double>(totalFrames) / area.getWidth();
+    const auto framesPerPixel = range.end * liveWaveform.rate / area.getWidth();
     const auto binsPerPixel = framesPerPixel / liveWaveform.framesPerBin;
     const auto span = std::min(area.getWidth(), static_cast<int>(std::ceil(static_cast<double>(liveWaveform.frames) / framesPerPixel)));
     const auto middle = static_cast<float>(area.getCentreY());
     const auto scale = 0.5f * static_cast<float>(area.getHeight() - 2);
-    const auto colour = waveformColour(colourChoice.getSelectedId());
+    const auto colour = waveformColour(static_cast<int>(colourSelection.getValue()));
     graphics.setColour(dry ? colour.interpolatedWith(secondary, 0.4f) : colour);
     for (int x = 0; x < span; ++x)
     {
@@ -2180,156 +2289,213 @@ void RecorderView::drawLiveWaveform(Graphics& graphics, Rectangle<int> area, boo
         if (bottom > top)
             graphics.drawVerticalLine(area.getX() + x, top, bottom);
     }
-    const auto playhead = std::min(area.getRight() - 1, area.getX() + span);
-    graphics.setColour(colour.withAlpha(0.7f));
-    graphics.drawVerticalLine(playhead, static_cast<float>(area.getY()), static_cast<float>(area.getBottom()));
 }
 
 void RecorderView::paint(Graphics& graphics)
 {
     graphics.fillAll(background);
     drawPanel(graphics, panel);
-    drawText(graphics, "Recorder", heading, 22.0f, foreground, juce::Justification::centredLeft, true);
+    drawText(graphics, "Recorder", heading, 21.0f, foreground, juce::Justification::centredLeft, true);
     if (!cameraArea.isEmpty())
     {
         drawPanel(graphics, cameraArea);
-        auto picture = cameraArea.reduced(10);
-        drawText(graphics, reviewingVideo ? "Saved video" : "Camera preview", picture.removeFromTop(21),
+        auto picture = cameraArea.reduced(9);
+        drawText(graphics, reviewingVideo ? "Saved video" : "Camera preview", picture.removeFromTop(25),
                  13.0f, foreground, juce::Justification::centredLeft, true);
         if (reviewingVideo)
             drawCamera(graphics, picture, { reviewFrame, "Loading saved video preview" }, false, VideoLayout::original);
         else
             drawCamera(graphics, picture, displayedPreview, mirrorCamera, videoOptions ? videoOptions->framing : VideoLayout::original);
+        graphics.setColour(resizingCamera ? accent : copperEdge);
+        graphics.drawVerticalLine(cameraDivider.getCentreX(), static_cast<float>(cameraDivider.getCentreY() - 18),
+                                  static_cast<float>(cameraDivider.getCentreY() + 18));
     }
-    const auto active = Recorder::busy(recorder.state());
-    const auto loadingPreviewTake = previewTake != juce::File {} && (pendingSelection == previewTake
-        || (take && take->folder == previewTake && auditionItem <= processedItem
-            && (!dryWave.isFullyLoaded() || !wetWave.isFullyLoaded())));
-    if ((active && !exportingSavedVideo) || loadingPreviewTake)
+
+    const auto live = showsLiveTimeline();
+    const auto range = timelineRange(live);
+    if (live)
     {
-        drawLiveWaveform(graphics, dryLane, true);
-        drawLiveWaveform(graphics, wetLane, false);
-        return;
+        drawLiveWaveform(graphics, dryLane, range, true);
+        drawLiveWaveform(graphics, wetLane, range, false);
     }
-    const auto showTake = take.has_value();
-    const auto reamped = auditionItem >= firstReampItem;
-    const auto alternate = reamped || auditionItem == practiceMixItem || auditionItem == backingItem
-        || auditionItem == microphoneItem || auditionItem == cameraMicItem || auditionItem == inputGainItem;
-    const auto seconds = showTake ? take->seconds() + (reamped ? reampTailSeconds : 0) : 0.0;
-    const auto playing = player.isPlaying();
-    drawWaveform(graphics, dryLane, take && !take->hasDry ? "Dry DI not recorded" : "Dry DI",
-                 dryWave, seconds, true, playing && auditionItem == dryItem);
-    drawWaveform(graphics, wetLane, alternate ? playbackSource.getText()
-                 : take && !take->hasProcessed ? "Processed guitar not recorded" : "Processed",
-                 alternate ? alternateWave : wetWave, seconds, false, playing && auditionItem != dryItem);
-    if (!backingLane.isEmpty())
-        drawWaveform(graphics, backingLane, "Backing track", backingWave, seconds, false, playing && auditionItem == backingItem);
-    if (!microphoneLane.isEmpty())
-        drawWaveform(graphics, microphoneLane, "Microphone", microphoneWave, seconds, false, playing && auditionItem == microphoneItem);
-    if (!thumbnailLane.isEmpty() && take)
+    else
+    {
+        const auto alternate = auditionItem >= firstReampItem || auditionItem == practiceMixItem || auditionItem == backingItem
+            || auditionItem == microphoneItem || auditionItem == cameraMicItem || auditionItem == inputGainItem;
+        drawWaveform(graphics, dryLane, take && !take->hasDry ? "Dry DI unavailable" : "Dry DI", dryWave, range, true);
+        drawWaveform(graphics, wetLane, alternate ? playbackSource.getText()
+                     : take && !take->hasProcessed ? "Processed unavailable" : "Processed",
+                     alternate ? alternateWave : wetWave, range, false);
+        if (!backingLane.isEmpty())
+            drawWaveform(graphics, backingLane, "Backing track", backingWave, range, false);
+        if (!microphoneLane.isEmpty())
+            drawWaveform(graphics, microphoneLane, "Microphone", microphoneWave, range, false);
+    }
+
+    if (timelineRuler.isEmpty() || range.end <= range.start)
+        return;
+    const auto xAt = [&](double time)
+    {
+        return timelineRuler.getX() + juce::roundToInt(timelineRuler.getWidth() * (time - range.start) / (range.end - range.start));
+    };
+    if (!live && !thumbnailLane.isEmpty() && take)
     {
         auto images = thumbnailLane;
-        auto ruler = images.removeFromBottom(15);
-        auto time = 0;
+        graphics.setColour(recessed);
+        graphics.fillRect(images);
+        drawText(graphics, "Video", images.removeFromLeft(trackHeaderWidth).reduced(11, 0), 13.0f, foreground,
+                 juce::Justification::centredLeft, true);
+        const auto cells = static_cast<double>(timelineThumbnails.size());
+        juce::Graphics::ScopedSaveState clip(graphics);
+        graphics.reduceClipRegion(images);
         for (std::size_t index = 0; index < timelineThumbnails.size(); ++index)
         {
-            const auto next = thumbnailLane.getWidth() * static_cast<int>(index + 1) / static_cast<int>(timelineThumbnails.size());
-            auto cell = images.removeFromLeft(next - time).reduced(1, 0);
-            time = next;
+            const auto seconds = take->seconds() * (index + 0.5) / cells;
+            if (seconds < range.start || seconds >= range.end)
+                continue;
+            const auto x = xAt(seconds);
             const auto& image = timelineThumbnails[index];
+            const auto width = std::min(84, images.getWidth() / static_cast<int>(timelineThumbnails.size()));
             if (image.isValid())
-                graphics.drawImageWithin(image, cell.getX(), cell.getY(), cell.getWidth(), cell.getHeight(), juce::RectanglePlacement::centred);
+                graphics.drawImageWithin(image, x - width / 2, images.getY() + 2, width, images.getHeight() - 4,
+                                         juce::RectanglePlacement::centred);
         }
-        drawText(graphics, transportTime(0.0), ruler.removeFromLeft(70), 10.0f, secondary, juce::Justification::centredLeft);
-        drawText(graphics, transportTime(take->seconds()), ruler.removeFromRight(80), 10.0f, secondary, juce::Justification::centredRight);
+    }
+
+    graphics.setColour(raised);
+    graphics.fillRect(timelineRuler.withLeft(timelineArea.getX()));
+    drawText(graphics, "Track", timelineRuler.withLeft(timelineArea.getX()).withWidth(trackHeaderWidth).reduced(11, 0), 12.0f,
+             secondary, juce::Justification::centredLeft, true);
+    constexpr std::array intervals { 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 120.0, 300.0, 600.0 };
+    const auto target = (range.end - range.start) * 100.0 / timelineRuler.getWidth();
+    const auto interval = std::lower_bound(intervals.begin(), intervals.end(), target);
+    const auto step = interval != intervals.end() ? *interval : intervals.back();
+    juce::Graphics::ScopedSaveState clip(graphics);
+    graphics.reduceClipRegion(timelineArea.withTrimmedLeft(trackHeaderWidth));
+    for (auto time = std::ceil(range.start / step) * step; time < range.end; time += step)
+    {
+        const auto x = xAt(time);
+        graphics.setColour(inactive.withAlpha(0.75f));
+        graphics.drawVerticalLine(x, static_cast<float>(timelineRuler.getBottom() - 5), static_cast<float>(timelineArea.getBottom()));
+        if (timelineRuler.getRight() - x < 44)
+            continue;
+        const auto label = step >= 1.0 ? transportTime(time).upToFirstOccurrenceOf(".", false, false)
+                                       : String(time, step >= 0.1 ? 1 : 2) + " s";
+        drawText(graphics, label, timelineRuler.withX(x + 4).withWidth(70), 11.0f, secondary, juce::Justification::centredLeft);
+    }
+    if (take || live)
+    {
+        const auto position = live ? recorder.elapsedSeconds()
+            : player.isPlaying() ? player.position() + static_cast<double>(takeEdit.start) / take->sampleRate : auditionPosition;
+        const auto x = std::min(timelineRuler.getRight() - 1, xAt(std::clamp(position, range.start, range.end)));
+        graphics.setColour(accent);
+        graphics.drawVerticalLine(x, static_cast<float>(timelineRuler.getY()), static_cast<float>(timelineArea.getBottom()));
     }
 }
 
 void RecorderView::resized()
 {
-    auto body = getLocalBounds().reduced(14);
-    panel = body.withSizeKeepingCentre(std::min(1050, body.getWidth()), body.getHeight());
-    body = panel.reduced(16);
-    heading = body.removeFromTop(38);
-    elapsed.setBounds(heading.removeFromRight(114));
-    heading.removeFromRight(12);
-    auto colourControls = heading.removeFromRight(203).reduced(0, 4);
-    colourLabel.setBounds(colourControls.removeFromLeft(99));
-    colourChoice.setBounds(colourControls);
-    captureSettings.setBounds(heading.removeFromRight(118).reduced(0, 4));
-    heading.removeFromRight(6);
-    timelineButton.setBounds(heading.removeFromRight(85).reduced(0, 4));
-    heading.removeFromRight(6);
-    mixerButton.setBounds(heading.removeFromRight(66).reduced(0, 4));
-    path.setBounds(heading.withTrimmedLeft(104).withTrimmedRight(12));
-
-    auto controls = body.removeFromTop(34);
-    for (auto* button : { &record, &pause, &stop })
+    panel = getLocalBounds().reduced(8);
+    auto body = panel.reduced(12);
+    const auto narrow = body.getWidth() < 730;
+    auto transport = body.removeFromTop(compactButtonHeight + 4);
+    const auto hasPreview = videoOptions.has_value() || reviewingVideo;
+    previewToggle.setVisible(hasPreview);
+    previewToggle.setButtonText(previewExpanded ? "Hide preview" : "Show preview");
+    const auto rightButton = [](juce::Rectangle<int>& row, juce::Component& button, int width)
     {
-        button->setBounds(controls.removeFromLeft(84));
-        controls.removeFromLeft(6);
-    }
-    play.setBounds(controls.removeFromRight(70));
-    controls.removeFromRight(6);
-    playbackSource.setBounds(controls.removeFromRight(154));
-    controls.removeFromRight(6);
-    reampButton.setBounds(controls.removeFromRight(98));
-    controls.removeFromLeft(8);
-    countInLabel.setBounds(controls.removeFromLeft(59));
-    countIn.setBounds(controls.removeFromLeft(96));
-    auto takeStatus = body.removeFromTop(28);
+        button.setBounds(row.removeFromRight(width).reduced(0, 2));
+        row.removeFromRight(6);
+    };
+    const auto leftButton = [](juce::Rectangle<int>& row, juce::Component& button, int width)
+    {
+        button.setBounds(row.removeFromLeft(width).reduced(0, 2));
+        row.removeFromLeft(6);
+    };
+    heading = transport.removeFromLeft(narrow ? 86 : 108);
+    rightButton(transport, captureSettings, 84);
     if (videoButton.isVisible())
-    {
-        videoButton.setBounds(takeStatus.removeFromRight(99).reduced(3, 2));
-        takeStatus.removeFromRight(6);
-    }
-    linkBacking.setBounds(takeStatus.removeFromRight(205));
-    savePracticeMix.setBounds(takeStatus.removeFromRight(146));
-    saveBackingTrack.setBounds(takeStatus.removeFromRight(150));
-    status.setBounds(takeStatus);
+        rightButton(transport, videoButton, 90);
+    if (hasPreview && !narrow)
+        rightButton(transport, previewToggle, 93);
+    elapsed.setBounds(transport.removeFromRight(narrow ? 80 : 98));
+    leftButton(transport, record, 80);
+    leftButton(transport, play, iconButtonWidth);
+    leftButton(transport, pause, iconButtonWidth);
+    leftButton(transport, stop, recorder.state() == Recorder::State::exportingVideo ? 88 : iconButtonWidth);
 
-    body.removeFromBottom(8);
-    const auto backingHeight = videoOptions || reviewingVideo ? std::clamp((body.getHeight() - 42) / 2, 0, 255)
-                                            : std::clamp((body.getHeight() - 42) * 3 / 5, 0, 335);
-    backing.setBounds(body.removeFromTop(backingHeight));
-    body.removeFromTop(8);
-    auto browser = body.removeFromTop(34);
-    takeLabel.setBounds(browser.removeFromLeft(84));
-    reveal.setBounds(browser.removeFromRight(126));
-    browser.removeFromRight(6);
-    exportButton.setBounds(browser.removeFromRight(88));
-    browser.removeFromRight(6);
-    folder.setBounds(browser.removeFromRight(112));
-    browser.removeFromRight(6);
-    refresh.setBounds(browser.removeFromRight(78));
-    browser.removeFromRight(6);
-    takeChoice.setBounds(browser);
-    body.removeFromTop(8);
-    cameraArea = {};
-    if (videoOptions || reviewingVideo)
+    auto feedback = body.removeFromTop(24);
+    if (hasPreview && narrow)
+        rightButton(feedback, previewToggle, 93);
+    status.setBounds(feedback);
+    auto browser = body.removeFromTop(compactButtonHeight + 4);
+    rightButton(browser, takeActions, 64);
+    rightButton(browser, exportButton, 90);
+    rightButton(browser, reampButton, 71);
+    rightButton(browser, mixerButton, 58);
+    rightButton(browser, timelineButton, 73);
+    rightButton(browser, playbackSource, narrow ? 108 : 132);
+    takeLabel.setVisible(!narrow);
+    if (!narrow)
+        takeLabel.setBounds(browser.removeFromLeft(74));
+    takeChoice.setBounds(browser.reduced(0, 2));
+    body.removeFromTop(7);
+
+    backing.setVisible(backingLoaded);
+    backing.setDetailsVisible(backingExpanded);
+    if (backingLoaded)
     {
-        cameraArea = body.removeFromRight(body.getWidth() * 44 / 100);
-        body.removeFromRight(8);
+        const auto height = backingExpanded ? std::clamp(body.getHeight() / 3, 172, 225) : 124;
+        backing.setBounds(body.removeFromBottom(height));
+        body.removeFromBottom(5);
+    }
+    auto backingBar = body.removeFromBottom(compactButtonHeight + 4);
+    addBacking.setVisible(!backingLoaded);
+    backingControls.setVisible(backingLoaded);
+    playBackingWithRecord.setVisible(backingLoaded);
+    backingName.setVisible(!backingLoaded);
+    backingControls.setButtonText(backingExpanded ? "Fewer controls" : "More controls");
+    if (backingLoaded)
+    {
+        leftButton(backingBar, playBackingWithRecord, 136);
+        leftButton(backingBar, backingControls, 110);
+    }
+    else
+        leftButton(backingBar, addBacking, 142);
+    backingName.setBounds(backingBar);
+    body.removeFromBottom(6);
+
+    cameraArea = {};
+    cameraDivider = {};
+    if (hasPreview && previewExpanded)
+    {
+        const auto preferred = cameraWidth > 0 ? cameraWidth : body.getWidth() * 35 / 100;
+        const auto maximum = std::max(140, body.getWidth() - 330);
+        cameraArea = body.removeFromRight(std::clamp(preferred, 140, maximum));
+        cameraDivider = body.removeFromRight(10);
     }
     cameraFullscreen.setVisible(!cameraArea.isEmpty());
-    cameraFullscreen.setBounds(cameraArea.reduced(10).removeFromTop(20).removeFromRight(90));
+    cameraFullscreen.setBounds(cameraArea.reduced(8).removeFromTop(21).removeFromRight(reviewingVideo ? 82 : 74));
+    timelineArea = body;
+    timelineRuler = body.removeFromTop(26).withTrimmedLeft(trackHeaderWidth);
     thumbnailLane = {};
-    if (!timelineThumbnails.empty() && body.getHeight() >= 130)
+    const auto live = showsLiveTimeline();
+    if (!live && !timelineThumbnails.empty() && body.getHeight() >= 150)
     {
-        thumbnailLane = body.removeFromTop(50);
-        body.removeFromTop(4);
+        thumbnailLane = body.removeFromTop(45);
+        body.removeFromTop(2);
     }
-    const auto hasBacking = showAllTracks && take && take->hasBackingTrack;
-    const auto hasMic = showAllTracks && take && take->hasMicrophone;
+    const auto hasBacking = !live && showAllTracks && take && take->hasBackingTrack;
+    const auto hasMic = !live && showAllTracks && take && take->hasMicrophone;
     const auto lanes = 2 + static_cast<int>(hasBacking) + static_cast<int>(hasMic);
-    const auto laneHeight = std::max(0, (body.getHeight() - (lanes - 1) * 5) / lanes);
-    dryLane = body.removeFromTop(laneHeight);
-    body.removeFromTop(5);
-    wetLane = body.removeFromTop(laneHeight);
-    body.removeFromTop(5);
-    backingLane = hasBacking ? body.removeFromTop(laneHeight) : juce::Rectangle<int> {};
+    const auto height = std::max(0, (body.getHeight() - (lanes - 1) * 2) / lanes);
+    dryLane = body.removeFromTop(height);
+    body.removeFromTop(2);
+    wetLane = lanes > 2 ? body.removeFromTop(height) : body;
+    body.removeFromTop(2);
+    backingLane = hasBacking ? body.removeFromTop(height) : juce::Rectangle<int> {};
     if (hasBacking)
-        body.removeFromTop(5);
+        body.removeFromTop(2);
     microphoneLane = hasMic ? body : juce::Rectangle<int> {};
 }
 } // namespace cyfrin::ui

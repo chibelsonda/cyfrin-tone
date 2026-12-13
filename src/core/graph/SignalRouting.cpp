@@ -79,6 +79,29 @@ Values RackChain::renderValues(Values values, bool duplicates) const noexcept
     return values;
 }
 
+RackChain presetRack(const Preset& preset) noexcept
+{
+    if (preset.chain.empty())
+        return {};
+
+    RackChain result;
+    result.included = {};
+    auto next = result.order.begin();
+    for (const auto effect : preset.chain)
+    {
+        const auto slot = primarySlot(effect);
+        if (slot != Slot::count && !result.contains(slot))
+        {
+            *next++ = slot;
+            result.included |= slotBit(slot);
+        }
+    }
+    for (const auto slot : defaultRackOrder)
+        if (!result.contains(slot))
+            *next++ = slot;
+    return result;
+}
+
 std::string SignalRouting::encodeRack(const RackOrder& order, std::size_t encodedSlots)
 {
     std::string text;

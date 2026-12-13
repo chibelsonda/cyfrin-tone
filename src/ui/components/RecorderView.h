@@ -4,6 +4,7 @@
 #include "features/recorder/ReampLibrary.h"
 #include "features/recorder/TakeExport.h"
 #include "ui/components/PracticeView.h"
+#include "ui/controls/IconButton.h"
 
 #include <juce_audio_utils/juce_audio_utils.h>
 
@@ -14,7 +15,7 @@ namespace cyfrin { class AudioFilePlayer; }
 
 namespace cyfrin::ui
 {
-class RecorderView final : public juce::Component, private juce::Timer
+class RecorderView final : public juce::Component, private juce::Timer, public juce::FileDragAndDropTarget
 {
 public:
     RecorderView(Processor& processor, const juce::Value& colour);
@@ -23,6 +24,11 @@ public:
     void resized() override;
     void visibilityChanged() override;
     void mouseDown(const juce::MouseEvent& event) override;
+    void mouseDrag(const juce::MouseEvent& event) override;
+    void mouseMove(const juce::MouseEvent& event) override;
+    void mouseUp(const juce::MouseEvent& event) override;
+    bool isInterestedInFileDrag(const juce::StringArray& files) override;
+    void filesDropped(const juce::StringArray& files, int x, int y) override;
 
 private:
     enum class OutputAction { exportStems, reamp };
@@ -30,6 +36,7 @@ private:
                         inputGainItem, locateItem, firstReampItem };
     using OutputJob = std::function<TakeFileResult(const juce::File&, const ExportControl&)>;
     struct SessionReamp { juce::File takeFolder, file; };
+    struct TimelineRange { double start, end; };
     struct AudioExportState
     {
         std::atomic<float> progress { 0.0f };
@@ -59,6 +66,7 @@ private:
     void refreshCameraPreview();
     void openCameraFullscreen();
     void selectFolder();
+    void showTakeActions();
     void showExportMenu();
     void showCustomVideoExport(Recorder::Take selected);
     void showCustomVideoExport(Recorder::Take selected, const VideoDelivery& previous);
@@ -79,9 +87,11 @@ private:
     juce::File auditionFile() const;
     juce::File selectedAlternate() const;
     void showMessage(juce::String message);
+    bool showsLiveTimeline() const;
+    TimelineRange timelineRange(bool live) const;
     void drawWaveform(juce::Graphics& graphics, juce::Rectangle<int> area, const juce::String& caption,
-                      juce::AudioThumbnail& thumbnail, double seconds, bool dry, bool showPlayhead);
-    void drawLiveWaveform(juce::Graphics& graphics, juce::Rectangle<int> area, bool dry);
+                      juce::AudioThumbnail& thumbnail, TimelineRange range, bool dry);
+    void drawLiveWaveform(juce::Graphics& graphics, juce::Rectangle<int> area, TimelineRange range, bool dry);
 
     Processor& processor;
     Recorder& recorder;
@@ -90,21 +100,23 @@ private:
     PracticeView backing;
     juce::PropertiesFile preferences;
     juce::File destination;
-    juce::TextButton record { "Record" }, pause { "Pause" }, stop { "Stop" }, play { "Play" };
-    juce::TextButton folder { "Choose folder" }, reveal { "Show take files" }, refresh { "Refresh" };
+    IconButton record { "Record", IconButton::Icon::record, true };
+    IconButton pause { "Pause", IconButton::Icon::pause }, stop { "Stop", IconButton::Icon::stop };
+    IconButton play { "Play", IconButton::Icon::play };
+    IconButton takeActions { "Files", IconButton::Icon::folder, true };
     juce::TextButton exportButton { juce::String::fromUTF8("Export…") };
     juce::TextButton reampButton { juce::String::fromUTF8("Reamp…") };
-    juce::TextButton videoButton { "Video off" };
+    IconButton videoButton { "Video off", IconButton::Icon::videoOff, true };
+    juce::TextButton previewToggle { "Hide preview" };
     juce::TextButton cameraFullscreen { "Fullscreen" };
-    juce::TextButton captureSettings { "Capture settings" };
+    IconButton captureSettings { "Settings", IconButton::Icon::settings, true };
     juce::TextButton timelineButton { "Timeline" };
     juce::TextButton mixerButton { "Mixer" };
-    juce::ComboBox playbackSource, colourChoice, countIn, takeChoice;
-    juce::Label colourLabel, countInLabel, takeLabel;
-    juce::ToggleButton linkBacking { "Play backing with Record" };
-    juce::ToggleButton savePracticeMix { "Save practice mix" };
-    juce::ToggleButton saveBackingTrack { "Save backing stem" };
-    juce::Label status, elapsed, path;
+    juce::TextButton addBacking { "Add backing track" }, backingControls { "Backing controls" };
+    juce::ToggleButton playBackingWithRecord { "Play with Record" };
+    juce::ComboBox playbackSource, takeChoice;
+    juce::Value colourSelection;
+    juce::Label status, elapsed, takeLabel, backingName;
     juce::AudioFormatManager formats;
     juce::AudioThumbnailCache cache { 6 };
     juce::AudioThumbnail dryWave { 256, formats, cache }, wetWave { 256, formats, cache }, alternateWave { 256, formats, cache };
@@ -122,7 +134,7 @@ private:
     bool readingEdit = false, writingEdit = false, zoomToEdit = false;
     juce::File thumbnailSource;
     std::vector<juce::Image> timelineThumbnails;
-    bool showAllTracks = false;
+    bool showAllTracks = true, backingExpanded = false, backingLoaded = false, previewExpanded = true;
     struct PreviewWindow { int second = -1; juce::Image frames; };
     std::array<PreviewWindow, 2> reviewWindows;
     int reviewRequest = -1;
@@ -136,19 +148,21 @@ private:
     std::vector<CameraMode> cameraModes;
     std::shared_ptr<CameraPreview> cameraPreview;
     CameraPreview::Snapshot displayedPreview;
-    juce::File latestSeen, pendingSelection, lastExport, lastReamp, pendingReampSelection;
+    juce::File latestSeen, pendingSelection, lastExport, lastReamp, pendingReampSelection, rememberedBacking;
     std::unique_ptr<juce::FileChooser> chooser, outputChooser;
-    juce::Rectangle<int> panel, heading, cameraArea, dryLane, wetLane;
+    juce::Rectangle<int> panel, heading, cameraArea, cameraDivider, timelineArea, timelineRuler, dryLane, wetLane;
     juce::Rectangle<int> thumbnailLane, backingLane, microphoneLane;
     std::optional<Recorder::State> displayedState;
     juce::String pendingOutputNotice;
     std::shared_ptr<AudioExportState> audioExport;
     unsigned reampScanRevision = 0;
     int auditionItem = processedItem;
-    int captureBits = 24;
+    int captureBits = 24, countIn = 1, cameraWidth = 0, cameraDragStart = 0;
     bool saveDry = true, saveProcessed = true, saveInputGainDI = false;
+    bool savePracticeMix = false, saveBackingTrack = false, resizingCamera = false;
     bool displayedReady = false;
     bool displayedVideoActive = false;
+    bool displayedLiveTimeline = false;
     bool scanning = false, scanRequested = false, scanningReamps = false, writingOutput = false;
     bool exportingSavedVideo = false;
     bool mirrorCamera = false;

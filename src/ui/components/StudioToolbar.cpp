@@ -29,29 +29,31 @@ juce::Path brandGlyph()
 }
 } // namespace
 
-class StudioToolbar::FullscreenButton final : public juce::TextButton
+class StudioToolbar::MaximizeButton final : public juce::TextButton
 {
 public:
-    FullscreenButton() : TextButton("Fullscreen")
+    MaximizeButton() : TextButton("Maximize window")
     {
-        setStateLabel(false);
+        setTitle("Maximize window");
+        setTooltip("Maximize window (F11)");
     }
 
     void setStateLabel(bool enabled)
     {
-        fullscreen = enabled;
-        setButtonText(enabled ? "Exit fullscreen" : "Fullscreen");
-        setTitle(enabled ? "Exit fullscreen" : "Enter fullscreen");
-        setTooltip(enabled ? "Exit fullscreen (F11 or Esc)" : "Enter fullscreen (F11)");
-        repaint();
+        if (maximized == enabled)
+            return;
+        maximized = enabled;
+        setButtonText(enabled ? "Restore window" : "Maximize window");
+        setTitle(getButtonText());
+        setTooltip(enabled ? "Restore window (F11 or Esc)" : "Maximize window (F11)");
     }
 
     void paintButton(Graphics& graphics, bool hovered, bool pressed) override
     {
         getLookAndFeel().drawButtonBackground(graphics, *this, findColour(buttonColourId), hovered, pressed);
         const auto centre = getLocalBounds().toFloat().getCentre();
-        const auto corner = fullscreen ? 3.5f : 7.0f;
-        const auto endpoint = fullscreen ? 7.0f : 3.5f;
+        const auto corner = maximized ? 3.5f : 7.0f;
+        const auto endpoint = maximized ? 7.0f : 3.5f;
 
         juce::Path corners;
         for (auto x : { -1.0f, 1.0f })
@@ -63,13 +65,13 @@ public:
                 corners.lineTo(centre.x + x * corner, centre.y + y * endpoint);
             }
         }
-        graphics.setColour(fullscreen ? accent : foreground);
+        graphics.setColour(maximized ? accent : foreground);
         graphics.strokePath(corners, juce::PathStrokeType(1.35f, juce::PathStrokeType::curved,
                                                         juce::PathStrokeType::rounded));
     }
 
 private:
-    bool fullscreen = false;
+    bool maximized = false;
 };
 
 StudioToolbar::StudioToolbar(Processor& processor) : midiSwitches(processor.standaloneMidiSwitches())
@@ -137,9 +139,9 @@ StudioToolbar::StudioToolbar(Processor& processor) : midiSwitches(processor.stan
 
     if (processor.wrapperType == juce::AudioProcessor::wrapperType_Standalone)
     {
-        fullscreen = std::make_unique<FullscreenButton>();
-        fullscreen->onClick = [this] { if (onFullscreenToggle) onFullscreenToggle(); };
-        addAndMakeVisible(*fullscreen);
+        maximize = std::make_unique<MaximizeButton>();
+        maximize->onClick = [this] { if (onMaximizeToggle) onMaximizeToggle(); };
+        addAndMakeVisible(*maximize);
     }
 }
 
@@ -152,12 +154,12 @@ void StudioToolbar::setPresetName(const String& name)
     preset.setText(name, juce::dontSendNotification);
 }
 
-bool StudioToolbar::supportsFullscreen() const noexcept { return fullscreen != nullptr; }
+bool StudioToolbar::supportsWindowMaximize() const noexcept { return maximize != nullptr; }
 
-void StudioToolbar::setFullscreen(bool enabled)
+void StudioToolbar::setWindowMaximized(bool enabled)
 {
-    if (fullscreen != nullptr)
-        fullscreen->setStateLabel(enabled);
+    if (maximize != nullptr)
+        maximize->setStateLabel(enabled);
 }
 
 void StudioToolbar::setStudioReturnVisible(bool visible)
@@ -240,11 +242,12 @@ void StudioToolbar::paint(Graphics& graphics)
 void StudioToolbar::resized()
 {
     const auto compact = getWidth() < compactToolbarWidth;
-    returnToStudio.setBounds(62, rigIsLearning ? 7 : 10, compact ? 111 : 128, rigIsLearning ? 26 : 36);
-    auto area = getLocalBounds().reduced(13, 10);
-    if (fullscreen != nullptr)
+    returnToStudio.setBounds(62, rigIsLearning ? 7 : (height - desktopButtonHeight) / 2,
+                             compact ? 111 : 128, rigIsLearning ? 26 : desktopButtonHeight);
+    auto area = getLocalBounds().reduced(13, (height - desktopButtonHeight) / 2);
+    if (maximize != nullptr)
     {
-        fullscreen->setBounds(area.removeFromRight(38));
+        maximize->setBounds(area.removeFromRight(iconButtonWidth));
         area.removeFromRight(10);
     }
     bypass.setBounds(area.removeFromRight(compact ? 79 : 88));

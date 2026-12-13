@@ -145,6 +145,7 @@ add_library(cyfrin_core STATIC
     src/features/neural-modeling/NamFile.cpp
     src/features/neural-modeling/NamModel.cpp
     src/core/parameters/Preset.cpp
+    src/features/presets/MelodicLeadPreset.cpp
     src/core/graph/SignalRouting.cpp
     src/core/serialization/Wave.cpp)
 target_include_directories(cyfrin_core PUBLIC src)
@@ -273,6 +274,10 @@ if(CYFRIN_BUILD_DESKTOP)
         CAMERA_PERMISSION_TEXT "Cyfrin Tone uses the camera to preview and record guitar performances."
         LV2URI "urn:cyfrin:tone"
         FORMATS ${formats})
+    juce_add_binary_data(CyfrinIcons HEADER_NAME CyfrinIconData.h NAMESPACE CyfrinIconData SOURCES
+        third-party/lucide/settings.svg third-party/lucide/video.svg
+        third-party/lucide/video_off.svg third-party/lucide/folder_open.svg)
+    set_target_properties(CyfrinIcons PROPERTIES POSITION_INDEPENDENT_CODE ON)
     juce_add_binary_data(CyfrinHardware SOURCES
         assets/hardware/amp.png assets/hardware/amp_panel.png
         assets/hardware/harbor_amp.png assets/hardware/harbor_amp_panel.png
@@ -321,6 +326,7 @@ if(CYFRIN_BUILD_DESKTOP)
     set_target_properties(CyfrinHardware PROPERTIES POSITION_INDEPENDENT_CODE ON)
     target_sources(CyfrinTone PRIVATE
         apps/plugin/Processor.cpp
+        apps/plugin/ProcessorLiveScenes.cpp
         src/features/analyzer/Oscilloscope.cpp
         src/features/analyzer/SpectrumAnalysis.cpp
         src/features/analyzer/SignalCapture.cpp
@@ -330,6 +336,10 @@ if(CYFRIN_BUILD_DESKTOP)
         src/features/midi/MidiPresetPrograms.cpp
         src/features/presets/PresetFavorites.cpp
         src/features/presets/PresetFiles.cpp
+        src/features/presets/PresetMetadata.cpp
+        src/features/presets/LiveScenes.cpp
+        src/features/presets/RecentPresets.cpp
+        src/features/presets/SetlistLibrary.cpp
         src/features/presets/UserPresets.cpp
         src/features/neural-modeling/NamLibrary.cpp
         src/features/recorder/ReampLibrary.cpp
@@ -362,15 +372,24 @@ if(CYFRIN_BUILD_DESKTOP)
         src/ui/components/OscilloscopeView.cpp
         src/ui/components/PracticeView.cpp
         src/ui/components/LiveView.cpp
+        src/ui/components/LiveViewPresets.cpp
+        src/ui/components/LiveSetlistControls.cpp
+        src/ui/components/LivePerformanceButton.cpp
+        src/ui/components/LiveScenesPanel.cpp
         src/ui/components/RecorderView.cpp
         src/ui/components/TunerView.cpp
         src/ui/components/PresetLibrary.cpp
+        src/ui/components/PresetLibraryActions.cpp
+        src/ui/components/PresetLibraryRows.cpp
+        src/ui/components/PresetFilters.cpp
+        src/ui/components/PresetRow.cpp
         src/ui/components/SignalChain.cpp
         src/ui/components/BranchMixerView.cpp
         src/ui/components/SignalAnalysisView.cpp
         src/ui/components/SpectrumView.cpp
         src/ui/controls/StudioControl.cpp
         src/ui/controls/AbyControls.cpp
+        src/ui/controls/IconButton.cpp
         src/ui/controls/MidiSwitchMenu.cpp
         src/ui/controls/DelayTimingControls.cpp
         src/ui/controls/MetronomeControls.cpp
@@ -387,13 +406,19 @@ if(CYFRIN_BUILD_DESKTOP)
         endif()
     endif()
     target_link_libraries(CyfrinTone PRIVATE
-        cyfrin_core CyfrinHardware juce::juce_audio_utils juce::juce_dsp juce::juce_cryptography
+        cyfrin_core CyfrinHardware CyfrinIcons juce::juce_audio_utils juce::juce_dsp juce::juce_cryptography
         PUBLIC juce::juce_recommended_config_flags)
     if(BUILD_TESTING)
         add_executable(cyfrin-recorder-tests
             tests/looper/LooperTests.cpp
             tests/presets/PresetFavoritesTests.cpp
             tests/presets/UserPresetsTests.cpp
+            tests/presets/PresetMetadataTests.cpp
+            tests/presets/RecentPresetsTests.cpp
+            tests/presets/SetlistTests.cpp
+            tests/presets/LiveNavigationMidiTests.cpp
+            tests/presets/LiveScenesTests.cpp
+            tests/presets/MelodicLeadTests.cpp
             tests/presets/DetuneRecallTests.cpp
             tests/presets/HarmonizerRecallTests.cpp
             tests/presets/ExpressionPitchRecallTests.cpp
@@ -435,15 +460,26 @@ if(CYFRIN_BUILD_DESKTOP)
         add_test(NAME oscilloscope COMMAND cyfrin-recorder-tests --oscilloscope)
         add_test(NAME preset-favorites COMMAND cyfrin-recorder-tests --preset-favorites)
         add_test(NAME user-presets COMMAND cyfrin-recorder-tests --user-presets)
+        add_test(NAME recent-presets COMMAND cyfrin-recorder-tests --recent-presets)
+        add_test(NAME setlists COMMAND cyfrin-recorder-tests --setlists)
+        add_test(NAME live-scenes COMMAND cyfrin-recorder-tests --live-scenes)
+        add_test(NAME melodic-lead COMMAND cyfrin-recorder-tests --melodic-lead
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio/reference-di.wav")
     endif()
-    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    if(CMAKE_SYSTEM_NAME MATCHES "^(Linux|Windows|Darwin)$")
         target_sources(CyfrinTone_Standalone PRIVATE apps/standalone/Standalone.cpp)
         target_include_directories(CyfrinTone_Standalone PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" src)
         target_compile_definitions(CyfrinTone_Standalone PRIVATE JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1)
     endif()
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        find_package(X11 REQUIRED)
+        target_link_libraries(CyfrinTone_Standalone PRIVATE X11::X11)
+    endif()
     cyfrin_enable_discrete_standalone_channels(CyfrinTone_Standalone)
     set(artefacts "${CMAKE_CURRENT_BINARY_DIR}/CyfrinTone_artefacts/$<CONFIG>")
     install(FILES THIRD_PARTY_LICENSES.md DESTINATION share/doc/cyfrin-tone COMPONENT CyfrinRuntime)
+    install(FILES third-party/lucide/LICENSE.txt DESTINATION share/doc/cyfrin-tone
+        RENAME LUCIDE_LICENSE.txt COMPONENT CyfrinRuntime)
     install(FILES third-party/signalsmith-linear/LICENSE.txt DESTINATION share/doc/cyfrin-tone
         RENAME SIGNALSMITH_LINEAR_LICENSE.txt COMPONENT CyfrinRuntime)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

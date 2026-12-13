@@ -194,3 +194,14 @@
 - Fixed the missing Back to Studio button in the plug-in's Spectrum and Scope views.
 - Added searchable favorites for saved rig presets, shared by standalone and plug-in editors in the same local profile.
 - Added a searchable User preset folder with named rig snapshots, automatic numbering for repeated names, and UUIDs for newly saved presets.
+- Added Rename and Duplicate in the User tab. Renamed presets retain their favorite and MIDI links, and copies receive a new UUID.
+- Added editable categories and tags for User presets, with filters that combine with search and travel with saved rigs.
+- Added a searchable Recent tab that remembers the last 24 distinct factory and saved preset recalls across standalone and plug-in editors.
+- Added factory preset stars and a combined Favorites list that preserves existing saved preset links.
+- Added named Live setlists with ordered factory and saved rigs, persistent selection, and Previous and Next controls.
+- Added MIDI Learn to Live Previous and Next for hands-free preset and setlist navigation.
+- Added optional song and section labels to Live setlist entries and displayed the active cue above the rig name.
+- Added four Live scenes that travel with saved rigs and recall captured effect switches within the current cue.
+- Added the eight-stage Melodic Lead factory rig and a repeatable guitar DI comparison.
+- Added Melodic Lead Sustain as a companion factory preset for comparing a −30 dB Relay threshold in Studio or a Live setlist.
+- Aligned Fieldnote 25's eight knobs, power switch, and pilot light to the photographed faceplate.

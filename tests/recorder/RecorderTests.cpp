@@ -1466,6 +1466,12 @@ void runSpectrumTests();
 void runOscilloscopeTests();
 void runPresetFavoritesTests(const juce::File& folder);
 void runUserPresetsTests(const juce::File& folder);
+void runPresetMetadataTests(const juce::File& folder);
+void runRecentPresetsTests(const juce::File& folder);
+void runSetlistTests(const juce::File& folder);
+void runLiveNavigationMidiTests();
+void runLiveScenesTests(const juce::File& folder);
+void runMelodicLeadTests(const juce::File& folder, const juce::File& reference);
 
 int main(int argc, char** argv)
 {
@@ -1524,7 +1530,29 @@ int main(int argc, char** argv)
         else if (mode == "--user-presets")
         {
             runUserPresetsTests(folder.path);
+            runPresetMetadataTests(folder.path);
             std::cout << "User preset tests passed.\n";
+        }
+        else if (mode == "--recent-presets")
+        {
+            runRecentPresetsTests(folder.path);
+            std::cout << "Recent preset tests passed.\n";
+        }
+        else if (mode == "--setlists")
+        {
+            runSetlistTests(folder.path);
+            runLiveNavigationMidiTests();
+            std::cout << "Setlist tests passed.\n";
+        }
+        else if (mode == "--live-scenes")
+        {
+            runLiveScenesTests(folder.path);
+            std::cout << "Live scene tests passed.\n";
+        }
+        else if (mode == "--melodic-lead" && argc == 3)
+        {
+            runMelodicLeadTests(folder.path, juce::File(juce::String::fromUTF8(argv[2])));
+            std::cout << "Melodic Lead tests passed.\n";
         }
         else
         {

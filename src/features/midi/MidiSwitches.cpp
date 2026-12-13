@@ -16,6 +16,8 @@ constexpr unsigned bindingMask = (1u << bindingBits) - 1;
 constexpr unsigned loopTargets = static_cast<unsigned>(MidiSwitches::Target::rigBypass);
 constexpr auto switchTargets = MidiSwitches::switchCount;
 constexpr auto firstAby = static_cast<unsigned>(MidiSwitches::Target::firstAby);
+constexpr auto firstLive = static_cast<unsigned>(MidiSwitches::Target::livePrevious);
+constexpr std::array liveActions { "previous", "next" };
 
 bool overlaps(Binding first, Binding second) noexcept
 {
@@ -77,10 +79,63 @@ void MidiSwitches::learn(Target target) noexcept
 
 void MidiSwitches::cancelLooperLearn() noexcept
 {
+    cancelUncapturedLearn(Target::loopAdvance, Target::rigBypass);
+}
+
+void MidiSwitches::cancelUncapturedLearn(Target first, Target end) noexcept
+{
     auto request = learnRequest.load(std::memory_order_relaxed);
     const auto armed = request >> bindingBits;
-    if (armed > 0 && isLooper(static_cast<Target>(armed - 1)) && (request & bindingMask) == 0)
+    if (armed > number(first) && armed <= number(end) && (request & bindingMask) == 0)
         learnRequest.compare_exchange_strong(request, 0, std::memory_order_relaxed);
+}
+
+void MidiSwitches::setLiveNavigationEnabled(bool enabled) noexcept
+{
+    const auto session = liveSession.load(std::memory_order_relaxed);
+    if (((session & 1u) != 0) == enabled)
+        return;
+
+    liveSession.store(session + 1, std::memory_order_relaxed);
+    if (!enabled)
+    {
+        cancelUncapturedLearn(Target::livePrevious, Target::none);
+        const auto discard = liveQueue.read(liveQueue.getNumReady());
+    }
+}
+
+void MidiSwitches::queueLivePresetStep(Binding input) noexcept
+{
+    const auto session = liveSession.load(std::memory_order_relaxed);
+    if ((session & 1u) == 0)
+        return;
+
+    for (auto i = firstLive; i < targetCount; ++i)
+    {
+        const auto assigned = assignments[i].load(std::memory_order_relaxed);
+        if (!overlaps(decode(assigned), input))
+            continue;
+        const auto write = liveQueue.write(1);
+        if (write.blockSize1 != 0)
+            livePresses[static_cast<std::size_t>(write.startIndex1)] = { session, static_cast<Target>(i), assigned };
+        return;
+    }
+}
+
+std::optional<int> MidiSwitches::takeLivePresetStep() noexcept
+{
+    const auto session = liveSession.load(std::memory_order_relaxed);
+    if ((session & 1u) == 0)
+        return {};
+
+    for (auto remaining = liveQueue.getNumReady(); remaining > 0; --remaining)
+    {
+        const auto read = liveQueue.read(1);
+        const auto& press = livePresses[static_cast<std::size_t>(read.startIndex1)];
+        if (press.session == session && press.binding == assignments[number(press.target)].load(std::memory_order_relaxed))
+            return press.target == Target::livePrevious ? -1 : 1;
+    }
+    return {};
 }
 
 void MidiSwitches::clear(Target target) noexcept
@@ -152,6 +207,7 @@ MidiSwitches::Target MidiSwitches::match(juce::MidiMessageMetadata event) noexce
     for (auto i = first; i < switchTargets; ++i)
         if (overlaps(decode(assignments[i].load(std::memory_order_relaxed)), input))
             return static_cast<Target>(i);
+    queueLivePresetStep(input);
     return Target::none;
 }
 
@@ -218,7 +274,7 @@ bool MidiSwitches::valid(Map entries) noexcept
     {
         const auto entry = decode(entries[i]);
         if (entry.kind > Kind::note || entry.channel > 16 || (entry.kind == Kind::controller && entry.number == 102)
-            || (i >= switchTargets && entries[i] != 0 && !expressionInput(entry)))
+            || (isExpression(static_cast<Target>(i)) && entries[i] != 0 && !expressionInput(entry)))
             return false;
         if (entry.kind != Kind::none)
             for (unsigned j = 0; j < i; ++j)
@@ -236,13 +292,16 @@ std::unique_ptr<juce::XmlElement> MidiSwitches::saveAssignments() const
         const auto entry = assignments[i].load(std::memory_order_relaxed);
         if (entry != 0)
         {
-            auto* item = xml->createNewChildElement(i < firstAby ? "Binding" : i < switchTargets ? "Aby" : "Expression");
+            auto* item = xml->createNewChildElement(
+                i < firstAby ? "Binding" : i < switchTargets ? "Aby" : i < firstLive ? "Expression" : "Live");
             if (i < firstAby)
                 item->setAttribute("target", static_cast<int>(i));
             else if (i < switchTargets)
                 item->setAttribute("target", abyModeNames[i - firstAby]);
-            else
+            else if (i < firstLive)
                 item->setAttribute("target", expressionControls[i - switchTargets].id);
+            else
+                item->setAttribute("target", liveActions[i - firstLive]);
             item->setAttribute("input", static_cast<int>(entry));
         }
     }
@@ -278,6 +337,13 @@ bool MidiSwitches::restoreAssignments(const juce::XmlElement& xml)
                 if (id == expressionControls[i].id)
                     target = switchTargets + static_cast<unsigned>(i);
         }
+        else if (child->hasTagName("Live"))
+        {
+            const auto id = child->getStringAttribute("target");
+            const auto found = std::ranges::find_if(liveActions, [&id](const auto* name) { return id == name; });
+            if (found != liveActions.end())
+                target = firstLive + static_cast<unsigned>(found - liveActions.begin());
+        }
         else
             continue;
         const auto input = static_cast<unsigned>(child->getIntAttribute("input", -1));
@@ -294,6 +360,8 @@ bool MidiSwitches::restoreAssignments(const juce::XmlElement& xml)
     for (auto& value : pendingExpression)
         value.store(0, std::memory_order_relaxed);
     pendingAby.store(0, std::memory_order_relaxed);
+    liveSession.fetch_add(2, std::memory_order_relaxed);
+    const auto discard = liveQueue.read(liveQueue.getNumReady());
     return true;
 }
 

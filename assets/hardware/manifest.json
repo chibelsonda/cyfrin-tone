@@ -3598,8 +3598,8 @@
         {
           "parameter": "amp_gain",
           "label": "GAIN",
-          "x": 0.20435,
-          "y": 0.55439,
+          "x": 0.204850,
+          "y": 0.565887,
           "diameter": 0.05572,
           "type": "rotary",
           "sprite": "knob.png"
@@ -3607,8 +3607,8 @@
         {
           "parameter": "amp_bass",
           "label": "BASS",
-          "x": 0.28261,
-          "y": 0.55439,
+          "x": 0.283282,
+          "y": 0.565887,
           "diameter": 0.05572,
           "type": "rotary",
           "sprite": "knob.png"
@@ -3616,8 +3616,8 @@
         {
           "parameter": "amp_middle",
           "label": "MID",
-          "x": 0.36087,
-          "y": 0.55439,
+          "x": 0.360423,
+          "y": 0.565887,
           "diameter": 0.05572,
           "type": "rotary",
           "sprite": "knob.png"
@@ -3625,8 +3625,8 @@
         {
           "parameter": "amp_treble",
           "label": "TREBLE",
-          "x": 0.43913,
-          "y": 0.55439,
+          "x": 0.439267,
+          "y": 0.565887,
           "diameter": 0.05572,
           "type": "rotary",
           "sprite": "knob.png"
@@ -3634,8 +3634,8 @@
         {
           "parameter": "amp_presence",
           "label": "PRESENCE",
-          "x": 0.51739,
-          "y": 0.55439,
+          "x": 0.518008,
+          "y": 0.565887,
           "diameter": 0.05572,
           "type": "rotary",
           "sprite": "knob.png"
@@ -3643,8 +3643,8 @@
         {
           "parameter": "amp_sag",
           "label": "SAG",
-          "x": 0.59565,
-          "y": 0.55439,
+          "x": 0.596388,
+          "y": 0.565887,
           "diameter": 0.05572,
           "type": "rotary",
           "sprite": "knob.png"
@@ -3652,8 +3652,8 @@
         {
           "parameter": "amp_bias",
           "label": "BIAS",
-          "x": 0.67391,
-          "y": 0.55439,
+          "x": 0.674097,
+          "y": 0.565887,
           "diameter": 0.05572,
           "type": "rotary",
           "sprite": "knob.png"
@@ -3661,8 +3661,8 @@
         {
           "parameter": "amp_master",
           "label": "MASTER",
-          "x": 0.75217,
-          "y": 0.55439,
+          "x": 0.752838,
+          "y": 0.565887,
           "diameter": 0.05572,
           "type": "rotary",
           "sprite": "knob.png"
@@ -3670,15 +3670,15 @@
         {
           "parameter": "amp_on",
           "label": "POWER",
-          "x": 0.82609,
-          "y": 0.55439,
+          "x": 0.829463,
+          "y": 0.565887,
           "diameter": 0.04674,
           "type": "toggle"
         }
       ],
       "indicator": {
-        "x": 0.88913,
-        "y": 0.55439,
+        "x": 0.892673,
+        "y": 0.565887,
         "diameter": 0.0112
       },
       "panel_size": [

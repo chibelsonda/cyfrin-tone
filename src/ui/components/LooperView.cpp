@@ -309,9 +309,9 @@ void LooperView::resized()
     panel = body.withSizeKeepingCentre(std::min(720, body.getWidth()), std::min(290, body.getHeight()));
     body = panel.reduced(20);
     heading = body.removeFromTop(34);
-    midiButton.setBounds(heading.withSizeKeepingCentre(126, 28));
+    midiButton.setBounds(heading.withSizeKeepingCentre(126, compactButtonHeight));
     exportNotice.setBounds(body.removeFromBottom(22));
-    auto levelRow = body.removeFromBottom(32);
+    auto levelRow = body.removeFromBottom(compactButtonHeight + 4);
     tempoSync.setBounds(levelRow.removeFromRight(116).reduced(0, 2));
     levelRow.removeFromRight(8);
     quantize.setBounds(levelRow.removeFromRight(116).reduced(0, 2));
@@ -319,7 +319,7 @@ void LooperView::resized()
     levelLabel.setBounds(levelRow.removeFromLeft(85));
     level.setBounds(levelRow);
     body.removeFromBottom(12);
-    auto controls = body.removeFromBottom(54);
+    auto controls = body.removeFromBottom(desktopButtonHeight);
     body.removeFromBottom(14);
     timeline = body.withSizeKeepingCentre(body.getWidth(), 60);
     constexpr int gap = 8;

@@ -303,6 +303,7 @@ struct Preset
     const char* category;
     Values values;
     CabinetModel cabinet = CabinetModel::foundry;
+    std::span<const Effect> chain {};
 };
 
 Values defaults() noexcept;

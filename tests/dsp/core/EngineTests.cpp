@@ -109,37 +109,17 @@ void waveRoundTrip()
 
 void studioPresetsStayFocused()
 {
-    for (const auto& studio : cyfrin::studioPresets())
+    for (const auto& studio : studioPresets())
     {
-        for (const auto effect : { cyfrin::Param::gateOn, cyfrin::Param::compOn, cyfrin::Param::eqOn,
-                                   cyfrin::Param::delayOn, cyfrin::Param::reverbOn, cyfrin::Param::chorusOn,
-                                   cyfrin::Param::flangerOn, cyfrin::Param::phaserOn, cyfrin::Param::tremoloOn,
-                                   cyfrin::Param::harmonicTremoloOn, cyfrin::Param::vibratoOn,
-                                   cyfrin::Param::rotaryOn, cyfrin::Param::vibeOn, cyfrin::Param::autoPanOn,
-                                   cyfrin::Param::bbdOn, cyfrin::Param::tapeOn, cyfrin::Param::pingPongOn,
-                                   cyfrin::Param::reverseOn, cyfrin::Param::multiTapOn, cyfrin::Param::duckingOn,
-                                   cyfrin::Param::modDelayOn, cyfrin::Param::shimmerOn, cyfrin::Param::roomOn,
-                                   cyfrin::Param::plateOn, cyfrin::Param::springOn, cyfrin::Param::chamberOn,
-                                   cyfrin::Param::cathedralOn, cyfrin::Param::ambientOn, cyfrin::Param::shimmerReverbOn,
-                                   cyfrin::Param::reverseReverbOn, cyfrin::Param::convolutionReverbOn,
-                                   cyfrin::Param::graphicEqOn, cyfrin::Param::tenBandEqOn, cyfrin::Param::highPassOn,
-                                   cyfrin::Param::lowPassOn, cyfrin::Param::wahOn, cyfrin::Param::autoWahOn,
-                                   cyfrin::Param::envelopeFilterOn, cyfrin::Param::resonantFilterOn,
-                                   cyfrin::Param::acousticSimulatorOn, cyfrin::Param::transparentOn, cyfrin::Param::bluesOn,
-                                   cyfrin::Param::midBoostOn, cyfrin::Param::britishOn, cyfrin::Param::hardClipOn,
-                                   cyfrin::Param::modernOn, cyfrin::Param::metalOn, cyfrin::Param::siliconFuzzOn,
-                                   cyfrin::Param::germaniumFuzzOn, cyfrin::Param::octaveFuzzOn,
-                                   cyfrin::Param::tubeSaturationOn,
-                                   cyfrin::Param::tapeSaturationOn, cyfrin::Param::cleanCrunchOn,
-                                   cyfrin::Param::optoOn, cyfrin::Param::fetOn, cyfrin::Param::sustainOn,
-                                   cyfrin::Param::volumePedalOn, cyfrin::Param::expanderOn, cyfrin::Param::limiterOn,
-                                   cyfrin::Param::cleanBoostOn, cyfrin::Param::analogChorusOn,
-                                   cyfrin::Param::dimensionChorusOn, cyfrin::Param::throughZeroFlangerOn,
-                                   cyfrin::Param::multiStagePhaserOn, cyfrin::Param::digitalDelayOn,
-                                   cyfrin::Param::toneStackEqOn, cyfrin::Param::octaverOn,
-                                   cyfrin::Param::pitchShiftOn, cyfrin::Param::detuneOn, cyfrin::Param::harmonyOn })
-            expect(studio.values[cyfrin::index(effect)] == 0, "Focused preset enabled an effect outside the studio");
-        expect(studio.values[cyfrin::index(cyfrin::Param::ampOn)] == 1, "Focused preset bypassed the amplifier");
+        if (!studio.chain.empty())
+            continue;
+        for (std::size_t i = 0; i < effectSwitches.size(); ++i)
+        {
+            const auto effect = static_cast<Effect>(i);
+            if (effect != Effect::drive && effect != Effect::amp && effect != Effect::cabinet)
+                expect(param(studio.values, effectSwitches[i]) == 0, "Focused preset enabled an effect outside the studio");
+        }
+        expect(param(studio.values, Param::ampOn) == 1, "Focused preset bypassed the amplifier");
     }
 }
 

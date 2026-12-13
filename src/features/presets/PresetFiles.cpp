@@ -15,6 +15,18 @@ juce::File presetConfigDirectory()
     return root.getChildFile("Cyfrin");
 }
 
+bool isFactoryPresetId(const juce::String& id)
+{
+    return id.isNotEmpty() && id.length() <= 100 && id.containsOnly("abcdefghijklmnopqrstuvwxyz0123456789-");
+}
+
+bool isRigPresetPath(const juce::String& path)
+{
+    constexpr int maximumPathBytes = 4096;
+    return path.getNumBytesAsUTF8() <= maximumPathBytes && juce::File::isAbsolutePath(path)
+        && path.endsWithIgnoreCase(".cyfrin");
+}
+
 bool writePresetFile(const juce::File& file, const void* data, std::size_t size)
 {
     juce::TemporaryFile temporary(file, juce::TemporaryFile::useHiddenFile);

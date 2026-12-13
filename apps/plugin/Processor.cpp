@@ -524,10 +524,11 @@ std::optional<RackChain> readRouting(const juce::XmlElement& document, int versi
 }
 } // namespace
 
-Processor::Processor()
+Processor::Processor(std::optional<RecentPresets> recentPresets)
     : AudioProcessor(BusesProperties().withInput("Input", juce::AudioChannelSet::mono(), true)
                                       .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      state(*this, nullptr, "CyfrinAutomation", createParameters())
+      state(*this, nullptr, "CyfrinAutomation", createParameters()),
+      presetHistory(std::move(recentPresets))
 {
     if (wrapperType == wrapperType_Standalone)
     {
@@ -961,8 +962,13 @@ void Processor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
     if (stereo && (inputs == 1 || micEnabled))
         buffer.copyFrom(1, 0, buffer, 0, 0, buffer.getNumSamples());
     const auto playback = routing.audioPlayback();
-    const auto primary = values();
-    const auto duplicates = duplicateValues();
+    const auto sceneBefore = sceneRevision.load(std::memory_order_acquire);
+    auto primary = values();
+    auto duplicates = duplicateValues();
+    // Keep the parameter reads inside the revision check when a scene changes the switches as a group.
+    std::atomic_thread_fence(std::memory_order_acquire);
+    if ((sceneBefore & 1u) != 0 || sceneBefore != sceneRevision.load(std::memory_order_relaxed))
+        applySceneSwitches(sceneTarget.read(), playback.chain.included, primary, duplicates);
     const auto bypassRig = bypassed || midiBypass.load(std::memory_order_relaxed);
     if (recorder)
         recorder->captureRigAutomation(primary, duplicates, playback, bpm, bypassRig);
@@ -1120,10 +1126,10 @@ void Processor::setParameterValue(Param id, float value, bool duplicate)
     }
 }
 
-void Processor::resetRouting()
+void Processor::resetRouting(const RackChain& chain)
 {
-    const auto changed = routing.state().chain != RackChain{};
-    routing.restore({});
+    const auto changed = routing.state().chain != chain;
+    routing.restore(chain);
     setDuplicateValues(defaults());
     if (changed)
         routingChanged();
@@ -1381,10 +1387,26 @@ juce::String Processor::presetName() const
     const std::scoped_lock lock(assets);
     return name;
 }
+
 void Processor::setPresetName(juce::String preset)
+{
+    setPresetIdentity(std::move(preset), {}, {});
+}
+
+std::optional<PresetReference> Processor::activePresetReference() const
+{
+    const std::scoped_lock lock(assets);
+    return presetSource;
+}
+
+void Processor::setPresetIdentity(juce::String preset, PresetMetadata metadata, std::optional<PresetReference> source,
+                                  LiveScenes restoredScenes)
 {
     const std::scoped_lock lock(assets);
     name = preset.substring(0, 100);
+    presetMetadata = std::move(metadata);
+    presetSource = std::move(source);
+    scenes = std::move(restoredScenes);
     recalledProgram.store(-1, std::memory_order_relaxed);
 }
 
@@ -1395,17 +1417,20 @@ bool Processor::selectFactoryPreset(std::size_t index)
 
     const auto& selected = factoryCatalog[index];
     setValues(selected.values);
-    setPresetName(juce::String::fromUTF8(selected.name));
-    recalledProgram.store(static_cast<int>(index), std::memory_order_relaxed);
-    resetRouting();
+    const auto id = juce::String::fromUTF8(selected.id);
+    setPresetIdentity(juce::String::fromUTF8(selected.name), {}, id);
+    if (index < MidiPresetPrograms::firstUserProgram)
+        recalledProgram.store(static_cast<int>(index), std::memory_order_relaxed);
+    resetRouting(presetRack(selected));
     for (const auto slot : { Slot::cabinet, Slot::cabinet2 })
         setKeepCabinetWithCapture(slot, false);
     if (ampModelFor(param(selected.values, Param::ampModel)) != AmpModel::vesper)
         requestAsset(Slot::amp, {});
     const auto currentCabinet = assetStatus(Slot::cabinet);
-    if (selected.cabinet != CabinetModel::foundry
+    if (!selected.chain.empty() || selected.cabinet != CabinetModel::foundry
         || (param(selected.values, Param::cabOn) >= 0.5f && !currentCabinet.custom))
         selectCabinetModel(Slot::cabinet, selected.cabinet, true);
+    rememberPreset(id);
     return true;
 }
 
@@ -1460,6 +1485,8 @@ void Processor::getStateInformation(juce::MemoryBlock& destination)
     {
         const std::scoped_lock lock(assets);
         root.setAttribute("name", name);
+        presetMetadata.write(root);
+        scenes.write(root);
         for (const auto& key : assetKeys)
         {
             const auto& asset = assetFor(key.slot);
@@ -1554,7 +1581,16 @@ void Processor::getStateInformation(juce::MemoryBlock& destination)
 
 bool Processor::importPresetFile(const juce::File& file)
 {
-    return readPresetFile(file, StateUse::apply);
+    if (!readPresetFile(file, StateUse::apply))
+        return false;
+    rememberPreset(file);
+    return true;
+}
+
+void Processor::rememberPreset(const RecentPresets::Entry& entry)
+{
+    if (presetHistory && presetHistory->remember(entry).wasOk())
+        historyRevision.fetch_add(1, std::memory_order_relaxed);
 }
 
 bool Processor::validatePresetFile(const juce::File& file)
@@ -1574,7 +1610,7 @@ bool Processor::readPresetFile(const juce::File& file, StateUse use)
         return false;
     juce::MemoryBlock data(static_cast<std::size_t>(size));
     const auto bytes = input.read(data.getData(), static_cast<int>(size));
-    return bytes == size && input.isExhausted() && readState(data.getData(), bytes, use);
+    return bytes == size && input.isExhausted() && readState(data.getData(), bytes, use, file);
 }
 
 bool Processor::importState(const void* data, int bytes)
@@ -1582,7 +1618,7 @@ bool Processor::importState(const void* data, int bytes)
     return readState(data, bytes, StateUse::apply);
 }
 
-bool Processor::readState(const void* data, int bytes, StateUse use)
+bool Processor::readState(const void* data, int bytes, StateUse use, std::optional<PresetReference> source)
 {
     if (data == nullptr || bytes < 8 || bytes > rigPresetByteLimit)
         return false;
@@ -1684,7 +1720,8 @@ bool Processor::readState(const void* data, int bytes, StateUse use)
     }
     if (use == StateUse::validate)
         return true;
-    setPresetName(document->getStringAttribute("name", "Custom Rig"));
+    setPresetIdentity(document->getStringAttribute("name", "Custom Rig"), PresetMetadata::read(*document),
+                      std::move(source), LiveScenes::read(*document));
     setValues(restored[0]);
     setDuplicateValues(restored[1]);
     setLocalTempo(document->getDoubleAttribute("tempo", defaultTempo));
@@ -1980,4 +2017,4 @@ void Processor::handleAsyncUpdate()
 juce::AudioProcessorEditor* Processor::createEditor() { return new Editor(*this); }
 } // namespace cyfrin
 
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new cyfrin::Processor(); }
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new cyfrin::Processor(cyfrin::RecentPresets {}); }

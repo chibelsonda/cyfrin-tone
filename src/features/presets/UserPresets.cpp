@@ -117,14 +117,21 @@ UserPresets::UserPresets(juce::File directory) : folder(std::move(directory)) {}
 
 juce::String UserPresets::displayName(const juce::File& file) const
 {
+    return readEntry(file).name;
+}
+
+UserPresets::Entry UserPresets::readEntry(const juce::File& file) const
+{
+    Entry entry { file, file.getFileNameWithoutExtension(), {} };
     if (file.getParentDirectory() == folder)
-        if (const auto xml = readRig(file); xml && xml->hasAttribute("presetId"))
+        if (const auto xml = readRig(file))
         {
             const auto name = xml->getStringAttribute("name").trim().substring(0, 100);
-            if (name.isNotEmpty())
-                return name;
+            if (xml->hasAttribute("presetId") && name.isNotEmpty())
+                entry.name = name;
+            entry.metadata = PresetMetadata::read(*xml);
         }
-    return file.getFileNameWithoutExtension();
+    return entry;
 }
 
 juce::Result UserPresets::list(std::vector<Entry>& entries) const
@@ -135,7 +142,7 @@ juce::Result UserPresets::list(std::vector<Entry>& entries) const
     std::vector<Entry> found;
     for (const auto& entry : juce::RangedDirectoryIterator(folder, false, "*", juce::File::findFiles | juce::File::ignoreHiddenFiles))
         if (entry.getFile().hasFileExtension("cyfrin"))
-            found.push_back({ entry.getFile(), displayName(entry.getFile()) });
+            found.push_back(readEntry(entry.getFile()));
     std::ranges::sort(found, [](const auto& a, const auto& b)
     {
         const auto order = a.name.compareNatural(b.name);
@@ -200,5 +207,23 @@ juce::Result UserPresets::duplicate(const juce::File& file, const juce::String& 
         return unreadable();
     const auto xml = readRig(file);
     return xml ? saveCopy(*this, name, *xml, savedFile) : unreadable();
+}
+
+juce::Result UserPresets::classify(const juce::File& file, const juce::String& category, const juce::String& tags) const
+{
+    PresetMetadata metadata;
+    if (const auto result = PresetMetadata::parse(category, tags, metadata); result.failed())
+        return result;
+    const LibraryWriteLock lock(folder);
+    if (!lock.locked())
+        return busy();
+    if (file.getParentDirectory() != folder || !file.hasFileExtension("cyfrin") || file.isSymbolicLink())
+        return unreadable();
+    const auto xml = readRig(file);
+    if (!xml)
+        return unreadable();
+
+    metadata.write(*xml);
+    return writeRig(file, *xml);
 }
 } // namespace cyfrin

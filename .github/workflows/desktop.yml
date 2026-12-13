@@ -36,10 +36,12 @@ jobs:
       - run: ctest --preset desktop
       - if: runner.os == 'Linux'
         run: python3 tools/blender/validate_assets.py
+      - run: cmake -E copy third-party/lucide/LICENSE.txt build/desktop/CyfrinTone_artefacts/Release/LUCIDE_LICENSE.txt
       - uses: actions/upload-artifact@v4
         with:
           name: cyfrin-tone-${{ runner.os }}
           path: |
+            build/desktop/CyfrinTone_artefacts/Release/LUCIDE_LICENSE.txt
             build/desktop/CyfrinTone_artefacts/Release/Standalone/
             build/desktop/CyfrinTone_artefacts/Release/VST3/
             build/desktop/CyfrinTone_artefacts/Release/AU/

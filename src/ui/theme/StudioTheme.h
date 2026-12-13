@@ -15,6 +15,8 @@ inline const Colour foreground(0xfff2ebe2), secondary(0xffb5aba1), muted(0xff928
 inline const Colour amberDark(0xff3b2c1e), inactive(0xff28272a), green(0xffa1b991);
 inline constexpr float panelRadius = 5.0f, controlRadius = 4.0f;
 inline constexpr float dividerThickness = 0.55f, focusThickness = 1.0f;
+inline constexpr int desktopButtonHeight = 32, compactButtonHeight = 28;
+inline constexpr int iconSize = 16, iconButtonWidth = 36;
 
 juce::Font font(float height, bool emphasized = false);
 void drawText(Graphics& graphics, String content, Rectangle<int> bounds, float size,
