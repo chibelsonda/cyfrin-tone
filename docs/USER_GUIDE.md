@@ -8,7 +8,7 @@ On Linux with a UMC204HD, choose **ALSA**, then select **UMC204HD 192k, USB Audi
 
 Choose a factory preset from the preset library or the toolbar. Use the library search to filter by name or category. Watch the meters in the footer and adjust input and output gain there. If you hear dry and processed guitar together, disable hardware direct monitoring on that interface channel. In a DAW, use its audio device and monitoring settings.
 
-Click the fullscreen icon at the far right of the studio toolbar or press **F11** in the standalone app. On Linux, you can also click the square button between minimize and close. To restore the previous window size and position, click the fullscreen icon again or press **F11** or **Esc**.
+In the standalone app, click **Maximize** in the title bar or at the far right of the Studio toolbar, or press **F11**. The title bar stays visible, with **Minimize**, **Restore**, and **Close** available. Click **Restore** or press **F11** or **Esc** to return to the previous window size and position.
 
 To make text, buttons, and icons easier to read, open **UI scale** in the footer beside **Scope**. Choose **Auto** or a saved scale from **100%** to **200%**. In the standalone app, Auto uses the current display and accounts for system scaling. At 100% system scaling, it targets 125% on a 2560 × 1440 display and 150% on a 3840 × 2160 display. In a DAW, Auto follows the host and system scaling. The percentage in the footer shows the app's own magnification. The editor may use a lower percentage to fit a smaller window.
 

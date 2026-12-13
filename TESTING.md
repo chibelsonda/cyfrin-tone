@@ -22,6 +22,10 @@ With 100% system scaling in isolated Linux X11 displays, fullscreen Auto set the
 
 In REAPER 7.86 on Linux, the VST3 editor used 100% UI scale in Auto on an unscaled 4K display. Selecting 150% enlarged the controls within the floating window. Shrinking the window capped the scale at 124%, and expanding it restored 150%. The scaled **Spectrum** button opened the analyzer. The desktop build and all 15 tests passed. Native Windows and macOS display-scaling checks remain open.
 
+## Standalone window controls
+
+On a 3840 × 2160 Linux display under GNOME, the standalone app maximized to the desktop work area with all three title-bar buttons visible. The window manager reported both maximize axes. The test minimized and reactivated the app in windowed and maximized states, restored the original size and position, and verified the title-bar buttons, Studio toolbar control, F11, and Esc. Closing from the maximized title bar exited the test app cleanly. Native Windows and macOS window-control checks remain open.
+
 ## Performance Studio on Windows, macOS, and Linux
 
 With FFmpeg and ffprobe available, run `ctest --preset desktop -R '^(recorder|performance-video|practice)$'`. The desktop CI matrix installs both tools and runs these tests on all three systems. Generated-media tests cover timestamp alignment, cancel and retry, backing in reamped exports, and camera list parsing. On Linux, a generated camera feed verifies the preview-to-recording handoff and ends the video stream mid-take. The recorder preserves the footage and timing, continues capturing guitar, and reopens the idle preview. The test reads the WAV to confirm it includes audio from after camera loss. Physical USB disconnect testing remains open.
