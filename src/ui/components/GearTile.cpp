@@ -131,7 +131,7 @@ void GearTile::prepareArtwork()
     {
         image = renderPedalArtwork(studioDevice(deviceSlot), PedalArtwork::preview, 288);
         if (!image.isValid())
-            image = hardwareImage((String(assetId) + "_png").toRawUTF8());
+            image = assembledHardwareImage(assetId);
         if (browser && !image.isValid())
             image = hardwareImage((String(assetId) + "_thumb_png").toRawUTF8());
         const auto longestEdge = std::max(image.getWidth(), image.getHeight());

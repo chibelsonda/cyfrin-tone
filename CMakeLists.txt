@@ -284,7 +284,7 @@ if(CYFRIN_BUILD_DESKTOP)
     set_target_properties(CyfrinIcons PROPERTIES POSITION_INDEPENDENT_CODE ON)
     juce_add_binary_data(CyfrinHardware SOURCES
         assets/hardware/amp.png assets/hardware/amp_panel.png
-        assets/hardware/harbor_amp.png assets/hardware/harbor_amp_panel.png
+        assets/hardware/harbor_amp_power_strip.png assets/hardware/harbor_amp_panel_power_strip.png
         assets/hardware/sterling_amp.png assets/hardware/sterling_amp_panel.png
         assets/hardware/fieldnote_amp.png assets/hardware/fieldnote_amp_panel.png
         assets/hardware/ironwake_amp.png assets/hardware/ironwake_amp_panel.png

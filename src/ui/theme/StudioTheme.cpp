@@ -78,6 +78,22 @@ const juce::var& hardwareManifest()
     return manifest;
 }
 
+juce::var hardwareManifestEntry(const String& id)
+{
+    const auto hardware = hardwareManifest().getProperty("hardware", {});
+    if (const auto* entries = hardware.getArray())
+        for (const auto& entry : *entries)
+            if (entry.getProperty("id", {}).toString() == id)
+                return entry;
+    return {};
+}
+
+juce::Image assembledHardwareImage(const char* id)
+{
+    const auto file = hardwareManifestEntry(id).getProperty("image", String(id) + ".png").toString();
+    return hardwareImage(file.replaceCharacter('.', '_').toRawUTF8());
+}
+
 void drawPanel(Graphics& graphics, Rectangle<int> bounds)
 {
     const auto surface = bounds.toFloat();

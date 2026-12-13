@@ -141,6 +141,57 @@ Use case: precise-object-edit. Image 1 is a registration-sensitive panel photogr
 
 </details>
 
+### Harbor 40 input plug alignment
+
+The built-in image generation tool edited the [stage panel](../assets/hardware/harbor_amp_panel.png) using the [bare socket](../assets/hardware/harbor_amp.png) as the position reference. The [aligned panel](../assets/hardware/harbor_amp_panel_aligned.png) became the reference for the power strip revision.
+
+```text
+Use case: precise-object-edit. Image 1 is the only edit target, the wide interactive panel of the fictional Cyfrin Harbor 40. Image 2 is a reference only to locate the original unobstructed INPUT jack. Make a small local correction at the bottom left of Image 1. Lower the existing large circular silver face of the right-angle cable plug by approximately 15 pixels so the center lines up with the bare jack in Image 2, about image coordinate (270, 683) on the 1937-by-812 transparent canvas. Keep the x coordinate near 270. Adjust just the nearby cable/strain relief to follow the plug naturally and continue the same cable out of the frame. Keep the amp enclosure, framing, labels, palette, alpha, all eight bare brass shaft centers, switch collar, and indicator perfectly registered to Image 1. Preserve the exact Harbor 40 materials and flat frontal view. Never add knob caps, extra sockets, another plug, or a switch lever. Return only the panel on genuine transparent background at the original panoramic composition.
+```
+
+### Harbor 40 lower power strip
+
+The built-in image generation tool produced the [interactive panel](../assets/hardware/harbor_amp_panel_power_strip.png) and the [cable-free Gear preview](../assets/hardware/harbor_amp_power_strip.png). Both use the following shared prompt.
+
+```text
+Use case: precise-object-edit. Edit the supplied original CYFRIN HARBOR 40 guitar amplifier panel. Relocate the original POWER toggle and adjacent amber pilot light from the upper-right blue panel to the charcoal input strip beneath the red grille. Keep them together near the right end of the strip. On the original 1937 × 812 canvas, put the toggle pivot at approximately (870, 688) and the lamp center at (955, 688), sharing the input jack's horizontal centerline. Put the word POWER in its original cream type just left of the toggle on the same strip. Where the controls used to be, restore continuous brushed blue metal, preserving the blue-panel perimeter screws, all eight knob positions, dial ticks, their exact labels, and the CYFRIN mark. Keep the handle, grille, brass trim, case, nameplate text, original framing and true transparent alpha. The result should remain a realistic, exactly straight-on photograph of this same unit.
+```
+
+The stage prompt appended this instruction.
+
+```text
+This is the interactive stage panel. Preserve all eight exposed shafts and the input plug and connected cable, exactly where they are. The app draws the lever, so move just the existing empty circular toggle collar to the new position. Do not add a lever or any knob caps.
+```
+
+The Gear prompt appended this instruction.
+
+```text
+This is the assembled Gear thumbnail. Preserve its bare input socket and all eight mounted knobs. Move the whole physical toggle and amber lamp to the new strip location. Keep it cable-free and do not add plugs or extra hardware.
+```
+
+The final stage and Gear artwork used this local edit to align both labels, the toggle mount, and the lamp on the charcoal strip.
+
+```text
+Use case: precise local photo registration. Image 1 is the edit target. Return the exact same straight-on Cyfrin Harbor 40 photograph with identical transparent RGBA canvas 1937 by 812, identical framing, leather handle, type, photographic materials, colors, branding, and all upper-panel details. ONLY adjust the lower charcoal horizontal strip beneath the red grille. Its flat dark surface runs from y=659 to y=715. Put the INPUT word's cream letter ink midpoint, the POWER word's cream letter ink midpoint, the circular nut / base of the power toggle, and the circular lamp metal bezel and amber glass center ALL on one straight horizontal line at pixel y=687 (84.61% from the top of the canvas). Shift the existing letters and entire lamp a few pixels UP; shift the entire power switch a few pixels DOWN. The switch's overall mounting nut circle is centered on that line, and lever can lean up from it. All existing horizontal x locations, sizes, shadows, physical fittings, and type must be preserved. Make no new objects and regenerate no upper panel or cabinet surfaces. Seamlessly fill the very small vacated slivers with the adjacent original dark charcoal texture. The final image has these four details on the one exact common centerline with similar dark margin above and below them, and the entire amplifier is preserved.
+```
+
+The stage prompt retained the plug, cables, exposed shafts, and empty switch collar, with the collar at x813 and the lamp at x910. The Gear prompt retained the bare input socket, assembled knobs, and complete toggle, with a cable-free enclosure.
+
+The interactive panel used Sterling 65's power collar as the shape reference for a smaller hex mount. The built-in image generation tool used these two edits in order.
+
+<details>
+<summary>Harbor 40 switch collar prompts</summary>
+
+```text
+Use case: precision product photograph local hardware replacement for a guitar app. Image 1 is the Harbor 40 photo to edit. Image 2 is a detail reference from the Sterling 65 power switch showing a small LOW-PROFILE SILVER HEXAGONAL mounting nut, with six sharply defined flat sides, no round knurled rim, on a dark background. Replace ONLY the oversized round scalloped power-switch mounting collar on Harbor 40's lower charcoal strip just after the POWER label. Use the small thin silver HEXAGONAL nut shape from the Sterling reference, about 37–38 pixels across on the 1937 × 812 Harbor canvas. Leave the switch center exactly at its existing center, level with the input label, POWER label, and amber lamp. Physically correct switch mounting and thin bright edge like Sterling; no added rings or bold washer. Preserve the existing amber lamp, labels, input jack and all other pixels as closely as possible. Preserve framing, dimensions, alpha background, colors, and every detail away from this exact switch. Deliver the same 1937 × 812 straight-on Harbor amplifier on transparent alpha. The switch mount is at (813, 687). Show an empty Hex nut opening exactly like Image 2. Keep it completely free of the lever, since the application draws its interactive lever. Preserve the existing input jack with cable and the eight exposed knob shafts.
+```
+
+```text
+In-place local photo correction. Image 1 is the target original Harbor 40 amp. Image 2 shows the exact small, angular 6-sided locking nut used for the other amp switches. Make ONLY the mounting nut around Harbor's POWER switch look like this reference. The nut must have truly straight sides and six crisp flat polygon faces forming a thin silver-grey outline around the black interior. Orient it like the reference with one corner at 12 o'clock, one corner at 6 o'clock, and vertical flat sides at left and right. No round ridged rim, no thick circular washer and no bronze coloring. Shrink the outer hardware to only 36 source pixels (slightly more than two thirds the width of the adjacent roughly 52px amber lamp), exactly centered at the current power switch center. Make the edges narrow, low-profile and matte silver grey. Preserve the precise y positions of the INPUT and POWER labels, switch center and lamp. Preserve the rest of the 1937x812 image pixel-for-pixel as closely as possible, all knob positions and every other physical feature, exact view, zoom, and transparent alpha framing. Keep the central black opening empty. This panel has exposed knob shafts, and has its existing input cable.
+```
+
+</details>
+
 <details>
 <summary>sterling_amp</summary>
 

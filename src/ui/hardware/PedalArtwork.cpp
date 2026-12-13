@@ -34,16 +34,6 @@ constexpr std::array jackLabels {
     JackLabels { "expression_pitch_panel.png", 0.282f, 0.717f, 0.240f, 0.035f, 0.240f }
 };
 
-juce::var findArtwork(const char* id)
-{
-    const auto hardware = hardwareManifest().getProperty("hardware", {});
-    if (const auto* entries = hardware.getArray())
-        for (const auto& entry : *entries)
-            if (entry.getProperty("id", {}).toString() == id)
-                return entry;
-    return {};
-}
-
 float coordinate(const juce::var& entry, const char* key)
 {
     return static_cast<float>(entry.getProperty(key, 0.0f));
@@ -188,7 +178,7 @@ juce::Image renderPedalArtwork(const StudioDevice& device, PedalArtwork kind, in
 {
     if (!isPedalCategory(device.category) || device.assetId == nullptr)
         return {};
-    const auto entry = findArtwork(device.assetId);
+    const auto entry = hardwareManifestEntry(device.assetId);
     const auto shell = entry.getProperty("photo_shell", {}).toString();
     const auto preview = kind == PedalArtwork::preview;
     const auto crop = entry.getProperty("photo_crop", {});

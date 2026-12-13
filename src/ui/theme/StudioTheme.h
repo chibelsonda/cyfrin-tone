@@ -31,6 +31,8 @@ void drawHardwareFocus(Graphics& graphics, Rectangle<float> bounds);
 const juce::Image& appIcon();
 juce::Image hardwareImage(const char* id);
 const juce::var& hardwareManifest();
+juce::var hardwareManifestEntry(const String& id);
+juce::Image assembledHardwareImage(const char* id);
 
 class StudioLook final : public juce::LookAndFeel_V4
 {

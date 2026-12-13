@@ -3385,18 +3385,18 @@
     },
     {
       "id": "harbor_amp",
-      "image": "harbor_amp.png",
+      "image": "harbor_amp_power_strip.png",
       "width": 1937,
       "height": 812,
       "title": "HARBOR 40",
       "category": "amplifier",
-      "panel": "harbor_amp_panel.png",
+      "panel": "harbor_amp_panel_power_strip.png",
       "controls": [
         {
           "parameter": "amp_gain",
           "label": "GAIN",
-          "x": 0.5915,
-          "y": 0.37229,
+          "x": 0.59382,
+          "y": 0.37451,
           "diameter": 0.05665,
           "type": "rotary",
           "sprite": "knob.png"
@@ -3404,8 +3404,8 @@
         {
           "parameter": "amp_bass",
           "label": "BASS",
-          "x": 0.6817,
-          "y": 0.37229,
+          "x": 0.68495,
+          "y": 0.37451,
           "diameter": 0.05665,
           "type": "rotary",
           "sprite": "knob.png"
@@ -3413,8 +3413,8 @@
         {
           "parameter": "amp_middle",
           "label": "MID",
-          "x": 0.77059,
-          "y": 0.37229,
+          "x": 0.77529,
+          "y": 0.37451,
           "diameter": 0.05665,
           "type": "rotary",
           "sprite": "knob.png"
@@ -3422,8 +3422,8 @@
         {
           "parameter": "amp_treble",
           "label": "TREBLE",
-          "x": 0.86078,
-          "y": 0.37229,
+          "x": 0.86657,
+          "y": 0.37451,
           "diameter": 0.05665,
           "type": "rotary",
           "sprite": "knob.png"
@@ -3431,8 +3431,8 @@
         {
           "parameter": "amp_presence",
           "label": "PRESENCE",
-          "x": 0.5915,
-          "y": 0.6651,
+          "x": 0.59385,
+          "y": 0.66773,
           "diameter": 0.05665,
           "type": "rotary",
           "sprite": "knob.png"
@@ -3440,8 +3440,8 @@
         {
           "parameter": "amp_sag",
           "label": "SAG",
-          "x": 0.77059,
-          "y": 0.6651,
+          "x": 0.77529,
+          "y": 0.66773,
           "diameter": 0.05665,
           "type": "rotary",
           "sprite": "knob.png"
@@ -3449,8 +3449,8 @@
         {
           "parameter": "amp_master",
           "label": "MASTER",
-          "x": 0.86078,
-          "y": 0.6651,
+          "x": 0.86662,
+          "y": 0.66773,
           "diameter": 0.05665,
           "type": "rotary",
           "sprite": "knob.png"
@@ -3458,8 +3458,8 @@
         {
           "parameter": "amp_headroom",
           "label": "HEADROOM",
-          "x": 0.6817,
-          "y": 0.6651,
+          "x": 0.68493,
+          "y": 0.66773,
           "diameter": 0.05665,
           "type": "rotary",
           "sprite": "knob.png"
@@ -3467,15 +3467,15 @@
         {
           "parameter": "amp_on",
           "label": "POWER",
-          "x": 0.80065,
-          "y": 0.25703,
-          "diameter": 0.05621,
+          "x": 0.421012,
+          "y": 0.845443,
+          "diameter": 0.04674,
           "type": "toggle"
         }
       ],
       "indicator": {
-        "x": 0.85817,
-        "y": 0.21342,
+        "x": 0.46981,
+        "y": 0.84606,
         "diameter": 0.01359
       },
       "panel_size": [
@@ -3483,7 +3483,7 @@
         812
       ],
       "source": "imagegen",
-      "thumbnail": "harbor_amp.png"
+      "thumbnail": "harbor_amp_power_strip.png"
     },
     {
       "id": "sterling_amp",

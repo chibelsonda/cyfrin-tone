@@ -34,7 +34,11 @@ A staged Linux install launched from its desktop entry and advertised a 128 × 1
 
 On Linux at 2560 × 1440 and 125% UI scale, a seven-module rig showed its pedal, amp, and cabinet previews in the taller signal chain with the Presets panel open and closed. The split layout showed the branch tiles and dry path. At a compact editor size, the signal chain could scroll sideways with Presets open. The cabinet cut controls remained readable with the taller split chain. Hiding Presets reclaimed its width, kept the active search when reopened, and survived a switch to Live and back. Relaunch restored the hidden panel and preserved the existing UI scale preference. Native Windows and macOS layout verification remains open.
 
-The shared board was checked on Linux at 2560 × 1440 with the shorter amp section and visible cabinet controls. The signal line showed the A/B split and merge with a dry branch, followed the route after a pedal was dragged to that branch, and returned to a straight line after joining. At 908 × 704, scrolling showed the Input and Output labels at the corresponding ends. Native Windows and macOS board rendering checks remain open.
+The signal line showed the A/B split and merge with a dry branch, followed the route after a pedal was dragged to that branch, and returned to a straight line after joining. At 908 × 704, scrolling showed the Input and Output labels at the corresponding ends.
+
+Before-and-after Linux captures at 2560 × 1440 and 125% UI scale showed the Fieldnote 25 editor gaining 108 pixels in the straight chain and 121 pixels with an A/B split. Selecting Ember opened its controls in the same larger editor. The Foundry handle and badge, cabinet filter values, and both routing lanes remained visible. At 908 × 704, the editor gained 14 pixels with Presets and Gear open, and the cabinet controls and signal chain scrollbar remained visible. Native Windows and macOS layout checks remain open.
+
+The complete Foundry 4×12 enclosure fits the Cabinet preview at 1728 × 960 and 908 × 704 on Linux, including the handle, grille, and feet. The Factory mic preview and modeled mic share the same cabinet bounds. Dragging the Coil D1 moved it from angled to on-axis on the fitted artwork. [Cabinet preview](src/ui/hardware/CabinetPanel.cpp)
 
 ## Performance Studio on Windows, macOS, and Linux
 
@@ -542,6 +546,14 @@ REAPER 7.86 on Linux reopened a version 104 rig with two Spanlines and two Count
 Live playback used REAPER's Dummy Audio device at 48 kHz and 256 samples. Spectrum showed the 375 Hz and 750 Hz input tones and the expected 6 dB reduction at both output peaks. Scope showed the distinct input channels and the opposite-polarity processed channels. Freeze held the plot while the rig and meter changed, and Resume showed the new signal. Back to Studio returned from both analyzers in the rebuilt VST3. The desktop test preset passed all nine suites. macOS and Windows host checks remain pending.
 
 ### Photographic hardware verification
+
+Harbor 40's revised panel places the plugged cable over the original socket. The native controls use the measured shaft, switch collar, and pilot light centers. In a 1728 × 960 Linux window, all eight knobs changed the expected parameters and the power switch turned off and on at its collar. The exported rigs confirmed the changes. The corrected hardware was also inspected at 1920 × 1080 with the window maximized. [Aligned panel](assets/hardware/harbor_amp_panel_aligned.png)
+
+Harbor 40's lower input strip centers the INPUT and POWER lettering, the toggle mount, and the pilot light in Studio and the cable-free Gear preview. The toggle lever pivots about the aligned mount. Linux captures at 1728 × 960 and 1920 × 1080 confirmed the alignment. Preset exports confirmed that the former switch position leaves power on and that the lower toggle switches it off and back on. [Stage panel](assets/hardware/harbor_amp_panel_power_strip.png) · [Gear preview](assets/hardware/harbor_amp_power_strip.png)
+
+The rebuilt Linux standalone showed Harbor 40's standard-size lever seated in a metal ball joint centered in its Sterling-style hex collar. Windowed and fullscreen captures covered the pivot alignment, and preset exports confirmed that the switch turns off and back on. [Toggle rendering](src/ui/hardware/HardwareStage.cpp#L141) · [Power switch anchor](assets/hardware/manifest.json)
+
+All 29 mounted metal lever toggles share the ball-pivot rendering, including amplifier power, voicing switches, and Counterphase polarity. Linux standalone captures showed the pivot on Sterling 65 Power and Bright and both Counterphase levers. Exported presets confirmed the Sterling switch changes and independent left and right polarity switching. [Shared toggle renderer](src/ui/hardware/HardwareStage.cpp#L121)
 
 Fieldnote 25's eight rotary centers, power switch, and pilot light were measured on the front panel artwork. The Linux standalone test dragged each knob at its corrected center, confirmed the exported values changed, and verified the switch and indicator. The fittings stayed aligned at 1600×1050 fullscreen.
 

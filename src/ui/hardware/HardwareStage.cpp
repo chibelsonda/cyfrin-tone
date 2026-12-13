@@ -50,6 +50,7 @@ struct PanelLayout
 {
     std::array<Anchor, parameterCount> controls {};
     Anchor footswitch, indicator;
+    String panelAsset;
     juce::Image poweredPanel;
     bool mounted = false;
 };
@@ -80,47 +81,41 @@ Anchor readAnchor(const juce::var& value)
                    treadle ? sprite.replaceCharacter('.', '_') : String {} } : Anchor {};
 }
 
-PanelLayout readLayout(std::string_view assetId)
+PanelLayout readLayout(const char* assetId)
 {
     PanelLayout panel;
-    const auto hardware = hardwareManifest().getProperty("hardware", {});
-    if (const auto* items = hardware.getArray())
+    const auto item = hardwareManifestEntry(assetId);
+    panel.indicator = readAnchor(item.getProperty("indicator", {}));
+    panel.footswitch = readAnchor(item.getProperty("switch", {}));
+    panel.panelAsset = item.getProperty("panel", {}).toString().replaceCharacter('.', '_');
+    const auto poweredPanel = item.getProperty("powered_panel", {}).toString();
+    if (poweredPanel.isNotEmpty())
+        panel.poweredPanel = hardwareImage(poweredPanel.replaceCharacter('.', '_').toRawUTF8());
+    const auto controls = item.getProperty("controls", {});
+    if (const auto* mountedControls = controls.getArray())
     {
-        for (const auto& item : *items)
+        for (const auto& control : *mountedControls)
         {
-            if (item.getProperty("id", {}).toString().toStdString() != assetId)
-                continue;
-            panel.indicator = readAnchor(item.getProperty("indicator", {}));
-            panel.footswitch = readAnchor(item.getProperty("switch", {}));
-            const auto poweredPanel = item.getProperty("powered_panel", {}).toString();
-            if (poweredPanel.isNotEmpty())
-                panel.poweredPanel = hardwareImage(poweredPanel.replaceCharacter('.', '_').toRawUTF8());
-            const auto controls = item.getProperty("controls", {});
-            if (const auto* mountedControls = controls.getArray())
+            const auto parameter = control.getProperty("parameter", {}).toString();
+            const auto found = std::find_if(parameters.begin(), parameters.end(),
+                [&parameter](const Parameter& entry) { return parameter == entry.id; });
+            if (found != parameters.end() && (!found->toggle || control.getProperty("type", {}).toString() == "toggle"))
             {
-                for (const auto& control : *mountedControls)
-                {
-                    const auto parameter = control.getProperty("parameter", {}).toString();
-                    const auto found = std::find_if(parameters.begin(), parameters.end(),
-                        [&parameter](const Parameter& entry) { return parameter == entry.id; });
-                    if (found != parameters.end() && (!found->toggle || control.getProperty("type", {}).toString() == "toggle"))
-                    {
-                        auto& target = panel.controls[static_cast<std::size_t>(found - parameters.begin())];
-                        target = readAnchor(control);
-                        panel.mounted = panel.mounted || target.valid();
-                    }
-                }
+                auto& target = panel.controls[static_cast<std::size_t>(found - parameters.begin())];
+                target = readAnchor(control);
+                panel.mounted = panel.mounted || target.valid();
             }
-            break;
         }
     }
     return panel;
 }
 
-juce::Image panelArtwork(const StudioDevice& device)
+juce::Image panelArtwork(const StudioDevice& device, const PanelLayout& layout)
 {
-    auto image = renderPedalArtwork(device, PedalArtwork::panel);
-    return image.isValid() ? image : hardwareImage((String(device.assetId) + "_panel_png").toRawUTF8());
+    if (auto image = renderPedalArtwork(device, PedalArtwork::panel); image.isValid())
+        return image;
+    const auto asset = layout.panelAsset.isNotEmpty() ? layout.panelAsset : String(device.assetId) + "_panel_png";
+    return hardwareImage(asset.toRawUTF8());
 }
 
 class PhysicalSwitch final : public juce::Button
@@ -141,12 +136,22 @@ public:
         }
     }
 
+    void positionOnPanel(Rectangle<float> mount)
+    {
+        const auto hitBounds = mount.toNearestInt().expanded(4);
+        leverBounds = mount - hitBounds.getPosition().toFloat();
+        setBounds(hitBounds);
+        repaint();
+    }
+
     void paintButton(Graphics& graphics, bool, bool down) override
     {
         const auto area = getLocalBounds().toFloat().reduced(1.5f);
         if (lever)
-            graphics.drawImage(getToggleState() ? on : off, getLocalBounds().toFloat().reduced(4),
-                               juce::RectanglePlacement::stretchToFit);
+        {
+            drawBallPivot(graphics);
+            graphics.drawImage(getToggleState() ? on : off, leverBounds, juce::RectanglePlacement::stretchToFit);
+        }
         if (down)
         {
             graphics.setColour(juce::Colours::black.withAlpha(0.18f));
@@ -156,8 +161,21 @@ public:
             drawHardwareFocus(graphics, area);
     }
 private:
+    void drawBallPivot(Graphics& graphics) const
+    {
+        const auto diameter = leverBounds.getWidth() * 0.24f;
+        const auto ball = leverBounds.withSizeKeepingCentre(diameter, diameter);
+        const auto highlight = ball.getPosition() + juce::Point<float>(diameter * 0.34f, diameter * 0.27f);
+        juce::ColourGradient steel(Colour(0xffcccdd0), highlight, Colour(0xff242529),
+                                   ball.getBottomRight(), true);
+        steel.addColour(0.48, Colour(0xff767a7e));
+        graphics.setGradientFill(steel);
+        graphics.fillEllipse(ball);
+    }
+
     bool lever;
     juce::Image off, on;
+    Rectangle<float> leverBounds;
 };
 
 class NumericField final : public juce::Component
@@ -337,8 +355,8 @@ public:
     DeviceView(HardwareStage& parent, Slot slot)
         : processor(parent.processor), deviceSlot(slot), name(slotTitle(slot)), description(studioDevice(slot).stageDescription),
           layout(readLayout(studioDevice(slot).assetId)),
-          assembled(hardwareImage((String(studioDevice(slot).assetId) + "_png").toRawUTF8())),
-          panelArt(panelArtwork(studioDevice(slot)))
+          assembled(assembledHardwareImage(studioDevice(slot).assetId)),
+          panelArt(panelArtwork(studioDevice(slot), layout))
     {
         setTitle(name + " " + description);
         addAndMakeVisible(enable);
@@ -548,8 +566,8 @@ public:
                     name = slotTitle(deviceSlot, model);
                     setTitle(name + " " + device.stageDescription);
                     layout = readLayout(device.assetId);
-                    assembled = hardwareImage((String(device.assetId) + "_png").toRawUTF8());
-                    panelArt = hardwareImage((String(device.assetId) + "_panel_png").toRawUTF8());
+                    assembled = assembledHardwareImage(device.assetId);
+                    panelArt = panelArtwork(device, layout);
                     resized();
                     repaint();
                 }
@@ -729,11 +747,11 @@ public:
             imageBounds = dimensions.transformedBy(fit.getTransformToFit(dimensions, imageBounds));
         }
 
-        const auto placeSwitch = [&](PhysicalSwitch& control, Anchor anchor, bool visible)
+        const auto placeSwitch = [&](PhysicalSwitch& control, const Anchor& anchor, bool visible)
         {
             control.setVisible(visible && anchor.valid());
             if (control.isVisible())
-                control.setBounds(anchor.bounds(imageBounds).toNearestInt().expanded(4));
+                control.positionOnPanel(anchor.bounds(imageBounds));
         };
         placeSwitch(footswitch, layout.footswitch, physical());
         placeSwitch(ampPower, layout.controls[index(Param::ampOn)], panelArt.isValid());

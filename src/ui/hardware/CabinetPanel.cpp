@@ -438,7 +438,7 @@ void CabinetPanel::selectPosition(Mic target, CabinetMicrophone previous, Cabine
 
 juce::Rectangle<float> CabinetPanel::previewDestination() const
 {
-    auto destination = preview.toFloat().reduced(shownModel == CabinetModel::foundry ? 0.0f : 5.0f);
+    auto destination = preview.toFloat().reduced(5.0f);
     if (distance.isVisible() || positionTarget.isVisible())
         destination.removeFromLeft(static_cast<float>(positionRailWidth));
     return destination;
@@ -446,12 +446,8 @@ juce::Rectangle<float> CabinetPanel::previewDestination() const
 
 juce::Rectangle<float> CabinetPanel::cabinetArtBounds() const
 {
-    const auto fillPreview = shownModel == CabinetModel::foundry && shownMicrophone == CabinetMicrophone::factory
-        && !shownBlendMicrophone;
-    const auto placement = fillPreview
-        ? juce::RectanglePlacement::fillDestination | juce::RectanglePlacement::xMid | juce::RectanglePlacement::yTop
-        : juce::RectanglePlacement::centred;
-    return juce::RectanglePlacement(placement).appliedTo(image.getBounds().toFloat(), previewDestination());
+    return juce::RectanglePlacement(juce::RectanglePlacement::centred)
+        .appliedTo(image.getBounds().toFloat(), previewDestination());
 }
 
 juce::Rectangle<float> CabinetPanel::microphoneArtBounds(CabinetMicrophone position) const
