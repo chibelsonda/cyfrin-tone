@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Cyfrin Tone
+Comment=Guitar amp, effects, and recording studio
+Exec="Cyfrin Tone"
+Icon=cyfrin-tone
+Terminal=false
+StartupWMClass=Cyfrin Tone
+Categories=AudioVideo;Audio;

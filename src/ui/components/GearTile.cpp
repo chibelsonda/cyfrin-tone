@@ -15,6 +15,15 @@ GearTile::GearTile(Slot slot, Style styleIn)
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
 }
 
+void GearTile::setStyle(Style next)
+{
+    if (style != next)
+    {
+        style = next;
+        repaint();
+    }
+}
+
 void GearTile::setActive(bool activeIn)
 {
     if (active != activeIn)
@@ -48,9 +57,11 @@ void GearTile::setInstalled(bool inChain)
     }
 }
 
-void GearTile::setAmpModel(AmpModel model)
+void GearTile::setAmpModel(AmpModel model, bool custom)
 {
-    setDevice(studioDevice(deviceSlot, model));
+    static constexpr StudioDevice capture { Effect::amp, DeviceCategory::amps, nullptr, "NAM Capture",
+                                            "Imported Neural Amp Modeler capture", "Imported NAM capture" };
+    setDevice(custom ? capture : studioDevice(deviceSlot, model));
 }
 
 void GearTile::setCabinetModel(CabinetModel model, bool custom)
@@ -84,7 +95,7 @@ void GearTile::refreshDescription()
     setTitle(installed ? "Show " + getName() + (active ? " (enabled)" : " (bypassed)")
                        : catalogTile ? "Select " + getName() : "Add " + getName() + " to the signal chain");
     setTooltip(style == Style::chain ? getTitle() + ". Drag to reorder. Right-click or Shift+F10 for actions."
-                                     : getTitle());
+                                     : getTitle() + "\n" + description);
 }
 
 void GearTile::mouseDown(const juce::MouseEvent& event)
@@ -113,18 +124,18 @@ bool GearTile::keyPressed(const juce::KeyPress& key)
     return Button::keyPressed(key);
 }
 
-void GearTile::paintButton(Graphics& graphics, bool hovered, bool pressed)
+void GearTile::prepareArtwork()
 {
+    const auto browser = style != Style::chain;
     if (assetId != nullptr && !image.isValid())
     {
-        const auto sidebar = style == Style::browser && effectOf(deviceSlot) != Effect::cabinet;
-        image = renderPedalArtwork(studioDevice(deviceSlot), PedalArtwork::preview);
+        image = renderPedalArtwork(studioDevice(deviceSlot), PedalArtwork::preview, 288);
         if (!image.isValid())
-            image = hardwareImage((String(assetId) + (sidebar ? "_thumb_png" : "_png")).toRawUTF8());
-        if (sidebar && !image.isValid())
             image = hardwareImage((String(assetId) + "_png").toRawUTF8());
+        if (browser && !image.isValid())
+            image = hardwareImage((String(assetId) + "_thumb_png").toRawUTF8());
         const auto longestEdge = std::max(image.getWidth(), image.getHeight());
-        constexpr int previewResolution = 256;
+        const auto previewResolution = browser ? 320 : 360;
         if (longestEdge > previewResolution)
         {
             const auto scale = static_cast<float>(previewResolution) / static_cast<float>(longestEdge);
@@ -133,11 +144,77 @@ void GearTile::paintButton(Graphics& graphics, bool hovered, bool pressed)
                                    juce::Graphics::highResamplingQuality);
         }
     }
+}
+
+juce::Rectangle<int> GearTile::chainLabelBounds() const
+{
+    return getLocalBounds().reduced(chainLabelMargin).removeFromBottom(chainLabelHeight);
+}
+
+juce::Rectangle<float> GearTile::chainArtworkBounds() const
+{
+    auto preview = getLocalBounds().reduced(chainArtworkPadding);
+    preview.setHeight(std::max(0, chainLabelBounds().getY() - preview.getY() - chainLabelMargin));
+    const auto area = preview.toFloat();
+    if (!image.isValid())
+        return area.withSizeKeepingCentre(std::min(area.getWidth(), 78.0f), std::min(area.getHeight(), 52.0f));
+    return juce::RectanglePlacement().appliedTo(image.getBounds().toFloat(), area);
+}
+
+void GearTile::paintChainButton(Graphics& graphics, bool hovered, bool pressed)
+{
+    const auto art = chainArtworkBounds();
+    if (image.isValid())
+    {
+        graphics.setOpacity(active ? 1.0f : 0.57f);
+        graphics.drawImage(image, art, juce::RectanglePlacement::stretchToFit);
+        graphics.setOpacity(1.0f);
+    }
+    else
+    {
+        graphics.setColour(recessed);
+        graphics.fillRoundedRectangle(art, controlRadius);
+        drawOutline(graphics, art, controlRadius, border);
+    }
+
+    const auto labelSize = getWidth() >= 108 ? 13.0f : 12.0f;
+    const auto label = getName();
+    const auto labelWidth = juce::GlyphArrangement::getStringWidthInt(font(labelSize, true), label);
+    auto name = chainLabelBounds();
+    name = name.withSizeKeepingCentre(std::min(name.getWidth(), labelWidth + 24), name.getHeight());
+    const auto selected = getToggleState();
+    const auto focused = hasKeyboardFocus(true);
+    if (selected || focused || hovered || pressed)
+    {
+        graphics.setColour(selected ? amberDark : raised);
+        graphics.fillRoundedRectangle(name.toFloat(), controlRadius);
+        if (selected || focused)
+            drawOutline(graphics, name.toFloat(), controlRadius, accent, focused ? focusThickness : dividerThickness);
+    }
+    auto text = name.reduced(5, 0);
+    const auto status = text.removeFromLeft(9).withSizeKeepingCentre(5, 5).toFloat();
+    graphics.setColour(active ? green : muted);
+    if (active)
+        graphics.fillEllipse(status);
+    else
+        graphics.drawEllipse(status, 1.0f);
+    drawText(graphics, label, text, labelSize, active ? foreground : secondary, juce::Justification::centred, true);
+}
+
+void GearTile::paintButton(Graphics& graphics, bool hovered, bool pressed)
+{
+    prepareArtwork();
+    if (style == Style::chain)
+    {
+        paintChainButton(graphics, hovered, pressed);
+        return;
+    }
+
+    const auto grid = style == Style::browserGrid;
     const auto outer = getLocalBounds().toFloat();
     const auto selected = getToggleState();
     const auto focused = hasKeyboardFocus(true);
-    const auto browser = style == Style::browser;
-    if (pressed || selected || hovered || !browser)
+    if (pressed || selected || hovered || style != Style::browserList)
     {
         if (selected)
         {
@@ -151,32 +228,27 @@ void GearTile::paintButton(Graphics& graphics, bool hovered, bool pressed)
     if (focused || selected)
         drawOutline(graphics, outer, controlRadius, accent.withAlpha(focused ? 1.0f : 0.7f),
                     focused ? focusThickness : dividerThickness);
-    else if (browser && !hovered && !pressed)
+    else if (style == Style::browserList && !hovered && !pressed)
         drawDivider(graphics, outer.getX() + 8.0f, outer.getRight() - 8.0f, outer.getBottom() - dividerThickness);
 
     auto area = getLocalBounds().reduced(getWidth() < 66 ? 3 : 8, 6);
-    if (browser)
+    if (grid)
     {
-        auto preview = area.removeFromLeft(std::clamp(area.getWidth() * 46 / 100, 46, 104));
+        drawStatus(graphics, area.removeFromBottom(17));
+        drawText(graphics, getName(), area.removeFromBottom(23), 14, foreground,
+                 juce::Justification::centredLeft, true);
+        drawPreview(graphics, area.withTrimmedBottom(4));
+    }
+    else
+    {
+        auto preview = area.removeFromLeft(std::clamp(area.getWidth() * 47 / 100, 46, 144));
         drawPreview(graphics, preview);
         area.removeFromLeft(8);
+        area = area.withSizeKeepingCentre(area.getWidth(), 55);
         drawText(graphics, getName(), area.removeFromTop(22), 14, foreground,
                  juce::Justification::centredLeft, true);
         drawText(graphics, description, area.removeFromTop(18), 11, secondary);
         drawStatus(graphics, area.removeFromTop(15));
-    }
-    else
-    {
-        auto name = area.removeFromBottom(16);
-        graphics.setColour(active ? green : muted);
-        const auto status = name.removeFromLeft(9).withSizeKeepingCentre(5, 5).toFloat();
-        if (active)
-            graphics.fillEllipse(status);
-        else
-            graphics.drawEllipse(status, 1.0f);
-        drawText(graphics, getName(), name, 12, active ? foreground : secondary,
-                 juce::Justification::centred, true);
-        drawPreview(graphics, area);
     }
 }
 

@@ -33,12 +33,13 @@ std::unique_ptr<juce::Drawable> iconArtwork(Icon icon)
     }
 }
 
-bool isTransportIcon(Icon icon)
+bool isBuiltInIcon(Icon icon)
 {
-    return icon == Icon::record || icon == Icon::play || icon == Icon::pause || icon == Icon::stop;
+    return icon == Icon::record || icon == Icon::play || icon == Icon::pause || icon == Icon::stop
+        || icon == Icon::panelLeft;
 }
 
-void drawTransportIcon(juce::Graphics& graphics, Icon icon, juce::Rectangle<float> bounds)
+void drawBuiltInIcon(juce::Graphics& graphics, Icon icon, juce::Rectangle<float> bounds)
 {
     const auto shape = bounds.reduced(bounds.getWidth() * 0.17f);
     if (icon == Icon::record)
@@ -50,6 +51,13 @@ void drawTransportIcon(juce::Graphics& graphics, Icon icon, juce::Rectangle<floa
         const auto bar = shape.withWidth(shape.getWidth() * 0.33f);
         graphics.fillRoundedRectangle(bar, 0.6f);
         graphics.fillRoundedRectangle(bar.withRightX(shape.getRight()), 0.6f);
+    }
+    else if (icon == Icon::panelLeft)
+    {
+        const auto frame = bounds.reduced(1.5f, 2.5f);
+        const auto divider = frame.getX() + frame.getWidth() * 0.32f;
+        graphics.drawRoundedRectangle(frame, 1.5f, 1.25f);
+        graphics.drawLine(divider, frame.getY(), divider, frame.getBottom(), 1.25f);
     }
     else if (icon == Icon::play)
     {
@@ -88,7 +96,7 @@ void IconButton::setIconColour(juce::Colour colour)
 
 void IconButton::paintButton(juce::Graphics& graphics, bool highlighted, bool pressed)
 {
-    if (!artwork && !isTransportIcon(icon))
+    if (!artwork && !isBuiltInIcon(icon))
     {
         juce::TextButton::paintButton(graphics, highlighted, pressed);
         return;
@@ -131,7 +139,7 @@ void IconButton::paintButton(juce::Graphics& graphics, bool highlighted, bool pr
     else
     {
         graphics.setColour(ink);
-        drawTransportIcon(graphics, icon, bounds);
+        drawBuiltInIcon(graphics, icon, bounds);
     }
 }
 } // namespace cyfrin::ui

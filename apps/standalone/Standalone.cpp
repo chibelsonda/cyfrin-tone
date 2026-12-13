@@ -1,3 +1,5 @@
+#include "apps/standalone/AudioDeviceStatus.h"
+
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_audio_plugin_client/detail/juce_PluginUtilities.h>
 #include <juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h>
@@ -163,6 +165,11 @@ public:
     {
         setLookAndFeel(&look);
         setTitleBarButtonsRequired(minimiseButton | maximiseButton | closeButton, false);
+        setIcon(ui::appIcon());
+#if JUCE_LINUX
+        if (auto* peer = getPeer())
+            peer->setIcon(ui::appIcon());
+#endif
     }
 
     ~StandaloneWindow() override { setLookAndFeel(nullptr); }
@@ -252,6 +259,7 @@ public:
         properties.setStorageParameters(storage);
 
         auto* settings = properties.getUserSettings();
+        const auto firstLaunch = settings != nullptr && !settings->getFile().existsAsFile();
         auto holder = std::make_unique<juce::StandalonePluginHolder>(settings, false);
         if (auto* processor = dynamic_cast<Processor*>(holder->processor.get()); processor && settings)
         {
@@ -265,6 +273,14 @@ public:
         }
         window = std::make_unique<StandaloneWindow>(getApplicationName(), std::move(holder));
         window->setVisible(true);
+        if (firstLaunch)
+        {
+            juce::MessageManager::callAsync([owner = StandaloneWindow::SafePointer<StandaloneWindow>(window.get())]
+            {
+                if (owner != nullptr)
+                    owner->pluginHolder->showAudioSettingsDialog();
+            });
+        }
     }
 
     void systemRequestedQuit() override

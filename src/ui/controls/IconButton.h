@@ -7,7 +7,7 @@ namespace cyfrin::ui
 class IconButton final : public juce::TextButton
 {
 public:
-    enum class Icon { none, record, play, pause, stop, settings, video, videoOff, folder };
+    enum class Icon { none, record, play, pause, stop, settings, video, videoOff, folder, panelLeft };
 
     IconButton(const juce::String& label, Icon icon = Icon::none, bool showLabel = false);
     void setIcon(Icon icon);

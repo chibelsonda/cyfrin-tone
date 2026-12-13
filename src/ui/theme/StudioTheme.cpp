@@ -1,6 +1,7 @@
 #include "ui/theme/StudioTheme.h"
 
 #include <BinaryData.h>
+#include <CyfrinIconData.h>
 
 #include <algorithm>
 #include <cmath>
@@ -47,6 +48,14 @@ void drawText(Graphics& graphics, String content, Rectangle<int> bounds, float s
     graphics.setColour(colour);
     graphics.setFont(font(size, emphasized));
     graphics.drawFittedText(content, bounds, justification, 1);
+}
+
+const juce::Image& appIcon()
+{
+    using namespace CyfrinIconData;
+    static const auto icon = juce::ImageCache::getFromMemory(cyfrin_tone_png, cyfrin_tone_pngSize)
+                                 .rescaled(128, 128, Graphics::highResamplingQuality);
+    return icon;
 }
 
 juce::Image hardwareImage(const char* id)

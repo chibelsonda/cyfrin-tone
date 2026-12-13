@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ui/controls/IconButton.h"
 #include "ui/controls/MidiSwitchMenu.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -28,6 +29,7 @@ public:
     bool supportsWindowMaximize() const noexcept;
     void setWindowMaximized(bool enabled);
     void setStudioReturnVisible(bool visible);
+    void setPresetsPanelVisible(bool visible);
     void setRecorderState(bool visible, bool recording, bool countingIn);
     void setPracticeState(bool visible, bool playing);
     void setLooperState(bool visible, bool running);
@@ -40,6 +42,7 @@ public:
     std::function<void(int)> onPresetSelect, onPresetStep;
     std::function<void(bool)> onPrecisionChange;
     std::function<void()> onReturnToStudio;
+    std::function<void()> onPresetsPanelToggle;
     std::function<void()> onMaximizeToggle, onRecorderToggle, onPracticeToggle, onLooperToggle, onLiveToggle;
 
 private:
@@ -47,6 +50,7 @@ private:
     juce::ComboBox preset;
     juce::TextButton previous { juce::String::fromUTF8("‹") }, next { juce::String::fromUTF8("›") };
     juce::TextButton returnToStudio { "Back to Studio" };
+    IconButton presetsPanel { "Presets panel", IconButton::Icon::panelLeft };
     juce::TextButton precision { "Parameters" }, recorder { "Recorder" }, practice { "Practice" };
     MidiMenuButton bypass { "Bypass" };
     juce::TextButton looper { "Looper" }, live { "Live" };

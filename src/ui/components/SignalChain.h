@@ -34,7 +34,7 @@ public:
     void paintOverChildren(juce::Graphics& graphics) override;
     void resized() override;
     void visibilityChanged() override;
-    int preferredHeight(bool compact) const noexcept;
+    int preferredHeight(int workspaceHeight) const noexcept;
 
     std::function<void(Slot)> onSelect;
     std::function<void(Slot, bool forSave)> onEffectPresetFile;
@@ -46,6 +46,20 @@ private:
     public:
         explicit LaneContent(SignalChain& parent) : chain(parent) {}
         void paint(juce::Graphics& graphics) override { chain.paintLane(graphics); }
+
+    private:
+        SignalChain& chain;
+    };
+
+    class ChainViewport final : public juce::Viewport
+    {
+    public:
+        explicit ChainViewport(SignalChain& parent) : chain(parent) {}
+        void visibleAreaChanged(const juce::Rectangle<int>&) override
+        {
+            chain.repaint(chain.input);
+            chain.repaint(chain.output);
+        }
 
     private:
         SignalChain& chain;
@@ -74,7 +88,7 @@ private:
     std::array<std::unique_ptr<GearTile>, slotCount> tiles;
     std::vector<GearTile*> orderedTiles;
     LaneContent laneContent { *this };
-    juce::Viewport scroller;
+    ChainViewport scroller { *this };
     juce::TextButton add { "Add effect" };
     juce::TextButton parallel { "Split" };
     juce::TextButton mixer { "Mixer" };

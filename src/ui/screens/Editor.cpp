@@ -42,10 +42,13 @@ constexpr int minimumEditorHeight = 640;
 constexpr int maximumEditorWidth = 1850;
 constexpr int maximumEditorHeight = 1150;
 constexpr int maximumStandaloneEditorSize = 16384;
+constexpr int minimumCabinetHeight = 146;
 constexpr std::array uiScaleChoices { 0, 100, 125, 150, 175, 200 };
 constexpr auto uiScaleKey = "editorScalePercent";
+constexpr auto presetsPanelKey = "showPresetsPanel";
+constexpr auto gearTilesKey = "showGearTiles";
 
-juce::PropertiesFile::Options uiScaleStorage()
+juce::PropertiesFile::Options uiSettingsStorage()
 {
     juce::PropertiesFile::Options storage;
     storage.applicationName = "Cyfrin Tone UI";
@@ -57,6 +60,33 @@ juce::PropertiesFile::Options uiScaleStorage()
     storage.folderName = configDirectory.getChildFile("Cyfrin").getFullPathName();
     storage.osxLibrarySubFolder = "Application Support";
     return storage;
+}
+
+struct UiPreferences
+{
+    bool presetsPanelVisible;
+    int scalePercent;
+    ui::GearBrowser::View gearView;
+};
+
+UiPreferences readUiPreferences()
+{
+    const juce::PropertiesFile settings(uiSettingsStorage());
+    const auto scale = settings.getIntValue(uiScaleKey);
+    const auto gearView = settings.getBoolValue(gearTilesKey) ? ui::GearBrowser::View::tiles : ui::GearBrowser::View::list;
+    return { settings.getBoolValue(presetsPanelKey, true),
+             std::ranges::find(uiScaleChoices, scale) != uiScaleChoices.end() ? scale : 0, gearView };
+}
+
+void saveUiPreference(const char* key, int value)
+{
+    juce::InterProcessLock lock("Cyfrin Tone UI preferences");
+    const juce::InterProcessLock::ScopedLockType guard(lock);
+    if (guard.isLocked())
+    {
+        juce::PropertiesFile settings(uiSettingsStorage());
+        settings.setValue(key, value);
+    }
 }
 
 } // namespace
@@ -75,6 +105,22 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
                                                             &gear, &chain, &monitor })
             addAndMakeVisible(*child);
 
+        gear.setView(uiPreferences.gearView);
+        gear.onViewChange = [](ui::GearBrowser::View view)
+        {
+            saveUiPreference(gearTilesKey, view == ui::GearBrowser::View::tiles);
+        };
+        library.setVisible(uiPreferences.presetsPanelVisible);
+        toolbar.setPresetsPanelVisible(uiPreferences.presetsPanelVisible);
+        toolbar.onPresetsPanelToggle = [this]
+        {
+            const auto visible = !uiPreferences.presetsPanelVisible;
+            uiPreferences.presetsPanelVisible = visible;
+            library.setVisible(visible);
+            toolbar.setPresetsPanelVisible(visible);
+            saveUiPreference(presetsPanelKey, visible);
+            resized();
+        };
         toolbar.onPresetSelect = [this](int id) { applyPreset(id); };
         toolbar.onPresetStep = [this](int delta) { movePreset(delta); };
         toolbar.onPrecisionChange = [this](bool enabled) { hardware.setPrecision(enabled); };
@@ -199,8 +245,9 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
     {
         const auto fit = std::max(1.0f, std::min(static_cast<float>(editor.getWidth()) / minimumEditorWidth,
                                                 static_cast<float>(editor.getHeight()) / minimumEditorHeight));
-        const auto scale = std::min(fit, uiScalePercent == 0 ? automaticUiScale()
-                                                           : static_cast<float>(uiScalePercent) / 100.0f);
+        const auto preferredScale = uiPreferences.scalePercent == 0 ? automaticUiScale()
+                                        : static_cast<float>(uiPreferences.scalePercent) / 100.0f;
+        const auto scale = std::min(fit, preferredScale);
         if (scale != appliedUiScale)
         {
             appliedUiScale = scale;
@@ -254,18 +301,24 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
         if (oscilloscopeView)
             oscilloscopeView->setBounds(area);
         const auto width = area.getWidth();
-        library.setBounds(area.removeFromLeft(std::clamp(width * 16 / 100, 123, 280)));
-        area.removeFromLeft(gap);
+        if (library.isVisible())
+        {
+            library.setBounds(area.removeFromLeft(std::clamp(width * 16 / 100, 123, 280)));
+            area.removeFromLeft(gap);
+        }
         gear.setBounds(area.removeFromRight(std::clamp(width * 21 / 100, 150, 360)));
         area.removeFromRight(gap);
 
-        chain.setBounds(area.removeFromBottom(chain.preferredHeight(compact)));
+        const auto workspaceHeight = area.getHeight();
+        chain.setBounds(area.removeFromBottom(chain.preferredHeight(workspaceHeight)));
         area.removeFromBottom(gap);
         if (namLibrary)
             namLibrary->setBounds(area);
         if (cabinet.isVisible())
         {
-            cabinet.setBounds(area.removeFromBottom(area.getHeight() * 36 / 100));
+            const auto preferredCabinetHeight = std::max(workspaceHeight * 28 / 100, minimumCabinetHeight);
+            const auto cabinetHeight = std::min(preferredCabinetHeight, area.getHeight() / 2);
+            cabinet.setBounds(area.removeFromBottom(cabinetHeight));
             area.removeFromBottom(gap);
         }
         hardware.setBounds(area);
@@ -304,13 +357,13 @@ private:
         for (const auto percentage : uiScaleChoices)
         {
             menu.addItem(percentage == 0 ? String("Auto") : String(percentage) + "%", true,
-                         percentage == uiScalePercent,
+                         percentage == uiPreferences.scalePercent,
                          [safe = juce::Component::SafePointer<Studio>(this), percentage]
             {
                 if (auto* self = safe.getComponent())
                 {
-                    self->uiScalePercent = percentage;
-                    self->uiScaleSettings.setValue(uiScaleKey, percentage);
+                    self->uiPreferences.scalePercent = percentage;
+                    saveUiPreference(uiScaleKey, percentage);
                     self->layoutEditor();
                 }
             });
@@ -351,7 +404,8 @@ private:
 
     void setStudioPanelsVisible(bool visible)
     {
-        for (auto* panel : std::array<juce::Component*, 4> { &library, &hardware, &gear, &chain })
+        library.setVisible(visible && uiPreferences.presetsPanelVisible);
+        for (auto* panel : std::array<juce::Component*, 3> { &hardware, &gear, &chain })
             panel->setVisible(visible);
         if (visible)
             refreshCabinet(processor.routingState().chain);
@@ -667,7 +721,7 @@ private:
     void timerCallback() override
     {
         refreshWindowControls();
-        if (uiScalePercent == 0 && standaloneWindow != nullptr)
+        if (uiPreferences.scalePercent == 0 && standaloneWindow != nullptr)
             layoutEditor();
         refreshPreset();
         library.updateRecentPresets(processor.recentPresetRevision());
@@ -701,15 +755,16 @@ private:
                 return;
         }
         refreshMembership(routing);
+        const auto targetAmp = ampTarget(routing);
         for (const auto slot : { Slot::amp, Slot::amp2 })
         {
             const auto model = processor.ampModel(slot);
-            gear.setAmpModel(slot, model);
+            const auto custom = processor.assetStatus(slot).custom;
+            gear.setAmpModel(slot, model, custom);
             chain.setAmpModel(slot, model);
+            if (slot == targetAmp)
+                gear.setAmpTarget(model, routing.contains(slot) && !custom, processor.effectEnabled(slot));
         }
-        const auto target = ampTarget(routing);
-        gear.setAmpTarget(processor.ampModel(target), routing.contains(target) && !processor.assetStatus(target).custom,
-                          processor.effectEnabled(target));
         const auto targetCabinet = cabinetTarget(routing);
         for (const auto slot : { Slot::cabinet, Slot::cabinet2 })
         {
@@ -902,12 +957,7 @@ private:
     std::optional<SlotMask> displayedModules;
     Slot selectedEffect = Slot::count, selectedHardware = Slot::count;
     bool chooserOpen = false;
-    juce::PropertiesFile uiScaleSettings { uiScaleStorage() };
-    int uiScalePercent = [this]
-    {
-        const auto saved = uiScaleSettings.getIntValue(uiScaleKey);
-        return std::ranges::find(uiScaleChoices, saved) != uiScaleChoices.end() ? saved : 0;
-    }();
+    UiPreferences uiPreferences = readUiPreferences();
     float appliedUiScale = 1.0f;
 };
 

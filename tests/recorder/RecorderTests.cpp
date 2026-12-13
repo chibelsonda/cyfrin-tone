@@ -1464,6 +1464,9 @@ void runTunerTests(const juce::File& backing);
 void runLooperTests(const juce::File& folder);
 void runSpectrumTests();
 void runOscilloscopeTests();
+void runGearBrowserTests();
+void runAudioDeviceRecoveryTests();
+void runInputNoiseMeasurementTests();
 void runPresetFavoritesTests(const juce::File& folder);
 void runUserPresetsTests(const juce::File& folder);
 void runPresetMetadataTests(const juce::File& folder);
@@ -1521,6 +1524,21 @@ int main(int argc, char** argv)
         {
             runOscilloscopeTests();
             std::cout << "Oscilloscope tests passed.\n";
+        }
+        else if (mode == "--gear-browser")
+        {
+            runGearBrowserTests();
+            std::cout << "Gear browser tests passed.\n";
+        }
+        else if (mode == "--audio-device-recovery")
+        {
+            runAudioDeviceRecoveryTests();
+            std::cout << "Audio device recovery tests passed.\n";
+        }
+        else if (mode == "--input-noise-measurement")
+        {
+            runInputNoiseMeasurementTests();
+            std::cout << "Input noise measurement tests passed.\n";
         }
         else if (mode == "--preset-favorites")
         {

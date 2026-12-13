@@ -12,21 +12,6 @@ namespace cyfrin::ui
 namespace
 {
 constexpr int compactToolbarWidth = 1040;
-
-juce::Path brandGlyph()
-{
-    juce::Path glyph;
-    glyph.startNewSubPath(43, 19);
-    glyph.lineTo(31, 19);
-    glyph.lineTo(25, 26);
-    glyph.lineTo(25, 33);
-    glyph.lineTo(31, 39);
-    glyph.lineTo(43, 39);
-    glyph.startNewSubPath(35, 25);
-    glyph.lineTo(30, 29);
-    glyph.lineTo(35, 33);
-    return glyph;
-}
 } // namespace
 
 class StudioToolbar::MaximizeButton final : public juce::TextButton
@@ -120,6 +105,9 @@ StudioToolbar::StudioToolbar(Processor& processor) : midiSwitches(processor.stan
 
     returnToStudio.onClick = [this] { if (onReturnToStudio) onReturnToStudio(); };
     addChildComponent(returnToStudio);
+    presetsPanel.onClick = [this] { if (onPresetsPanelToggle) onPresetsPanelToggle(); };
+    setPresetsPanelVisible(true);
+    addAndMakeVisible(presetsPanel);
 
     if (processor.standaloneRecorder() != nullptr)
     {
@@ -169,7 +157,16 @@ void StudioToolbar::setStudioReturnVisible(bool visible)
     if (!visible && returnToStudio.hasKeyboardFocus(false))
         preset.grabKeyboardFocus();
     returnToStudio.setVisible(visible);
+    presetsPanel.setVisible(!visible);
     repaint(59, 0, 140, height);
+}
+
+void StudioToolbar::setPresetsPanelVisible(bool visible)
+{
+    presetsPanel.setToggleState(visible, juce::dontSendNotification);
+    const auto label = visible ? "Hide Presets panel" : "Show Presets panel";
+    presetsPanel.setTitle(label);
+    presetsPanel.setTooltip(label);
 }
 
 void StudioToolbar::setRecorderState(bool visible, bool recording, bool countingIn)
@@ -213,12 +210,7 @@ void StudioToolbar::paint(Graphics& graphics)
     drawChrome(graphics, getLocalBounds(), false);
 
     const auto compact = getWidth() < compactToolbarWidth;
-    const Rectangle<float> mark(19, 12, 34, 34);
-    graphics.setColour(amberDark);
-    graphics.fillRoundedRectangle(mark, 7);
-    graphics.setColour(accent);
-    graphics.strokePath(brandGlyph(), juce::PathStrokeType(1.8f, juce::PathStrokeType::curved,
-                                                          juce::PathStrokeType::rounded));
+    graphics.drawImage(appIcon(), { 15.0f, 8.0f, 42.0f, 42.0f });
     if (returnToStudio.isVisible())
     {
         if (rigIsLearning)
@@ -244,6 +236,8 @@ void StudioToolbar::resized()
     const auto compact = getWidth() < compactToolbarWidth;
     returnToStudio.setBounds(62, rigIsLearning ? 7 : (height - desktopButtonHeight) / 2,
                              compact ? 111 : 128, rigIsLearning ? 26 : desktopButtonHeight);
+    presetsPanel.setBounds(compact ? 174 : 201, (height - desktopButtonHeight) / 2,
+                           iconButtonWidth, desktopButtonHeight);
     auto area = getLocalBounds().reduced(13, (height - desktopButtonHeight) / 2);
     if (maximize != nullptr)
     {
@@ -264,7 +258,8 @@ void StudioToolbar::resized()
         area.removeFromRight(6);
         live.setBounds(area.removeFromRight(compact ? 60 : 68));
     }
-    area.removeFromLeft(std::max(compact ? 169 : 196, getWidth() * 23 / 100 - area.getX()));
+    const auto presetStart = std::max(presetsPanel.getRight() + 6, getWidth() * 23 / 100);
+    area.removeFromLeft(presetStart - area.getX());
     area.removeFromRight(10);
     auto group = area.removeFromLeft(std::min(getWidth() * 31 / 100, area.getWidth()));
     previous.setBounds(group.removeFromLeft(32));

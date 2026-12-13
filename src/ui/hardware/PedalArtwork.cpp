@@ -184,7 +184,7 @@ void paintControls(Graphics& graphics, const juce::var& entry, Rectangle<float> 
 }
 } // namespace
 
-juce::Image renderPedalArtwork(const StudioDevice& device, PedalArtwork kind)
+juce::Image renderPedalArtwork(const StudioDevice& device, PedalArtwork kind, int previewHeight)
 {
     if (!isPedalCategory(device.category) || device.assetId == nullptr)
         return {};
@@ -212,18 +212,21 @@ juce::Image renderPedalArtwork(const StudioDevice& device, PedalArtwork kind)
         if (clip.isEmpty())
             return {};
         const auto visible = clip * juce::Point<float>(art.getWidth(), art.getHeight());
-        const auto scale = 192.0f / visible.getHeight();
-        size = Rectangle<float>(visible.getWidth() * scale, 192.0f).toNearestInt();
+        const auto height = static_cast<float>(previewHeight);
+        const auto scale = height / visible.getHeight();
+        size = Rectangle<float>(visible.getWidth() * scale, height).toNearestInt();
         art = art.translated(-visible.getX(), -visible.getY()) * scale;
     }
     else if (preview)
     {
-        const auto scale = 192.0f / art.getHeight();
+        const auto scale = static_cast<float>(previewHeight) / art.getHeight();
         art *= scale;
         size = art.toNearestInt();
     }
     juce::Image composed(juce::Image::ARGB, size.getWidth(), size.getHeight(), true);
     Graphics graphics(composed);
+    if (preview)
+        graphics.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
     graphics.drawImage(source, art, juce::RectanglePlacement::stretchToFit);
     if (shell.isNotEmpty())
         paintNameplate(graphics, device, art, entry.getProperty("nameplate", {}));

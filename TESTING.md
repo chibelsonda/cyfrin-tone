@@ -26,6 +26,16 @@ In REAPER 7.86 on Linux, the VST3 editor used 100% UI scale in Auto on an unscal
 
 On a 3840 × 2160 Linux display under GNOME, the standalone app maximized to the desktop work area with all three title-bar buttons visible. The window manager reported both maximize axes. The test minimized and reactivated the app in windowed and maximized states, restored the original size and position, and verified the title-bar buttons, Studio toolbar control, F11, and Esc. Closing from the maximized title bar exited the test app cleanly. Native Windows and macOS window-control checks remain open.
 
+## App logo and desktop icon
+
+A staged Linux install launched from its desktop entry and advertised a 128 × 128 window icon. The Studio and compact Recorder headers showed the gold waveform on the toolbar surface. The JUCE icon generator preserved the transparent background in Windows ICO sizes from 16 to 256 pixels and a macOS ICNS up to 1024 pixels. Native Windows and macOS icon display remains unverified.
+
+## Studio workspace layout
+
+On Linux at 2560 × 1440 and 125% UI scale, a seven-module rig showed its pedal, amp, and cabinet previews in the taller signal chain with the Presets panel open and closed. The split layout showed the branch tiles and dry path. At a compact editor size, the signal chain could scroll sideways with Presets open. The cabinet cut controls remained readable with the taller split chain. Hiding Presets reclaimed its width, kept the active search when reopened, and survived a switch to Live and back. Relaunch restored the hidden panel and preserved the existing UI scale preference. Native Windows and macOS layout verification remains open.
+
+The shared board was checked on Linux at 2560 × 1440 with the shorter amp section and visible cabinet controls. The signal line showed the A/B split and merge with a dry branch, followed the route after a pedal was dragged to that branch, and returned to a straight line after joining. At 908 × 704, scrolling showed the Input and Output labels at the corresponding ends. Native Windows and macOS board rendering checks remain open.
+
 ## Performance Studio on Windows, macOS, and Linux
 
 With FFmpeg and ffprobe available, run `ctest --preset desktop -R '^(recorder|performance-video|practice)$'`. The desktop CI matrix installs both tools and runs these tests on all three systems. Generated-media tests cover timestamp alignment, cancel and retry, backing in reamped exports, and camera list parsing. On Linux, a generated camera feed verifies the preview-to-recording handoff and ends the video stream mid-take. The recorder preserves the footage and timing, continues capturing guitar, and reopens the idle preview. The test reads the WAV to confirm it includes audio from after camera loss. Physical USB disconnect testing remains open.
@@ -467,6 +477,10 @@ All three waveforms processed the existing 48 kHz guitar DI fixture and returned
 
 The Linux standalone smoke test searched by name and description, checked case and spacing, and found Crossbeam using `4x10`. It checked mixed amp and cabinet results in All, query retention across tabs, the pedal type filter, the empty state, and Clear. It selected Loxley 90, Crossbeam 4×10, and Stonewall from the results and verified the exported rig. The search field and results were also checked at 960×680.
 
+At 2560 × 1440 and 125% UI scale, the Gear panel showed the enlarged List previews and two columns of pedal tiles. At a 908 × 704 window size, Tiles used a single column. The Linux test kept a search and the Pedals filter across view changes, added Stonewall from its tile, and checked the empty results state. Relaunch restored Tiles and the existing UI scale. Native Windows and macOS layout verification remains open.
+
+The `gear-browser` desktop test verifies that **All** contains every factory amp, cabinet, and pedal in List and Tiles when the search field is empty. It also checks factory amp selection, the Amps and Cabs tabs, a search that matches both amp and cabinet models, and access to imported NAM captures, custom IRs, and a second amp slot.
+
 ### Spectrum Analyzer verification
 
 The spectrum suite checks frequency and dBFS calibration at 8, 44.1, 48, 96, and 192 kHz, with a 440 Hz tone at −6.02 dBFS on opposite-polarity channels and a second tone on the right channel. It checks the Nyquist limit, silence and nonfinite samples, queue overrun recovery, and stale frame rejection after reopening or changing the sample rate. The standalone processor test confirms monitor mute clears the output trace while the dry input remains visible.
@@ -665,6 +679,18 @@ The `melodic-lead` desktop test recalls **Melodic Lead** and **Melodic Lead Sust
 ## Sweet Child Lead preset
 
 The [preset](assets/presets/Sweet%20Child%20Lead.cyfrin) opened through **Import preset** in the Linux standalone app and round-tripped through the processor with its amp, cabinet mic, effect order, and bypass settings. At 44.1 and 48 kHz, renders at two input levels verified that Redcrest changes the signal after level matching and that Silverline adds a stereo decay that disappears when bypassed. Cinder Wah changed the rendered signal when engaged.
+
+## Standalone audio setup diagnostics
+
+A fresh Linux profile opened Audio/MIDI Settings with input muted. Virtual ALSA passed a 220 Hz input into the dialog and showed **Input signal detected** with the input muted and unmuted. The status returned to **Waiting for input signal** when the source stopped. Clearing the selected input or output showed which direction was missing. Reselecting the channels restored the live status and timing estimate. At 44.1 kHz with the 512-sample virtual buffer, the dialog reported a 76.0 ms estimate, including 6.3 ms of DSP latency, and zero driver overruns or underruns. The app restored the audio settings and stayed in Studio when relaunched. The Options menu reopened the dialog. At 800×600 the dialog fit on screen, and scrolling exposed the status panel. Physical interface measurements and native macOS and Windows checks remain open. [Status panel](apps/standalone/AudioDeviceStatus.cpp)
+
+### Audio device recovery
+
+The `audio-device-recovery` suite verifies that rescanning detects the returning interface, a missing interface leaves the current fallback running, and an unsuccessful reopen restores a previously working fallback. It also checks recovery of a stopped stream and retry after an implicit default device fails to open. The Linux standalone test removed the virtual ALSA endpoint from the device list while the app was running. **Reconnect audio** identified the missing input. Restoring the endpoint and retrying reopened input 2 and outputs 1 and 2 at 48 kHz and 256 samples. Physical USB unplug and reconnect checks and native Windows and macOS testing remain open. [Recovery tests](tests/standalone/AudioDeviceRecoveryTests.cpp)
+
+### Guitar input noise floor
+
+The `input-noise-measurement` suite verifies the exact two-second sample window across irregular blocks, RMS after DC removal, digital silence, clipping and invalid input rejection, cancellation, and device-change invalidation. The virtual ALSA test kept **Mute audio input** enabled and read input 2 at −60.0 dBFS RMS from a 0.001-amplitude signal with a DC offset. After enabling input 1 as the first active channel, the dialog dropped the old reading and measured −20.0 dBFS RMS from its 0.1-amplitude signal. Physical interface and native Windows and macOS checks remain open. [Measurement tests](tests/standalone/InputNoiseMeasurementTests.cpp)
 
 ## Linux ALSA device selection
 

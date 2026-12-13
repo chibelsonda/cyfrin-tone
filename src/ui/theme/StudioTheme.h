@@ -28,6 +28,7 @@ void drawOutline(Graphics& graphics, Rectangle<float> bounds, float radius, Colo
 void drawChrome(Graphics& graphics, Rectangle<int> bounds, bool dividerAtTop);
 void drawHardwareBackdrop(Graphics& graphics, Rectangle<float> bounds);
 void drawHardwareFocus(Graphics& graphics, Rectangle<float> bounds);
+const juce::Image& appIcon();
 juce::Image hardwareImage(const char* id);
 const juce::var& hardwareManifest();
 

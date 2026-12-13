@@ -72,6 +72,23 @@ static void ensureMinimumNumBitsSet (BigInteger& chans, int minNumChans)
         int count = 1000;]=])
     cyfrin_replace_juce_code(alsa_code "${duplex_start}" "${prefilled_start}" "ALSA duplex startup")
 
+    # The settings panel reads native dropout counts while the device thread is running.
+    cyfrin_replace_juce_code(alsa_code "int underrunCount = 0, overrunCount = 0;"
+        "std::atomic<int> underrunCount { 0 }, overrunCount { 0 };" "ALSA dropout counters")
+    cyfrin_replace_juce_code(alsa_code "result += outputDevice->underrunCount;"
+        "result += outputDevice->underrunCount.load (std::memory_order_relaxed);" "ALSA underrun counter polling")
+    cyfrin_replace_juce_code(alsa_code "result += inputDevice->overrunCount;"
+        "result += inputDevice->overrunCount.load (std::memory_order_relaxed);" "ALSA overrun counter polling")
+
+    set(already_scanned [=[
+        if (hasScanned)
+            return;
+
+        hasScanned = true;]=])
+    cyfrin_replace_juce_code(alsa_code "${already_scanned}" "        hasScanned = true;" "ALSA hotplug rescan")
+    cyfrin_replace_juce_code(alsa_code "return isStarted && internal.error.isEmpty();"
+        "return isStarted && internal.isThreadRunning() && internal.error.isEmpty();" "ALSA stopped stream detection")
+
     # Build a local copy without changing a user's JUCE checkout or the fetched source.
     set(generated_dir "${CMAKE_CURRENT_BINARY_DIR}/juce-alsa")
     set(generated_module "${generated_dir}/juce_audio_devices.cpp")
@@ -104,6 +121,49 @@ function(cyfrin_enable_discrete_standalone_channels target)
     cyfrin_replace_juce_code(code "${stereo_pairs}" "${discrete_channels}" "standalone channel selection")
     cyfrin_replace_juce_code(code "maxNumInputs = jmax (0, bus->getDefaultLayout().size());"
         "maxNumInputs = jmax (2, bus->getDefaultLayout().size());" "standalone guitar and microphone inputs")
+
+    if(CMAKE_SYSTEM_NAME MATCHES "^(Linux|Windows|Darwin)$")
+        # Extend both entry points to the same settings dialog, retaining JUCE's device selector.
+        set(status_initialiser [=[
+              deviceStatus (deviceManagerToUse, owner.getMuteInputValue(), owner.inputNoise, [this]
+              {
+                  return owner.processor != nullptr ? owner.processor->getLatencySamples() : 0;
+              }),
+              shouldMuteLabel  (]=])
+        cyfrin_replace_juce_code(code "              shouldMuteLabel  (" "${status_initialiser}" "standalone audio status setup")
+        cyfrin_replace_juce_code(code "            addAndMakeVisible (deviceSelector);"
+            "            addAndMakeVisible (deviceSelector);\n            addAndMakeVisible (deviceStatus);" "standalone audio status visibility")
+        cyfrin_replace_juce_code(code "            deviceSelector.setBounds (r);"
+            "            deviceStatus.setBounds (r.removeFromBottom (cyfrin::AudioDeviceStatus::panelHeight));\n            deviceSelector.setBounds (r);"
+            "standalone audio status layout")
+        cyfrin_replace_juce_code(code "deviceSelector.getHeight() + extraHeight"
+            "deviceSelector.getHeight() + extraHeight + cyfrin::AudioDeviceStatus::panelHeight" "standalone audio status height")
+        cyfrin_replace_juce_code(code "        AudioDeviceSelectorComponent deviceSelector;"
+            "        AudioDeviceSelectorComponent deviceSelector;\n        cyfrin::AudioDeviceStatus deviceStatus;" "standalone audio status member")
+
+        cyfrin_replace_juce_code(code "    AudioDeviceManager deviceManager;"
+            "    AudioDeviceManager deviceManager;\n    cyfrin::InputNoiseMeasurement inputNoise;" "standalone noise measurement member")
+        cyfrin_replace_juce_code(code "        if (muteInput)"
+            "        inputNoise.process (numInputChannels > 0 ? inputChannelData[0] : nullptr, numSamples);\n\n        if (muteInput)"
+            "standalone pre-mute noise capture")
+        cyfrin_replace_juce_code(code "        player.audioDeviceAboutToStart (device);"
+            "        inputNoise.setSampleRate (device->getCurrentSampleRate());\n        player.audioDeviceAboutToStart (device);"
+            "standalone noise reset on start")
+        cyfrin_replace_juce_code(code "        player.audioDeviceStopped();"
+            "        inputNoise.setSampleRate (0.0);\n        player.audioDeviceStopped();" "standalone noise reset on stop")
+
+        set(scrollable_settings [=[
+        auto viewport = std::make_unique<Viewport>();
+        viewport->setScrollBarsShown (true, false);
+        const auto* display = Desktop::getInstance().getDisplays().getDisplayForPoint (Desktop::getMousePosition());
+        const auto heightLimit = display != nullptr ? jmax (120, display->userArea.getHeight() - 72) : 528;
+        viewport->setSize (content->getWidth() + viewport->getScrollBarThickness(), jmin (content->getHeight(), heightLimit));
+        viewport->setViewedComponent (content.release(), true);
+        o.content.setOwned (viewport.release());]=])
+        cyfrin_replace_juce_code(code "        o.content.setOwned (content.release());" "${scrollable_settings}"
+            "scrollable standalone audio settings")
+    endif()
+
     set(overlay "${CMAKE_CURRENT_BINARY_DIR}/juce-standalone")
     file(CONFIGURE OUTPUT "${overlay}/${header}" CONTENT "${code}" @ONLY)
     target_include_directories(${target} BEFORE PRIVATE "${overlay}")

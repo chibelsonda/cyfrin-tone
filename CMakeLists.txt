@@ -260,12 +260,15 @@ if(CYFRIN_BUILD_DESKTOP)
     elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         list(APPEND formats LV2)
     endif()
+    set(cyfrin_app_icon "${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/cyfrin_tone.png")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${cyfrin_app_icon}")
     juce_add_plugin(CyfrinTone
         COMPANY_NAME "Cyfrin"
         BUNDLE_ID com.cyfrin.tone
         PLUGIN_MANUFACTURER_CODE Cyfr
         PLUGIN_CODE CTne
         PRODUCT_NAME "Cyfrin Tone"
+        ICON_BIG "${cyfrin_app_icon}"
         IS_SYNTH FALSE
         NEEDS_MIDI_INPUT TRUE
         MICROPHONE_PERMISSION_ENABLED TRUE
@@ -275,6 +278,7 @@ if(CYFRIN_BUILD_DESKTOP)
         LV2URI "urn:cyfrin:tone"
         FORMATS ${formats})
     juce_add_binary_data(CyfrinIcons HEADER_NAME CyfrinIconData.h NAMESPACE CyfrinIconData SOURCES
+        "${cyfrin_app_icon}"
         third-party/lucide/settings.svg third-party/lucide/video.svg
         third-party/lucide/video_off.svg third-party/lucide/folder_open.svg)
     set_target_properties(CyfrinIcons PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -410,6 +414,10 @@ if(CYFRIN_BUILD_DESKTOP)
         PUBLIC juce::juce_recommended_config_flags)
     if(BUILD_TESTING)
         add_executable(cyfrin-recorder-tests
+            apps/standalone/AudioDeviceRecovery.cpp
+            apps/standalone/InputNoiseMeasurement.cpp
+            tests/standalone/AudioDeviceRecoveryTests.cpp
+            tests/standalone/InputNoiseMeasurementTests.cpp
             tests/looper/LooperTests.cpp
             tests/presets/PresetFavoritesTests.cpp
             tests/presets/UserPresetsTests.cpp
@@ -419,6 +427,7 @@ if(CYFRIN_BUILD_DESKTOP)
             tests/presets/LiveNavigationMidiTests.cpp
             tests/presets/LiveScenesTests.cpp
             tests/presets/MelodicLeadTests.cpp
+            tests/ui/GearBrowserTests.cpp
             tests/presets/DetuneRecallTests.cpp
             tests/presets/HarmonizerRecallTests.cpp
             tests/presets/ExpressionPitchRecallTests.cpp
@@ -458,6 +467,9 @@ if(CYFRIN_BUILD_DESKTOP)
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio/practice-tone.mp3")
         add_test(NAME spectrum COMMAND cyfrin-recorder-tests --spectrum)
         add_test(NAME oscilloscope COMMAND cyfrin-recorder-tests --oscilloscope)
+        add_test(NAME gear-browser COMMAND cyfrin-recorder-tests --gear-browser)
+        add_test(NAME audio-device-recovery COMMAND cyfrin-recorder-tests --audio-device-recovery)
+        add_test(NAME input-noise-measurement COMMAND cyfrin-recorder-tests --input-noise-measurement)
         add_test(NAME preset-favorites COMMAND cyfrin-recorder-tests --preset-favorites)
         add_test(NAME user-presets COMMAND cyfrin-recorder-tests --user-presets)
         add_test(NAME recent-presets COMMAND cyfrin-recorder-tests --recent-presets)
@@ -467,7 +479,11 @@ if(CYFRIN_BUILD_DESKTOP)
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio/reference-di.wav")
     endif()
     if(CMAKE_SYSTEM_NAME MATCHES "^(Linux|Windows|Darwin)$")
-        target_sources(CyfrinTone_Standalone PRIVATE apps/standalone/Standalone.cpp)
+        target_sources(CyfrinTone_Standalone PRIVATE
+            apps/standalone/Standalone.cpp
+            apps/standalone/AudioDeviceStatus.cpp
+            apps/standalone/AudioDeviceRecovery.cpp
+            apps/standalone/InputNoiseMeasurement.cpp)
         target_include_directories(CyfrinTone_Standalone PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" src)
         target_compile_definitions(CyfrinTone_Standalone PRIVATE JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1)
     endif()
@@ -484,6 +500,8 @@ if(CYFRIN_BUILD_DESKTOP)
         RENAME SIGNALSMITH_LINEAR_LICENSE.txt COMPONENT CyfrinRuntime)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         install(TARGETS CyfrinTone_Standalone RUNTIME DESTINATION bin COMPONENT CyfrinRuntime)
+        install(FILES "${cyfrin_app_icon}" DESTINATION share/pixmaps RENAME cyfrin-tone.png COMPONENT CyfrinRuntime)
+        install(FILES apps/standalone/com.cyfrin.tone.desktop DESTINATION share/applications COMPONENT CyfrinRuntime)
         install(DIRECTORY "${artefacts}/VST3/Cyfrin Tone.vst3" DESTINATION lib/vst3 COMPONENT CyfrinRuntime)
         install(DIRECTORY "${artefacts}/LV2/Cyfrin Tone.lv2" DESTINATION lib/lv2 COMPONENT CyfrinRuntime)
         set(CPACK_GENERATOR "TGZ")

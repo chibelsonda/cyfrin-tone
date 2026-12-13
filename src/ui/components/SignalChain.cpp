@@ -12,7 +12,28 @@ namespace cyfrin::ui
 {
 namespace
 {
-constexpr int branchGutter = 24;
+constexpr int branchGutter = 32;
+
+void drawBoard(Graphics& graphics, juce::Rectangle<float> bounds)
+{
+    juce::Path surface;
+    surface.addRoundedRectangle(bounds, 7.0f);
+    {
+        const Graphics::ScopedSaveState save(graphics);
+        graphics.reduceClipRegion(surface);
+        graphics.setGradientFill(juce::ColourGradient(Colour(0xff34302e), bounds.getTopLeft(),
+                                                      Colour(0xff252221), bounds.getBottomLeft(), false));
+        graphics.fillAll();
+        for (auto y = bounds.getY() + 15.0f; y < bounds.getBottom(); y += 14.0f)
+        {
+            graphics.setColour(juce::Colours::black.withAlpha(0.13f));
+            graphics.drawLine(bounds.getX(), y, bounds.getRight(), y);
+            graphics.setColour(juce::Colours::white.withAlpha(0.022f));
+            graphics.drawLine(bounds.getX(), y + 1.0f, bounds.getRight(), y + 1.0f);
+        }
+    }
+    drawOutline(graphics, bounds, 7.0f, Colour(0xff49413e));
+}
 
 void drawEndpoint(Graphics& graphics, Rectangle<int> bounds, const char* name)
 {
@@ -142,9 +163,10 @@ void SignalChain::visibilityChanged()
         mixerPopup->dismiss();
 }
 
-int SignalChain::preferredHeight(bool compact) const noexcept
+int SignalChain::preferredHeight(int workspaceHeight) const noexcept
 {
-    return activeChain.parallel.active() ? (compact ? 139 : 166) : (compact ? 79 : 105);
+    return activeChain.parallel.active() ? std::clamp(workspaceHeight * 36 / 100, 194, 372)
+                                         : std::clamp(workspaceHeight * 27 / 100, 146, 300);
 }
 
 bool SignalChain::isInterestedInDragSource(const SourceDetails& details)
@@ -422,40 +444,60 @@ void SignalChain::paint(Graphics& graphics)
     drawPanel(graphics, getLocalBounds());
     if (!aby.isVisible() || aby.getX() >= 78)
         drawText(graphics, "Signal chain", getLocalBounds().reduced(12, 5).removeFromTop(19), 11.0f, secondary);
-    graphics.setColour(accent.withAlpha(0.6f));
-    const auto y = input.getCentreY();
-    if (!activeChain.parallel.active())
-        graphics.drawHorizontalLine(y, static_cast<float>(input.getRight()), static_cast<float>(output.getX()));
-    else if (blend.getX() - aby.getRight() >= 44)
+    if (activeChain.parallel.active() && blend.getX() - aby.getRight() >= 44)
         drawText(graphics, "Blend", blend.getBounds().translated(-42, 0).withWidth(40), 11.0f, secondary);
-    drawEndpoint(graphics, input, "Input");
-    drawEndpoint(graphics, output, "Output");
+    if (!lane.isEmpty())
+        drawBoard(graphics, input.getUnion(lane).getUnion(output).toFloat().expanded(4.0f, 2.0f));
+    const auto visibleLeft = scroller.getViewPositionX();
+    if (visibleLeft == 0)
+        drawEndpoint(graphics, input, "Input");
+    if (visibleLeft + scroller.getViewWidth() >= laneContent.getWidth())
+        drawEndpoint(graphics, output, "Output");
 }
 
 void SignalChain::paintLane(Graphics& graphics)
 {
+    const auto width = static_cast<float>(laneContent.getWidth());
+    const auto height = static_cast<float>(laneContent.getHeight());
+    constexpr auto offset = GearTile::chainArtworkCentreOffset;
+    const auto middle = height / 2.0f + offset;
+    const auto routeColour = accent.withAlpha(0.73f);
+    constexpr float lineWidth = 1.4f;
+
     const auto& split = activeChain.parallel;
     if (!split.active())
+    {
+        graphics.setColour(routeColour);
+        graphics.drawLine(0.0f, middle, width, middle, lineWidth);
         return;
+    }
 
-    const auto height = laneContent.getHeight();
-    const auto width = laneContent.getWidth();
-    const auto top = height / 4;
-    const auto middle = height / 2;
-    const auto bottom = height * 3 / 4;
+    const auto top = height / 4.0f + offset;
+    const auto bottom = height * 3.0f / 4.0f + offset;
     const auto x1 = static_cast<float>(splitX);
     const auto x2 = static_cast<float>(joinX);
-    graphics.setColour(accent.withAlpha(0.65f));
-    graphics.drawHorizontalLine(middle, 0.0f, x1);
-    graphics.drawHorizontalLine(middle, x2, static_cast<float>(width));
-    graphics.drawVerticalLine(splitX, static_cast<float>(top), static_cast<float>(bottom));
-    graphics.drawVerticalLine(joinX, static_cast<float>(top), static_cast<float>(bottom));
-    graphics.drawHorizontalLine(top, x1, x2);
-    graphics.drawHorizontalLine(bottom, x1, x2);
-    graphics.fillEllipse(x1 - 2.5f, static_cast<float>(middle) - 2.5f, 5.0f, 5.0f);
-    graphics.fillEllipse(x2 - 2.5f, static_cast<float>(middle) - 2.5f, 5.0f, 5.0f);
-    drawEndpoint(graphics, { splitX + 4, top - 9, 16, 18 }, "A");
-    drawEndpoint(graphics, { splitX + 4, bottom - 9, 16, 18 }, "B");
+    juce::Path route;
+    route.startNewSubPath(0.0f, middle);
+    route.lineTo(x1, middle);
+    route.startNewSubPath(x2, middle);
+    route.lineTo(width, middle);
+    for (const auto y : { top, bottom })
+    {
+        route.startNewSubPath(x1, middle);
+        route.lineTo(x1 + branchGutter, y);
+        route.lineTo(x2 - branchGutter, y);
+        route.lineTo(x2, middle);
+    }
+    graphics.setColour(routeColour);
+    graphics.strokePath(route, juce::PathStrokeType(lineWidth, juce::PathStrokeType::curved,
+                                                   juce::PathStrokeType::rounded));
+    for (const auto x : { x1, x2 })
+    {
+        const auto junction = juce::Rectangle<float>(6.0f, 6.0f).withCentre({ x, middle });
+        graphics.fillEllipse(junction.expanded(0.5f));
+    }
+    drawEndpoint(graphics, { splitX + branchGutter - 12, juce::roundToInt(top) - 21, 16, 16 }, "A");
+    drawEndpoint(graphics, { splitX + branchGutter - 12, juce::roundToInt(bottom) - 21, 16, 16 }, "B");
     if (split.branchA == 0)
         drawEndpoint(graphics, emptyBranchBounds(ChainSection::branchA), "Dry");
     if (split.branchB == 0)
@@ -464,8 +506,10 @@ void SignalChain::paintLane(Graphics& graphics)
 
 juce::Rectangle<int> SignalChain::emptyBranchBounds(ChainSection section) const
 {
-    const auto y = section == ChainSection::branchA ? laneContent.getHeight() / 4 : laneContent.getHeight() * 3 / 4;
-    const auto width = std::max(0, joinX - splitX - branchGutter);
+    const auto height = static_cast<float>(laneContent.getHeight());
+    const auto row = section == ChainSection::branchA ? height / 4.0f : height * 3.0f / 4.0f;
+    const auto y = juce::roundToInt(row + GearTile::chainArtworkCentreOffset);
+    const auto width = std::max(0, joinX - splitX - 2 * branchGutter);
     return juce::Rectangle<int>(splitX + branchGutter, y - 13, width, 26)
         .withSizeKeepingCentre(std::min(68, width), 26);
 }
@@ -519,10 +563,14 @@ void SignalChain::resized()
 
     const auto& split = activeChain.parallel;
     const auto columns = orderedTiles.size() - std::min(split.branchA, split.branchB);
-    const auto width = std::max(lane.getWidth(), static_cast<int>(columns) * (split.active() ? 74 : 64));
+    const auto tileHeight = split.active() ? lane.getHeight() / 2 : lane.getHeight();
+    const auto columnWidth = std::clamp(tileHeight * 3 / 4, 80, 136);
+    const auto routingSpace = split.active() ? 2 * branchGutter : 0;
+    const auto width = std::max(lane.getWidth(), static_cast<int>(columns) * columnWidth + routingSpace);
     const auto height = std::max(0, lane.getHeight() - (width > lane.getWidth() ? scroller.getScrollBarThickness() : 0));
-    input.setCentre(input.getCentreX(), lane.getY() + height / 2);
-    output.setCentre(output.getCentreX(), lane.getY() + height / 2);
+    const auto lineY = lane.getY() + juce::roundToInt(static_cast<float>(height) / 2.0f + GearTile::chainArtworkCentreOffset);
+    input.setCentre(input.getCentreX(), lineY);
+    output.setCentre(output.getCentreX(), lineY);
     laneContent.setSize(width, height);
     layoutTiles(width, height);
     laneContent.repaint();
@@ -538,17 +586,18 @@ void SignalChain::layoutTiles(int width, int height)
     const auto& split = activeChain.parallel;
     const auto shared = std::min(split.branchA, split.branchB);
     const auto columns = count - shared;
-    const auto boundary = [width, columns](std::size_t column)
+    const auto routingSpace = split.active() ? 2 * branchGutter : 0;
+    const auto boundary = [usableWidth = width - routingSpace, columns](std::size_t column)
     {
-        return static_cast<int>(column * static_cast<std::size_t>(width) / columns);
+        return static_cast<int>(column * static_cast<std::size_t>(usableWidth) / columns);
     };
     splitX = std::max(2, boundary(split.before));
-    joinX = std::min(width - 2, boundary(split.join() - shared));
+    joinX = std::min(width - 2, boundary(split.join() - shared) + routingSpace);
     const auto branchTileHeight = std::max(0, height / 2 - 6);
     const auto branchBoundary = [this, split](std::size_t column)
     {
         const auto left = splitX + branchGutter;
-        const auto span = std::max(joinX - left, 0);
+        const auto span = std::max(joinX - branchGutter - left, 0);
         return left + static_cast<int>((column - split.before) * static_cast<std::size_t>(span)
                                      / std::max(split.branchA, split.branchB));
     };
@@ -577,10 +626,11 @@ void SignalChain::layoutTiles(int width, int height)
             }
         }
         const auto inBranch = section == ChainSection::branchA || section == ChainSection::branchB;
-        const auto left = inBranch ? branchBoundary(column) : boundary(column);
-        const auto right = inBranch ? branchBoundary(column + 1) : boundary(column + 1);
+        const auto offset = section == ChainSection::after ? routingSpace : 0;
+        const auto left = inBranch ? branchBoundary(column) : boundary(column) + offset;
+        const auto right = inBranch ? branchBoundary(column + 1) : boundary(column + 1) + offset;
         const auto bounds = Rectangle<int>(left, y, right - left, tileHeight);
-        const auto tileWidth = std::clamp(bounds.getWidth() - 6, 0, 94);
+        const auto tileWidth = std::clamp(bounds.getWidth() - 10, 0, 188);
         tile.setBounds(bounds.withSizeKeepingCentre(tileWidth, tileHeight));
         tile.setExplicitFocusOrder(static_cast<int>(i) + 1);
     }

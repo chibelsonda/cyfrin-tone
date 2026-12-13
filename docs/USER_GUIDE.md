@@ -2,9 +2,17 @@
 
 ## Connect and play
 
-Open the standalone app and choose **Options → Audio/MIDI Settings**. Select your audio interface, guitar input channel and outputs. Start at 48 kHz and 128 samples. Use an instrument-level input. The standalone wrapper initially guards against microphone feedback with input muting. Enable software monitoring in its audio settings when your guitar and monitoring setup are ready.
+**Audio/MIDI Settings** opens the first time you run the standalone app. Reopen it from **Options → Audio/MIDI Settings** to change your setup or check your signal. Select your audio interface, guitar input channel and outputs. Start at 48 kHz and 128 samples. Use an instrument-level input. The standalone app starts with input muted to guard against microphone feedback.
+
+Play a note and check for **Input signal detected** below the device controls. The indicator reads the selected input channels while **Mute audio input** is on. If it keeps waiting for a signal, check the selected channel and the interface's input gain. Clear **Mute audio input** when you are ready to hear the rig. Use computer playback on your interface for processed monitoring.
+
+To check input noise, leave your guitar connected at its normal playing settings, keep the strings quiet, and click **Measure noise**. The dialog measures two seconds from the first active input channel, which feeds the guitar rig. It shows the result in dBFS RMS before the rig's input gain or effects. **Mute audio input** can stay on. Measure again after changing the input channel or interface gain.
+
+The settings display estimates monitoring latency from the driver-reported input and output delays plus the rig's DSP latency. A physical loopback test measures the full round trip. On supported backends the dialog also shows the driver's overrun and underrun count. Try a larger buffer if the count rises during playing and you hear interruptions.
 
 On Linux with a UMC204HD, choose **ALSA**, then select **UMC204HD 192k, USB Audio; Front output / input** for both Input and Output. Under **Active input channels**, select **channel 1** or **channel 2** to match the guitar jack you use. Select output channels **1** and **2** for the main output pair. Clear **Mute audio input** when you are ready to monitor through the rig. Duplex playback was verified at 44.1 kHz and a 512-sample buffer.
+
+If your interface disconnects, plug it back in and click **Reconnect audio** at the bottom of **Audio/MIDI Settings**. The app refreshes the device list and retries the configured input and output with their saved channels, sample rate, and buffer size. If the interface is still missing, the dialog identifies the unavailable endpoint. If you changed drivers, select the intended driver and interface first. Reopening the interface ends an active take. Check **Input signal detected** before resuming.
 
 Choose a factory preset from the preset library or the toolbar. Use the library search to filter by name or category. Watch the meters in the footer and adjust input and output gain there. If you hear dry and processed guitar together, disable hardware direct monitoring on that interface channel. In a DAW, use its audio device and monitoring settings.
 
@@ -15,6 +23,8 @@ To make text, buttons, and icons easier to read, open **UI scale** in the footer
 From **Recorder**, **Practice**, **Looper**, **Live**, **Spectrum Analyzer**, or **Oscilloscope**, click **Back to Studio** at the upper left to return to the rig editor. Any recording, loop, or backing track already running continues while you edit the rig.
 
 ## Save and browse user presets
+
+Use the panel icon beside the Cyfrin Tone name in the Studio toolbar to hide or show **Presets**. Hiding it gives the rig and signal chain more room. The app remembers your choice.
 
 Open **Presets → User** and choose **Save rig…**. Enter a name to save the current settings and signal chain in the managed preset folder. Reusing a name creates a numbered copy. Use **Search presets** to filter the User list and click a result to recall it.
 
@@ -62,7 +72,9 @@ The dry guitar is taken before the rig's input gain and aligned to the processed
 
 ## Find gear
 
-Type in **Search gear** in the right-hand Gear panel. Search by name, category, or description. For example, try **Stonewall**, **spring reverb**, or **4x12**. **All** searches pedals, factory amplifiers, and factory cabinets together. Choose **Amps**, **Pedals**, or **Cabs** to narrow the same query. The pedal type menu can further narrow the **Pedals** results.
+**All** lists every factory amp, cabinet, and pedal in the right-hand Gear panel. Scroll past the amp and cabinet sections to reach the pedals. Type in **Search gear** to narrow by name, category, or description. For example, try **Stonewall**, **spring reverb**, or **4x12**. Choose **Amps**, **Pedals**, or **Cabs** to narrow the same query. The pedal type menu can further narrow the **Pedals** results.
+
+Use **List** at the top of Gear for larger previews alongside the device descriptions. Use **Tiles** for larger photo cards with the name and status below. Tiles use a single column when the panel is narrow. The app keeps your active search and filters as you switch views and remembers the view after relaunch.
 
 Select a result to use it in your rig. Click **Clear** to browse the current tab again.
 
@@ -484,6 +496,8 @@ Use **Mic Delay** to shift the timing between the two mics by up to 5 ms. Positi
 Each cabinet slot saves its mic choices, blend, polarity, and delay. You can automate **Mic Blend**, **Invert Second Mic**, and **Mic Delay** independently for both cabinet slots in a DAW. Loading a factory preset uses its factory voicing.
 
 ## Edit the signal chain
+
+The signal chain displays the hardware on a shared board below the amp and cabinet controls. A thin line traces the signal from input to output, with junctions marking the split and merge points of an A/B route. The board grows taller as the window gains space, and longer chains scroll sideways to reach their input and output ends.
 
 Click **Add effect** and choose a category to append a module. Right-click a tile, or focus it and press **Shift+F10**, to insert before or after it, replace it, remove it, move it one step or toggle bypass. The insert and replace menus use the same categories. Drag a tile onto another tile to move it to that position.
 
