@@ -165,8 +165,8 @@ void SignalChain::visibilityChanged()
 
 int SignalChain::preferredHeight(int workspaceHeight) const noexcept
 {
-    return activeChain.parallel.active() ? std::clamp(workspaceHeight * 36 / 100, 194, 372)
-                                         : std::clamp(workspaceHeight * 27 / 100, 146, 300);
+    return activeChain.parallel.active() ? std::clamp(workspaceHeight * 31 / 100, 188, 334)
+                                         : std::clamp(workspaceHeight * 23 / 100, 132, 258);
 }
 
 bool SignalChain::isInterestedInDragSource(const SourceDetails& details)

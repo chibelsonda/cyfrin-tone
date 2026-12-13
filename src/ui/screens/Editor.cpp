@@ -316,7 +316,7 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
             namLibrary->setBounds(area);
         if (cabinet.isVisible())
         {
-            const auto preferredCabinetHeight = std::max(workspaceHeight * 28 / 100, minimumCabinetHeight);
+            const auto preferredCabinetHeight = std::max(workspaceHeight * 23 / 100, minimumCabinetHeight);
             const auto cabinetHeight = std::min(preferredCabinetHeight, area.getHeight() / 2);
             cabinet.setBounds(area.removeFromBottom(cabinetHeight));
             area.removeFromBottom(gap);
