@@ -13,7 +13,7 @@ namespace cyfrin::ui
 {
 class TunerView;
 
-class PracticeView final : public juce::Component, private juce::Timer
+class PracticeView final : public juce::Component, private juce::Timer, public juce::FileDragAndDropTarget
 {
 public:
     enum class Layout { workspace, embedded };
@@ -28,6 +28,8 @@ public:
     void mouseUp(const juce::MouseEvent& event) override;
 
 private:
+    bool isInterestedInFileDrag(const juce::StringArray& files) override;
+    void filesDropped(const juce::StringArray& files, int x, int y) override;
     void timerCallback() override;
     void refreshTuner();
     void chooseTrack(bool relink = false);

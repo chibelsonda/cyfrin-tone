@@ -4,6 +4,7 @@
 #include "features/cabinets/Cabinet.h"
 #include "features/effects/delay/StereoEcho.h"
 #include "features/effects/delay/BucketBrigadeDelay.h"
+#include "features/effects/delay/DigitalDelay.h"
 #include "features/effects/delay/DuckingDelay.h"
 #include "features/effects/delay/ModulatedDelay.h"
 #include "features/effects/delay/MultiTapDelay.h"
@@ -34,25 +35,46 @@
 #include "features/effects/dynamics/VolumePedal.h"
 #include "features/effects/dynamics/Expander.h"
 #include "features/effects/dynamics/Limiter.h"
+#include "features/effects/dynamics/CleanBoost.h"
 #include "features/effects/filters/AcousticSimulator.h"
 #include "features/effects/filters/AutoWah.h"
 #include "features/effects/filters/EnvelopeFilter.h"
 #include "features/effects/filters/Equalizer.h"
 #include "features/effects/filters/GraphicEqualizer.h"
+#include "features/effects/filters/ToneStackEqualizer.h"
 #include "features/effects/filters/HighPassFilter.h"
 #include "features/effects/filters/LowPassFilter.h"
 #include "features/effects/filters/ResonantFilter.h"
 #include "features/effects/filters/Wah.h"
 #include "features/effects/filters/TenBandEqualizer.h"
 #include "features/effects/modulation/FourStagePhaser.h"
+#include "features/effects/modulation/MultiStagePhaser.h"
 #include "features/effects/modulation/HarmonicTremolo.h"
 #include "features/effects/modulation/OpticalVibe.h"
 #include "features/effects/modulation/RotarySpeaker.h"
 #include "features/effects/modulation/StereoAutoPan.h"
 #include "features/effects/modulation/StereoChorus.h"
+#include "features/effects/modulation/AnalogChorus.h"
+#include "features/effects/modulation/DimensionChorus.h"
 #include "features/effects/modulation/StereoFlanger.h"
+#include "features/effects/modulation/ThroughZeroFlanger.h"
 #include "features/effects/modulation/StereoTremolo.h"
 #include "features/effects/modulation/StereoVibrato.h"
+#include "features/effects/pitch/Octaver.h"
+#include "features/effects/pitch/PitchShifter.h"
+#include "features/effects/pitch/Detune.h"
+#include "features/effects/pitch/Harmonizer.h"
+#include "features/effects/pitch/ExpressionPitch.h"
+#include "features/effects/pitch/PolyphonicPitch.h"
+#include "features/effects/pitch/Freeze.h"
+#include "features/effects/dynamics/Swell.h"
+#include "features/effects/pitch/FeedbackSimulator.h"
+#include "features/effects/pitch/GuitarSynth.h"
+#include "features/effects/utility/StereoWidth.h"
+#include "features/effects/utility/PhaseInverter.h"
+#include "features/effects/utility/StereoBalance.h"
+#include "features/effects/utility/BranchMixer.h"
+#include "features/effects/utility/AbyRouter.h"
 #include "features/effects/reverb/Ambient.h"
 #include "features/effects/reverb/Cathedral.h"
 #include "features/effects/reverb/Chamber.h"
@@ -72,9 +94,17 @@
 #include <atomic>
 #include <memory>
 #include <span>
+#include <type_traits>
+#include <vector>
 
 namespace cyfrin
 {
+struct RigInputTap
+{
+    struct Span { float* left = nullptr; float* right = nullptr; std::size_t frames = 0; };
+    Span first, second;
+    std::size_t offset = 0;
+};
 struct RackPlayback;
 
 struct MeterReading
@@ -92,6 +122,7 @@ public:
         return bankCount * (2 * OversampledWaveshaper::latency + cabinetConvolutionInfo(mode).partitionSize);
     }
     static constexpr std::size_t latency = bankCount * (2 * OversampledWaveshaper::latency + Convolver::partitionSize);
+    static std::size_t latencyFor(CabinetConvolution mode, SlotMask members, double sampleRate) noexcept;
     static constexpr double tailSeconds = 90.0;
     Engine() = default;
 
@@ -115,8 +146,10 @@ public:
                      const Values& duplicates, RackOrder order, double bpm, bool hostBypass,
                      ParallelSection split = {}) noexcept;
     void processRack(float* left, float* right, std::size_t frames, const Values& primary,
-                     const Values& duplicates, const RackPlayback& playback, double bpm, bool hostBypass) noexcept;
+                     const Values& duplicates, const RackPlayback& playback, double bpm, bool hostBypass,
+                     RigInputTap tap = {}) noexcept;
     MeterReading meters() const noexcept;
+    Freeze::State freezeState(Slot slot) const noexcept { return banks[bankOf(slot)].freeze.state(); }
     float dynamicsMeterDb(Slot slot) const noexcept;
     const std::atomic<float>& autoWahPosition(Slot slot) const noexcept { return autoWahPositions[bankOf(slot)]; }
     const std::atomic<float>& envelopeFilterCutoff(Slot slot) const noexcept { return envelopeFilterCutoffs[bankOf(slot)]; }
@@ -137,15 +170,29 @@ private:
     template<std::size_t Length>
     struct Alignment
     {
+        void prepare(std::size_t size) requires (Length == 0)
+        {
+            frames.resize(size);
+            reset();
+        }
+        void reset() noexcept
+        {
+            std::ranges::fill(frames, Stereo {});
+            position = 0;
+        }
+        Stereo tap(Stereo input, std::size_t delay) const noexcept
+        {
+            return delay == 0 ? input : frames[position >= delay ? position - delay : position + frames.size() - delay];
+        }
         Stereo tick(Stereo input, std::size_t delay = Length) noexcept
         {
-            const auto output = delay == 0 ? input : frames[(position + Length - delay) % Length];
+            const auto output = tap(input, delay);
             frames[position] = input;
-            if (++position == Length)
+            if (++position == frames.size())
                 position = 0;
             return output;
         }
-        std::array<Stereo, Length> frames {};
+        std::conditional_t<Length == 0, std::vector<Stereo>, std::array<Stereo, Length>> frames {};
         std::size_t position = 0;
     };
 
@@ -154,7 +201,9 @@ private:
         RackOrder order = defaultRackOrder;
         ParallelSection split;
         SlotMask tailMembers = 0;
+        SlotMask latencyMembers = 0;
         std::array<unsigned, slotCount> tailRemovals {};
+        std::array<unsigned, 2 * bankCount> latencyRemovals {};
         bool operator==(const Route&) const = default;
     };
 
@@ -179,10 +228,10 @@ private:
     Stereo processEffect(Slot slot, Stereo input, bool stereoOutput) noexcept;
     void setTargets(const std::array<Values, bankCount>& values, double bpm, bool hostBypass, bool immediate) noexcept;
     void renderRack(float* left, float* right, std::size_t frames, const Values& primary, const Values& duplicates,
-                    const Route& requested, double bpm, bool hostBypass) noexcept;
+                    const Route& requested, double bpm, bool hostBypass, RigInputTap tap = {}) noexcept;
 
-    Alignment<latency> dryAlignment;
-    std::array<Alignment<latency>, 3> splitAlignment;
+    Alignment<0> dryAlignment;
+    std::array<Alignment<0>, 3> splitAlignment;
     std::array<std::size_t, 3> splitDelay {};
     // Each incoming path records the amp slots upstream of the cabinet.
     std::array<std::array<unsigned, 2>, bankCount> cabinetSources {};
@@ -198,6 +247,7 @@ private:
         VolumePedal volumePedal;
         Expander expander;
         Limiter limiter;
+        CleanBoost cleanBoost;
         EmberDistortion drive;
         TransparentOverdrive transparentOverdrive;
         BluesOverdrive bluesOverdrive;
@@ -214,6 +264,7 @@ private:
         CleanCrunchDrive cleanCrunch;
         Equalizer equalizer;
         GraphicEqualizer graphicEqualizer;
+        ToneStackEqualizer toneStackEqualizer;
         HighPassFilter highPassFilter;
         LowPassFilter lowPassFilter;
         Wah wah;
@@ -223,14 +274,31 @@ private:
         AcousticSimulator acousticSimulator;
         TenBandEqualizer tenBandEqualizer;
         StereoChorus chorus;
+        AnalogChorus analogChorus;
+        DimensionChorus dimensionChorus;
         StereoFlanger flanger;
+        ThroughZeroFlanger throughZeroFlanger;
         FourStagePhaser phaser;
+        MultiStagePhaser multiStagePhaser;
         StereoTremolo tremolo;
         HarmonicTremolo harmonicTremolo;
         StereoVibrato vibrato;
         RotarySpeaker rotary;
         OpticalVibe vibe;
         StereoAutoPan autoPan;
+        Octaver octaver;
+        PitchShifter pitchShifter;
+        Detune detune;
+        Harmonizer harmonizer;
+        ExpressionPitch expressionPitch;
+        PolyphonicPitch polyphonicPitch;
+        Freeze freeze;
+        Swell swell;
+        FeedbackSimulator feedbackSimulator;
+        GuitarSynth guitarSynth;
+        StereoWidth stereoWidth;
+        PhaseInverter phaseInverter;
+        StereoBalance stereoBalance;
         BucketBrigadeDelay bucketBrigade;
         TapeEcho tapeEcho;
         PingPongDelay pingPong;
@@ -249,6 +317,7 @@ private:
         ReverseReverb reverseReverb;
         AssetVoice<ConvolutionReverb, ConvolutionReverb::latency> convolution;
         StereoEcho delay;
+        DigitalDelay digitalDelay;
         Hall hall;
         CircuitAmplifier amp;
         AssetVoice<Cabinet, Convolver::partitionSize> cabinet;
@@ -262,11 +331,14 @@ private:
     // Once audible, an effect stays warm so its history survives ordinary bypass.
     std::array<bool, slotCount> started {};
     Smoother inputGain, outputGain, wet, protection, branchBlend;
+    BranchMixer branchMixer;
+    AbyRouter abyRouter;
     Route activeRoute;
     int orderFade = 0;
     std::size_t routeWarmup = 0;
     std::size_t cabinetPartition = Convolver::partitionSize;
-    std::size_t rigLatency = latency;
+    std::size_t baseRigLatency = latency, rigLatency = latency, previousRigLatency = latency;
+    int dryLatencyFade = 0;
     static constexpr int orderFadeLength = 128;
     double sampleRate = 48000;
     std::array<std::atomic<float>, 4> meterValues {};

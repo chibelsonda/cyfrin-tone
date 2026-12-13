@@ -1,0 +1,41 @@
+#pragma once
+
+namespace cyfrin::test
+{
+void runEngineTests();
+void runDelayTests();
+void runDigitalDelayTests();
+void runSpecialDelayTests();
+void runReverbTests();
+void runFilterTests();
+void runToneStackEqualizerTests();
+void runOctaverTests();
+void runPitchShifterTests();
+void runDetuneTests();
+void runHarmonizerTests();
+void runExpressionPitchTests();
+void runPolyphonicPitchTests();
+void runFreezeTests();
+void runSwellTests();
+void runFeedbackSimulatorTests();
+void runGuitarSynthTests();
+void runStereoWidthTests();
+void runPhaseInverterTests();
+void runStereoBalanceTests();
+void runBranchMixerTests();
+void runAbyRouterTests();
+void runCleanBlendTests();
+void runDriveTests();
+void runFuzzAndSaturationTests();
+void runDynamicsTests();
+void runTailTests();
+void runChorusAndFlangerTests();
+void runPhaserTests();
+void runOtherModulationTests();
+void runCabinetTests();
+void runMicrophoneTests();
+void runNeuralModelTests();
+void runSignalRoutingTests();
+void runAmplifierTests();
+void runEffectPresetTests();
+} // namespace cyfrin::test

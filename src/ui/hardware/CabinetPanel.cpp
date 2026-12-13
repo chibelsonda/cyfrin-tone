@@ -157,6 +157,7 @@ CabinetPanel::CabinetPanel(Processor& owner)
 {
     for (auto* knob : { &lowCut, &highCut, &micBlend, &micDelay, &level, &pan })
     {
+        knob->slider.getProperties().set("hardwareDial", true);
         addAndMakeVisible(knob->title);
         addAndMakeVisible(knob->slider);
     }
@@ -579,14 +580,6 @@ void CabinetPanel::paint(Graphics& graphics)
                 graphics.drawImage(firstImage, microphoneArtBounds(first), juce::RectanglePlacement::stretchToFit);
             if (secondImage.isValid() && second != first)
                 graphics.drawImage(secondImage, microphoneArtBounds(*second), juce::RectanglePlacement::stretchToFit);
-            const auto selectedMic = positionMic == Mic::first ? std::optional{first} : second;
-            if (selectedMic && positionGroup(selectedMic) != nullptr)
-            {
-                const auto capsule = capsuleBounds(*selectedMic);
-                const auto diameter = juce::jmax(11.0f, capsule.getWidth() + 5.0f);
-                graphics.setColour(accent.withAlpha(micDrag ? 0.95f : 0.60f));
-                graphics.drawEllipse(juce::Rectangle<float>(diameter, diameter).withCentre(capsule.getCentre()), 1.0f);
-            }
         }
     }
 }

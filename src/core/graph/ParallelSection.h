@@ -9,7 +9,7 @@ enum class ChainSection { before, branchA, branchB, after };
 // Counts of stages before the split and in each branch, in processing order.
 struct ParallelSection
 {
-    static constexpr unsigned fieldBits = 7;
+    static constexpr unsigned fieldBits = 8;
     std::size_t before = 0, branchA = 0, branchB = 0;
 
     constexpr bool active() const noexcept { return branchA + branchB != 0; }
@@ -20,9 +20,9 @@ struct ParallelSection
             && (active() || before == 0);
     }
 
-    constexpr std::size_t encode() const noexcept
+    constexpr std::size_t encode(unsigned width = fieldBits) const noexcept
     {
-        return before | (branchA << fieldBits) | (branchB << (2u * fieldBits));
+        return before | (branchA << width) | (branchB << (2u * width));
     }
     static constexpr ParallelSection decode(std::size_t bits, unsigned width = fieldBits) noexcept
     {

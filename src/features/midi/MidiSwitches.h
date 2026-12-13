@@ -1,12 +1,14 @@
 #pragma once
 
 #include "core/graph/Rack.h"
+#include "features/effects/utility/AbyRouter.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
 
 #include <array>
 #include <atomic>
 #include <memory>
+#include <optional>
 
 namespace cyfrin
 {
@@ -18,12 +20,15 @@ public:
         ExpressionControl { Slot::wah, Param::wahPosition, "wah-position" },
         ExpressionControl { Slot::wah2, Param::wahPosition, "wah-position-2" },
         ExpressionControl { Slot::volumePedal, Param::volumePosition, "volume-position" },
-        ExpressionControl { Slot::volumePedal2, Param::volumePosition, "volume-position-2" }
+        ExpressionControl { Slot::volumePedal2, Param::volumePosition, "volume-position-2" },
+        ExpressionControl { Slot::expressionPitch, Param::expressionPitchPosition, "pitch-position" },
+        ExpressionControl { Slot::expressionPitch2, Param::expressionPitchPosition, "pitch-position-2" }
     };
     enum class Target : unsigned
     {
         loopAdvance, loopStop, loopUndo, loopRedo, rigBypass, firstRackSwitch,
-        firstExpression = firstRackSwitch + slotCount, none = firstExpression + expressionControls.size()
+        firstAby = firstRackSwitch + slotCount,
+        firstExpression = firstAby + abyModes.size(), none = firstExpression + expressionControls.size()
     };
     enum class Kind { none, controller, note };
     struct Binding
@@ -34,7 +39,7 @@ public:
     };
     static constexpr auto targetCount = static_cast<unsigned>(Target::none);
     static constexpr auto switchCount = static_cast<unsigned>(Target::firstExpression);
-    using Toggles = std::array<bool, switchCount>;
+    using Toggles = std::array<bool, static_cast<unsigned>(Target::firstAby)>;
     using ExpressionPositions = std::array<int, expressionControls.size()>;
 
     static constexpr Target rackTarget(Slot slot) noexcept
@@ -56,6 +61,11 @@ public:
         return target >= Target::firstExpression && target < Target::none;
     }
 
+    static constexpr Target abyTarget(AbyMode mode) noexcept
+    {
+        return static_cast<Target>(static_cast<unsigned>(Target::firstAby) + static_cast<unsigned>(mode));
+    }
+
     MidiSwitches();
     Binding binding(Target target) const noexcept;
     Target learning() const noexcept;
@@ -70,6 +80,7 @@ public:
     Target match(juce::MidiMessageMetadata event) noexcept;
     void queueToggle(Target target) noexcept;
     Toggles takeToggles() noexcept;
+    std::optional<AbyMode> takeAbySelection() noexcept;
     ExpressionPositions takeExpressionPositions() noexcept;
 
     std::unique_ptr<juce::XmlElement> saveAssignments() const;
@@ -91,8 +102,9 @@ private:
     static_assert(std::atomic<unsigned>::is_always_lock_free);
     static_assert(std::atomic<bool>::is_always_lock_free);
     std::array<std::atomic<Encoded>, targetCount> assignments {};
-    std::array<std::atomic<unsigned>, switchCount> pending {};
+    std::array<std::atomic<unsigned>, std::tuple_size_v<Toggles>> pending {};
     std::array<std::atomic<unsigned>, expressionControls.size()> pendingExpression {};
+    std::atomic<unsigned> pendingAby { 0 };
     // Upper bits identify the armed target. Lower bits carry the first captured press.
     std::atomic<unsigned> learnRequest { 0 };
     std::atomic<bool> loopEnabled { false }, hasToggles { false };

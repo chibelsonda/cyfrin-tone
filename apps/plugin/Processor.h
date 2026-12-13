@@ -2,6 +2,7 @@
 
 #include "core/audio/Engine.h"
 #include "core/audio/Tempo.h"
+#include "features/analyzer/SignalCapture.h"
 #include "features/amplifiers/AmpModel.h"
 #include "core/graph/SignalRouting.h"
 
@@ -58,10 +59,11 @@ public:
     PerformanceLooper* standaloneLooper() noexcept { return looper.get(); }
     MidiSwitches* standaloneMidiSwitches() noexcept { return midiSwitches.get(); }
     MidiPresetPrograms* standaloneMidiPresets() noexcept { return midiPresets.get(); }
-    ReampRig snapshotReampRig() const;
+    ReampRig snapshotReampRig(bool includeInactiveAssets = false) const;
     Values values() const noexcept;
     void setValues(const Values& settings);
     MeterReading meters() const noexcept;
+    SignalCapture& signalCapture() noexcept { return signals; }
     float dynamicsMeterDb(Slot slot) const noexcept { return engine.dynamicsMeterDb(slot); }
     const std::atomic<float>& autoWahPosition(Slot slot) const noexcept { return engine.autoWahPosition(slot); }
     const std::atomic<float>& envelopeFilterCutoff(Slot slot) const noexcept { return engine.envelopeFilterCutoff(slot); }
@@ -77,6 +79,8 @@ public:
     bool duplicateEffect(Slot source);
     void removeEffect(Slot effect);
     void setEffectEnabled(Slot effect, bool enabled);
+    void triggerEffectFootswitch(Slot slot);
+    Freeze::State freezeState(Slot slot) const noexcept { return engine.freezeState(slot); }
     bool effectEnabled(Slot effect) const noexcept;
     AmpModel ampModel(Slot slot) const noexcept;
     void selectAmpModel(Slot slot, AmpModel model);
@@ -120,6 +124,7 @@ public:
     bool selectFactoryPreset(std::size_t index);
     bool importState(const void* data, int bytes);
     bool importPresetFile(const juce::File& file);
+    bool validatePresetFile(const juce::File& file);
     bool assignMidiPreset(int program, const juce::File& file);
     bool recallMidiPreset(int program);
     void clearMidiPreset(int program);
@@ -156,7 +161,8 @@ private:
     void updateAsset(Slot slot, const juce::File& source, unsigned request, bool restoring, CabinetVoicing cabinet);
     void selectCabinetConvolutionLocked(CabinetConvolution mode);
     void updateCabinetConvolution(CabinetConvolution mode);
-    void reportLatency(CabinetConvolution mode);
+    void routingChanged();
+    void reportLatency();
     void handleAsyncUpdate() override;
 
     juce::AudioProcessorValueTreeState state;
@@ -171,11 +177,13 @@ private:
     std::atomic<bool> monitorMixActive { false };
     std::atomic<bool> muteMonitor { false };
     juce::SmoothedValue<float> monitorGain { 1.0f };
+    juce::AudioBuffer<float> microphoneMonitor;
     std::atomic<bool> midiBypass { false };
     const std::span<const Preset> factoryCatalog = studioPresets();
     std::atomic<int> pendingMidiProgram { -1 };
     std::atomic<int> recalledProgram { 0 };
     Engine engine;
+    SignalCapture signals;
     std::unique_ptr<AudioFilePlayer> takePlayback;
     std::unique_ptr<PracticeSession> practice;
     std::unique_ptr<PerformanceLooper> looper;

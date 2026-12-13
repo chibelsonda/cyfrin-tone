@@ -15,6 +15,8 @@ inline float envelopeSensitivityGain(float sensitivity) noexcept
 class StereoPeakEnvelope
 {
 public:
+    void reset() noexcept { level = 0.0f; }
+
     void prepare(double sampleRate) noexcept
     {
         rate = sampleRate;
@@ -37,7 +39,11 @@ public:
 
     float process(Stereo input) noexcept
     {
-        const auto peak = std::max(std::abs(input[0]), std::abs(input[1]));
+        return processPeak(std::max(std::abs(input[0]), std::abs(input[1])));
+    }
+
+    float processPeak(float peak) noexcept
+    {
         level = keepNormal(level + (peak - level) * (peak > level ? attack : release));
         return level;
     }

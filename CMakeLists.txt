@@ -24,6 +24,9 @@ add_library(cyfrin_core STATIC
     src/core/dsp/Convolver.cpp
     src/features/cabinets/CabinetModel.cpp
     src/core/dsp/DelayLine.cpp
+    src/core/dsp/GranularPitchShift.cpp
+    src/core/dsp/MonophonicPitchTracker.cpp
+    src/core/dsp/SpectralFrames.cpp
     src/core/dsp/OctaveUp.cpp
     src/core/dsp/ReverseWindow.cpp
     src/core/dsp/DspPrimitives.cpp
@@ -53,6 +56,7 @@ add_library(cyfrin_core STATIC
     src/features/amplifiers/CircuitAmplifier.cpp
     src/features/cabinets/Cabinet.cpp
     src/features/effects/delay/StereoEcho.cpp
+    src/features/effects/delay/DigitalDelay.cpp
     src/features/effects/delay/BucketBrigadeDelay.cpp
     src/features/effects/delay/TapeEcho.cpp
     src/features/effects/delay/PingPongDelay.cpp
@@ -83,9 +87,27 @@ add_library(cyfrin_core STATIC
     src/features/effects/dynamics/VolumePedal.cpp
     src/features/effects/dynamics/Expander.cpp
     src/features/effects/dynamics/Limiter.cpp
+    src/features/effects/dynamics/CleanBoost.cpp
     src/features/effects/dynamics/NoiseGate.cpp
+    src/features/effects/dynamics/Swell.cpp
     src/features/effects/filters/Equalizer.cpp
     src/features/effects/filters/GraphicEqualizer.cpp
+    src/features/effects/filters/ToneStackEqualizer.cpp
+    src/features/effects/pitch/Octaver.cpp
+    src/features/effects/pitch/PitchShifter.cpp
+    src/features/effects/pitch/Detune.cpp
+    src/features/effects/pitch/Harmonizer.cpp
+    src/features/effects/pitch/ExpressionPitch.cpp
+    src/features/effects/pitch/SpectralPitchShift.cpp
+    src/features/effects/pitch/PolyphonicPitch.cpp
+    src/features/effects/pitch/Freeze.cpp
+    src/features/effects/pitch/FeedbackSimulator.cpp
+    src/features/effects/pitch/GuitarSynth.cpp
+    src/features/effects/utility/StereoWidth.cpp
+    src/features/effects/utility/PhaseInverter.cpp
+    src/features/effects/utility/StereoBalance.cpp
+    src/features/effects/utility/BranchMixer.cpp
+    src/features/effects/utility/AbyRouter.cpp
     src/features/effects/filters/HighPassFilter.cpp
     src/features/effects/filters/LowPassFilter.cpp
     src/features/effects/filters/Wah.cpp
@@ -95,8 +117,12 @@ add_library(cyfrin_core STATIC
     src/features/effects/filters/AcousticSimulator.cpp
     src/features/effects/filters/TenBandEqualizer.cpp
     src/features/effects/modulation/StereoChorus.cpp
+    src/features/effects/modulation/AnalogChorus.cpp
+    src/features/effects/modulation/DimensionChorus.cpp
+    src/features/effects/modulation/ThroughZeroFlanger.cpp
     src/features/effects/modulation/StereoFlanger.cpp
     src/features/effects/modulation/FourStagePhaser.cpp
+    src/features/effects/modulation/MultiStagePhaser.cpp
     src/features/effects/modulation/StereoTremolo.cpp
     src/features/effects/modulation/HarmonicTremolo.cpp
     src/features/effects/modulation/StereoVibrato.cpp
@@ -122,6 +148,7 @@ add_library(cyfrin_core STATIC
     src/core/graph/SignalRouting.cpp
     src/core/serialization/Wave.cpp)
 target_include_directories(cyfrin_core PUBLIC src)
+target_include_directories(cyfrin_core SYSTEM PRIVATE third-party/signalsmith-linear/include)
 set_target_properties(cyfrin_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(MSVC)
     target_compile_options(cyfrin_core PRIVATE /W4 /permissive-)
@@ -134,7 +161,45 @@ target_link_libraries(cyfrin-render PRIVATE cyfrin_core)
 include(CTest)
 if(BUILD_TESTING)
     find_package(Threads REQUIRED)
-    add_executable(cyfrin-dsp-tests tests/dsp/DspTests.cpp)
+    add_executable(cyfrin-dsp-tests
+        tests/dsp/DspTests.cpp
+        tests/dsp/core/EngineTests.cpp
+        tests/dsp/effects/DelayTests.cpp
+        tests/dsp/effects/DigitalDelayTests.cpp
+        tests/dsp/effects/SpecialDelayTests.cpp
+        tests/dsp/effects/ReverbTests.cpp
+        tests/dsp/effects/FilterTests.cpp
+        tests/dsp/effects/ToneStackEqualizerTests.cpp
+        tests/dsp/effects/OctaverTests.cpp
+        tests/dsp/effects/PitchShifterTests.cpp
+        tests/dsp/effects/DetuneTests.cpp
+        tests/dsp/effects/HarmonizerTests.cpp
+        tests/dsp/effects/ExpressionPitchTests.cpp
+        tests/dsp/effects/PolyphonicPitchTests.cpp
+        tests/dsp/effects/FreezeTests.cpp
+        tests/dsp/effects/SwellTests.cpp
+        tests/dsp/effects/FeedbackSimulatorTests.cpp
+        tests/dsp/effects/GuitarSynthTests.cpp
+        tests/dsp/effects/StereoWidthTests.cpp
+        tests/dsp/effects/PhaseInverterTests.cpp
+        tests/dsp/effects/StereoBalanceTests.cpp
+        tests/dsp/core/BranchMixerTests.cpp
+        tests/dsp/core/AbyRouterTests.cpp
+        tests/dsp/core/CleanBlendTests.cpp
+        tests/dsp/effects/DriveTests.cpp
+        tests/dsp/effects/FuzzAndSaturationTests.cpp
+        tests/dsp/effects/DynamicsTests.cpp
+        tests/dsp/effects/TailTests.cpp
+        tests/dsp/effects/ChorusAndFlangerTests.cpp
+        tests/dsp/effects/PhaserTests.cpp
+        tests/dsp/effects/OtherModulationTests.cpp
+        tests/dsp/cabinets/CabinetTests.cpp
+        tests/dsp/cabinets/MicrophoneTests.cpp
+        tests/dsp/core/NeuralModelTests.cpp
+        tests/dsp/core/SignalRoutingTests.cpp
+        tests/dsp/amplifiers/AmplifierTests.cpp
+        tests/dsp/core/EffectPresetTests.cpp)
+    target_include_directories(cyfrin-dsp-tests PRIVATE tests/dsp)
     target_link_libraries(cyfrin-dsp-tests PRIVATE cyfrin_core Threads::Threads)
     add_test(NAME dsp COMMAND cyfrin-dsp-tests)
     add_executable(cyfrin-amp-response-tests tests/dsp/AmpResponseTests.cpp)
@@ -183,8 +248,8 @@ if(CYFRIN_BUILD_DESKTOP)
         FetchContent_MakeAvailable(juce)
     endif()
 
+    include(cmake/PatchJuceAlsa.cmake)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        include(cmake/PatchJuceAlsa.cmake)
         cyfrin_patch_juce_alsa()
     endif()
 
@@ -202,6 +267,10 @@ if(CYFRIN_BUILD_DESKTOP)
         PRODUCT_NAME "Cyfrin Tone"
         IS_SYNTH FALSE
         NEEDS_MIDI_INPUT TRUE
+        MICROPHONE_PERMISSION_ENABLED TRUE
+        MICROPHONE_PERMISSION_TEXT "Cyfrin Tone uses your selected audio interface and optional microphone inputs for monitoring and recording."
+        CAMERA_PERMISSION_ENABLED TRUE
+        CAMERA_PERMISSION_TEXT "Cyfrin Tone uses the camera to preview and record guitar performances."
         LV2URI "urn:cyfrin:tone"
         FORMATS ${formats})
     juce_add_binary_data(CyfrinHardware SOURCES
@@ -244,6 +313,7 @@ if(CYFRIN_BUILD_DESKTOP)
         assets/hardware/knob.png assets/hardware/manifest.json
         assets/hardware/volume_pedal_panel.png
         assets/hardware/volume_pedal_treadle.png
+        assets/hardware/expression_pitch_panel.png assets/hardware/expression_pitch_treadle.png
         assets/hardware/pedal_chassis_narrow.png
         assets/hardware/pedal_chassis_standard.png
         assets/hardware/pedal_chassis_wide.png
@@ -251,12 +321,19 @@ if(CYFRIN_BUILD_DESKTOP)
     set_target_properties(CyfrinHardware PROPERTIES POSITION_INDEPENDENT_CODE ON)
     target_sources(CyfrinTone PRIVATE
         apps/plugin/Processor.cpp
+        src/features/analyzer/Oscilloscope.cpp
+        src/features/analyzer/SpectrumAnalysis.cpp
+        src/features/analyzer/SignalCapture.cpp
         src/features/looper/LoopExport.cpp
         src/features/looper/LooperFootswitch.cpp
         src/features/midi/MidiSwitches.cpp
         src/features/midi/MidiPresetPrograms.cpp
+        src/features/presets/PresetFavorites.cpp
+        src/features/presets/PresetFiles.cpp
+        src/features/presets/UserPresets.cpp
         src/features/neural-modeling/NamLibrary.cpp
         src/features/recorder/ReampLibrary.cpp
+        src/features/recorder/PerformanceVideo.cpp
         src/features/recorder/Recorder.cpp
         src/features/recorder/RecordingWaveform.cpp
         src/features/recorder/TakeAudioFiles.cpp
@@ -280,14 +357,20 @@ if(CYFRIN_BUILD_DESKTOP)
         src/ui/components/LooperView.cpp
         src/ui/hardware/HardwareStage.cpp
         src/ui/hardware/PedalArtwork.cpp
+        src/ui/hardware/PedalHardwareDetails.cpp
         src/ui/components/MonitorView.cpp
+        src/ui/components/OscilloscopeView.cpp
         src/ui/components/PracticeView.cpp
         src/ui/components/LiveView.cpp
         src/ui/components/RecorderView.cpp
         src/ui/components/TunerView.cpp
         src/ui/components/PresetLibrary.cpp
         src/ui/components/SignalChain.cpp
+        src/ui/components/BranchMixerView.cpp
+        src/ui/components/SignalAnalysisView.cpp
+        src/ui/components/SpectrumView.cpp
         src/ui/controls/StudioControl.cpp
+        src/ui/controls/AbyControls.cpp
         src/ui/controls/MidiSwitchMenu.cpp
         src/ui/controls/DelayTimingControls.cpp
         src/ui/controls/MetronomeControls.cpp
@@ -309,8 +392,29 @@ if(CYFRIN_BUILD_DESKTOP)
     if(BUILD_TESTING)
         add_executable(cyfrin-recorder-tests
             tests/looper/LooperTests.cpp
+            tests/presets/PresetFavoritesTests.cpp
+            tests/presets/UserPresetsTests.cpp
+            tests/presets/DetuneRecallTests.cpp
+            tests/presets/HarmonizerRecallTests.cpp
+            tests/presets/ExpressionPitchRecallTests.cpp
+            tests/presets/PolyphonicPitchRecallTests.cpp
+            tests/presets/FreezeRecallTests.cpp
+            tests/presets/SwellRecallTests.cpp
+            tests/presets/FeedbackSimulatorRecallTests.cpp
+            tests/presets/GuitarSynthRecallTests.cpp
+            tests/presets/StereoWidthRecallTests.cpp
+            tests/presets/PhaseInverterRecallTests.cpp
+            tests/presets/BranchMixerRecallTests.cpp
+            tests/presets/AbyRecallTests.cpp
+            tests/presets/StereoBalanceRecallTests.cpp
+            tests/presets/DigitalDelayRecallTests.cpp
+            tests/presets/OctaverRecallTests.cpp
+            tests/presets/PitchShifterRecallTests.cpp
+            tests/presets/ToneStackEqualizerRecallTests.cpp
             tests/recorder/RecorderTests.cpp
             tests/practice/PracticeTests.cpp
+            tests/analyzer/OscilloscopeTests.cpp
+            tests/analyzer/SpectrumTests.cpp
             tests/tuner/TunerTests.cpp)
         target_include_directories(cyfrin-recorder-tests PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}" src
@@ -318,20 +422,30 @@ if(CYFRIN_BUILD_DESKTOP)
         target_compile_definitions(cyfrin-recorder-tests PRIVATE JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1)
         target_link_libraries(cyfrin-recorder-tests PRIVATE CyfrinTone)
         add_test(NAME recorder COMMAND cyfrin-recorder-tests)
+        if(WIN32 OR APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            add_test(NAME performance-video COMMAND cyfrin-recorder-tests --video)
+            set_tests_properties(performance-video PROPERTIES SKIP_RETURN_CODE 77)
+        endif()
         add_test(NAME looper COMMAND cyfrin-recorder-tests --looper)
         add_test(NAME practice COMMAND cyfrin-recorder-tests --practice
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio/practice-tone.mp3")
         add_test(NAME tuner COMMAND cyfrin-recorder-tests --tuner
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio/practice-tone.mp3")
+        add_test(NAME spectrum COMMAND cyfrin-recorder-tests --spectrum)
+        add_test(NAME oscilloscope COMMAND cyfrin-recorder-tests --oscilloscope)
+        add_test(NAME preset-favorites COMMAND cyfrin-recorder-tests --preset-favorites)
+        add_test(NAME user-presets COMMAND cyfrin-recorder-tests --user-presets)
     endif()
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_sources(CyfrinTone_Standalone PRIVATE apps/standalone/Standalone.cpp)
         target_include_directories(CyfrinTone_Standalone PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" src)
         target_compile_definitions(CyfrinTone_Standalone PRIVATE JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1)
-        cyfrin_enable_discrete_standalone_channels(CyfrinTone_Standalone)
     endif()
+    cyfrin_enable_discrete_standalone_channels(CyfrinTone_Standalone)
     set(artefacts "${CMAKE_CURRENT_BINARY_DIR}/CyfrinTone_artefacts/$<CONFIG>")
     install(FILES THIRD_PARTY_LICENSES.md DESTINATION share/doc/cyfrin-tone COMPONENT CyfrinRuntime)
+    install(FILES third-party/signalsmith-linear/LICENSE.txt DESTINATION share/doc/cyfrin-tone
+        RENAME SIGNALSMITH_LINEAR_LICENSE.txt COMPONENT CyfrinRuntime)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         install(TARGETS CyfrinTone_Standalone RUNTIME DESTINATION bin COMPONENT CyfrinRuntime)
         install(DIRECTORY "${artefacts}/VST3/Cyfrin Tone.vst3" DESTINATION lib/vst3 COMPONENT CyfrinRuntime)

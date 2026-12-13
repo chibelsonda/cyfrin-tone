@@ -2,6 +2,7 @@
 
 #include "features/presets/EffectPreset.h"
 #include "apps/plugin/Processor.h"
+#include "ui/components/BranchMixerView.h"
 #include "ui/controls/MidiSwitchMenu.h"
 #include "ui/theme/StudioTheme.h"
 
@@ -21,7 +22,7 @@ void drawEndpoint(Graphics& graphics, Rectangle<int> bounds, const char* name)
 }
 } // namespace
 
-SignalChain::SignalChain(Processor& owner) : processor(owner),
+SignalChain::SignalChain(Processor& owner) : processor(owner), aby(owner),
     blendAttachment(owner.automation(), parameters[index(Param::branchBlend)].id, blend)
 {
     orderedTiles.reserve(slotCount);
@@ -67,14 +68,21 @@ SignalChain::SignalChain(Processor& owner) : processor(owner),
     };
     addAndMakeVisible(parallel);
     parallel.setTitle("Split before the selected effect");
+    mixer.setTitle("Open the parallel branch mixer");
+    mixer.setTooltip("Adjust level, pan, and mute for each branch");
+    mixer.onClick = [this] { showMixer(); };
+    addChildComponent(mixer);
     blend.setTitle("Parallel branch B blend");
-    blend.setTooltip("Blend between branches A and B. 0% is A, 100% is B.");
+    blend.setTooltip("Balance branches A and B in Y mode. 0% is A, 100% is B.");
     blend.setTextValueSuffix("% B");
     blend.setTextBoxStyle(juce::Slider::TextBoxRight, false, 54, 18);
     blend.setColour(juce::Slider::trackColourId, accent.withAlpha(0.6f));
     blend.setColour(juce::Slider::thumbColourId, accent);
     blend.setColour(juce::Slider::backgroundColourId, border);
     addChildComponent(blend);
+    aby.onModeChange = [this](AbyMode mode) { blend.setEnabled(mode == AbyMode::both); };
+    blend.setEnabled(aby.mode() == AbyMode::both);
+    addChildComponent(aby);
     undo.setTitle("Undo signal-chain edit");
     redo.setTitle("Redo signal-chain edit");
     undo.onClick = [this] { processor.undoRouting(); refresh(); };
@@ -84,6 +92,8 @@ SignalChain::SignalChain(Processor& owner) : processor(owner),
     refresh();
     resized();
 }
+
+SignalChain::~SignalChain() = default;
 
 void SignalChain::refresh()
 {
@@ -101,12 +111,35 @@ void SignalChain::refresh()
         parallel.setButtonText(split ? "Join" : "Split");
         parallel.setTitle(split ? "Return to a serial chain" : "Split before the selected effect");
         blend.setVisible(split);
+        mixer.setVisible(split);
+        aby.setVisible(split);
+        if (!split && mixerPopup != nullptr)
+            mixerPopup->dismiss();
         if (changedLayout && onLayoutChange)
             onLayoutChange();
         else
             resized();
         repaint();
     }
+}
+
+void SignalChain::showMixer()
+{
+    auto* parent = getParentComponent();
+    if (parent == nullptr || !activeChain.parallel.active() || (mixerPopup && mixerPopup->isVisible()))
+        return;
+
+    mixerPopup.reset();
+    if (!mixerPanel)
+        mixerPanel = std::make_unique<BranchMixerView>(processor);
+    mixerPopup = std::make_unique<juce::CallOutBox>(*mixerPanel, parent->getLocalArea(&mixer, mixer.getLocalBounds()), parent);
+    mixerPopup->enterModalState();
+}
+
+void SignalChain::visibilityChanged()
+{
+    if (!isVisible() && mixerPopup != nullptr)
+        mixerPopup->dismiss();
 }
 
 int SignalChain::preferredHeight(bool compact) const noexcept
@@ -387,12 +420,13 @@ void SignalChain::showActions(GearTile& tile)
 void SignalChain::paint(Graphics& graphics)
 {
     drawPanel(graphics, getLocalBounds());
-    drawText(graphics, "Signal chain", getLocalBounds().reduced(12, 5).removeFromTop(19), 11.0f, secondary);
+    if (!aby.isVisible() || aby.getX() >= 78)
+        drawText(graphics, "Signal chain", getLocalBounds().reduced(12, 5).removeFromTop(19), 11.0f, secondary);
     graphics.setColour(accent.withAlpha(0.6f));
     const auto y = input.getCentreY();
     if (!activeChain.parallel.active())
         graphics.drawHorizontalLine(y, static_cast<float>(input.getRight()), static_cast<float>(output.getX()));
-    else
+    else if (blend.getX() - aby.getRight() >= 44)
         drawText(graphics, "Blend", blend.getBounds().translated(-42, 0).withWidth(40), 11.0f, secondary);
     drawEndpoint(graphics, input, "Input");
     drawEndpoint(graphics, output, "Output");
@@ -460,7 +494,14 @@ void SignalChain::resized()
     header.removeFromRight(4);
     parallel.setBounds(header.removeFromRight(50));
     header.removeFromRight(7);
-    blend.setBounds(header.removeFromRight(135));
+    mixer.setBounds(header.removeFromRight(54));
+    if (auto* parent = getParentComponent(); parent != nullptr && mixerPopup && mixerPopup->isVisible())
+        mixerPopup->updatePosition(parent->getLocalArea(&mixer, mixer.getLocalBounds()), parent->getLocalBounds());
+    header.removeFromRight(6);
+    blend.setBounds(header.removeFromRight(lane.getWidth() < 590 ? 110 : 135));
+    if (header.getWidth() >= 220)
+        header.removeFromLeft(76);
+    aby.setBounds(header.removeFromLeft(104));
     lane.removeFromTop(3);
     const auto endpointWidth = lane.getWidth() < 585 ? 38 : 44;
     input = lane.removeFromLeft(endpointWidth).withSizeKeepingCentre(endpointWidth, 30);

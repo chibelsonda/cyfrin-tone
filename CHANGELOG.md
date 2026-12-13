@@ -164,3 +164,33 @@
 - Added **Back to Studio** in the standalone Recorder, Practice, Looper, and Live workspaces.
 - Refreshed the amp, cabinet, and pedal catalog with front-facing photographic bodies, centered nameplate typography, and cable-free Gear previews.
 - Aligned pedal OUT and IN lettering with the jacks and inset it within the photographed panels.
+- Added Liftline clean boost with a 0–24 dB Boost control, independent slots, and the compact photographic enclosure. Version 86 expands the saved split fields and retains the earlier encoding for older rigs.
+- Added Seaglass analog-style chorus with Rate, Depth, Tone, and Mix, plus independent duplicate slots in version 87 rigs.
+- Added Halocline dimension chorus with two opposing delay sweeps, Depth, Width, Mix, and independent duplicate slots in version 88 rigs.
+- Added Nullwake through-zero flanger with an inverted sweep, compensated dry reference, and independent duplicate slots in version 89 rigs.
+- Added Facet multi-stage phaser with selectable six, eight, and twelve stages and independent duplicate slots in version 90 rigs.
+- Added Daymark digital delay with clean, independent stereo repeats, adjustable feedback high cut, modulation, tempo sync, spillover, and duplicate slots in version 91 rigs.
+- Added Crestline three-band amp-style EQ with ±12 dB Bass, Middle, and Treble, a live response plot, and duplicate slots in version 92 rigs.
+- Added Rootline monophonic octaver with two down-octave voices, a dry level, Tone, and duplicate slots in version 93 rigs. Added the Pitch category to Gear.
+- Added Switchback stereo pitch shifting with one octave of transposition in either direction, 50 cents of fine adjustment, dry/wet Mix, and independent slots in version 94 rigs.
+- Added Twinrail stereo detune with two opposing voices, overlapping reads with fractional alignment shared with Switchback, and independent slots in version 95 rigs.
+- Added Keyline intelligent harmonizer with all twelve keys, major and natural minor scales, diatonic thirds and fifths, and independent slots in version 96 rigs.
+- Added Switchyard expression pitch with adjustable heel and toe intervals, a draggable treadle, standalone MIDI Learn, plug-in Position automation, and independent slots in version 97 rigs.
+- Added Chordline polyphonic pitch with octave up and down transposition, dry/wet mix, rack and host latency compensation, and independent slots in version 98 rigs.
+- Added Frostline spectral freeze with a latching Hold footswitch, Mix and Release controls, standalone MIDI Learn, plug-in Hold automation, and independent settings in version 99 rigs.
+- Added Dawnrise automatic swell with Attack, Threshold, and Mix controls, retriggering from new picks, and independent settings in version 100 rigs.
+- Aligned Sterling 65’s seven knobs, Bright and Power switches, and pilot light with their mounting points in the photographed faceplate.
+- Added Howlback feedback simulator with a note-following feedback voice, three harmonics, adjustable Rise and Level, and independent settings in version 101 rigs.
+- Removed orange interaction rings from amp, cabinet, and pedal hardware controls and added neutral keyboard focus marks.
+- Added Wireform monophonic guitar synth with sine, saw, and pulse voices, adjustable Cutoff, Attack, and Mix, and independent settings in version 102 rigs.
+- Added a live Spectrum Analyzer with separate and overlaid input and output traces, a logarithmic frequency scale, and peak readings in dBFS.
+- Added a live oscilloscope with input and output views, separate stereo traces, automatic triggering, adjustable time and level scales, and a display freeze control.
+- Added Spanline stereo width with 0% to 200% side gain, mono-sum preservation, and independent settings for two slots in version 103 rigs.
+- Added Counterphase with independent left and right polarity switches, 5 ms switching ramps, and independent settings for two slots in version 104 rigs.
+- Added the Branch Mixer at the parallel join with independent Level, Pan, and Mute automation and version 105 preset recall.
+- Added A, B, and Y routing in Studio and Live with smooth crossfades, standalone MIDI Learn, and version 106 preset recall.
+- Exposed the latency-aligned Clean Blend in the Studio meter bar using the existing Mix automation and preset parameter.
+- Added Centerline stereo balance with a mounted rotary control, smoothed channel gain, and independently automatable slots in version 107 rigs.
+- Fixed the missing Back to Studio button in the plug-in's Spectrum and Scope views.
+- Added searchable favorites for saved rig presets, shared by standalone and plug-in editors in the same local profile.
+- Added a searchable User preset folder with named rig snapshots, automatic numbering for repeated names, and UUIDs for newly saved presets.

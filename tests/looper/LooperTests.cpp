@@ -14,6 +14,27 @@
 #include <thread>
 #include <vector>
 
+namespace cyfrin::test
+{
+void digitalDelayRecall(Processor& processor);
+void toneStackEqualizerRecall(Processor& processor);
+void octaverRecall(Processor& processor);
+void pitchShifterRecall(Processor& processor);
+void detuneRecall(Processor& processor);
+void harmonizerRecall(Processor& processor);
+void expressionPitchRecall(Processor& processor, juce::AudioBuffer<float>& audio, void (*dispatchMidi)());
+void polyphonicPitchRecall(Processor& processor);
+void freezeRecall(Processor& processor, juce::AudioBuffer<float>& audio, void (*dispatchMidi)());
+void swellRecall(Processor& processor);
+void feedbackSimulatorRecall(Processor& processor);
+void guitarSynthRecall(Processor& processor);
+void stereoWidthRecall(Processor& processor);
+void phaseInverterRecall(Processor& processor);
+void branchMixerRecall(Processor& processor);
+void abyRecall(Processor& processor);
+void stereoBalanceRecall(Processor& processor);
+}
+
 namespace
 {
 using namespace cyfrin;
@@ -1071,6 +1092,257 @@ void testLimiterRecall(Processor& processor)
             && !processor.effectEnabled(Slot::limiter2), "Rig recall lost Stonewall's order, independent controls, or bypass");
 }
 
+void testCleanBoostRecall(Processor& processor)
+{
+    require(processor.selectFactoryPreset(0) && processor.insertEffect(Slot::limiter),
+            "Could not create the version 85 rig before inserting Liftline");
+    processor.splitRoutingBefore(Slot::amp);
+    processor.moveEffectToSection(Slot::cabinet, ChainSection::branchB);
+    const auto earlierChain = processor.routingState().chain;
+    require(earlierChain.parallel.active() && earlierChain.parallel.branchB == 1,
+            "Could not create a split with two populated branches");
+    juce::MemoryBlock earlier;
+    processor.getStateInformation(earlier);
+    const auto earlierXml = juce::AudioProcessor::getXmlFromBinary(earlier.getData(), static_cast<int>(earlier.getSize()));
+    require(earlierXml && earlierXml->getIntAttribute("version") == 85
+            && static_cast<std::size_t>(earlierXml->getIntAttribute("parallel")) == earlierChain.parallel.encode(7),
+            "An existing version 85 rig no longer exports with seven-bit split fields");
+
+    require(processor.insertEffect(Slot::cleanBoost, Slot::amp, SignalRouting::Placement::before)
+            && processor.duplicateEffect(Slot::cleanBoost), "Could not create two clean boost instances");
+    auto* boost = processor.automation().getParameter(Processor::parameterId(Slot::cleanBoost, Param::cleanBoostGain));
+    auto* copy = processor.automation().getParameter(Processor::parameterId(Slot::cleanBoost2, Param::cleanBoostGain));
+    boost->setValueNotifyingHost(boost->convertTo0to1(12.0f));
+    copy->setValueNotifyingHost(copy->convertTo0to1(3.0f));
+    processor.setEffectEnabled(Slot::cleanBoost2, false);
+    const auto currentChain = processor.routingState().chain;
+    juce::MemoryBlock current;
+    processor.getStateInformation(current);
+    auto currentXml = juce::AudioProcessor::getXmlFromBinary(current.getData(), static_cast<int>(current.getSize()));
+    require(currentXml && currentXml->getIntAttribute("version") == 86
+            && static_cast<std::size_t>(currentXml->getIntAttribute("parallel")) == currentChain.parallel.encode(8),
+            "The Liftline rig did not export with version 86 split fields");
+    require(processor.importEffectPreset(Slot::cleanBoost2, processor.exportEffectPreset(Slot::cleanBoost))
+            && copy->convertFrom0to1(copy->getValue()) == 12.0f && !processor.effectEnabled(Slot::cleanBoost2),
+            "The boost effect preset did not copy gain while preserving bypass");
+    require(processor.importState(earlier.getData(), static_cast<int>(earlier.getSize()))
+            && processor.routingState().chain == earlierChain, "Version 85 split routing did not round-trip");
+    require(processor.importState(current.getData(), static_cast<int>(current.getSize()))
+            && processor.routingState().chain == currentChain && boost->convertFrom0to1(boost->getValue()) == 12.0f
+            && copy->convertFrom0to1(copy->getValue()) == 3.0f && !processor.effectEnabled(Slot::cleanBoost2),
+            "Version 86 recall lost chain placement or independent boost settings");
+
+    constexpr ParallelSection fullBranch { 0, 0, cleanBoostSlotCount };
+    currentXml->setAttribute("modules", SignalRouting::encodeMembership(slotMaskFor(cleanBoostSlotCount)));
+    currentXml->setAttribute("parallel", static_cast<int>(fullBranch.encode()));
+    juce::MemoryBlock fullState;
+    juce::AudioProcessor::copyXmlToBinary(*currentXml, fullState);
+    require(processor.importState(fullState.getData(), static_cast<int>(fullState.getSize()))
+            && processor.routingState().chain.parallel == fullBranch, "A complete rack did not fit in a saved branch");
+    processor.getStateInformation(fullState);
+    const auto reexport = juce::AudioProcessor::getXmlFromBinary(fullState.getData(), static_cast<int>(fullState.getSize()));
+    require(reexport && reexport->getIntAttribute("version") == 86
+            && static_cast<std::size_t>(reexport->getIntAttribute("parallel")) == fullBranch.encode(),
+            "A full branch did not survive export and recall");
+}
+
+void testAnalogChorusRecall(Processor& processor)
+{
+    require(processor.selectFactoryPreset(0) && processor.insertEffect(Slot::cleanBoost),
+            "Could not create a version 86 rig before inserting Seaglass");
+    const auto earlierChain = processor.routingState().chain;
+    juce::MemoryBlock earlier;
+    processor.getStateInformation(earlier);
+    auto earlierXml = juce::AudioProcessor::getXmlFromBinary(earlier.getData(), static_cast<int>(earlier.getSize()));
+    require(earlierXml && earlierXml->getIntAttribute("version") == 86, "Liftline rigs no longer export with version 86");
+    earlierXml->setAttribute("modules", "0:0:0");
+    juce::MemoryBlock invalid;
+    juce::AudioProcessor::copyXmlToBinary(*earlierXml, invalid);
+    require(!processor.importState(invalid.getData(), static_cast<int>(invalid.getSize()))
+            && processor.routingState().chain == earlierChain, "A version 86 rig accepted a third membership word");
+
+    require(processor.insertEffect(Slot::analogChorus, Slot::amp, SignalRouting::Placement::after)
+            && processor.duplicateEffect(Slot::analogChorus), "Could not add two analog chorus slots");
+    const auto set = [&](Slot slot, Param param, float value)
+    {
+        auto* parameter = processor.automation().getParameter(Processor::parameterId(slot, param));
+        parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
+    };
+    const auto recalled = [&](Slot slot, Param param, float value)
+    {
+        const auto* parameter = processor.automation().getParameter(Processor::parameterId(slot, param));
+        return std::abs(parameter->convertFrom0to1(parameter->getValue()) - value) < 0.001f;
+    };
+    set(Slot::analogChorus, Param::analogChorusTone, 73.0f);
+    set(Slot::analogChorus2, Param::analogChorusRate, 1.80f);
+    processor.setEffectEnabled(Slot::analogChorus2, false);
+    const auto currentChain = processor.routingState().chain;
+    juce::MemoryBlock current;
+    processor.getStateInformation(current);
+    const auto currentXml = juce::AudioProcessor::getXmlFromBinary(current.getData(), static_cast<int>(current.getSize()));
+    require(currentXml && currentXml->getIntAttribute("version") == 87
+            && currentXml->getStringAttribute("modules").endsWith(":3"),
+            "Seaglass did not save both slots in the third membership word");
+
+    require(processor.importEffectPreset(Slot::analogChorus2, processor.exportEffectPreset(Slot::analogChorus))
+            && recalled(Slot::analogChorus2, Param::analogChorusTone, 73.0f) && !processor.effectEnabled(Slot::analogChorus2),
+            "The analog chorus effect preset did not transfer Tone or preserve bypass");
+    require(processor.importState(earlier.getData(), static_cast<int>(earlier.getSize()))
+            && processor.routingState().chain == earlierChain, "Version 86 routing did not round-trip");
+    require(processor.importState(current.getData(), static_cast<int>(current.getSize()))
+            && processor.routingState().chain == currentChain
+            && recalled(Slot::analogChorus, Param::analogChorusTone, 73.0f)
+            && recalled(Slot::analogChorus2, Param::analogChorusRate, 1.80f)
+            && !processor.effectEnabled(Slot::analogChorus2), "Seaglass recall lost order, independent controls, or bypass");
+}
+
+void testDimensionChorusRecall(Processor& processor)
+{
+    require(processor.selectFactoryPreset(0) && processor.insertEffect(Slot::analogChorus),
+            "Could not create a version 87 rig before inserting Halocline");
+    const auto previousChain = processor.routingState().chain;
+    juce::MemoryBlock previous;
+    processor.getStateInformation(previous);
+    auto previousXml = juce::AudioProcessor::getXmlFromBinary(previous.getData(), static_cast<int>(previous.getSize()));
+    require(previousXml && previousXml->getIntAttribute("version") == 87
+            && previousXml->getStringAttribute("rackOrder").length() == 2 * analogChorusSlotCount,
+            "Seaglass rigs no longer export in the version 87 layout");
+    previousXml->setAttribute("modules", "0:0:4");
+    juce::MemoryBlock invalid;
+    juce::AudioProcessor::copyXmlToBinary(*previousXml, invalid);
+    require(!processor.importState(invalid.getData(), static_cast<int>(invalid.getSize()))
+            && processor.routingState().chain == previousChain, "Version 87 accepted a Halocline slot");
+
+    require(processor.insertEffect(Slot::dimensionChorus, Slot::analogChorus, SignalRouting::Placement::after)
+            && processor.duplicateEffect(Slot::dimensionChorus), "Could not add two dimension chorus slots");
+    const auto width = [&](Slot slot)
+    {
+        return processor.automation().getParameter(Processor::parameterId(slot, Param::dimensionChorusWidth));
+    };
+    auto* first = width(Slot::dimensionChorus);
+    auto* second = width(Slot::dimensionChorus2);
+    first->setValueNotifyingHost(first->convertTo0to1(58));
+    second->setValueNotifyingHost(second->convertTo0to1(28));
+    processor.setEffectEnabled(Slot::dimensionChorus2, false);
+
+    const auto currentChain = processor.routingState().chain;
+    juce::MemoryBlock current;
+    processor.getStateInformation(current);
+    const auto currentXml = juce::AudioProcessor::getXmlFromBinary(current.getData(), static_cast<int>(current.getSize()));
+    require(currentXml && currentXml->getIntAttribute("version") == 88
+            && currentXml->getStringAttribute("modules").endsWith(":13"),
+            "Halocline did not save both duplicate slots alongside Seaglass");
+    require(processor.importEffectPreset(Slot::dimensionChorus2, processor.exportEffectPreset(Slot::dimensionChorus))
+            && std::abs(second->convertFrom0to1(second->getValue()) - 58) < 0.001f
+            && !processor.effectEnabled(Slot::dimensionChorus2), "Halocline effect preset did not transfer Width and preserve bypass");
+
+    require(processor.importState(previous.getData(), static_cast<int>(previous.getSize()))
+            && processor.routingState().chain == previousChain, "Version 87 routing did not round-trip");
+    require(processor.importState(current.getData(), static_cast<int>(current.getSize()))
+            && processor.routingState().chain == currentChain
+            && std::abs(first->convertFrom0to1(first->getValue()) - 58) < 0.001f
+            && std::abs(second->convertFrom0to1(second->getValue()) - 28) < 0.001f
+            && !processor.effectEnabled(Slot::dimensionChorus2), "Halocline recall lost independent controls or bypass");
+}
+
+void testThroughZeroFlangerRecall(Processor& processor)
+{
+    require(processor.selectFactoryPreset(0) && processor.insertEffect(Slot::dimensionChorus),
+            "Could not create a version 88 rig before inserting Nullwake");
+    const auto base = processor.getLatencySamples();
+    const auto reference = static_cast<int>(ThroughZeroFlanger::referenceDelay(48000.0));
+    const auto previousChain = processor.routingState().chain;
+    juce::MemoryBlock previous;
+    processor.getStateInformation(previous);
+    const auto previousXml = juce::AudioProcessor::getXmlFromBinary(previous.getData(), static_cast<int>(previous.getSize()));
+    require(previousXml && previousXml->getIntAttribute("version") == 88, "Halocline rigs no longer use version 88");
+
+    require(processor.insertEffect(Slot::throughZeroFlanger) && processor.getLatencySamples() == base + reference
+            && processor.duplicateEffect(Slot::throughZeroFlanger) && processor.getLatencySamples() == base + 2 * reference,
+            "Inserting or duplicating Nullwake did not update reported latency");
+    const auto setWidth = [&](Slot slot, float width)
+    {
+        auto* parameter = processor.automation().getParameter(Processor::parameterId(slot, Param::throughZeroFlangerWidth));
+        parameter->setValueNotifyingHost(parameter->convertTo0to1(width));
+    };
+    const auto hasWidth = [&](Slot slot, float width)
+    {
+        auto* parameter = processor.automation().getParameter(Processor::parameterId(slot, Param::throughZeroFlangerWidth));
+        return std::abs(parameter->convertFrom0to1(parameter->getValue()) - width) < 0.001f;
+    };
+    setWidth(Slot::throughZeroFlanger, 72);
+    setWidth(Slot::throughZeroFlanger2, 42);
+    processor.setEffectEnabled(Slot::throughZeroFlanger2, false);
+    require(processor.getLatencySamples() == base + 2 * reference, "The footswitch changed reported latency");
+
+    const auto chain = processor.routingState().chain;
+    juce::MemoryBlock current;
+    processor.getStateInformation(current);
+    const auto xml = juce::AudioProcessor::getXmlFromBinary(current.getData(), static_cast<int>(current.getSize()));
+    require(xml && xml->getIntAttribute("version") == 89 && xml->getStringAttribute("modules").endsWith(":52"),
+            "Nullwake did not save both new slots alongside Halocline");
+    require(processor.importEffectPreset(Slot::throughZeroFlanger2, processor.exportEffectPreset(Slot::throughZeroFlanger))
+            && hasWidth(Slot::throughZeroFlanger2, 72) && !processor.effectEnabled(Slot::throughZeroFlanger2),
+            "Nullwake effect preset transfer did not preserve bypass");
+    processor.removeEffect(Slot::throughZeroFlanger2);
+    require(processor.getLatencySamples() == base + reference, "Removal did not release Nullwake's latency");
+    processor.undoRouting();
+    require(processor.getLatencySamples() == base + 2 * reference, "Undo did not restore Nullwake's latency");
+
+    require(processor.importState(previous.getData(), static_cast<int>(previous.getSize()))
+            && processor.routingState().chain == previousChain && processor.getLatencySamples() == base,
+            "Version 88 recall did not restore the previous routing and latency");
+    require(processor.importState(current.getData(), static_cast<int>(current.getSize()))
+            && processor.routingState().chain == chain && processor.getLatencySamples() == base + 2 * reference
+            && hasWidth(Slot::throughZeroFlanger, 72) && hasWidth(Slot::throughZeroFlanger2, 42)
+            && !processor.effectEnabled(Slot::throughZeroFlanger2), "Nullwake lost independent controls, bypass, or latency");
+}
+
+void testMultiStagePhaserRecall(Processor& processor)
+{
+    require(processor.selectFactoryPreset(0) && processor.insertEffect(Slot::throughZeroFlanger),
+            "Could not create a version 89 rig before inserting Facet");
+    const auto previousChain = processor.routingState().chain;
+    const auto latency = processor.getLatencySamples();
+    juce::MemoryBlock previous;
+    processor.getStateInformation(previous);
+    const auto previousXml = juce::AudioProcessor::getXmlFromBinary(previous.getData(), static_cast<int>(previous.getSize()));
+    require(previousXml && previousXml->getIntAttribute("version") == 89, "Nullwake rigs no longer use version 89");
+
+    require(processor.insertEffect(Slot::multiStagePhaser) && processor.duplicateEffect(Slot::multiStagePhaser)
+            && processor.getLatencySamples() == latency, "Could not add two Facet slots at the existing latency");
+    const auto stages = [&](Slot slot) -> juce::AudioParameterChoice&
+    {
+        auto* control = dynamic_cast<juce::AudioParameterChoice*>(processor.automation().getParameter(
+            Processor::parameterId(slot, Param::multiStagePhaserStages)));
+        const juce::StringArray expected { "6", "8", "12" };
+        require(control != nullptr && control->choices == expected, "Facet did not publish three discrete host choices");
+        return *control;
+    };
+    auto& first = stages(Slot::multiStagePhaser);
+    auto& second = stages(Slot::multiStagePhaser2);
+    first.setValueNotifyingHost(first.convertTo0to1(0));
+    second.setValueNotifyingHost(second.convertTo0to1(2));
+    processor.setEffectEnabled(Slot::multiStagePhaser2, false);
+    const auto chain = processor.routingState().chain;
+    juce::MemoryBlock current;
+    processor.getStateInformation(current);
+    const auto xml = juce::AudioProcessor::getXmlFromBinary(current.getData(), static_cast<int>(current.getSize()));
+    require(xml && xml->getIntAttribute("version") == 90 && xml->getStringAttribute("modules").endsWith(":208"),
+            "Facet did not save both new slots alongside Nullwake");
+    require(processor.importEffectPreset(Slot::multiStagePhaser2, processor.exportEffectPreset(Slot::multiStagePhaser))
+            && second.getIndex() == 0 && !processor.effectEnabled(Slot::multiStagePhaser2),
+            "Facet effect preset transfer did not restore Stages and preserve bypass");
+
+    require(processor.importState(previous.getData(), static_cast<int>(previous.getSize()))
+            && processor.routingState().chain == previousChain && processor.getLatencySamples() == latency,
+            "Version 89 recall did not restore Nullwake routing and latency");
+    require(processor.importState(current.getData(), static_cast<int>(current.getSize()))
+            && processor.routingState().chain == chain && processor.getLatencySamples() == latency
+            && first.getCurrentChoiceName() == "6" && second.getCurrentChoiceName() == "12"
+            && !processor.effectEnabled(Slot::multiStagePhaser2), "Facet recall lost independent stages or bypass");
+}
+
 void testStandaloneRouting(const juce::File& folder)
 {
     {
@@ -1173,6 +1445,28 @@ void testStandaloneRouting(const juce::File& folder)
     testVolumeExpression(processor, audio);
     testExpanderRecall(processor);
     testLimiterRecall(processor);
+    testCleanBoostRecall(processor);
+    testAnalogChorusRecall(processor);
+    testDimensionChorusRecall(processor);
+    testThroughZeroFlangerRecall(processor);
+    testMultiStagePhaserRecall(processor);
+    cyfrin::test::digitalDelayRecall(processor);
+    cyfrin::test::toneStackEqualizerRecall(processor);
+    cyfrin::test::octaverRecall(processor);
+    cyfrin::test::pitchShifterRecall(processor);
+    cyfrin::test::detuneRecall(processor);
+    cyfrin::test::harmonizerRecall(processor);
+    cyfrin::test::expressionPitchRecall(processor, audio, runMidiTimer);
+    cyfrin::test::polyphonicPitchRecall(processor);
+    cyfrin::test::freezeRecall(processor, audio, runMidiTimer);
+    cyfrin::test::swellRecall(processor);
+    cyfrin::test::feedbackSimulatorRecall(processor);
+    cyfrin::test::guitarSynthRecall(processor);
+    cyfrin::test::stereoWidthRecall(processor);
+    cyfrin::test::phaseInverterRecall(processor);
+    cyfrin::test::branchMixerRecall(processor);
+    cyfrin::test::abyRecall(processor);
+    cyfrin::test::stereoBalanceRecall(processor);
     processor.releaseResources();
 }
 

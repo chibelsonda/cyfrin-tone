@@ -6,6 +6,7 @@
 #include "core/dsp/ResonantStage.h"
 #include "features/effects/filters/AcousticSimulator.h"
 #include "features/effects/filters/GraphicEqBank.h"
+#include "features/effects/filters/ToneStackEqualizer.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -92,8 +93,17 @@ private:
         AcousticSimulator::Response response {};
     };
 
+    struct ToneStack
+    {
+        const std::atomic<float>* bass;
+        const std::atomic<float>* middle;
+        const std::atomic<float>* treble;
+        ToneStackEqualizer::Controls settings {};
+        ToneStackEqualizer::Response response {};
+    };
+
     void setPlotProperties();
-    std::variant<Graphic, Parametric, PassFilter, WahSweep, Resonant, Acoustic> model;
+    std::variant<Graphic, Parametric, PassFilter, WahSweep, Resonant, Acoustic, ToneStack> model;
     Axis axis;
     double rate = 48000.0;
     bool active = true;

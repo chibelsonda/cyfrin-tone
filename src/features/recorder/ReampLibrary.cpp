@@ -15,13 +15,6 @@ juce::File linkFolder(const Recorder::Take& take)
     return take.folder.getChildFile("Reamp links");
 }
 
-bool isReampFor(const Recorder::Take& take, const juce::File& file)
-{
-    const auto reader = openTakeStem(file);
-    return reader && reader->numChannels == 2 && reader->sampleRate == take.sampleRate
-        && reader->lengthInSamples == take.frames + static_cast<juce::int64>(reampTailSeconds) * take.sampleRate;
-}
-
 bool isLegacyReampFolder(const juce::String& name, const juce::String& base)
 {
     if (name == base)
@@ -33,9 +26,16 @@ bool isLegacyReampFolder(const juce::String& name, const juce::String& base)
 }
 } // namespace
 
+bool isReampForTake(const Recorder::Take& take, const juce::File& file)
+{
+    const auto reader = openTakeStem(file);
+    return reader && reader->numChannels == 2 && reader->sampleRate == take.sampleRate
+        && reader->lengthInSamples == take.frames + static_cast<juce::int64>(reampTailSeconds) * take.sampleRate;
+}
+
 ReampLink linkReampVersion(const Recorder::Take& take, const juce::File& file)
 {
-    if (!isReampFor(take, file))
+    if (!isReampForTake(take, file))
         return ReampLink::incompatible;
     if (!take.folder.isDirectory())
         return ReampLink::sessionOnly;
@@ -61,7 +61,7 @@ std::vector<juce::File> scanReampVersions(const Recorder::Take& take, std::span<
     const auto add = [&](const juce::File& file)
     {
         if (std::none_of(versions.begin(), versions.end(), [&](const Version& version) { return version.file == file; })
-            && isReampFor(take, file))
+            && isReampForTake(take, file))
             versions.push_back({ file, file.getLastModificationTime() });
     };
 

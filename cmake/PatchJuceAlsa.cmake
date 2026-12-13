@@ -102,6 +102,8 @@ function(cyfrin_enable_discrete_standalone_channels target)
                               (pluginHolder.processor.get() != nullptr && pluginHolder.processor->producesMidi()),
                               false, false),]=])
     cyfrin_replace_juce_code(code "${stereo_pairs}" "${discrete_channels}" "standalone channel selection")
+    cyfrin_replace_juce_code(code "maxNumInputs = jmax (0, bus->getDefaultLayout().size());"
+        "maxNumInputs = jmax (2, bus->getDefaultLayout().size());" "standalone guitar and microphone inputs")
     set(overlay "${CMAKE_CURRENT_BINARY_DIR}/juce-standalone")
     file(CONFIGURE OUTPUT "${overlay}/${header}" CONTENT "${code}" @ONLY)
     target_include_directories(${target} BEFORE PRIVATE "${overlay}")

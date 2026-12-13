@@ -308,6 +308,18 @@ void PracticeView::chooseSession(bool forSave)
         });
 }
 
+bool PracticeView::isInterestedInFileDrag(const juce::StringArray& files)
+{
+    return files.size() == 1 && transportReady() && !chooserOpen
+        && formats.findFormatForFileExtension(juce::File(files[0]).getFileExtension()) != nullptr;
+}
+
+void PracticeView::filesDropped(const juce::StringArray& files, int, int)
+{
+    if (isInterestedInFileDrag(files))
+        practice.importBackingTrack(juce::File(files[0]));
+}
+
 bool PracticeView::transportLocked() const noexcept
 {
     return recorder.isRecordingWithBacking();

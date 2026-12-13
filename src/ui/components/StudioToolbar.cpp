@@ -116,10 +116,11 @@ StudioToolbar::StudioToolbar(Processor& processor) : midiSwitches(processor.stan
     for (auto* control : std::array<juce::Component*, 5> { &previous, &preset, &next, &precision, &bypass })
         addAndMakeVisible(*control);
 
+    returnToStudio.onClick = [this] { if (onReturnToStudio) onReturnToStudio(); };
+    addChildComponent(returnToStudio);
+
     if (processor.standaloneRecorder() != nullptr)
     {
-        returnToStudio.onClick = [this] { if (onReturnToStudio) onReturnToStudio(); };
-        addChildComponent(returnToStudio);
         recorder.setTitle("Open recorder");
         recorder.onClick = [this] { if (onRecorderToggle) onRecorderToggle(); };
         addAndMakeVisible(recorder);

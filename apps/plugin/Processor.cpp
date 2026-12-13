@@ -1,4 +1,5 @@
 #include "apps/plugin/Processor.h"
+#include "features/effects/pitch/DiatonicHarmony.h"
 #include "features/looper/LooperFootswitch.h"
 #include "features/looper/PerformanceLooper.h"
 #include "features/midi/MidiPresetPrograms.h"
@@ -9,12 +10,14 @@
 
 #include "features/effects/delay/DelayTiming.h"
 #include "features/presets/EffectPreset.h"
+#include "features/presets/PresetFiles.h"
 #include "core/serialization/Wave.h"
 #include "ui/screens/Editor.h"
 
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <span>
 
 namespace cyfrin
 {
@@ -51,7 +54,29 @@ constexpr int noiseSuppressorVersion = 82;
 constexpr int volumePedalVersion = 83;
 constexpr int expanderVersion = 84;
 constexpr int limiterVersion = 85;
-constexpr int stateVersion = limiterVersion;
+constexpr int cleanBoostVersion = 86;
+constexpr int analogChorusVersion = 87;
+constexpr int dimensionChorusVersion = 88;
+constexpr int throughZeroFlangerVersion = 89;
+constexpr int multiStagePhaserVersion = 90;
+constexpr int digitalDelayVersion = 91;
+constexpr int toneStackEqVersion = 92;
+constexpr int octaverVersion = 93;
+constexpr int pitchShifterVersion = 94;
+constexpr int detuneVersion = 95;
+constexpr int harmonizerVersion = 96;
+constexpr int expressionPitchVersion = 97;
+constexpr int polyphonicPitchVersion = 98;
+constexpr int freezeVersion = 99;
+constexpr int swellVersion = 100;
+constexpr int feedbackSimulatorVersion = 101;
+constexpr int guitarSynthVersion = 102;
+constexpr int stereoWidthVersion = 103;
+constexpr int phaseInverterVersion = 104;
+constexpr int branchMixerVersion = 105;
+constexpr int abyVersion = 106;
+constexpr int stereoBalanceVersion = 107;
+constexpr int stateVersion = stereoBalanceVersion;
 
 constexpr std::array recentRackAdditions {
     std::pair { Effect::transparentOverdrive, transparentOverdriveVersion },
@@ -73,7 +98,27 @@ constexpr std::array recentRackAdditions {
     std::pair { Effect::noiseSuppressor, noiseSuppressorVersion },
     std::pair { Effect::volumePedal, volumePedalVersion },
     std::pair { Effect::expander, expanderVersion },
-    std::pair { Effect::limiter, limiterVersion }
+    std::pair { Effect::limiter, limiterVersion },
+    std::pair { Effect::cleanBoost, cleanBoostVersion },
+    std::pair { Effect::analogChorus, analogChorusVersion },
+    std::pair { Effect::dimensionChorus, dimensionChorusVersion },
+    std::pair { Effect::throughZeroFlanger, throughZeroFlangerVersion },
+    std::pair { Effect::multiStagePhaser, multiStagePhaserVersion },
+    std::pair { Effect::digitalDelay, digitalDelayVersion },
+    std::pair { Effect::toneStackEq, toneStackEqVersion },
+    std::pair { Effect::octaver, octaverVersion },
+    std::pair { Effect::pitchShifter, pitchShifterVersion },
+    std::pair { Effect::detune, detuneVersion },
+    std::pair { Effect::harmonizer, harmonizerVersion },
+    std::pair { Effect::expressionPitch, expressionPitchVersion },
+    std::pair { Effect::polyphonicPitch, polyphonicPitchVersion },
+    std::pair { Effect::freeze, freezeVersion },
+    std::pair { Effect::swell, swellVersion },
+    std::pair { Effect::feedbackSimulator, feedbackSimulatorVersion },
+    std::pair { Effect::guitarSynth, guitarSynthVersion },
+    std::pair { Effect::stereoWidth, stereoWidthVersion },
+    std::pair { Effect::phaseInverter, phaseInverterVersion },
+    std::pair { Effect::stereoBalance, stereoBalanceVersion }
 };
 
 bool requiresExpandedCabinetMicrophones(CabinetModel model, CabinetMicrophone mic) noexcept
@@ -135,7 +180,6 @@ float hostValueForAmpModel(AmpModel model) noexcept
     return static_cast<float>(std::find(hostAmpOrder.begin(), hostAmpOrder.end(), model) - hostAmpOrder.begin());
 }
 constexpr int multiwordRackVersion = 30;
-constexpr int stateByteLimit = 64 * 1024;
 
 struct AssetKey { Slot slot; const char* attribute; int firstVersion = 1; };
 constexpr std::array assetKeys { AssetKey { Slot::cabinet, "cabinet" }, AssetKey { Slot::amp, "model" },
@@ -289,6 +333,8 @@ void forEachEffectParameter(Effect effect, Visit visit)
     visit(effectSwitches[static_cast<std::size_t>(effect)]);
     for (const auto param : effectPresetParameters(effect))
         visit(param);
+    if (effect == Effect::freeze)
+        visit(Param::freezeHold);
 }
 
 template<typename Visit>
@@ -307,6 +353,15 @@ struct StateLayout
 {
     std::size_t slots, parameterLimit;
 };
+
+unsigned parallelFieldBits(int version) noexcept
+{
+    if (version >= cleanBoostVersion)
+        return ParallelSection::fieldBits;
+    if (version > 28)
+        return 7;
+    return version == 4 ? 4u : version <= 12 ? 5u : 6u;
+}
 
 StateLayout layoutForVersion(int version) noexcept
 {
@@ -387,6 +442,28 @@ StateLayout layoutForVersion(int version) noexcept
         case noiseSuppressorVersion: return { noiseSuppressorSlotCount, index(Param::volumePedalOn) };
         case volumePedalVersion: return { volumePedalSlotCount, index(Param::expanderOn) };
         case expanderVersion: return { expanderSlotCount, index(Param::limiterOn) };
+        case limiterVersion: return { limiterSlotCount, index(Param::cleanBoostOn) };
+        case cleanBoostVersion: return { cleanBoostSlotCount, index(Param::analogChorusOn) };
+        case analogChorusVersion: return { analogChorusSlotCount, index(Param::dimensionChorusOn) };
+        case dimensionChorusVersion: return { dimensionChorusSlotCount, index(Param::throughZeroFlangerOn) };
+        case throughZeroFlangerVersion: return { throughZeroFlangerSlotCount, index(Param::multiStagePhaserOn) };
+        case multiStagePhaserVersion: return { multiStagePhaserSlotCount, index(Param::digitalDelayOn) };
+        case digitalDelayVersion: return { digitalDelaySlotCount, index(Param::toneStackEqOn) };
+        case toneStackEqVersion: return { toneStackEqSlotCount, index(Param::octaverOn) };
+        case octaverVersion: return { octaverSlotCount, index(Param::pitchShiftOn) };
+        case pitchShifterVersion: return { pitchShifterSlotCount, index(Param::detuneOn) };
+        case detuneVersion: return { detuneSlotCount, index(Param::harmonyOn) };
+        case harmonizerVersion: return { harmonizerSlotCount, index(Param::expressionPitchOn) };
+        case expressionPitchVersion: return { expressionPitchSlotCount, index(Param::polyPitchOn) };
+        case polyphonicPitchVersion: return { polyphonicPitchSlotCount, index(Param::freezeOn) };
+        case freezeVersion: return { freezeSlotCount, index(Param::swellOn) };
+        case swellVersion: return { swellSlotCount, index(Param::feedbackOn) };
+        case feedbackSimulatorVersion: return { feedbackSimulatorSlotCount, index(Param::guitarSynthOn) };
+        case guitarSynthVersion: return { guitarSynthSlotCount, index(Param::stereoWidthOn) };
+        case stereoWidthVersion: return { stereoWidthSlotCount, index(Param::phaseInverterOn) };
+        case phaseInverterVersion: return { phaseInverterSlotCount, index(Param::branchALevel) };
+        case branchMixerVersion: return { phaseInverterSlotCount, index(Param::abyMode) };
+        case abyVersion: return { phaseInverterSlotCount, index(Param::stereoBalanceOn) };
         default: return { slotCount, parameterCount };
     }
 }
@@ -398,7 +475,9 @@ std::optional<RackChain> readRouting(const juce::XmlElement& document, int versi
     if (version >= 2)
     {
         const auto encodedMask = document.getStringAttribute("modules").toStdString();
-        if (version < multiwordRackVersion && encodedMask.find(':') != std::string::npos)
+        constexpr auto wordBits = SlotMask::bitsPerWord;
+        const auto wordLimit = version < multiwordRackVersion ? 1u : (encodedSlots + wordBits - 1) / wordBits;
+        if (static_cast<std::size_t>(std::ranges::count(encodedMask, ':')) >= wordLimit)
             return std::nullopt;
         const auto parsed = SignalRouting::decodeMembership(encodedMask, slotMaskFor(encodedSlots));
         if (!parsed)
@@ -433,8 +512,8 @@ std::optional<RackChain> readRouting(const juce::XmlElement& document, int versi
     if (version >= 4)
     {
         const auto shape = document.getStringAttribute("parallel");
-        const auto width = version == 4 ? 4u : version <= 12 ? 5u : version <= 28 ? 6u : ParallelSection::fieldBits;
-        const auto digits = version <= 28 ? 6 : 7;
+        const auto width = parallelFieldBits(version);
+        const auto digits = version >= cleanBoostVersion ? 8 : version <= 28 ? 6 : 7;
         if (shape.isEmpty() || shape.length() > digits || !shape.containsOnly("0123456789")
             || shape.getIntValue() >= (1 << (3u * width)))
             return std::nullopt;
@@ -492,7 +571,10 @@ void Processor::timerCallback()
 
     for (const auto slot : defaultRackOrder)
         if (toggles[static_cast<unsigned>(MidiSwitches::rackTarget(slot))])
-            setEffectEnabled(slot, !effectEnabled(slot));
+            triggerEffectFootswitch(slot);
+
+    if (const auto mode = midiSwitches->takeAbySelection(); mode && routing.state().chain.parallel.active())
+        setParameterValue(Param::abyMode, static_cast<float>(*mode));
 
     const auto positions = midiSwitches->takeExpressionPositions();
     if (std::ranges::any_of(positions, [](int value) { return value >= 0; }))
@@ -516,6 +598,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameters(
         const auto& info = parameters[index(param)];
         if (info.toggle)
             layout.add(std::make_unique<juce::AudioParameterBool>(id, name, info.initial > 0.5f));
+        else if (param == Param::abyMode)
+        {
+            juce::StringArray choices;
+            for (const auto* mode : abyModeNames)
+                choices.add(mode);
+            layout.add(std::make_unique<juce::AudioParameterChoice>(id, name, choices, static_cast<int>(info.initial)));
+        }
         else if (isDelayDivision(param))
         {
             juce::StringArray choices;
@@ -529,9 +618,39 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameters(
         else if (param == Param::vibeMode)
             layout.add(std::make_unique<juce::AudioParameterChoice>(id, name,
                 juce::StringArray { "Chorus", "Vibrato" }, static_cast<int>(info.initial)));
+        else if (param == Param::multiStagePhaserStages)
+        {
+            juce::StringArray choices;
+            for (const auto count : MultiStagePhaser::stageCounts)
+                choices.add(juce::String(static_cast<int>(count)));
+            layout.add(std::make_unique<juce::AudioParameterChoice>(id, name, choices, static_cast<int>(info.initial)));
+        }
+        else if (param == Param::harmonyKey || param == Param::harmonyScale || param == Param::harmonyInterval)
+        {
+            juce::StringArray choices;
+            if (param == Param::harmonyInterval)
+                for (const auto& interval : harmonyIntervals)
+                    choices.add(interval.name);
+            else
+            {
+                const std::span<const char* const> names = param == Param::harmonyKey
+                    ? std::span<const char* const>(harmonyKeys) : std::span<const char* const>(harmonyScales);
+                for (const auto* label : names)
+                    choices.add(label);
+            }
+            layout.add(std::make_unique<juce::AudioParameterChoice>(id, name, choices, static_cast<int>(info.initial)));
+        }
         else if (param == Param::pingPongStart)
             layout.add(std::make_unique<juce::AudioParameterChoice>(id, name,
                 juce::StringArray { "Left", "Right" }, static_cast<int>(info.initial)));
+        else if (param == Param::feedbackHarmonic || param == Param::guitarSynthWave)
+        {
+            juce::StringArray choices;
+            const auto& labels = param == Param::feedbackHarmonic ? feedbackHarmonics : guitarSynthWaveforms;
+            for (const auto* label : labels)
+                choices.add(label);
+            layout.add(std::make_unique<juce::AudioParameterChoice>(id, name, choices, static_cast<int>(info.initial)));
+        }
         else if (param == Param::envelopeFilterMode || param == Param::resonantFilterMode)
         {
             juce::StringArray names;
@@ -575,7 +694,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameters(
                 juce::StringArray { juce::String(ButterworthResponse::slopeDbPerOctave(false)) + " dB/oct",
                                     juce::String(ButterworthResponse::slopeDbPerOctave(true)) + " dB/oct" },
                 static_cast<int>(info.initial)));
-        else if (param == Param::cabPan)
+        else if (param == Param::cabPan || param == Param::branchAPan || param == Param::branchBPan
+                 || param == Param::stereoBalancePosition)
         {
             const auto directions = juce::AudioParameterFloatAttributes{}
                 .withStringFromValueFunction([](float value, int limit)
@@ -696,7 +816,20 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameters(
         addCopy(Effect::amp, control, captureCalibrationVersion);
     }
     for (const auto& [effect, version] : recentRackAdditions)
-        addEffect(effect, version);
+        if (version < branchMixerVersion)
+            addEffect(effect, version);
+    for (const auto& strip : branchMixerControls)
+        for (const auto control : strip)
+        {
+            const auto& info = parameters[index(control)];
+            add(control, juce::ParameterID(info.id, branchMixerVersion), info.name);
+        }
+    const auto& routingMode = parameters[index(Param::abyMode)];
+    add(Param::abyMode, juce::ParameterID(routingMode.id, abyVersion), routingMode.name);
+    // Append modules introduced after the routing controls in host parameter order.
+    for (const auto& [effect, version] : recentRackAdditions)
+        if (version > abyVersion)
+            addEffect(effect, version);
     return layout;
 }
 
@@ -735,14 +868,16 @@ void Processor::prepareToPlay(double sampleRate, int blockSize)
         }
     }
     engine.prepareRig(sampleRate, std::move(prepared), mode);
+    signals.setSampleRate(sampleRate);
     cabinetMode.active = mode;
     displayedRate.store(static_cast<float>(sampleRate), std::memory_order_relaxed);
     assetLock.unlock();
-    reportLatency(mode);
+    reportLatency();
     if (recorder)
     {
         monitorGain.reset(sampleRate, 0.008);
         monitorGain.setCurrentAndTargetValue(monitorMuted() ? 0.0f : 1.0f);
+        microphoneMonitor.setSize(1, std::max(0, blockSize));
         recorder->prepare(sampleRate, getTotalNumInputChannels(), getTotalNumOutputChannels());
         takePlayback->prepare(blockSize, sampleRate);
         practice->prepare(blockSize, sampleRate);
@@ -752,6 +887,7 @@ void Processor::prepareToPlay(double sampleRate, int blockSize)
 
 void Processor::releaseResources()
 {
+    signals.setSampleRate(0.0);
     if (recorder)
     {
         monitorMixActive.store(false, std::memory_order_relaxed);
@@ -807,20 +943,37 @@ void Processor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
     bpm = std::clamp(bpm, minimumTempo, maximumTempo);
     effectiveTempo.store(static_cast<float>(bpm), std::memory_order_relaxed);
 
-    if (practice && getTotalNumInputChannels() > 0)
+    const auto inputs = getTotalNumInputChannels();
+    const auto stereo = buffer.getNumChannels() > 1;
+    if (inputs > 0)
+        signals.push(SignalCapture::Source::input, buffer.getReadPointer(0),
+                      stereo && inputs > 1 ? buffer.getReadPointer(1) : nullptr, buffer.getNumSamples());
+    if (practice && inputs > 0)
         practice->tuner().push(buffer.getReadPointer(0), buffer.getNumSamples());
     const auto recording = recorder ? recorder->beginBlock(buffer) : Recorder::Block {};
-    const auto stereo = buffer.getNumChannels() > 1;
-    if (stereo && getTotalNumInputChannels() == 1)
+    const auto micEnabled = stereo && recorder && recorder->isMicrophoneInputEnabled();
+    const float* micSamples = nullptr;
+    if (micEnabled && microphoneMonitor.getNumSamples() >= buffer.getNumSamples())
+    {
+        microphoneMonitor.copyFrom(0, 0, buffer, 1, 0, buffer.getNumSamples());
+        micSamples = microphoneMonitor.getReadPointer(0);
+    }
+    if (stereo && (inputs == 1 || micEnabled))
         buffer.copyFrom(1, 0, buffer, 0, 0, buffer.getNumSamples());
     const auto playback = routing.audioPlayback();
+    const auto primary = values();
+    const auto duplicates = duplicateValues();
+    const auto bypassRig = bypassed || midiBypass.load(std::memory_order_relaxed);
+    if (recorder)
+        recorder->captureRigAutomation(primary, duplicates, playback, bpm, bypassRig);
     engine.processRack(buffer.getWritePointer(0), stereo ? buffer.getWritePointer(1) : nullptr,
-                       static_cast<std::size_t>(buffer.getNumSamples()), values(), duplicateValues(),
-                       playback, bpm, bypassed || midiBypass.load(std::memory_order_relaxed));
+                       static_cast<std::size_t>(buffer.getNumSamples()), primary, duplicates,
+                       playback, bpm, bypassRig, recorder ? recorder->inputGainTap() : RigInputTap {});
     if (recorder)
     {
         recorder->endBlock(buffer);
-        const auto wasAuditioning = takePlayback->isPlaying() && !recording.capturesPracticeMix;
+        const auto capturesMonitor = recording.capturesPracticeMix || recording.capturesBackingTrack;
+        const auto wasAuditioning = takePlayback->isPlaying() && !capturesMonitor;
         auto auditioning = wasAuditioning;
         const auto loopMixed = renderStandaloneLoop(*midiSwitches, *looper, buffer, midi, auditioning, bpm);
         if (wasAuditioning && !auditioning)
@@ -835,11 +988,18 @@ void Processor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
         else
         {
             auto& metronome = practice->metronome();
-            const auto mix = [&](juce::AudioBuffer<float>& audio, int linkedFrames, double tempo, bool countIn = false)
+            const auto mix = [&](juce::AudioBuffer<float>& audio, int linkedFrames, double tempo, bool countIn = false,
+                                 int firstSample = 0)
             {
-                const auto backing = practice->mix(audio, linkedFrames);
-                if (!countIn && recording.capturesPracticeMix)
-                    recorder->endPracticeMixBlock(buffer);
+                PracticeSession::BackingTap tap;
+                if (!countIn && recording.capturesBackingTrack)
+                    tap = [this](const juce::AudioBuffer<float>& music, int offset, int frames)
+                    {
+                        recorder->copyBacking(music, offset, frames);
+                    };
+                const auto backing = practice->mix(audio, linkedFrames, tap, micSamples != nullptr ? micSamples + firstSample : nullptr);
+                if (!countIn && capturesMonitor)
+                    recorder->endMonitorBlock(buffer);
                 return metronome.mix(audio, tempo, countIn) || backing;
             };
             if (recording.countInFrames > 0)
@@ -853,7 +1013,7 @@ void Processor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
                 {
                     juce::AudioBuffer<float> take(buffer.getArrayOfWritePointers(), buffer.getNumChannels(),
                                                   recording.countInFrames, frames);
-                    mixed = mix(take, recording.linkedFrames, bpm) || mixed;
+                    mixed = mix(take, recording.linkedFrames, bpm, false, recording.countInFrames) || mixed;
                 }
             }
             else
@@ -881,6 +1041,8 @@ void Processor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
         }
         monitorMixActive.store(useMonitorMeters, std::memory_order_relaxed);
     }
+    signals.push(SignalCapture::Source::output, buffer.getReadPointer(0),
+                  stereo ? buffer.getReadPointer(1) : nullptr, buffer.getNumSamples());
     midi.clear();
 }
 
@@ -964,39 +1126,49 @@ void Processor::resetRouting()
     routing.restore({});
     setDuplicateValues(defaults());
     if (changed)
-        updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));
+        routingChanged();
 }
 
 void Processor::moveEffect(Slot source, Slot target)
 {
     if (routing.move(source, target))
-        updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));
+        routingChanged();
 }
 
 void Processor::moveEffectToSection(Slot slot, ChainSection section)
 {
     if (routing.moveToSection(slot, section))
-        updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));
+        routingChanged();
 }
 
 void Processor::splitRoutingBefore(Slot slot)
 {
     if (routing.splitBefore(slot))
-        updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));
+        routingChanged();
 }
 
 void Processor::joinRouting()
 {
     if (routing.makeSerial())
-        updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));
+        routingChanged();
 }
 
 bool Processor::insertEffect(Slot effect, Slot anchor, SignalRouting::Placement placement)
 {
+    if (effectOf(effect) == Effect::guitarSynth && anchor == Slot::count)
+    {
+        const auto chain = routing.state().chain;
+        const auto first = std::ranges::find_if(chain.order, [&chain](Slot slot) { return chain.contains(slot); });
+        if (first != chain.order.end())
+        {
+            anchor = *first;
+            placement = SignalRouting::Placement::before;
+        }
+    }
     if (!routing.insert(effect, anchor, placement))
         return false;
     setEffectEnabled(effect, true);
-    updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));
+    routingChanged();
     return true;
 }
 
@@ -1005,7 +1177,7 @@ bool Processor::replaceEffect(Slot source, Slot target)
     if (!routing.replace(source, target))
         return false;
     setEffectEnabled(target, true);
-    updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));
+    routingChanged();
     return true;
 }
 
@@ -1037,14 +1209,29 @@ bool Processor::duplicateEffect(Slot source)
         }
         loadAsset(destination, std::move(file), true, cabinet);
     }
-    updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));
+    routingChanged();
     return true;
 }
 
 void Processor::removeEffect(Slot effect)
 {
     if (routing.remove(effect))
-        updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));
+        routingChanged();
+}
+
+void Processor::triggerEffectFootswitch(Slot slot)
+{
+    if (effectOf(slot) == Effect::freeze)
+    {
+        if (!routing.state().chain.contains(slot))
+            return;
+        const auto duplicate = isDuplicate(slot);
+        const auto position = index(Param::freezeHold);
+        const auto* hold = duplicate ? duplicateParameters[position] : rawParameters[position];
+        setParameterValue(Param::freezeHold, hold->load(std::memory_order_relaxed) < 0.5f ? 1.0f : 0.0f, duplicate);
+        return;
+    }
+    setEffectEnabled(slot, !effectEnabled(slot));
 }
 
 void Processor::setEffectEnabled(Slot effect, bool enabled)
@@ -1106,13 +1293,13 @@ bool Processor::importEffectPreset(Slot slot, std::string_view text)
 void Processor::undoRouting()
 {
     if (routing.undo())
-        updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));
+        routingChanged();
 }
 
 void Processor::redoRouting()
 {
     if (routing.redo())
-        updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));
+        routingChanged();
 }
 void Processor::setLocalTempo(double bpm) noexcept
 {
@@ -1138,12 +1325,13 @@ void Processor::tapLocalTempo(double milliseconds) noexcept
 
 double Processor::displayTempo() const noexcept { return effectiveTempo.load(std::memory_order_relaxed); }
 
-ReampRig Processor::snapshotReampRig() const
+ReampRig Processor::snapshotReampRig(bool includeInactiveAssets) const
 {
     ReampRig rig;
     rig.playback.chain = routing.state().chain;
     rig.primary = values();
     rig.duplicates = duplicateValues();
+    rig.primary[index(Param::freezeHold)] = rig.duplicates[index(Param::freezeHold)] = 0.0f;
     rig.tempo = displayTempo();
     rig.cabinetOverrides = engine.cabinetOverrides();
     rig.midiBypass = midiBypass.load(std::memory_order_relaxed);
@@ -1162,7 +1350,7 @@ ReampRig Processor::snapshotReampRig() const
             const auto slot = assetKeys[i].slot;
             const auto& controls = isDuplicate(slot) ? rig.duplicates : rig.primary;
             const auto effect = static_cast<std::size_t>(effectOf(slot));
-            if (!rig.playback.chain.contains(slot) || controls[index(effectSwitches[effect])] <= 0.5f)
+            if (!includeInactiveAssets && (!rig.playback.chain.contains(slot) || controls[index(effectSwitches[effect])] <= 0.5f))
                 continue;
             const auto& asset = assetFor(slot);
             if (asset.loading)
@@ -1180,6 +1368,10 @@ ReampRig Processor::snapshotReampRig() const
                 prepareAsset(assetKeys[i].slot, source.file, sampleRate, source.cabinet, mode).storeIn(prepared, assetKeys[i].slot);
         }
         return prepared;
+    };
+    rig.applyAsset = [mode = rig.convolution](Engine& destination, const TakeAssetEvent& event, int sampleRate)
+    {
+        prepareAsset(event.slot, event.source, sampleRate, event.cabinet, mode).publish(destination, event.slot);
     };
     return rig;
 }
@@ -1220,7 +1412,7 @@ bool Processor::selectFactoryPreset(std::size_t index)
 bool Processor::assignMidiPreset(int program, const juce::File& file)
 {
     if (!midiPresets || !MidiPresetPrograms::isUserProgram(program)
-        || !readPresetFile(file, StateUse::validate) || !midiPresets->assign(program, file))
+        || !validatePresetFile(file) || !midiPresets->assign(program, file))
         return false;
     failedMidiPreset.clear();
     return true;
@@ -1263,7 +1455,6 @@ void Processor::getStateInformation(juce::MemoryBlock& destination)
     auto version = cabinetModelVersion;
     const auto chain = routing.state().chain;
     root.setAttribute("modules", juce::String(SignalRouting::encodeMembership(chain.included)));
-    root.setAttribute("parallel", static_cast<int>(chain.parallel.encode()));
     root.setAttribute("tempo", static_cast<double>(localTempo.load(std::memory_order_relaxed)));
     const auto overrides = engine.cabinetOverrides();
     {
@@ -1312,7 +1503,7 @@ void Processor::getStateInformation(juce::MemoryBlock& destination)
         // Ignore roundoff from converting the default through a normalized host value.
         const auto tolerance = 0.5f * parameter.step;
         return std::abs(snapshot[i] - parameter.initial) > tolerance
-            || std::abs(copies[i] - parameter.initial) > tolerance;
+            || (duplicateParameters[i] != nullptr && std::abs(copies[i] - parameter.initial) > tolerance);
     };
     for (const auto& [control, introduced] : cabinetControlIntroductions)
         if (hasEditedValue(control))
@@ -1320,6 +1511,11 @@ void Processor::getStateInformation(juce::MemoryBlock& destination)
     for (const auto control : namCalibrationParams)
         if (hasEditedValue(control))
             version = captureCalibrationVersion;
+    for (const auto& strip : branchMixerControls)
+        if (std::ranges::any_of(strip, hasEditedValue))
+            version = std::max(version, branchMixerVersion);
+    if (hasEditedValue(Param::abyMode))
+        version = std::max(version, abyVersion);
     for (const auto& [effect, introduced] : recentRackAdditions)
     {
         const auto primary = primarySlot(effect);
@@ -1329,22 +1525,25 @@ void Processor::getStateInformation(juce::MemoryBlock& destination)
             version = std::max(version, introduced);
         forEachEffectParameter(effect, [&](Param control)
         {
-            if (hasEditedValue(control))
+            if (control != Param::freezeHold && hasEditedValue(control))
                 version = std::max(version, introduced);
         });
     }
     root.setAttribute("version", version);
+    root.setAttribute("parallel", static_cast<int>(chain.parallel.encode(parallelFieldBits(version))));
     const auto [encodedSlots, parameterLimit] = layoutForVersion(version);
     root.setAttribute("rackOrder", juce::String(SignalRouting::encodeRack(chain.order, encodedSlots)));
     for (std::size_t i = 0; i < parameterLimit; ++i)
     {
+        if (i == index(Param::freezeHold))
+            continue;
         auto* child = root.createNewChildElement("Parameter");
         child->setAttribute("id", parameters[i].id);
         child->setAttribute("value", static_cast<double>(snapshot[i]));
     }
     forEachDuplicateParameter([&root, &copies, parameterLimit](Effect effect, Param id)
     {
-        if (index(id) >= parameterLimit)
+        if (id == Param::freezeHold || index(id) >= parameterLimit)
             return;
         auto* child = root.createNewChildElement("Parameter");
         child->setAttribute("id", parameterId(duplicateSlot(effect), id));
@@ -1358,6 +1557,11 @@ bool Processor::importPresetFile(const juce::File& file)
     return readPresetFile(file, StateUse::apply);
 }
 
+bool Processor::validatePresetFile(const juce::File& file)
+{
+    return readPresetFile(file, StateUse::validate);
+}
+
 bool Processor::readPresetFile(const juce::File& file, StateUse use)
 {
     if (!file.hasFileExtension("cyfrin"))
@@ -1366,7 +1570,7 @@ bool Processor::readPresetFile(const juce::File& file, StateUse use)
     if (!input.openedOk())
         return false;
     const auto size = input.getTotalLength();
-    if (size < 8 || size > stateByteLimit)
+    if (size < 8 || size > rigPresetByteLimit)
         return false;
     juce::MemoryBlock data(static_cast<std::size_t>(size));
     const auto bytes = input.read(data.getData(), static_cast<int>(size));
@@ -1380,7 +1584,7 @@ bool Processor::importState(const void* data, int bytes)
 
 bool Processor::readState(const void* data, int bytes, StateUse use)
 {
-    if (data == nullptr || bytes < 8 || bytes > stateByteLimit)
+    if (data == nullptr || bytes < 8 || bytes > rigPresetByteLimit)
         return false;
     const auto document = getXmlFromBinary(data, bytes);
     if (document == nullptr || !document->hasTagName("CyfrinTone"))
@@ -1417,7 +1621,7 @@ bool Processor::readState(const void* data, int bytes, StateUse use)
             return false;
         const auto position = static_cast<std::size_t>(found - parameters.begin());
         const auto bank = copy ? 1u : 0u;
-        if (seen[bank][position] || position >= parameterLimit
+        if (position == index(Param::freezeHold) || seen[bank][position] || position >= parameterLimit
             || (copy && (version < 3 || duplicateParameters[position] == nullptr)))
             return false;
         const auto numeric = child->getStringAttribute("value");
@@ -1492,6 +1696,7 @@ bool Processor::readState(const void* data, int bytes, StateUse use)
             loadAssetLocked(assetKeys[i].slot, std::move(assetFiles[i]), true, assetCabinets[i]);
     }
     routing.restore(*chain);
+    reportLatency();
     return true;
 }
 
@@ -1614,7 +1819,11 @@ void Processor::updateAsset(Slot slot, const juce::File& source, unsigned reques
                     continue;
                 asset.calibration = prepared.calibration();
                 if (rate > 0)
+                {
                     prepared.publish(engine, slot);
+                    if (recorder)
+                        recorder->noteRigAsset(slot, source, cabinet);
+                }
                 asset.file = source;
                 asset.cabinet = cabinet;
                 asset.active = source != juce::File();
@@ -1639,7 +1848,11 @@ void Processor::updateAsset(Slot slot, const juce::File& source, unsigned reques
             asset.cabinet = {};
             asset.calibration = {};
             if (rate > 0)
+            {
                 prepareAsset(slot, {}, rate, {}, cabinetMode.active).publish(engine, slot);
+                if (recorder)
+                    recorder->noteRigAsset(slot, {}, {});
+            }
         }
         asset.message = (useFallback ? fallback + juce::String::fromUTF8(" · ")
                                    : juce::String::fromUTF8("Import failed · "))
@@ -1728,15 +1941,33 @@ void Processor::updateCabinetConvolution(CabinetConvolution mode)
                 engine.replaceCabinets(std::move(replacement), mode, { values(), duplicateValues() });
             cabinetMode.active = mode;
         }
-        reportLatency(mode);
+        reportLatency();
         break;
     }
     triggerAsyncUpdate();
 }
 
-void Processor::reportLatency(CabinetConvolution mode)
+void Processor::routingChanged()
 {
-    const auto samples = static_cast<int>(Engine::latencyFor(mode));
+    const auto chain = routing.state().chain;
+    for (const auto slot : { Slot::freeze, Slot::freeze2 })
+        if (!chain.contains(slot))
+            setParameterValue(Param::freezeHold, 0.0f, isDuplicate(slot));
+    reportLatency();
+    updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));
+}
+
+void Processor::reportLatency()
+{
+    const juce::ScopedLock callbackLock(getCallbackLock());
+    auto mode = CabinetConvolution::standard;
+    double sampleRate = 0.0;
+    {
+        const std::scoped_lock lock(assets);
+        mode = cabinetMode.active;
+        sampleRate = rate;
+    }
+    const auto samples = static_cast<int>(Engine::latencyFor(mode, routing.state().chain.included, sampleRate));
     displayedLatency.store(samples, std::memory_order_relaxed);
     setLatencySamples(samples);
 }

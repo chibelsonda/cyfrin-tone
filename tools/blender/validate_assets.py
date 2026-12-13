@@ -21,9 +21,9 @@ def check_png(filename, size=None):
         assert (width, height) == size, filename
 
 
-def check_anchor(anchor):
+def check_anchor(anchor, maximum=0.3):
     assert 0 < anchor["x"] < 1 and 0 < anchor["y"] < 1, anchor
-    assert 0 < anchor["diameter"] < 0.3, anchor
+    assert 0 < anchor["diameter"] < maximum, anchor
 
 
 def main():
@@ -47,7 +47,11 @@ def main():
                 "acoustic_simulator", "transparent_overdrive", "blues_overdrive", "mid_boost_overdrive", "british_distortion",
                 "hard_clip_distortion", "modern_distortion", "metal_distortion", "silicon_fuzz", "germanium_fuzz",
                 "octave_fuzz", "tube_saturation", "tape_saturation", "clean_crunch", "optical_compressor", "fet_compressor",
-                "guitar_sustainer", "noise_suppressor", "volume_pedal", "expander", "limiter", "knob", "microphone"}
+                "guitar_sustainer", "noise_suppressor", "volume_pedal", "expander", "limiter", "clean_boost", "analog_chorus",
+                "dimension_chorus", "through_zero_flanger", "multi_stage_phaser", "digital_delay", "tone_stack_eq",
+                "octaver", "pitch_shifter", "detune", "harmonizer", "expression_pitch", "polyphonic_pitch",
+                "freeze", "swell", "feedback_simulator", "guitar_synth", "stereo_width", "phase_inverter",
+                "stereo_balance", "knob", "microphone"}
     included = {entry["id"] for entry in manifest["hardware"]}
     assert included == expected and len(manifest["hardware"]) == len(expected)
     assets = {entry["id"]: entry for entry in manifest["hardware"]}
@@ -110,7 +114,7 @@ def main():
             if "options" in control:
                 assert control["type"] == "rotary" and len(control["options"]) > 1 and all(control["options"]), control
             seen.add(control["parameter"])
-            check_anchor(control)
+            check_anchor(control, 1.0 if control["type"] == "treadle" else 0.3)
             if control["type"] == "rotary":
                 check_png(control["sprite"], (256, 256))
                 rotary += 1

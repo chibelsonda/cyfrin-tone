@@ -1,5 +1,6 @@
 #include "ui/hardware/PedalArtwork.h"
 
+#include "ui/hardware/PedalHardwareDetails.h"
 #include "ui/hardware/StudioDevices.h"
 #include "ui/theme/StudioTheme.h"
 
@@ -14,7 +15,7 @@ namespace
 struct JackLabels
 {
     const char* image;
-    float left, right, axis, maxWidth = 0.043f;
+    float left, right, axis, maxWidth = 0.043f, leftSocket = 0.0f;
 };
 
 // Normalized ink edges and jack centerline measured in each photograph.
@@ -29,7 +30,8 @@ constexpr std::array jackLabels {
     JackLabels { "wah_panel.png",             0.278f, 0.720f, 0.284f, 0.029f },
     JackLabels { "volume_pedal_panel.png",    0.265f, 0.735f, 0.282f, 0.030f },
     JackLabels { "limiter_panel.png",         0.158f, 0.844f, 0.383f },
-    JackLabels { "limiter.png",               0.158f, 0.844f, 0.383f }
+    JackLabels { "limiter.png",               0.158f, 0.844f, 0.383f },
+    JackLabels { "expression_pitch_panel.png", 0.282f, 0.717f, 0.240f, 0.035f, 0.240f }
 };
 
 juce::var findArtwork(const char* id)
@@ -75,12 +77,15 @@ void paintJackLabels(Graphics& graphics, Rectangle<float> art, const JackLabels&
         art.getX() + positions.right * art.getWidth() - inBounds.getRight(), y - inBounds.getCentreY()));
 }
 
-void paintNameplate(Graphics& graphics, const StudioDevice& device, Rectangle<float> art)
+void paintNameplate(Graphics& graphics, const StudioDevice& device, Rectangle<float> art, const juce::var& layout)
 {
     const auto width = art.getWidth();
     const auto height = art.getHeight();
     const auto centre = art.getCentreX();
-    const auto y = [&](float coordinate) { return art.getY() + coordinate * height; };
+    const auto y = [&](const char* key, float fallback)
+    {
+        return art.getY() + static_cast<float>(layout.getProperty(key, fallback)) * height;
+    };
     const auto paint = [&](const juce::Path& text, float top)
     {
         const auto bounds = text.getBounds();
@@ -88,20 +93,21 @@ void paintNameplate(Graphics& graphics, const StudioDevice& device, Rectangle<fl
     };
     graphics.setColour(foreground.withAlpha(0.92f));
     const auto brand = lettering("CYFRIN", 0.026f * height, 0.20f * width);
-    paint(brand, y(0.117f) - brand.getBounds().getHeight() * 0.5f);
+    paint(brand, y("brand", 0.117f) - brand.getBounds().getHeight() * 0.5f);
     const auto title = lettering(String::fromUTF8(device.title).toUpperCase(), 0.058f * height, 0.41f * width);
     const auto subtitle = lettering(String::fromUTF8(device.gearDescription).toUpperCase(),
                                     0.019f * height, 0.40f * width);
     const auto gap = 0.012f * height;
     const auto titleHeight = title.getBounds().getHeight();
-    const auto top = y(0.194f) - (titleHeight + gap + subtitle.getBounds().getHeight()) * 0.5f;
+    const auto top = y("title", 0.194f) - (titleHeight + gap + subtitle.getBounds().getHeight()) * 0.5f;
     paint(title, top);
     paint(subtitle, top + titleHeight + gap);
     graphics.setColour(accent.withAlpha(0.64f));
-    graphics.fillRect(Rectangle<float>(width * 0.40f, height * 0.0015f).withCentre({ centre, y(0.253f) }));
+    graphics.fillRect(Rectangle<float>(width * 0.40f, height * 0.0015f).withCentre({ centre, y("divider", 0.253f) }));
 
-    const auto bypass = Rectangle<float>(width * 0.09f, height * 0.024f).withCentre({ centre, y(0.883f) });
-    drawText(graphics, "BYPASS", bypass.toNearestInt(), height * 0.018f, foreground.withAlpha(0.88f),
+    const auto bypass = Rectangle<float>(width * 0.09f, height * 0.024f).withCentre({ centre, y("bypass", 0.883f) });
+    const auto switchLabel = device.effect == Effect::freeze ? "HOLD" : "BYPASS";
+    drawText(graphics, switchLabel, bypass.toNearestInt(), height * 0.018f, foreground.withAlpha(0.88f),
              juce::Justification::centred, true);
 }
 
@@ -117,13 +123,16 @@ void paintControls(Graphics& graphics, const juce::var& entry, Rectangle<float> 
             const auto diameter = coordinate(control, "diameter") * art.getWidth();
             const juce::Point<float> centre { x, y };
             const auto style = control.getProperty("type", {}).toString();
-            if (labels && style == "rotary")
+            const auto labelHeight = (style == "toggle" ? 0.030f : 0.023f) * art.getHeight();
+            if (labels && (style == "rotary" || style == "toggle"))
             {
-                const auto labelHeight = 0.023f * art.getHeight();
                 const auto label = Rectangle<float>(diameter * 1.46f, labelHeight)
                     .withCentre({ x, y - 0.67f * diameter - labelHeight * 0.56f });
                 drawText(graphics, control.getProperty("label", {}).toString(), label.toNearestInt(),
                          labelHeight, foreground.withAlpha(0.88f), juce::Justification::centred, true);
+            }
+            if (labels && style == "rotary")
+            {
                 graphics.setColour(foreground.withAlpha(0.78f));
                 const auto choices = control.getProperty("options", {});
                 const auto* options = choices.getArray();
@@ -161,6 +170,14 @@ void paintControls(Graphics& graphics, const juce::var& entry, Rectangle<float> 
                 graphics.fillRoundedRectangle(cap, 1.0f);
                 graphics.setColour(recessed);
                 graphics.fillRect(cap.withSizeKeepingCentre(cap.getWidth() * 0.75f, 1.0f));
+            }
+            if (style == "toggle")
+            {
+                const auto lever = Rectangle<float>(diameter, diameter).withCentre(centre);
+                if (labels)
+                    drawPedalToggleCollar(graphics, lever.reduced(diameter * 0.28f));
+                if (preview)
+                    graphics.drawImage(hardwareImage("amp_toggle_off_png"), lever, juce::RectanglePlacement::stretchToFit);
             }
         }
     }
@@ -209,10 +226,25 @@ juce::Image renderPedalArtwork(const StudioDevice& device, PedalArtwork kind)
     Graphics graphics(composed);
     graphics.drawImage(source, art, juce::RectanglePlacement::stretchToFit);
     if (shell.isNotEmpty())
-        paintNameplate(graphics, device, art);
+        paintNameplate(graphics, device, art, entry.getProperty("nameplate", {}));
     paintControls(graphics, entry, art, shell.isNotEmpty(), cropPreview);
     if (labels != jackLabels.end())
+    {
+        if (!preview && labels->leftSocket > 0.0f)
+            drawPedalConnections(graphics, art, labels->leftSocket, labels->axis);
         paintJackLabels(graphics, art, *labels);
+    }
+    if (static_cast<bool>(entry.getProperty("draw_hardware", false)))
+    {
+        const auto bounds = [&](const char* key)
+        {
+            const auto anchor = entry.getProperty(key, {});
+            const auto diameter = coordinate(anchor, "diameter") * art.getWidth();
+            return Rectangle<float>(diameter, diameter).withCentre({
+                art.getX() + coordinate(anchor, "x") * art.getWidth(), art.getY() + coordinate(anchor, "y") * art.getHeight() });
+        };
+        drawPedalFootswitch(graphics, bounds("switch"), bounds("indicator"));
+    }
     return composed;
 }
 } // namespace cyfrin::ui

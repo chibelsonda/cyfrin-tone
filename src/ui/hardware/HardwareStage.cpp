@@ -2,6 +2,7 @@
 #include "ui/hardware/PedalArtwork.h"
 
 #include "apps/plugin/Processor.h"
+#include "features/effects/pitch/DiatonicHarmony.h"
 #include "ui/hardware/StudioDevices.h"
 #include "ui/components/EqResponse.h"
 #include "ui/controls/DelayTimingControls.h"
@@ -17,6 +18,9 @@ namespace cyfrin::ui
 {
 namespace
 {
+constexpr int harmonyKeyWidth = 92;
+constexpr int freezeStateWidth = 120;
+
 struct Anchor
 {
     float x = 0, y = 0, width = 0, travel = 0, height = 0;
@@ -66,11 +70,12 @@ Anchor readAnchor(const juce::var& value)
     const auto treadle = type == "treadle";
     const auto travel = fader ? boundedCoordinate(value.getProperty("travel", {})) : 0.0f;
     const auto height = treadle ? boundedCoordinate(value.getProperty("height", {})) : 0.0f;
-    const auto fits = [y](float extent) { return extent > 0 && y - extent * 0.5f > 0 && y + extent * 0.5f < 1; };
-    if ((fader && !fits(travel)) || (treadle && !fits(height)))
+    const auto fits = [](float centre, float extent) { return extent > 0 && extent * 0.5f < std::min(centre, 1 - centre); };
+    if ((fader && !fits(y, travel)) || (treadle && !fits(y, height)))
         return {};
     const auto sprite = value.getProperty("sprite", {}).toString();
-    return x > 0 && x < 1 && y > 0 && y < 1 && width > 0 && width < 0.3f
+    const auto validWidth = treadle ? fits(x, width) : width > 0 && width < 0.3f;
+    return x > 0 && x < 1 && y > 0 && y < 1 && validWidth
         ? Anchor { x, y, width, travel, height, sprite == "knob_brass.png",
                    treadle ? sprite.replaceCharacter('.', '_') : String {} } : Anchor {};
 }
@@ -136,7 +141,7 @@ public:
         }
     }
 
-    void paintButton(Graphics& graphics, bool hovered, bool down) override
+    void paintButton(Graphics& graphics, bool, bool down) override
     {
         const auto area = getLocalBounds().toFloat().reduced(1.5f);
         if (lever)
@@ -147,11 +152,8 @@ public:
             graphics.setColour(juce::Colours::black.withAlpha(0.18f));
             graphics.fillEllipse(area);
         }
-        if (hovered || hasKeyboardFocus(true))
-        {
-            graphics.setColour(accent.withAlpha(hovered ? 0.56f : 0.82f));
-            graphics.drawEllipse(area, 1.0f);
-        }
+        if (hasKeyboardFocus(true))
+            drawHardwareFocus(graphics, area);
     }
 private:
     bool lever;
@@ -182,7 +184,9 @@ public:
         {
             const auto entry = value.getText().trim();
             const auto* choice = dynamic_cast<const juce::AudioParameterChoice*>(&parameter);
-            const auto option = choice != nullptr ? choice->choices.indexOf(entry, true) : -1;
+            auto option = choice != nullptr ? choice->choices.indexOf(entry, true) : -1;
+            if (dynamic_cast<const juce::AudioParameterBool*>(&parameter) != nullptr)
+                option = juce::StringArray { "Off", "On" }.indexOf(entry, true);
             if (option >= 0 || (entry.containsAnyOf("0123456789") && entry.containsOnly("0123456789+-.")))
             {
                 const auto parsed = option >= 0 ? static_cast<float>(option) : static_cast<float>(entry.getDoubleValue());
@@ -320,9 +324,9 @@ private:
 
 class HardwareStage::DeviceView final : public juce::Component
 {
-    struct VoicingToggle
+    struct MountedToggle
     {
-        VoicingToggle(Param id, const char* label, const char* tooltip) : param(id), button(label, tooltip, true) {}
+        MountedToggle(Param id, const char* label, const char* tooltip) : param(id), button(label, tooltip, true) {}
 
         Param param;
         PhysicalSwitch button;
@@ -400,32 +404,40 @@ public:
         {
             addChildComponent(ampPower);
             powerLink = std::make_unique<ButtonAttachment>(processor.automation(), switchId, ampPower);
-            for (auto& toggle : voicingToggles)
-            {
-                addChildComponent(toggle.button);
-                auto& parameter = *processor.automation().getParameter(Processor::parameterId(slot, toggle.param));
-                toggle.attachment = std::make_unique<juce::ParameterAttachment>(parameter, [&toggle](float value)
-                {
-                    toggle.button.setToggleState(value >= 0.5f, juce::dontSendNotification);
-                });
-                toggle.button.onClick = [&toggle]
-                {
-                    toggle.attachment->setValueAsCompleteGesture(toggle.button.getToggleState() ? 1.0f : 0.0f);
-                };
-                toggle.attachment->sendInitialUpdate();
-            }
         }
         else if (layout.footswitch.valid())
         {
             addChildComponent(footswitch);
-            powerLink = std::make_unique<ButtonAttachment>(processor.automation(), switchId, footswitch);
+            const auto holdsAudio = effectOf(slot) == Effect::freeze;
+            powerLink = std::make_unique<ButtonAttachment>(processor.automation(),
+                holdsAudio ? Processor::parameterId(slot, Param::freezeHold) : switchId, footswitch);
+            if (holdsAudio)
+            {
+                footswitch.setTitle("Freeze hold");
+                footswitch.setTooltip("Capture a note or chord. Click again to release it.");
+                freezeStatus.setTitle("Freeze status");
+                freezeStatus.setFont(font(12.0f));
+                freezeStatus.setJustificationType(juce::Justification::centredRight);
+                freezeStatus.setColour(juce::Label::textColourId, secondary);
+                addAndMakeVisible(freezeStatus);
+            }
         }
         if (const auto delayTiming = delayTimingFor(effectOf(slot)))
         {
             timing = std::make_unique<DelayTimingControls>(processor, slot, *delayTiming);
             addAndMakeVisible(*timing);
         }
-        if (effectOf(slot) == Effect::equalizer || effectOf(slot) == Effect::highPass || effectOf(slot) == Effect::lowPass
+        if (effectOf(slot) == Effect::harmonizer)
+        {
+            harmonyKey.setTitle("Harmony key");
+            for (std::size_t i = 0; i < harmonyKeys.size(); ++i)
+                harmonyKey.addItem("Key " + String(harmonyKeys[i]), static_cast<int>(i) + 1);
+            addAndMakeVisible(harmonyKey);
+            harmonyKeyLink = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
+                processor.automation(), Processor::parameterId(slot, Param::harmonyKey), harmonyKey);
+        }
+        if (effectOf(slot) == Effect::equalizer || effectOf(slot) == Effect::toneStackEq
+            || effectOf(slot) == Effect::highPass || effectOf(slot) == Effect::lowPass
             || effectOf(slot) == Effect::wah || effectOf(slot) == Effect::autoWah || effectOf(slot) == Effect::envelopeFilter
             || effectOf(slot) == Effect::resonantFilter || effectOf(slot) == Effect::acousticSimulator)
             response = std::make_unique<EqResponse>(processor, slot);
@@ -438,6 +450,26 @@ public:
         if (response != nullptr)
             addAndMakeVisible(*response);
         const auto controls = effectControls[effect];
+        for (auto& toggle : mountedToggles)
+        {
+            const auto isAmpControl = isAmp && std::ranges::any_of(ampModelControls,
+                [&toggle](const auto& binding) { return binding.first == toggle.param; });
+            const auto isEffectControl = toggle.param >= controls.first && toggle.param <= controls.last;
+            if (!isAmpControl && !isEffectControl)
+                continue;
+
+            addChildComponent(toggle.button);
+            auto& parameter = *processor.automation().getParameter(Processor::parameterId(slot, toggle.param));
+            toggle.attachment = std::make_unique<juce::ParameterAttachment>(parameter, [&toggle](float value)
+            {
+                toggle.button.setToggleState(value >= 0.5f, juce::dontSendNotification);
+            });
+            toggle.button.onClick = [&toggle]
+            {
+                toggle.attachment->setValueAsCompleteGesture(toggle.button.getToggleState() ? 1.0f : 0.0f);
+            };
+            toggle.attachment->sendInitialUpdate();
+        }
         const auto addNumeric = [this, slot](Param param)
         {
             const auto i = index(param);
@@ -466,6 +498,12 @@ public:
         }
         const auto addControl = [&](Param param)
         {
+            if (mountedToggleFor(param) != nullptr)
+            {
+                addNumeric(param);
+                return;
+            }
+
             const auto i = index(param);
             const auto& anchor = layout.controls[i];
             auto control = std::make_unique<StudioControl>(parameters[i], anchor.style(), anchor.treadleSprite);
@@ -478,16 +516,12 @@ public:
             addNumeric(param);
         };
         for (auto i = index(controls.first); i <= index(controls.last); ++i)
-            addControl(static_cast<Param>(i));
+            if (i != index(Param::harmonyKey))
+                addControl(static_cast<Param>(i));
         if (isAmp)
             for (const auto& [param, model] : ampModelControls)
-            {
-                if (voicingToggleFor(param) != nullptr)
-                    addNumeric(param);
-                else
-                    addControl(param);
-            }
-        controlCount = static_cast<int>(index(controls.last) - index(controls.first) + 1);
+                addControl(param);
+        controlCount = static_cast<int>(index(controls.last) - index(controls.first) + 1) - (harmonyKeyLink ? 1 : 0);
         refresh();
     }
 
@@ -548,6 +582,17 @@ public:
             enable.setButtonText(active ? "Enabled" : "Bypassed");
             repaint();
         }
+        if (freezeStatus.isVisible())
+        {
+            const auto state = processor.freezeState(deviceSlot);
+            const auto text = String(Freeze::stateName(state));
+            if (freezeStatus.getText() != text)
+            {
+                freezeStatus.setText(text, juce::dontSendNotification);
+                holdingFreeze = state == Freeze::State::holding;
+                repaint();
+            }
+        }
         if (dynamicsReading.isVisible())
         {
             const auto measured = enabled ? processor.dynamicsMeterDb(deviceSlot) : 0.0f;
@@ -589,6 +634,8 @@ public:
         title.removeFromRight(101);
         if (timing != nullptr)
             title.removeFromRight(timing->preferredWidth() + 6);
+        if (harmonyKeyLink)
+            title.removeFromRight(harmonyKeyWidth + 6);
         if (dynamicsReading.isVisible())
         {
             title.removeFromRight(108);
@@ -598,6 +645,8 @@ public:
             graphics.setColour(accent);
             graphics.fillRoundedRectangle(track.withWidth(track.getWidth() * std::min(dynamicsDb / 24.0f, 1.0f)), 1.5f);
         }
+        if (freezeStatus.isVisible())
+            title.removeFromRight(freezeStateWidth + 6);
         if (assetButton.isVisible())
             title = title.removeFromLeft(128);
         drawText(graphics, name, title, 19.0f, foreground, juce::Justification::centredLeft, true);
@@ -610,7 +659,7 @@ public:
             graphics.setOpacity(active ? 1.0f : 0.62f);
             graphics.drawImage(art, imageBounds, juce::RectanglePlacement::stretchToFit);
             graphics.setOpacity(1.0f);
-            if (active && layout.indicator.valid())
+            if (active && layout.indicator.valid() && (!freezeStatus.isVisible() || holdingFreeze))
             {
                 const auto light = layout.indicator.bounds(imageBounds);
                 graphics.setGradientFill(juce::ColourGradient(Colour(0xffff943b).withAlpha(0.44f), light.getCentre(),
@@ -631,6 +680,16 @@ public:
         {
             toolbar.removeFromRight(6);
             timing->setBounds(toolbar.removeFromRight(timing->preferredWidth()));
+        }
+        if (harmonyKeyLink)
+        {
+            toolbar.removeFromRight(6);
+            harmonyKey.setBounds(toolbar.removeFromRight(harmonyKeyWidth).withSizeKeepingCentre(harmonyKeyWidth, 28));
+        }
+        if (freezeStatus.isVisible())
+        {
+            toolbar.removeFromRight(6);
+            freezeStatus.setBounds(toolbar.removeFromRight(freezeStateWidth));
         }
         if (dynamicsReading.isVisible())
         {
@@ -678,8 +737,8 @@ public:
         };
         placeSwitch(footswitch, layout.footswitch, physical());
         placeSwitch(ampPower, layout.controls[index(Param::ampOn)], panelArt.isValid());
-        for (auto& toggle : voicingToggles)
-            placeSwitch(toggle.button, layout.controls[index(toggle.param)], physical());
+        for (auto& toggle : mountedToggles)
+            placeSwitch(toggle.button, layout.controls[index(toggle.param)], physical() && toggle.attachment != nullptr);
 
         const auto isAmp = effectOf(deviceSlot) == Effect::amp;
         const auto extraCount = isAmp ? std::ranges::count_if(ampModelControls,
@@ -711,7 +770,7 @@ public:
         for (std::size_t i = 0; i < mountedControls.size(); ++i)
         {
             auto& control = mountedControls[i];
-            const auto* toggle = voicingToggleFor(static_cast<Param>(i));
+            const auto* toggle = mountedToggleFor(static_cast<Param>(i));
             if (numeric[i] == nullptr || (control == nullptr && toggle == nullptr))
                 continue;
             const auto anchor = layout.controls[i];
@@ -736,10 +795,10 @@ public:
     }
 
 private:
-    const VoicingToggle* voicingToggleFor(Param param) const noexcept
+    const MountedToggle* mountedToggleFor(Param param) const noexcept
     {
-        const auto found = std::ranges::find(voicingToggles, param, &VoicingToggle::param);
-        return found == voicingToggles.end() ? nullptr : &*found;
+        const auto found = std::ranges::find(mountedToggles, param, &MountedToggle::param);
+        return found == mountedToggles.end() ? nullptr : &*found;
     }
 
     Rectangle<int> contentBounds() const noexcept { return getLocalBounds().reduced(7, 6); }
@@ -763,10 +822,11 @@ private:
     juce::TextButton assetButton;
     juce::TextButton calibrationButton { "Calibration" };
     std::unique_ptr<CaptureCalibrationPanel> calibrationPanel;
-    juce::Label assetStatus, dynamicsReading;
+    juce::Label assetStatus, dynamicsReading, freezeStatus;
+    bool holdingFreeze = false;
     PhysicalSwitch footswitch { "Effect footswitch", "Enable or bypass this effect" };
     PhysicalSwitch ampPower { "Amp Power", "Switch this amplifier on or off", true };
-    std::array<VoicingToggle, 12> voicingToggles {{
+    std::array<MountedToggle, 14> mountedToggles {{
         { Param::ampBright, "Bright", "Switch the Sterling Bright circuit on or off" },
         { Param::ampTight, "Tight", "Reduce low frequencies before the Ironwake gain stages" },
         { Param::ampChime, "Chime", "Lift high frequencies before the Crownline gain stage" },
@@ -778,9 +838,13 @@ private:
         { Param::ampContour, "Contour", "Reduce low-mid frequencies after the Strata power stage" },
         { Param::ampPad, "Pad", "Attenuate the Marlow input by 6 dB" },
         { Param::ampNotch, "Notch", "Enable the Alder sweepable notch filter" },
-        { Param::ampDeep, "Deep", "Boost the Trestle low end around 47 Hz" }
+        { Param::ampDeep, "Deep", "Boost the Trestle low end around 47 Hz" },
+        { Param::phaseInvertLeft, "Invert left polarity", "Reverse the polarity of the left channel" },
+        { Param::phaseInvertRight, "Invert right polarity", "Reverse the polarity of the right channel" }
     }};
     std::unique_ptr<DelayTimingControls> timing;
+    juce::ComboBox harmonyKey;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> harmonyKeyLink;
     std::unique_ptr<EqResponse> response;
     std::array<std::unique_ptr<StudioControl>, parameterCount> mountedControls;
     std::array<std::unique_ptr<NumericField>, parameterCount> numeric;

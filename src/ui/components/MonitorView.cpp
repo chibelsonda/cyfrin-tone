@@ -46,12 +46,38 @@ MonitorView::MonitorView(Processor& owner)
         owner.automation(), parameters[index(Param::input)].id, input.slider);
     output.attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
         owner.automation(), parameters[index(Param::output)].id, output.slider);
+
+    cleanBlend.setTitle("Clean blend, percent processed rig");
+    cleanBlend.setTooltip("Blend the dry guitar with the processed rig. 0% rig is fully clean. Double-click to reset.");
+    cleanBlend.setTextBoxStyle(juce::Slider::TextBoxRight, false, 64, 20);
+    cleanBlend.setColour(juce::Slider::trackColourId, accent.withAlpha(0.6f));
+    cleanBlend.setColour(juce::Slider::thumbColourId, accent);
+    cleanBlend.setColour(juce::Slider::backgroundColourId, border);
+    blendLink = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
+        owner.automation(), parameters[index(Param::mix)].id, cleanBlend);
+    cleanBlend.setTextValueSuffix("% rig");
+    addAndMakeVisible(cleanBlend);
+
     protection.setClickingTogglesState(true);
     protection.setTitle("Output protection");
     protection.setTooltip("Apply a soft ceiling to the processed output");
     addAndMakeVisible(protection);
     protectionLink = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(owner.automation(),
         parameters[index(Param::protection)].id, protection);
+    spectrum.setTitle("Open or close the spectrum analyzer");
+    spectrum.setTooltip("Compare the input and output frequency spectra");
+    spectrum.onClick = [this] { if (onSpectrumToggle) onSpectrumToggle(); };
+    addAndMakeVisible(spectrum);
+    oscilloscope.setTitle("Open or close the oscilloscope");
+    oscilloscope.setTooltip("View the input or output waveform over time");
+    oscilloscope.onClick = [this] { if (onOscilloscopeToggle) onOscilloscopeToggle(); };
+    addAndMakeVisible(oscilloscope);
+}
+
+void MonitorView::setAnalysisVisible(bool spectrumVisible, bool oscilloscopeVisible)
+{
+    spectrum.setToggleState(spectrumVisible, juce::dontSendNotification);
+    oscilloscope.setToggleState(oscilloscopeVisible, juce::dontSendNotification);
 }
 
 void MonitorView::refresh(MeterReading measured, int latencySamples)
@@ -72,8 +98,9 @@ void MonitorView::refresh(MeterReading measured, int latencySamples)
 
 void MonitorView::resized()
 {
+    constexpr int middleWidth = 444;
     auto body = getLocalBounds().reduced(11, 6);
-    const auto endpointWidth = std::min(228, body.getWidth() / 3);
+    const auto endpointWidth = std::clamp((body.getWidth() - middleWidth) / 2, 0, 228);
     const auto placeEndpoint = [](StudioControl& knob, Rectangle<int> endpoint)
     {
         knob.title.setBounds(endpoint.removeFromLeft(44));
@@ -84,9 +111,17 @@ void MonitorView::resized()
     inputMeter = placeEndpoint(input, body.removeFromLeft(endpointWidth));
     outputMeter = placeEndpoint(output, body.removeFromRight(endpointWidth));
 
-    auto middle = body.withSizeKeepingCentre(std::min(body.getWidth(), 254), 30);
-    protection.setBounds(middle.removeFromLeft(114));
-    middle.removeFromLeft(10);
+    auto middle = body.withSizeKeepingCentre(std::min(body.getWidth(), middleWidth), 44);
+    const auto buttonSize = [](Rectangle<int> area) { return area.withSizeKeepingCentre(area.getWidth(), 30); };
+    spectrum.setBounds(buttonSize(middle.removeFromLeft(78)));
+    middle.removeFromLeft(8);
+    oscilloscope.setBounds(buttonSize(middle.removeFromLeft(60)));
+    middle.removeFromLeft(12);
+    auto blendArea = middle.removeFromLeft(160);
+    blendTitle = blendArea.removeFromTop(17);
+    cleanBlend.setBounds(blendArea);
+    middle.removeFromLeft(12);
+    protection.setBounds(middle.removeFromTop(28));
     latency = middle;
 }
 
@@ -95,6 +130,7 @@ void MonitorView::paint(Graphics& graphics)
     drawChrome(graphics, getLocalBounds(), true);
     drawMeter(graphics, inputMeter, levels.inputPeak, levels.inputRms);
     drawMeter(graphics, outputMeter, levels.outputPeak, levels.outputRms);
+    drawText(graphics, "Clean blend", blendTitle, 12, secondary, juce::Justification::centred);
     drawText(graphics, String(displayedLatency) + " samples DSP latency", latency,
              10, muted, juce::Justification::centred);
 }

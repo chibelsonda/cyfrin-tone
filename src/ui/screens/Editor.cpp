@@ -1,6 +1,7 @@
 #include "ui/screens/Editor.h"
 
 #include "features/presets/EffectPreset.h"
+#include "features/presets/PresetFiles.h"
 #include "features/midi/MidiPresetPrograms.h"
 #include "apps/plugin/Processor.h"
 #include "ui/hardware/CabinetPanel.h"
@@ -16,6 +17,8 @@
 #include "ui/components/NamLibraryView.h"
 #include "ui/components/PresetLibrary.h"
 #include "ui/components/SignalChain.h"
+#include "ui/components/SpectrumView.h"
+#include "ui/components/OscilloscopeView.h"
 #include "ui/theme/StudioTheme.h"
 #include "ui/components/StudioToolbar.h"
 
@@ -39,15 +42,12 @@ constexpr int minimumEditorHeight = 640;
 constexpr int maximumEditorWidth = 1850;
 constexpr int maximumEditorHeight = 1150;
 
-bool writePreset(const juce::File& file, const void* data, std::size_t size)
-{
-    juce::TemporaryFile temporary(file);
-    return temporary.getFile().replaceWithData(data, size) && temporary.overwriteTargetFileWithTemporary();
-}
 } // namespace
 
 struct Editor::Studio final : juce::Component, private juce::Timer, private juce::KeyListener
 {
+    enum class PresetFileAction { load, save, favorite };
+
     Studio(Editor& hostEditor, Processor& owner)
         : editor(hostEditor), processor(owner),
           hardware(owner), cabinet(owner), library(owner.standaloneMidiSwitches() != nullptr),
@@ -69,6 +69,8 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
                 namLibrary->setVisible(false);
             resized();
         };
+        monitor.onSpectrumToggle = [this] { toggleAnalysis(spectrumView); };
+        monitor.onOscilloscopeToggle = [this] { toggleAnalysis(oscilloscopeView); };
         toolbar.onRecorderToggle = [this]
         {
             hideOtherWorkspaces(recorderView.get());
@@ -131,14 +133,30 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
             resized();
         };
         library.onSelect = [this](int id) { applyPreset(id); };
-        library.onSave = [this] { chooseFile(true); };
-        library.onLoad = [this] { chooseFile(false); };
+        library.onSave = [this] { chooseFile(PresetFileAction::save); };
+        library.onLoad = [this] { chooseFile(PresetFileAction::load); };
         library.onMidiPrograms = [this](juce::Component& target) { showMidiPresetMenu(target); };
+        library.onChooseFavorite = [this] { chooseFile(PresetFileAction::favorite); };
+        library.captureRig = [this]
+        {
+            juce::MemoryBlock state;
+            processor.getStateInformation(state);
+            return state;
+        };
+        library.onRecallFile = [this](const juce::File& file)
+        {
+            if (!processor.importPresetFile(file))
+                juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,
+                    "Unable to open preset", "The preset file is missing or unreadable.\n" + file.getFullPathName(), {}, this);
+        };
         gear.onSelect = [this](Slot effect) { selectGear(effect); };
         gear.onAmpSelect = [this](AmpModel model) { selectAmp(model); };
         gear.onCabinetSelect = [this](CabinetModel model) { selectCabinet(model); };
         chain.onSelect = [this](Slot effect) { showDevice(effect); };
-        chain.onEffectPresetFile = [this](Slot effect, bool forSave) { chooseFile(forSave, effect); };
+        chain.onEffectPresetFile = [this](Slot effect, bool forSave)
+        {
+            chooseFile(forSave ? PresetFileAction::save : PresetFileAction::load, effect);
+        };
         chain.onLayoutChange = [this] { resized(); };
         cabinet.onAssetMenu = hardware.onAssetMenu = [this](Slot slot, juce::Component& target)
         {
@@ -187,6 +205,7 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
             return view != nullptr && view->isVisible();
         }));
         monitor.setBounds(area.removeFromBottom(compact ? 58 : 66));
+        monitor.setAnalysisVisible(spectrumView && spectrumView->isVisible(), oscilloscopeView && oscilloscopeView->isVisible());
         area.reduce(gap, gap);
         if (recorderView)
             recorderView->setBounds(area);
@@ -196,6 +215,10 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
             looperView->setBounds(area);
         if (liveView)
             liveView->setBounds(area);
+        if (spectrumView)
+            spectrumView->setBounds(area);
+        if (oscilloscopeView)
+            oscilloscopeView->setBounds(area);
         const auto width = area.getWidth();
         library.setBounds(area.removeFromLeft(std::clamp(width * 16 / 100, 123, 280)));
         area.removeFromLeft(gap);
@@ -215,9 +238,25 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
     }
 
 private:
-    std::array<juce::Component*, 4> workspaces() const noexcept
+    std::array<juce::Component*, 6> workspaces() const noexcept
     {
-        return { recorderView.get(), practiceView.get(), looperView.get(), liveView.get() };
+        return { recorderView.get(), practiceView.get(), looperView.get(), liveView.get(), spectrumView.get(), oscilloscopeView.get() };
+    }
+
+    template <typename View>
+    void toggleAnalysis(std::unique_ptr<View>& view)
+    {
+        hideOtherWorkspaces(view.get());
+        if (view)
+            view->setVisible(!view->isVisible());
+        else
+        {
+            view = std::make_unique<View>(processor.signalCapture());
+            addAndMakeVisible(*view);
+        }
+        if (view->isVisible())
+            view->toFront(false);
+        resized();
     }
 
     void hideOtherWorkspaces(juce::Component* active)
@@ -641,11 +680,11 @@ private:
                 auto label = "Program " + String(program);
                 if (file != juce::File {})
                 {
-                    label += "  " + file.getFileNameWithoutExtension();
+                    label += "  " + library.presetDisplayName(file);
                     recall.addItem(label, [safe, program] { if (safe) safe->processor.recallMidiPreset(program); });
                     clear.addItem(label, [safe, program] { if (safe) safe->processor.clearMidiPreset(program); });
                 }
-                range.addItem(label, [safe, program] { if (safe) safe->chooseFile(false, Slot::count, program); });
+                range.addItem(label, [safe, program] { if (safe) safe->chooseFile(PresetFileAction::load, Slot::count, program); });
             }
             assign.addSubMenu(String(first) + "–" + String(end - 1), range);
         }
@@ -659,16 +698,20 @@ private:
         menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&target).withDeletionCheck(*this));
     }
 
-    void chooseFile(bool forSave, Slot effect = Slot::count, std::optional<int> program = std::nullopt)
+    void chooseFile(PresetFileAction action, Slot effect = Slot::count, std::optional<int> program = std::nullopt)
     {
         if (chooserOpen)
             return;
         const auto effectPreset = effect != Slot::count;
+        const auto forSave = action == PresetFileAction::save;
         const auto extension = effectPreset ? ".cyfrinfx" : ".cyfrin";
         const String title = program ? "Assign preset to MIDI program " + String(*program)
+                           : action == PresetFileAction::favorite ? "Add preset to favorites"
                            : effectPreset ? (forSave ? "Save effect preset" : "Load effect preset")
                                           : (forSave ? "Export preset" : "Import preset");
         auto suggestedFile = program ? processor.standaloneMidiPresets()->file(*program) : juce::File {};
+        if (action == PresetFileAction::favorite && library.userPresetDirectory().isDirectory())
+            suggestedFile = library.userPresetDirectory();
         if (suggestedFile == juce::File {})
             suggestedFile = effectPreset && effectPresetDirectory.isDirectory()
                 ? effectPresetDirectory : juce::File::getSpecialLocation(juce::File::userDocumentsDirectory);
@@ -683,7 +726,7 @@ private:
         juce::Component::SafePointer<Studio> safe(this);
         chooser->launchAsync((forSave ? juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting
                                       : juce::FileBrowserComponent::openMode) | juce::FileBrowserComponent::canSelectFiles,
-            [safe, forSave, effect, program](const juce::FileChooser& dialog)
+            [safe, action, forSave, effect, program](const juce::FileChooser& dialog)
             {
                 if (safe == nullptr)
                     return;
@@ -696,6 +739,14 @@ private:
                     if (!safe->processor.assignMidiPreset(*program, file))
                         juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,
                             "Unable to assign MIDI preset", "Choose a valid Cyfrin Tone preset file.", {}, safe.getComponent());
+                }
+                else if (action == PresetFileAction::favorite)
+                {
+                    if (safe->processor.validatePresetFile(file))
+                        safe->library.addFavorite(file);
+                    else
+                        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,
+                            "Unable to add favorite", "Choose a valid Cyfrin Tone preset file.", {}, safe.getComponent());
                 }
                 else if (effect == Slot::count)
                     safe->transferRigPreset(file, forSave);
@@ -710,7 +761,7 @@ private:
         if (forSave)
         {
             processor.getStateInformation(data);
-            if (!writePreset(file.withFileExtension("cyfrin"), data.getData(), data.getSize()))
+            if (!writePresetFile(file.withFileExtension("cyfrin"), data.getData(), data.getSize()))
                 juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,
                     "Unable to export preset", file.getFullPathName());
         }
@@ -732,7 +783,7 @@ private:
             else if (!file.hasFileExtension("cyfrinfx"))
                 juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,
                     "Unable to save effect preset", "Choose a filename ending in .cyfrinfx.", {}, this);
-            else if (!writePreset(file, settings.data(), settings.size()))
+            else if (!writePresetFile(file, settings.data(), settings.size()))
                 juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,
                     "Unable to save effect preset", file.getFullPathName(), {}, this);
             else
@@ -771,6 +822,8 @@ private:
     std::unique_ptr<ui::PracticeView> practiceView;
     std::unique_ptr<ui::LooperView> looperView;
     std::unique_ptr<ui::LiveView> liveView;
+    std::unique_ptr<ui::SpectrumView> spectrumView;
+    std::unique_ptr<ui::OscilloscopeView> oscilloscopeView;
     std::unique_ptr<ui::NamLibraryView> namLibrary;
     juce::Component::SafePointer<juce::DocumentWindow> standaloneWindow;
     std::unique_ptr<juce::FileChooser> chooser;

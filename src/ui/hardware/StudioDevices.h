@@ -7,9 +7,9 @@
 
 namespace cyfrin::ui
 {
-enum class DeviceCategory { amps, cabinets, dynamics, distortion, eq, delay, reverb, modulation };
+enum class DeviceCategory { amps, cabinets, dynamics, distortion, eq, delay, reverb, modulation, pitch, utility };
 inline constexpr std::array deviceCategoryNames { "Amps", "Cabinets", "Dynamics", "Distortion",
-                                                  "EQ", "Delay", "Reverb", "Modulation" };
+                                                  "EQ", "Delay", "Reverb", "Modulation", "Pitch", "Utility" };
 
 constexpr auto index(DeviceCategory category) noexcept { return static_cast<std::size_t>(category); }
 constexpr bool isPedalCategory(DeviceCategory category) noexcept
@@ -111,7 +111,47 @@ inline constexpr std::array<StudioDevice, effectCount> studioDevices {{
     { Effect::expander, DeviceCategory::dynamics, "expander", "Breakline",
       "Stereo downward expander", "Expander" },
     { Effect::limiter, DeviceCategory::dynamics, "limiter", "Stonewall",
-      "Stereo sample-peak limiter", "Limiter" }
+      "Stereo sample-peak limiter", "Limiter" },
+    { Effect::cleanBoost, DeviceCategory::dynamics, "clean_boost", "Liftline",
+      "Stereo clean boost", "Clean boost" },
+    { Effect::analogChorus, DeviceCategory::modulation, "analog_chorus", "Seaglass",
+      "Bucket-brigade-inspired chorus", "Analog-style chorus" },
+    { Effect::dimensionChorus, DeviceCategory::modulation, "dimension_chorus", "Halocline",
+      "Dual-delay chorus with opposed modulation", "Dimension chorus" },
+    { Effect::throughZeroFlanger, DeviceCategory::modulation, "through_zero_flanger", "Nullwake",
+      "Inverted delay sweep crosses the dry reference", "Through-zero flanger" },
+    { Effect::multiStagePhaser, DeviceCategory::modulation, "multi_stage_phaser", "Facet",
+      "Stereo phaser with 6, 8, and 12 stages", "Multi-stage phaser" },
+    { Effect::digitalDelay, DeviceCategory::delay, "digital_delay", "Daymark",
+      "Clean, same-time stereo repeats with adjustable high cut", "Digital delay" },
+    { Effect::toneStackEq, DeviceCategory::eq, "tone_stack_eq", "Crestline",
+      "Bass and treble shelves with a broad mid band", "Three-band amp-style EQ" },
+    { Effect::octaver, DeviceCategory::pitch, "octaver", "Rootline",
+      "One- and two-octave-down voices for single notes", "Monophonic octaver" },
+    { Effect::pitchShifter, DeviceCategory::pitch, "pitch_shifter", "Switchback",
+      "Stereo pitch shift with semitone and fine tuning", "Pitch shifter" },
+    { Effect::detune, DeviceCategory::pitch, "detune", "Twinrail",
+      "Opposing fine pitch shifts with adjustable spread", "Stereo detune" },
+    { Effect::harmonizer, DeviceCategory::pitch, "harmonizer", "Keyline",
+      "Scale-aware thirds and fifths for single notes", "Intelligent harmonizer" },
+    { Effect::expressionPitch, DeviceCategory::pitch, "expression_pitch", "Switchyard",
+      "Sweep between two pitches with a treadle or MIDI expression", "Expression pitch" },
+    { Effect::polyphonicPitch, DeviceCategory::pitch, "polyphonic_pitch", "Chordline",
+      "Transpose chords by up to an octave", "Polyphonic pitch" },
+    { Effect::freeze, DeviceCategory::pitch, "freeze", "Frostline",
+      "Hold a note or chord under the live guitar signal", "Spectral freeze" },
+    { Effect::swell, DeviceCategory::pitch, "swell", "Dawnrise",
+      "Automatically fade in picked notes and chords", "Automatic swell" },
+    { Effect::feedbackSimulator, DeviceCategory::pitch, "feedback_simulator", "Howlback",
+      "Build controlled feedback from held single notes", "Feedback simulator" },
+    { Effect::guitarSynth, DeviceCategory::pitch, "guitar_synth", "Wireform",
+      "Turn single guitar notes into a sine, saw, or pulse voice", "Monophonic guitar synth" },
+    { Effect::stereoWidth, DeviceCategory::utility, "stereo_width", "Spanline",
+      "Narrow or widen the stereo image while preserving its mono sum", "Stereo width processor" },
+    { Effect::phaseInverter, DeviceCategory::utility, "phase_inverter", "Counterphase",
+      "Reverse the polarity of the left or right channel", "Phase inverter" },
+    { Effect::stereoBalance, DeviceCategory::utility, "stereo_balance", "Centerline",
+      "Trim either stereo channel without crossfeed", "Stereo balance" }
 }};
 
 inline constexpr std::array ampDevices {

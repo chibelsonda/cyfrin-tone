@@ -1,5 +1,6 @@
 #include "features/midi/MidiSwitches.h"
 
+#include <algorithm>
 #include <charconv>
 #include <utility>
 
@@ -14,6 +15,7 @@ constexpr unsigned bindingBits = 14;
 constexpr unsigned bindingMask = (1u << bindingBits) - 1;
 constexpr unsigned loopTargets = static_cast<unsigned>(MidiSwitches::Target::rigBypass);
 constexpr auto switchTargets = MidiSwitches::switchCount;
+constexpr auto firstAby = static_cast<unsigned>(MidiSwitches::Target::firstAby);
 
 bool overlaps(Binding first, Binding second) noexcept
 {
@@ -90,6 +92,11 @@ void MidiSwitches::clear(Target target) noexcept
         assignments[number(target)].store(0, std::memory_order_relaxed);
         if (isExpression(target))
             pendingExpression[number(target) - switchTargets].store(0, std::memory_order_relaxed);
+        if (number(target) >= firstAby && number(target) < switchTargets)
+        {
+            auto queued = number(target) - firstAby + 1;
+            pendingAby.compare_exchange_strong(queued, 0, std::memory_order_relaxed);
+        }
     }
 }
 
@@ -164,6 +171,12 @@ void MidiSwitches::queueToggle(Target target) noexcept
     if (number(target) < loopTargets || number(target) >= switchTargets)
         return;
 
+    if (number(target) >= firstAby)
+    {
+        pendingAby.store(number(target) - firstAby + 1, std::memory_order_relaxed);
+        return;
+    }
+
     pending[number(target)].fetch_xor(1, std::memory_order_relaxed);
     hasToggles.store(true, std::memory_order_release);
 }
@@ -173,9 +186,17 @@ MidiSwitches::Toggles MidiSwitches::takeToggles() noexcept
     finishLearn();
     Toggles toggles {};
     if (hasToggles.exchange(false, std::memory_order_acquire))
-        for (unsigned i = loopTargets; i < switchTargets; ++i)
+        for (unsigned i = loopTargets; i < firstAby; ++i)
             toggles[i] = pending[i].exchange(0, std::memory_order_relaxed) != 0;
     return toggles;
+}
+
+std::optional<AbyMode> MidiSwitches::takeAbySelection() noexcept
+{
+    const auto selection = pendingAby.exchange(0, std::memory_order_relaxed);
+    if (selection == 0)
+        return {};
+    return abyModes[selection - 1];
 }
 
 MidiSwitches::ExpressionPositions MidiSwitches::takeExpressionPositions() noexcept
@@ -215,9 +236,11 @@ std::unique_ptr<juce::XmlElement> MidiSwitches::saveAssignments() const
         const auto entry = assignments[i].load(std::memory_order_relaxed);
         if (entry != 0)
         {
-            auto* item = xml->createNewChildElement(i < switchTargets ? "Binding" : "Expression");
-            if (i < switchTargets)
+            auto* item = xml->createNewChildElement(i < firstAby ? "Binding" : i < switchTargets ? "Aby" : "Expression");
+            if (i < firstAby)
                 item->setAttribute("target", static_cast<int>(i));
+            else if (i < switchTargets)
+                item->setAttribute("target", abyModeNames[i - firstAby]);
             else
                 item->setAttribute("target", expressionControls[i - switchTargets].id);
             item->setAttribute("input", static_cast<int>(entry));
@@ -238,8 +261,15 @@ bool MidiSwitches::restoreAssignments(const juce::XmlElement& xml)
         if (child->hasTagName("Binding"))
         {
             target = static_cast<unsigned>(child->getIntAttribute("target", -1));
-            if (target >= switchTargets)
+            if (target >= firstAby)
                 return false;
+        }
+        else if (child->hasTagName("Aby"))
+        {
+            const auto id = child->getStringAttribute("target");
+            const auto found = std::ranges::find_if(abyModeNames, [&id](const auto* name) { return id == name; });
+            if (found != abyModeNames.end())
+                target = firstAby + static_cast<unsigned>(found - abyModeNames.begin());
         }
         else if (child->hasTagName("Expression"))
         {
@@ -263,6 +293,7 @@ bool MidiSwitches::restoreAssignments(const juce::XmlElement& xml)
         assignments[i].store(entries[i], std::memory_order_relaxed);
     for (auto& value : pendingExpression)
         value.store(0, std::memory_order_relaxed);
+    pendingAby.store(0, std::memory_order_relaxed);
     return true;
 }
 

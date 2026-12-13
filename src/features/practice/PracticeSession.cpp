@@ -39,6 +39,17 @@ void PracticeSession::prepare(int blockSize, double rate)
     backing.setSize(2, std::max(1, blockSize));
     guitarGain.reset(rate, 0.02);
     backingGain.reset(rate, 0.02);
+    masterGain.reset(rate, 0.02);
+    masterGain.setCurrentAndTargetValue(1.0f);
+    microphoneGain.reset(rate, 0.02);
+    microphoneGain.setCurrentAndTargetValue(0.0f);
+    for (auto& pan : pans)
+    {
+        pan.reset(rate, 0.02);
+        pan.setCurrentAndTargetValue(0.0f);
+    }
+    masterLimiterDsp.prepare(rate);
+    limiterWasEnabled = false;
     guitarGain.setCurrentAndTargetValue(1.0f);
     backingGain.setCurrentAndTargetValue(0.0f);
     track.prepare(blockSize, rate);
@@ -306,16 +317,124 @@ void PracticeSession::setGuitarLevel(float decibels) noexcept
         guitarDb.store(std::clamp(decibels, minimumMonitorLevel, maximumMonitorLevel), std::memory_order_relaxed);
 }
 
-bool PracticeSession::mix(juce::AudioBuffer<float>& output, int linkedFrames)
+PracticeSession::MixerSettings PracticeSession::mixerSettings(MixerChannel channel) const noexcept
+{
+    const auto& strip = mixer[static_cast<std::size_t>(channel)];
+    const auto switches = strip.switches.load(std::memory_order_relaxed);
+    auto level = masterDb.load(std::memory_order_relaxed);
+    switch (channel)
+    {
+        case MixerChannel::guitar: level = guitarLevel(); break;
+        case MixerChannel::backing: level = backingLevel(); break;
+        case MixerChannel::microphone: level = microphoneDb.load(std::memory_order_relaxed); break;
+        case MixerChannel::master: break;
+    }
+    return { level, strip.pan.load(std::memory_order_relaxed), (switches & 1u) != 0, (switches & 2u) != 0 };
+}
+
+void PracticeSession::setMixerSettings(MixerChannel channel, MixerSettings settings) noexcept
+{
+    if (!std::isfinite(settings.level) || !std::isfinite(settings.pan))
+        return;
+    auto& strip = mixer[static_cast<std::size_t>(channel)];
+    if (channel == MixerChannel::guitar)
+        setGuitarLevel(settings.level);
+    else if (channel == MixerChannel::backing)
+        setBackingLevel(settings.level);
+    else if (channel == MixerChannel::microphone)
+        microphoneDb.store(std::clamp(settings.level, minimumMonitorLevel, maximumMonitorLevel), std::memory_order_relaxed);
+    else
+        masterDb.store(std::clamp(settings.level, minimumMonitorLevel, maximumMonitorLevel), std::memory_order_relaxed);
+    strip.pan.store(std::clamp(settings.pan, -1.0f, 1.0f), std::memory_order_relaxed);
+    strip.switches.store((settings.mute ? 1u : 0u) | (settings.solo && channel != MixerChannel::master ? 2u : 0u),
+                         std::memory_order_relaxed);
+}
+
+PracticeSession::MixerMeter PracticeSession::mixerMeter(MixerChannel channel) const noexcept
+{
+    const auto& strip = mixer[static_cast<std::size_t>(channel)];
+    return { strip.peak.load(std::memory_order_relaxed), strip.rms.load(std::memory_order_relaxed) };
+}
+
+juce::String PracticeSession::snapshotMixer() const
+{
+    const auto root = juce::DynamicObject::Ptr(new juce::DynamicObject);
+    root->setProperty("version", 2);
+    root->setProperty("enabled", isMixerEnabled());
+    root->setProperty("limiter", masterLimiter());
+    juce::Array<juce::var> strips;
+    for (const auto channel : { MixerChannel::guitar, MixerChannel::backing, MixerChannel::master, MixerChannel::microphone })
+    {
+        const auto settings = mixerSettings(channel);
+        strips.add(juce::Array<juce::var> { settings.level, settings.pan, settings.mute, settings.solo });
+    }
+    root->setProperty("channels", strips);
+    return juce::JSON::toString(juce::var(root.get()), true);
+}
+
+juce::Result PracticeSession::restoreMixer(const juce::String& json)
+{
+    const auto invalid = juce::Result::fail("Could not read the take's mixer settings.");
+    juce::var parsed;
+    if (json.length() > 4096 || juce::JSON::parse(json, parsed).failed())
+        return invalid;
+    const auto* root = parsed.getDynamicObject();
+    if (root == nullptr || !root->getProperty("version").isInt()
+        || !root->getProperty("enabled").isBool() || !root->getProperty("limiter").isBool())
+        return invalid;
+    const auto* channels = root->getProperty("channels").getArray();
+    const auto version = static_cast<int>(root->getProperty("version"));
+    std::array<MixerSettings, 4> restored {};
+    restored.back() = { -12.0f, 0.0f, true, false };
+    if (channels == nullptr || (version != 1 && version != 2) || channels->size() != (version == 1 ? 3 : 4))
+        return invalid;
+    const auto inRange = [](const juce::var& value, double minimum, double maximum)
+    {
+        const auto number = static_cast<double>(value);
+        return (value.isDouble() || value.isInt() || value.isInt64()) && number >= minimum && number <= maximum;
+    };
+    for (int index = 0; index < channels->size(); ++index)
+    {
+        const auto* values = channels->getReference(index).getArray();
+        if (values == nullptr || values->size() != 4 || !inRange((*values)[0], minimumMonitorLevel, maximumMonitorLevel)
+            || !inRange((*values)[1], -1.0, 1.0) || !(*values)[2].isBool() || !(*values)[3].isBool())
+            return invalid;
+        restored[static_cast<std::size_t>(index)] = { static_cast<float>((*values)[0]), static_cast<float>((*values)[1]),
+                                                     static_cast<bool>((*values)[2]), static_cast<bool>((*values)[3]) };
+    }
+    for (std::size_t index = 0; index < restored.size(); ++index)
+        setMixerSettings(static_cast<MixerChannel>(index), restored[index]);
+    setMasterLimiter(static_cast<bool>(root->getProperty("limiter")));
+    setMixerEnabled(static_cast<bool>(root->getProperty("enabled")));
+    return juce::Result::ok();
+}
+
+bool PracticeSession::mix(juce::AudioBuffer<float>& output, int linkedFrames, const BackingTap& tap, const float* microphone)
 {
     const auto mode = linkedFrames > 0 ? AudioFilePlayer::Playback::recording : AudioFilePlayer::Playback::manual;
     const auto playing = track.isPlaying(mode);
-    guitarGain.setTargetValue(playing ? monitoringGain(guitarLevel()) : 1.0f);
+    const auto studioMix = isMixerEnabled();
+    const auto guitar = mixerSettings(MixerChannel::guitar);
+    const auto music = mixerSettings(MixerChannel::backing);
+    const auto master = mixerSettings(MixerChannel::master);
+    const auto mic = mixerSettings(MixerChannel::microphone);
+    const auto micSolo = microphone != nullptr && mic.solo;
+    const auto solo = studioMix && (guitar.solo || music.solo || micSolo);
+    const auto guitarMuted = studioMix && (guitar.mute || (solo && !guitar.solo));
+    const auto musicMuted = studioMix && (music.mute || (solo && !music.solo));
+    microphoneGain.setTargetValue(studioMix && microphone != nullptr && !mic.mute && (!solo || micSolo) ? monitoringGain(mic.level) : 0.0f);
+    guitarGain.setTargetValue(guitarMuted ? 0.0f : (playing || studioMix) ? monitoringGain(guitar.level) : 1.0f);
+    masterGain.setTargetValue(studioMix ? master.mute ? 0.0f : monitoringGain(master.level) : 1.0f);
+    pans[0].setTargetValue(studioMix ? guitar.pan : 0.0f);
+    pans[1].setTargetValue(studioMix ? music.pan : 0.0f);
+    pans[2].setTargetValue(studioMix ? master.pan : 0.0f);
+    pans[3].setTargetValue(studioMix ? mic.pan : 0.0f);
     if (playing)
-        backingGain.setTargetValue(monitoringGain(backingLevel()));
+        backingGain.setTargetValue(musicMuted ? 0.0f : monitoringGain(music.level));
     else
         backingGain.setCurrentAndTargetValue(0.0f);
-    if (!playing && !guitarGain.isSmoothing())
+    if (!playing && !studioMix && !guitarGain.isSmoothing() && !masterGain.isSmoothing()
+        && std::none_of(pans.begin(), pans.end(), [](const auto& pan) { return pan.isSmoothing(); }))
         return false;
 
     const auto blockSize = backing.getNumSamples();
@@ -325,6 +444,32 @@ bool PracticeSession::mix(juce::AudioBuffer<float>& output, int linkedFrames)
     const auto stereo = output.getNumChannels() > 1;
     auto* left = output.getWritePointer(0);
     auto* right = stereo ? output.getWritePointer(1) : nullptr;
+    const auto useLimiter = studioMix && masterLimiter();
+    if (useLimiter != limiterWasEnabled)
+    {
+        masterLimiterDsp.reset();
+        limiterWasEnabled = useLimiter;
+    }
+    struct Level
+    {
+        float peak = 0.0f;
+        double power = 0.0;
+        void add(Stereo signal) noexcept
+        {
+            peak = std::max({ peak, std::abs(signal[0]), std::abs(signal[1]) });
+            power += 0.5 * (signal[0] * signal[0] + signal[1] * signal[1]);
+        }
+    };
+    std::array<Level, 4> measured;
+    const auto panSignal = [stereo](Stereo signal, float pan)
+    {
+        if (stereo)
+        {
+            signal[0] *= 1.0f - std::max(0.0f, pan);
+            signal[1] *= 1.0f + std::min(0.0f, pan);
+        }
+        return signal;
+    };
     for (int start = 0; start < output.getNumSamples();)
     {
         const auto count = std::min(blockSize, output.getNumSamples() - start);
@@ -332,19 +477,46 @@ bool PracticeSession::mix(juce::AudioBuffer<float>& output, int linkedFrames)
         const auto musicFrames = linkedFrames > 0 ? std::min(count, linkedFrames - start) : count;
         if (playing && musicFrames > 0)
             track.render(backing, musicFrames, mode);
+        if (tap)
+            tap(backing, start, count);
         const auto* trackLeft = backing.getReadPointer(0);
         const auto* trackRight = backing.getReadPointer(1);
         for (int i = 0; i < count; ++i)
         {
-            const auto guitar = guitarGain.getNextValue();
-            const auto music = backingGain.getNextValue();
-            const auto mono = stereo ? trackLeft[i] : 0.5f * (trackLeft[i] + trackRight[i]);
-            left[start + i] = std::clamp(guitar * left[start + i] + music * mono, -1.0f, 1.0f);
-            if (stereo)
-                right[start + i] = std::clamp(guitar * right[start + i] + music * trackRight[i], -1.0f, 1.0f);
+            const auto index = start + i;
+            const auto guitarLevel = guitarGain.getNextValue(), backingLevel = backingGain.getNextValue();
+            const auto musicLeft = stereo ? trackLeft[i] : 0.5f * (trackLeft[i] + trackRight[i]);
+            const auto guitarSignal = panSignal({ guitarLevel * left[index], guitarLevel * (right ? right[index] : left[index]) },
+                                               pans[0].getNextValue());
+            const auto musicSignal = panSignal({ backingLevel * musicLeft, backingLevel * (stereo ? trackRight[i] : musicLeft) },
+                                              pans[1].getNextValue());
+            const auto micLevel = microphoneGain.getNextValue() * (microphone != nullptr ? microphone[index] : 0.0f);
+            const auto micSignal = panSignal({ micLevel, micLevel }, pans[3].getNextValue());
+            const auto level = masterGain.getNextValue();
+            auto mix = panSignal({ level * (guitarSignal[0] + musicSignal[0] + micSignal[0]),
+                                   level * (guitarSignal[1] + musicSignal[1] + micSignal[1]) },
+                                 pans[2].getNextValue());
+            if (studioMix)
+            {
+                measured[0].add(guitarSignal);
+                measured[1].add(musicSignal);
+                measured[2].add(mix);
+                measured[3].add(micSignal);
+            }
+            if (useLimiter)
+                mix = masterLimiterDsp.process(mix);
+            left[index] = std::clamp(mix[0], -1.0f, 1.0f);
+            if (right != nullptr)
+                right[index] = std::clamp(mix[1], -1.0f, 1.0f);
         }
         start += count;
     }
+    if (studioMix && output.getNumSamples() > 0)
+        for (std::size_t channel = 0; channel < mixer.size(); ++channel)
+        {
+            mixer[channel].peak.store(measured[channel].peak, std::memory_order_relaxed);
+            mixer[channel].rms.store(static_cast<float>(std::sqrt(measured[channel].power / output.getNumSamples())), std::memory_order_relaxed);
+        }
     return true;
 }
 } // namespace cyfrin

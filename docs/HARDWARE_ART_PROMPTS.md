@@ -4,6 +4,18 @@ The built-in image generator produced the installed body PNGs. The inputs for an
 
 [Hardware workflow](../HARDWARE_ASSET_PIPELINE.md#register-photographic-bodies) · [Shipped artwork and control locations](../assets/hardware/manifest.json)
 
+## Switchyard expression pitch
+
+The built-in image generator created the [Switchyard panel](../assets/hardware/expression_pitch_panel.png) and [treadle](../assets/hardware/expression_pitch_treadle.png). The native editor adds silkscreen, jack plugs, cables, the footswitch, and interactive controls.
+
+```text
+Product mockup for the Cyfrin Tone native guitar studio. Generate one photorealistic isolated guitar expression pitch pedal chassis on a truly transparent background with alpha. Straight-on view of the playing face, camera exactly perpendicular to face, symmetrical, no side view. Warm directional product lighting, dark crimson powder-coated cast aluminum with a graphite inset deck, steel corner screws and machined fittings. Original design. A wide flat rectangular upper control plate takes the top 28 percent of the metal chassis, with a LARGE completely blank graphite area for three later rotary controls and type. Below it, a blank dark recessed vertical rectangle takes about 50 percent of the height, sized to receive a separate live overlay of a ribbed black treadle. At the bottom keep a flat blank graphite strip for a separate live footswitch and LED. Body centered, its width about 58 percent of the full square frame, height about 86 percent, with generous transparent space to either side for interactive jack and cable overlays. No cables or jacks, no installed treadle, no knobs, no holes in the blank areas, no text, letters or logo, no ground plane, no scenery, no outside shadow. The paint and hardware should look like a real photograph of original boutique equipment.
+```
+
+```text
+Product mockup game-ready asset for the original Switchyard guitar expression pitch pedal in Cyfrin Tone. One isolated wide rectangular black molded rubber expression treadle pad, seen straight down perpendicular to the pad face, upright and left-right symmetrical. The pad is close to 4:5 width to height, flat in a rectangular silhouette with subtly rounded corners. Rows of shallow wide horizontal ribs for shoe traction across the full face, black anodized metal beveled edge, dark graphite color and subtle upper-left studio lighting for realistic dimensional detail. The pad fills as much of the image frame as possible with only a narrow transparent edge buffer; true alpha outside. No text, no branding or inlay, no color patch, no pedal body, no other object, no background and no exterior shadow. Clean photographic detail.
+```
+
 ## Vesper, Ember, and Foundry source photography
 
 <details>

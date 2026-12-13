@@ -4,10 +4,22 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 
 namespace cyfrin
 {
 using Stereo = std::array<float, 2>;
+
+inline Stereo blend(Stereo first, Stereo second, float amount) noexcept
+{
+    return { std::lerp(first[0], second[0], amount), std::lerp(first[1], second[1], amount) };
+}
+
+inline Stereo applyStereoBalance(Stereo input, float position) noexcept
+{
+    // A normalized position of -1 favors the left channel, and +1 favors the right.
+    return { input[0] * (1.0f - std::max(0.0f, position)), input[1] * (1.0f + std::min(0.0f, position)) };
+}
 
 float dbToGain(float decibels) noexcept;
 float timeCoefficient(float milliseconds, double rate) noexcept;

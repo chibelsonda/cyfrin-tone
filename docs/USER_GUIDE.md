@@ -10,7 +10,37 @@ Choose a factory preset from the preset library or the toolbar. Use the library 
 
 Click the fullscreen icon at the far right of the studio toolbar or press **F11** in the standalone app. On Linux, you can also click the square button between minimize and close. To restore the previous window size and position, click the fullscreen icon again or press **F11** or **Esc**.
 
-From **Recorder**, **Practice**, **Looper**, or **Live**, click **Back to Studio** at the upper left to return to the rig editor. Any recording, loop, or backing track already running continues while you edit the rig.
+From **Recorder**, **Practice**, **Looper**, **Live**, **Spectrum Analyzer**, or **Oscilloscope**, click **Back to Studio** at the upper left to return to the rig editor. Any recording, loop, or backing track already running continues while you edit the rig.
+
+## Save and browse user presets
+
+Open **Presets → User** and choose **Save rig…**. Enter a name to save the current settings and signal chain in the managed preset folder. Reusing a name creates a numbered copy. Use **Search presets** to filter the User list and click a result to recall it.
+
+Click **Folder** to open the managed directory. To bring an existing `.cyfrin` file into the library, copy it there and click **User** again to refresh the list. Standalone and plug-in editors in the same local profile share the folder. **Export preset** still saves a copy to a location you choose.
+
+## Favorite a saved rig
+
+In **Presets**, open **Favorites** and click **Add preset…**. Choose a saved `.cyfrin` file from the managed folder or another location. To favorite a rig you are editing, use **Save rig…** or **Export preset** first. The list shows each file's name and folder. Use **Search presets** to filter the visible list, and click a favorite to recall its rig.
+
+Favorites are shared between standalone and plug-in editors in the same local profile. They link to the original files. If a preset moves, remove the old entry with its star and add the file from its new location. Clicking the star removes the entry and keeps the file on disk. Switch to **Factory** to browse the bundled presets.
+
+## Compare the input and output spectra
+
+Click **Spectrum** in the meter bar. **Input** shows the signal before the rig's input gain and effects. **Output** shows the final signal. In the standalone app, Output includes any backing track, metronome, or loop you hear, and follows monitor mute. **Compare** overlays the two traces and shows each signal's strongest frequency and level in dBFS.
+
+The horizontal scale runs from 20 Hz to 20 kHz. The region above the current device's Nyquist limit is shaded. Each trace shows the stronger channel at each frequency, so opposite-polarity stereo signals remain visible. Click **Spectrum** again or use **Back to Studio** to close the analyzer. Opening the display leaves the signal chain and audio latency unchanged.
+
+## Inspect the waveform with the oscilloscope
+
+Click **Scope** in the meter bar. **Input** shows the audio before the rig and **Output** shows what the app sends to the output. Mono shows one trace and stereo shows separate left and right traces. The readings below the graph show each channel's peak level in dBFS.
+
+Use **Time** to show 5, 10, 20, or 50 ms. Use **Range** to zoom from ±1 to ±0.25 full scale without changing audio gain. The dotted line marks a rising zero crossing when the scope can trigger. With silence or no clear crossing it shows the latest samples in Free run. **Freeze** holds the traces while audio keeps playing. Click **Resume** for live readings again.
+
+## Blend clean guitar with the rig
+
+Use **Clean blend** in the Studio meter bar to mix your dry guitar with the full signal chain. Drag toward the left to bring in more clean signal, or type the processed percentage in the value box. **0% rig** is fully clean, **50% rig** gives both paths equal weight, and **100% rig** uses the full processed sound. Double-click the slider to restore 100%.
+
+The dry guitar is taken before the rig's input gain and aligned to the processed path. Output trim and protection apply to the processed path before mixing. **Blend** in a split chain still mixes its A and B branches. **Clean blend** then mixes that rig output with the dry guitar. Rig presets save the value, and DAWs can automate it through the existing **Mix** parameter. The global **Bypass** button plays the dry path and retains the blend setting for when you re-enable the rig.
 
 ## Find gear
 
@@ -20,33 +50,63 @@ Select a result to use it in your rig. Click **Clear** to browse the current tab
 
 ## Record a guitar take
 
-Open **Recorder** in the standalone toolbar. Choose **Choose folder** to set the recording destination, or use the default **Cyfrin Tone/Recordings** folder under Music. The app falls back to Documents when the Music folder is unavailable.
+Open **Recorder** in the standalone toolbar. Choose **Choose folder** to set the recording destination, or use the default **Cyfrin Tone/Recordings** folder under Music. The app falls back to Documents when the Music folder is unavailable. Recorder remembers your chosen folder, WAV format, stem choices, and count-in settings between launches.
 
-Click **Record**, then **Pause** and **Resume** as needed. Click **Stop** to finish the take. Each take gets its own folder with two 24-bit WAV files at the device sample rate. **Dry DI.wav** captures the selected guitar input before the rig. **Processed.wav** captures the rig output. Both files share a start time and length. The processed audio includes the rig's DSP latency. The recorder leaves out paused intervals and stops after 30 minutes of captured audio.
+Click **Record**, then **Pause** and **Resume** as needed. Click **Stop** to finish the take. Recorder defaults to 24-bit WAV at the audio device's sample rate. **Dry DI.wav** captures the selected guitar input before the rig. **Processed.wav** captures the rig output. Both files share a start time and length. The processed audio includes the rig's DSP latency. Recorder leaves out paused intervals and stops after 30 minutes of captured audio.
+
+Use **Capture settings** to choose 16-bit PCM, 24-bit PCM, or 32-bit float WAV and select the guitar stems to save. At least one guitar stem is required. **Save Input Gain DI** adds a separate WAV after the engine's input gain and before the rack. Reamping continues to use the raw Dry DI. Video with the processed guitar soundtrack requires the Processed stem. The menu shows the free space on the recording volume. If space falls below the reserve, Recorder stops and attempts to finish the take. After an interruption, choose **Capture settings → Recover interrupted take** and select the folder containing the partial WAVs. Recovery copies readable checkpoints to a new take folder.
+
+For a separate microphone stem, enable two inputs under **Options → Audio/MIDI Settings** and choose **Capture settings → Use second input for microphone**. The first enabled input feeds the guitar rig. The second saves an independent mono **Microphone.wav**. It starts muted in the monitor mix. Open **Mixer**, enable it, and unmute the microphone only when your monitoring setup is ready.
 
 **Count-in** defaults to **Off**. Choose **1 bar** or **2 bars** to hear four or eight beats before the take starts. The count uses the tempo and click level from **Practice**, including when the metronome is off. While counting, **Stop** cancels the take and preserves the previous recording. The lead-in stays out of both WAVs. With **Play backing with Record** checked, the backing track starts with the take on the next downbeat.
 
-To record over music, click **Import track** in the **Backing track** panel and choose a mono or stereo MP3, WAV, AIFF, FLAC, or Ogg Vorbis file. Click the waveform to cue playback and use the backing level to balance it with your guitar. With **Play backing with Record** checked, **Record** plays from the cue and the take controls pause, resume, and stop both together. The backing playhead stays where the take stops. Uncheck the option to control backing playback separately.
+To record over music, drop a mono or stereo MP3, WAV, AIFF, FLAC, or Ogg Vorbis file in the **Backing track** panel or click **Import track**. Click the waveform to cue playback and use the backing level to balance it with your guitar. With **Play backing with Record** checked, **Record** plays from the cue and the take controls pause, resume, and stop both together. The backing playhead stays where the take stops. Uncheck the option to control backing playback separately.
 
-Enable **Save practice mix** before recording to save **Practice Mix.wav** alongside the guitar stems. The stereo 24-bit file captures the processed guitar and any backing you hear at the Practice monitor levels. It shares the guitar stems’ start, length, and sample rate. Count-in clicks, metronome clicks, and paused intervals stay out of the mix. A mono monitor is saved identically in both channels.
+Enable **Save practice mix** before recording to save **Practice Mix.wav** alongside the guitar stems. The stereo file captures the processed guitar, backing, and any microphone audio enabled in the monitor mix. It shares the guitar stems’ start, length, sample rate, and bit depth. Count-in clicks, metronome clicks, and paused intervals stay out of the mix. A mono monitor is saved identically in both channels. The **Mixer** provides volume, pan, mute, solo for input channels, peak and RMS readings, and an optional master limiter. Use **Restore take mix** to recall the settings from the start of a saved take.
+
+Enable **Save backing stem** to save **Backing Track.wav** as a separate stereo file aligned with the guitar stems. It captures the backing player's speed, pitch, and loops before the monitor volume. Choose **Backing track** in the playback selector to audition it or in **Export…** to convert it to WAV or FLAC.
 
 **Waveform color** changes the take and backing waveforms for the current app session. The backing track and A/B markers are shared with Practice.
 
-Open **Saved takes** to select a recording. The list shows complete takes in the chosen folder, newest first, with their durations. Recorder selects a new take after saving it. To reopen a recording after restarting Cyfrin Tone, choose the parent folder that contains your take folders. Use **Refresh** after moving take folders into or out of the chosen folder.
+Open **Saved takes** to select a recording. The list shows complete takes in the chosen folder, newest first, with their durations. Recorder selects a new take after saving it. On restart, it reopens the current recordings folder when available. Choose a different parent folder to browse another library, or use **Refresh** after moving take folders into or out of the current one.
 
 The **Dry DI** and **Processed** waveforms grow as you record. They hold their position during Pause and continue from the same point when you resume. After Stop, the saved take opens for playback. Select **Dry DI**, **Processed**, or **Practice mix** when available, then click **Play**. **Show take files** opens the selected take’s folder so you can drag the WAVs onto tracks in your DAW.
 
-To export the selected take, click **Export…** and choose **Both stems**, **Dry DI**, or **Processed**. Choose **WAV** or **FLAC** at 16 or 24 bits, then pick a destination folder. Recorder creates a new subfolder for each export. The files keep the original sample rate, channel count, and frame alignment. Choose WAV if the FLAC encoder reports an unsupported sample rate. After export, use **Export… → Show last export** to open the new folder.
+Click a saved waveform to seek. Use **Timeline** to set the in and out points, fades, common gain, track gains, and video delay, zoom to the edited range, show the separate backing and microphone lanes, or undo and redo edits in the current session. Edits are saved in **Take Edit.json** and applied during preview and new exports.
+
+To export a take, click **Export…** and choose the available audio stems or practice mix. Choose 16- or 24-bit WAV or FLAC, 32-bit float WAV, or MP3 with an FFmpeg build that includes `libmp3lame`. Recorder shows progress while writing the new subfolder. **Cancel export** removes any partial export files and keeps the source take. WAV and FLAC retain the capture sample rate and channel count. Choose WAV if the FLAC encoder reports an unsupported sample rate. Use **Export… → Show last export** to open the new folder.
+
+## Record a performance video
+
+In the standalone Recorder, click **Video off**, select your webcam, then choose **Processed guitar** or **Practice mix** for the video soundtrack. Practice mix includes the backing track at your monitor levels and also saves the mix as a WAV.
+
+Use **Video → Camera microphone** to select a microphone exposed alongside the webcam. It starts off. Recorder keeps the microphone in the camera source and saves a separate **Camera Microphone.wav** aligned to the take without adding it to the MP4 soundtrack. If the microphone fails to open, Recorder retries with the camera alone. When there is readable audio in the source, **Recover camera microphone stem** can regenerate the WAV. Processed guitar video exports compensate for the starting rig's reported DSP latency. Use the timeline's video delay adjustment to correct a measured offset.
+
+Install FFmpeg with `libx264`, AAC, and the camera input for your OS. Recorder uses Video4Linux2 on Linux, AVFoundation on macOS, and DirectShow on Windows. Make FFmpeg available on the app's `PATH`. On macOS, Recorder also checks common Homebrew and MacPorts locations. Allow camera access when your OS prompts for it. [FFmpeg input devices](https://ffmpeg.org/ffmpeg-devices.html)
+
+**Camera preview** opens beside the guitar waveforms when video is on. Choose **Camera capture format** for modes reported by the device. Recorder prefers 1080p at 30 fps when advertised. **Compatible mode** uses the default input and caps the encoded picture at 720p. Use **Video framing** for a centered landscape, portrait, or square crop. **Mirror preview** affects the live view. Use **Fullscreen** to check framing. Preview stays live during count-in, recording, and pause. Choose **Video off** or leave Recorder to release the camera between takes.
+
+Click **Record** and wait for the camera to open. The existing count-in, pause, resume, and stop controls also apply to the video. The camera stays active until you stop. The exported video omits the count-in and paused intervals. After **Stop**, Recorder shows export progress as it saves `Performance.mp4` beside the guitar WAVs. Use **Show take files** or **Open saved video** in the Video menu to find it.
+
+**Cancel video** stops the export and keeps the saved WAVs, `Camera Source.mkv`, and `Video Timeline.json`. Select the take in **Saved takes** and choose **Retry video export** from the Video menu. The source camera file includes everything the camera captured while it was active. Keep the source and timing files with the take to retry the export later. Camera interruptions may leave partial footage in the take folder. Recorder reports the failure and saves any complete WAVs it can finalize.
+
+Choose **Video → Play saved video in Recorder** to review the take alongside its audio and timeline. **Export… → Performance video** offers original-quality MP4, social presets, and custom output size, frame rate, quality, audio sample rate, and AAC bitrate. Custom and preset delivery try hardware H.264 when supported and fall back to software. Delivery settings resize or crop the saved footage. **Custom video** opens with the last successful resized export settings for that take, including settings used by a social preset. Keep **Video Export.json** when moving the take to another library.
 
 ## Reamp a saved take
 
-Set up the amp, cabinet, and effects in the rig, then open **Recorder** and select the take. Click **Reamp…** and choose a destination folder. Recorder snapshots the rig and tempo when you click **Reamp…**, then runs the saved Dry DI through that snapshot in the background. The render contains only the guitar through the rig.
+Set up the amp, cabinet, and effects in the rig, then open **Recorder** and select the take. Click **Reamp…** and choose **Render through current rig** when that option appears. Recorder snapshots the current rig and tempo when you start the reamp, then runs the saved Dry DI through that snapshot in the background. The render contains only the guitar through the rig.
+
+New takes save **Rig.cyfrin** with the rig settings at the time you press **Record**. Choose **Reamp… → Restore rig saved with take** to bring those settings back into the studio. Keep any custom amp captures and impulse responses available at their original paths.
+
+Control, routing, tempo, and external asset changes made during a take are saved in **Rig Automation.json**. Choose **Render with recorded rig changes** to replay them. Restore the starting rig first to use the original chain and its assets. Keep referenced model and impulse-response files available. If recorded routing changes DSP latency, the reamp keeps its starting latency as the alignment reference and reports the change.
 
 Each render gets its own subfolder with a stereo 24-bit **Reamped.wav** at the take’s sample rate. It aligns to the Dry DI and includes four seconds after the end for delays and reverbs. Reamping supports takes recorded from 22.05 to 192 kHz. Use **Export… → Show last reamp** to open the render folder and bring the WAV into a DAW.
 
 Choose **Reamped 1**, **Reamped 2**, or another version in the playback selector and click **Play**. The lower waveform shows the selected version, including its tail. Switch to **Dry DI** or **Processed** to compare it with the original stems. Recorder remembers links to new renders with each take, including renders saved in another folder.
 
 Recorder finds older renders saved beside their take folder automatically. For older or moved renders elsewhere, choose **Locate reamp…** in the playback selector and select the reamped WAV for the current take. Keep the **Reamp links** folder with the take when copying the recording library. Use **Refresh** after moving or removing a linked file.
+
+To use a new guitar tone in a saved performance video, select the reamp in the playback selector and choose **Export video with selected reamp** from the Video menu. When backing or microphone stems are available, the menu can include them in the new soundtrack. Recorder creates a new MP4 using the saved timeline trim, fades, track gains, and sync adjustment. The reamp follows the Processed track's gain. The original video and WAVs remain available.
 
 ## Practice with a backing track
 
@@ -180,6 +240,28 @@ Find **Breakline** under **Gear → Pedals → Dynamics**. It reduces the level 
 Find **Stonewall** under **Gear → Pedals → Dynamics**. **Drive** raises the level going into the limiter. **Ceiling** sets the maximum sample peak at the pedal's output. **Release** sets how quickly the pedal restores gain after a peak. Start with 0 dB Drive, −3 dBFS Ceiling, and 80 ms Release. The gain-reduction meter shows how much attenuation the limiter is applying to both channels.
 
 Place Stonewall late in the chain to catch peaks produced by earlier effects. Its ceiling applies at that point in the chain. Later effects and the output gain can increase the level again.
+
+### Liftline clean boost
+
+Find **Liftline** under **Gear → Pedals → Dynamics**. **Boost** adds 0–24 dB of gain equally to both channels. Put it before an amp or drive to push that stage harder, or after those stages to raise the level at that point in the chain. Start with the default +6 dB and watch the output meter.
+
+### Seaglass analog-style chorus
+
+Find **Seaglass** under **Gear → Pedals → Modulation**. **Rate** sets the sweep speed and **Depth** sets the delay excursion. **Tone** changes the brightness of the delayed voice, and **Mix** blends it with the dry signal. Start at 0.80 Hz Rate, 55% Depth, 45% Tone, and 42% Mix for a slow, warm chorus. At 100% Mix, the moving delay gives a vibrato sound.
+
+### Halocline dimension chorus
+
+Find **Halocline** under **Gear → Pedals → Modulation**. Two short delays sweep in opposite directions at a fixed 0.48 Hz. **Depth** controls the amount of motion, and **Width** changes the stereo spread of the delayed voices. **Mix** brings up those voices while keeping the dry sound audible. Start with Depth at 60%, Width at 85%, and Mix at 80%. For a stereo rig, place Halocline after the cabinet and listen on headphones or two speakers.
+
+### Nullwake through-zero flanger
+
+Find **Nullwake** under **Gear → Pedals → Modulation**. **Rate** sets the sweep speed, **Depth** sets how far the inverted voice moves on either side of the dry reference, and **Width** sets the stereo phase spread. **Mix** is strongest at 50%, where the two voices cancel as they cross. Start with Rate at 0.28 Hz, Depth at 85%, Width at 30%, and Mix at 50%. Set Width to 0% for both channels to cross together.
+
+Each Nullwake slot in the rig adds about 2 ms of compensated processing delay. The footswitch keeps that timing through bypass. Removing the slot releases its delay.
+
+### Facet multi-stage phaser
+
+Find **Facet** under **Gear → Pedals → Modulation**. Turn **Stages** to select six, eight, or twelve all-pass stages. At equal Mix with Regen at zero, those settings create three, four, or six notches. **Rate** sets how fast the notches sweep, **Depth** sets how far they move, and **Width** offsets the sweep between the two channels. **Regen** feeds the phased signal back with either polarity, changing which parts of the sweep stand out. Start with eight stages and 50% Mix for an even blend of the phased and dry signals.
 
 ### Phosphor optical compressor
 
@@ -389,6 +471,12 @@ Choose **Aureole** under **Gear → Pedals → Modulation**. **Rate** sets the s
 
 Choose **Meridian** under **Gear → Pedals → Modulation**. **Rate** sets how often the signal sweeps between sides, and **Depth** sets how far it moves. **Shape** moves from a sine wave at 0% through a triangle at 50% to a softened square at 100%. At full Depth, a centered guitar signal sweeps all the way across the stereo field. At zero Depth, both channels pass through at unity gain.
 
+### Use Daymark digital delay
+
+Choose **Daymark** under **Gear → Pedals → Delay**. Each channel echoes at the same interval and feeds its own repeats. **Time** sets 20–2000 ms. **Repeats** controls feedback, **High Cut** darkens the second and later echoes, and **Mix** blends the echo with the dry signal. **Mod** adds slow stereo movement. Leave it at 0% for clean repeats at a fixed time.
+
+Enable **Sync** to choose quarter notes, eighth notes, dotted eighths, or eighth-note triplets. Tap consecutive quarter notes in the standalone app or set the tempo in your DAW. The footswitch lets existing repeats decay while new notes pass through dry.
+
 ### Use Driftwood bucket-brigade delay
 
 Choose **Driftwood** under **Gear → Pedals → Delay**. Use **Time** for 35–720 ms manual delay. Longer delays have darker repeats. **Feedback** sets how many repeats you hear, **Mod** adds stereo pitch movement, and **Mix** balances the repeats with the original signal.
@@ -475,6 +563,12 @@ Choose **Stonefield** under **Gear → Pedals → Reverb**. It opens with the Fa
 
 Set **Decay** to 100% for the IR's full envelope or turn it down to shorten the tail. **Damping** softens the later reflections, **Diffusion** adds scattering, and **Size** sets the spacing of that scattering. **Pre-delay** and **Mod** adjust the timing and movement of the wet signal. Use **Low cut**, **High cut**, **Width**, and **Mix** to shape the return. Each Stonefield instance can use a different file. Full rig presets and DAW projects save the file paths so keep the source files available.
 
+### Use Crestline three-band amp-style EQ
+
+Choose **Crestline** under **Gear → Pedals → EQ**. **Bass** sets a low shelf at 155 Hz, **Middle** shapes a broad band centered at 750 Hz, and **Treble** sets a high shelf at 2.7 kHz. Each knob cuts or boosts by up to 12 dB. All three controls start at 0 dB.
+
+The frequency response plot shows the combined curve as you turn the knobs. Use **Parameters** to enter exact values. Place Crestline before the amp to shape what drives it, or after the cabinet to shape the finished tone.
+
 ### Use Terrace five-band graphic EQ
 
 Choose **Terrace** under **Gear → Pedals → EQ**. Drag the **100 Hz**, **250 Hz**, **630 Hz**, **1.6 kHz**, or **4 kHz** fader up to boost its band or down to cut it. Each fader has a ±12 dB range. Double-click a fader to return it to 0 dB or open **Parameters** to enter a value. The graph shows the combined response of all five bands, including how nearby bands overlap.
@@ -546,11 +640,101 @@ Raise **Body** to bring out the modeled guitar-body resonances. Raise **Air** to
 
 Open **Parameters** for exact values. A second Larkspur has its own controls and DAW automation.
 
+### Use Rootline monophonic octaver
+
+Choose **Rootline** under **Gear → Pedals → Pitch**. **Dry** sets the original guitar level. **Oct -1** and **Oct -2** add synthesized voices one and two octaves below the played note. **Tone** blends in upper harmonics for a more pronounced octave sound.
+
+Start with **Dry** at 100%, **Oct -1** at 45%, and **Oct -2** at 0%. Play one note at a time and place Rootline before distortion so it can follow a clean signal. The dry path responds immediately, and the octave voices fade in as the tracker settles.
+
+### Use Switchback pitch shifter
+
+Choose **Switchback** under **Gear → Pedals → Pitch**. **Shift** transposes from −12 to +12 semitones. **Fine** adds up to ±50 cents, and **Mix** blends the shifted audio with the dry signal.
+
+Start with **Shift** at +7 and **Mix** at 50% for a fifth above the original note. Use **Mix** at 100% to hear the transposed voice on its own. The shifted path crossfades short sections of audio, while the dry path stays immediate. Start with clean single-note lines for the clearest tracking.
+
+### Use Twinrail stereo detune
+
+Choose **Twinrail** under **Gear → Pedals → Pitch**. **Detune** sets how far the two voices move below and above the original pitch, from 0 to 30 cents per voice. At **Width** 0%, each channel gets an equal blend of both voices. At 100%, the lower voice plays on the left and the higher voice on the right. **Mix** sets their level against the dry signal.
+
+Start at 9 cents, 75% Width, and 38% Mix for a gentle doubling sound. The dry path stays immediate, and reducing Width keeps the doubling centered.
+
+### Use Keyline intelligent harmonizer
+
+Choose **Keyline** under **Gear → Pedals → Pitch**. Select the **Key** above the pedal, then set **Scale** to Major or Natural minor. Use **Interval** to choose a third or fifth above or below the played note. **Mix** blends the harmony with the original.
+
+In C major, a third above C is E and a third above D is F. Keyline adapts the interval to each note in the scale. Chromatic notes pass through dry. Use a clean single-note line for tracking, and set the key again when the song changes key.
+
+### Use Switchyard expression pitch
+
+Choose **Switchyard** under **Gear → Pedals → Pitch**. **Heel** and **Toe** set the pitch at the bottom and top of the treadle's travel, each from −24 to +24 semitones. Drag the treadle up to move toward Toe. **Mix** blends shifted and dry audio. Start at Heel 0, Toe +12, and Mix 100% for a one-octave lift. Set Toe to −12 for a dive.
+
+In standalone, right-click the Switchyard tile in the signal chain, open **MIDI expression → Learn MIDI expression**, and move your controller. In a plug-in host, automate Switchyard's **Position** parameter. Each copy saves its own endpoint pitches, position, mix, and bypass state in the rig.
+
+### Use Chordline polyphonic pitch
+
+Choose **Chordline** under **Gear → Pedals → Pitch**. **Shift** transposes the chord from −12 to +12 semitones, and **Mix** blends the shifted and original chords. Start at −2 semitones and 100% Mix to drop a whole step. Place Chordline before drive or amplification for the clearest result. Closely voiced low notes can lose definition.
+
+The pedal adds 64 ms at 48 kHz and about 70 ms at 44.1 kHz. Cyfrin Tone aligns the dry mix and parallel branches and reports the delay to the plug-in host. Bypass preserves that timing. Remove Chordline from the rack to release its delay.
+
+### Use Frostline freeze
+
+Choose **Frostline** under **Gear → Pedals → Pitch**. Click **Hold** while a note or chord rings. You can also arm it in silence and play into it. Click again to release the hold. **Mix** blends the held chord with the immediate live signal. **Release** sets how long the held chord fades after you let it go, from 40 ms to 2 seconds.
+
+The **Enabled** button bypasses the effect independently of Hold. In standalone, the Live footswitch and a MIDI switch learned from the Frostline tile operate Hold. In a plug-in host, automate **Freeze Hold**. Rigs and effect presets save Mix and Release. A reopened rig starts ready for a new capture.
+
+### Use Dawnrise automatic swell
+
+Choose **Dawnrise** under **Gear → Pedals → Pitch**. **Attack** sets the fade-in from 30 ms to 2 seconds. **Threshold** sets the input level that starts a swell. Lower it for softer picking or raise it when background noise starts the effect. **Mix** blends the swell with the original picking attack.
+
+Start at 350 ms and 100% Mix for a volume-pedal-style entrance. Pick after a short gap or accent a held note to start another swell. Place Dawnrise before distortion or ambience for the clearest detection. The dry path remains immediate, and each copy saves its own settings and bypass state.
+
+### Use Howlback feedback simulator
+
+Choose **Howlback** under **Gear → Pedals → Pitch**. Hold one note to let the feedback build, then mute the string to let it fade. **Rise** sets how long the feedback takes to build once it locks onto the note. **Harmonic** selects the fundamental, an octave above, or an octave and fifth above. **Level** controls how much feedback the pedal adds to the dry guitar.
+
+For an octave of feedback, start with **Harmonic** at **2x**, **Rise** at 500 ms, and **Level** around 40%. Place Howlback before a high-gain amp or heavy distortion so it can follow a clean note. The pedal follows single notes and bends, and the dry signal stays immediate.
+
+### Use Wireform guitar synth
+
+Choose **Wireform** under **Gear → Pedals → Pitch**. It opens at the start of the chain, where the clean guitar is easiest to track. Play one note at a time. The synth follows the note, bends, and picking level. Mute the string to release the voice.
+
+**Wave** selects a smooth sine, a bright saw, or a hollow pulse. **Cutoff** filters the synth from 250 Hz to 8 kHz. **Attack** sets the rise of the synth voice from 2 to 240 ms after pitch lock. **Mix** blends in the synth without delaying the dry guitar. Start with Saw, a cutoff around 2.4 kHz, an 8 ms attack, and 65% Mix, or use 100% Mix for the synth voice alone.
+
+### Adjust stereo width with Spanline
+
+Choose **Spanline** under **Gear → Pedals → Utility**. Set **Width** to 0% to send the stereo average to both channels, 100% to retain the original stereo image, or 200% to double the difference between the channels. The pedal preserves the mono sum and leaves centered sounds unchanged.
+
+Place Spanline after a stereo chorus, delay, reverb, or parallel rig to adjust the width those stages create. Open **Scope → Output** to compare the left and right waveforms while adjusting the pedal. Both Spanline slots can be saved and controlled independently.
+
+### Invert polarity with Counterphase
+
+Choose **Counterphase** under **Gear → Pedals → Utility**. Flip **Invert L** or **Invert R** to reverse the polarity of that channel. Flip both to reverse the stereo pair. For a mono output, use **Invert L**. Both switches start in their normal position, and the footswitch bypasses the pedal while retaining the switch settings.
+
+Use Counterphase on a parallel branch to correct reversed polarity before it joins the other branch. The switches ramp the gain through zero over 5 ms during a full reversal. The pedal adds no audio delay. Both slots save independent switch and bypass settings.
+
+### Adjust stereo balance with Centerline
+
+Find **Centerline** under **Gear → Pedals → Utility**. Turn **Balance** left to reduce the right channel or right to reduce the left channel. The favored channel stays at unity. **Center** passes both channels at their original level. Double-click the knob to return to Center, or enter a value from −100 to +100 in **Parameters**. The footswitch bypasses Centerline and keeps its settings.
+
+Place Centerline after a stereo effect or a parallel join to adjust the resulting image. Place it on one branch to adjust just that path. On a mono output the signal passes through at unity. Both slots have independent settings and DAW automation. Use **Scope → Output** to compare the channels as you adjust the knob.
+
 ### Run two branches in parallel
 
 Select an effect and click **Split**. The selected effect starts in branch A and branch B carries dry signal from the split. Drag a tile into the other branch, including onto its **Dry** tile, or use the tile's **Move to** menu. Effects before the split and after the join process the common signal.
 
 Use **Blend** to mix the branches. **0% B** plays branch A, **50% B** blends them equally, and **100% B** plays branch B. The plug-in exposes this control to DAW automation as **Parallel branch B**. Click **Join** to turn both branches into a single chain in A-then-B order. Routing edits support **Undo** and **Redo**. Presets and DAW sessions save the branches and blend.
+
+### Mix the parallel branches
+
+With a split active, click **Mixer** in the signal chain. Each branch has its own **Level**, **Pan**, and **Mute**. These controls act after the branch effects and before **Blend**. Use Level to match two rigs, Pan to place them in stereo, and Mute to silence a branch while retaining its settings. **Blend** still determines how much of each branch reaches the join.
+
+At 0 dB, centered Pan, and with Mute off, the mixer preserves the existing blend. Pan applies to stereo output. The branch settings stay in the preset or DAW session and take effect when the chain is split.
+
+### Switch branches with ABY
+
+After splitting the chain, use **A** for branch A, **B** for branch B, or **Y** for both branches at the saved **Blend** setting. The branch mixer still controls the level, pan, and mute of each branch. Both branches keep processing while you switch, and a 12 ms crossfade changes which signals reach the output.
+
+The same **ABY** controls appear above the footswitches in **Live**. In the standalone app, right-click a selector or press **Shift+F10** while it has focus, then choose **Learn MIDI switch** and press a MIDI footswitch. Assignments are saved in the app settings. The selected route and Blend setting are saved in the rig preset or DAW session.
 
 ### Put a complete rig on each branch
 

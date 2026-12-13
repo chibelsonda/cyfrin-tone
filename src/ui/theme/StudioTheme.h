@@ -25,6 +25,7 @@ void drawOutline(Graphics& graphics, Rectangle<float> bounds, float radius, Colo
                  float thickness = dividerThickness);
 void drawChrome(Graphics& graphics, Rectangle<int> bounds, bool dividerAtTop);
 void drawHardwareBackdrop(Graphics& graphics, Rectangle<float> bounds);
+void drawHardwareFocus(Graphics& graphics, Rectangle<float> bounds);
 juce::Image hardwareImage(const char* id);
 const juce::var& hardwareManifest();
 
@@ -38,6 +39,7 @@ public:
                       int buttonWidth, int buttonHeight, juce::ComboBox& box) override;
     void drawTextEditorOutline(Graphics& graphics, int width, int height, juce::TextEditor& editor) override;
     void drawPopupMenuBackground(Graphics& graphics, int width, int height) override;
+    void drawCallOutBoxBackground(juce::CallOutBox&, Graphics& graphics, const juce::Path& outline, juce::Image&) override;
     juce::Font getTextButtonFont(juce::TextButton&, int) override;
     juce::Font getComboBoxFont(juce::ComboBox&) override;
     juce::Font getPopupMenuFont() override;

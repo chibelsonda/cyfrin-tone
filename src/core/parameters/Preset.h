@@ -17,7 +17,10 @@ enum class Effect : unsigned
     reverseReverb, convolutionReverb, graphicEq, tenBandEq, highPass, lowPass, wah, autoWah, envelopeFilter, resonantFilter,
     acousticSimulator, transparentOverdrive, bluesOverdrive, midBoostOverdrive, britishDistortion, hardClipDistortion,
     modernDistortion, metalDistortion, siliconFuzz, germaniumFuzz, octaveFuzz, tubeSaturation, tapeSaturation, cleanCrunch,
-    opticalCompressor, fetCompressor, guitarSustainer, noiseSuppressor, volumePedal, expander, limiter, count
+    opticalCompressor, fetCompressor, guitarSustainer, noiseSuppressor, volumePedal, expander, limiter, cleanBoost,
+    analogChorus, dimensionChorus, throughZeroFlanger, multiStagePhaser, digitalDelay, toneStackEq, octaver, pitchShifter,
+    detune, harmonizer, expressionPitch, polyphonicPitch, freeze, swell, feedbackSimulator, guitarSynth, stereoWidth,
+    phaseInverter, stereoBalance, count
 };
 constexpr auto effectCount = static_cast<std::size_t>(Effect::count);
 using Order = std::array<Effect, effectCount>;
@@ -37,7 +40,13 @@ inline constexpr Order serialOrder { Effect::gate, Effect::compressor, Effect::d
                                     Effect::siliconFuzz, Effect::germaniumFuzz, Effect::octaveFuzz, Effect::tubeSaturation,
                                     Effect::tapeSaturation, Effect::cleanCrunch,
                                     Effect::opticalCompressor, Effect::fetCompressor, Effect::guitarSustainer,
-                                    Effect::noiseSuppressor, Effect::volumePedal, Effect::expander, Effect::limiter };
+                                    Effect::noiseSuppressor, Effect::volumePedal, Effect::expander, Effect::limiter,
+                                    Effect::cleanBoost, Effect::analogChorus, Effect::dimensionChorus,
+                                    Effect::throughZeroFlanger, Effect::multiStagePhaser, Effect::digitalDelay, Effect::toneStackEq,
+                                    Effect::octaver, Effect::pitchShifter, Effect::detune, Effect::harmonizer,
+                                    Effect::expressionPitch, Effect::polyphonicPitch, Effect::freeze, Effect::swell,
+                                    Effect::feedbackSimulator, Effect::guitarSynth, Effect::stereoWidth, Effect::phaseInverter,
+                                    Effect::stereoBalance };
 inline constexpr std::array effectNames { "Gate", "Compressor", "Overdrive", "Amplifier",
                                           "Cabinet", "Parametric EQ", "Stereo Delay", "Hall Reverb", "Stereo Chorus",
                                           "Stereo Flanger", "Four-Stage Phaser", "Stereo Tremolo", "Harmonic Tremolo",
@@ -52,7 +61,11 @@ inline constexpr std::array effectNames { "Gate", "Compressor", "Overdrive", "Am
                                           "Hard-Clipping Distortion", "Modern High-Gain Distortion", "Metal Distortion", "Silicon Fuzz",
                                           "Germanium-Style Fuzz", "Octave Fuzz", "Tube Saturation", "Tape Saturation", "Clean-to-Crunch Drive",
                                           "Optical Compressor", "FET Compressor", "Guitar Sustainer", "Noise Suppressor",
-                                          "Volume Pedal", "Expander", "Limiter" };
+                                          "Volume Pedal", "Expander", "Limiter", "Clean Boost", "Analog Chorus",
+                                          "Dimension Chorus", "Through-Zero Flanger", "Multi-Stage Phaser", "Digital Delay",
+                                          "Amp-Style EQ", "Octaver", "Pitch Shifter", "Detune", "Harmonizer",
+                                          "Expression Pitch", "Polyphonic Pitch", "Freeze", "Swell", "Feedback Simulator", "Guitar Synth",
+                                          "Stereo Width", "Phase Inverter", "Stereo Balance" };
 static_assert(effectNames.size() == effectCount);
 
 enum class Param : unsigned
@@ -141,12 +154,40 @@ enum class Param : unsigned
     volumePedalOn, volumePosition,
     expanderOn, expanderThreshold, expanderRatio, expanderAttack, expanderRelease, expanderRange,
     limiterOn, limiterDrive, limiterCeiling, limiterRelease,
+    cleanBoostOn, cleanBoostGain,
+    analogChorusOn, analogChorusRate, analogChorusDepth, analogChorusTone, analogChorusMix,
+    dimensionChorusOn, dimensionChorusDepth, dimensionChorusWidth, dimensionChorusMix,
+    throughZeroFlangerOn, throughZeroFlangerRate, throughZeroFlangerDepth, throughZeroFlangerWidth, throughZeroFlangerMix,
+    multiStagePhaserOn, multiStagePhaserRate, multiStagePhaserDepth, multiStagePhaserFeedback, multiStagePhaserWidth,
+    multiStagePhaserStages, multiStagePhaserMix,
+    digitalDelayOn, digitalDelayTime, digitalDelayFeedback, digitalDelayDamping, digitalDelayModulation, digitalDelayMix,
+    digitalDelaySync, digitalDelayDivision,
+    toneStackEqOn, toneStackBass, toneStackMiddle, toneStackTreble,
+    octaverOn, octaverDry, octaverOctave, octaverSub, octaverTone,
+    pitchShiftOn, pitchShiftSemitones, pitchShiftFine, pitchShiftMix,
+    detuneOn, detuneCents, detuneWidth, detuneMix,
+    harmonyOn, harmonyKey, harmonyScale, harmonyInterval, harmonyMix,
+    expressionPitchOn, expressionPitchHeel, expressionPitchToe, expressionPitchMix, expressionPitchPosition,
+    polyPitchOn, polyPitchShift, polyPitchMix,
+    freezeOn, freezeMix, freezeRelease, freezeHold,
+    swellOn, swellAttack, swellThreshold, swellMix,
+    feedbackOn, feedbackRise, feedbackHarmonic, feedbackLevel,
+    guitarSynthOn, guitarSynthWave, guitarSynthCutoff, guitarSynthAttack, guitarSynthMix,
+    stereoWidthOn, stereoWidthAmount,
+    phaseInverterOn, phaseInvertLeft, phaseInvertRight,
+    branchALevel, branchAPan, branchAMute, branchBLevel, branchBPan, branchBMute,
+    abyMode,
+    stereoBalanceOn, stereoBalancePosition,
     count
 };
 constexpr auto parameterCount = static_cast<std::size_t>(Param::count);
 constexpr auto index(Param parameter) noexcept { return static_cast<std::size_t>(parameter); }
 inline constexpr std::array namCalibrationParams { Param::namCalibrateInput, Param::namInputReference,
                                                    Param::namCalibrateOutput, Param::namOutputReference };
+inline constexpr std::array branchMixerControls {
+    std::array { Param::branchALevel, Param::branchAPan, Param::branchAMute },
+    std::array { Param::branchBLevel, Param::branchBPan, Param::branchBMute }
+};
 
 struct EffectControls
 {
@@ -216,7 +257,27 @@ inline constexpr std::array<EffectControls, effectCount> effectControls {{
     { Param::suppressHiss, Param::suppressCutoff },
     { Param::volumePosition, Param::volumePosition },
     { Param::expanderThreshold, Param::expanderRange },
-    { Param::limiterDrive, Param::limiterRelease }
+    { Param::limiterDrive, Param::limiterRelease },
+    { Param::cleanBoostGain, Param::cleanBoostGain },
+    { Param::analogChorusRate, Param::analogChorusMix },
+    { Param::dimensionChorusDepth, Param::dimensionChorusMix },
+    { Param::throughZeroFlangerRate, Param::throughZeroFlangerMix },
+    { Param::multiStagePhaserRate, Param::multiStagePhaserMix },
+    { Param::digitalDelayTime, Param::digitalDelayMix },
+    { Param::toneStackBass, Param::toneStackTreble },
+    { Param::octaverDry, Param::octaverTone },
+    { Param::pitchShiftSemitones, Param::pitchShiftMix },
+    { Param::detuneCents, Param::detuneMix },
+    { Param::harmonyKey, Param::harmonyMix },
+    { Param::expressionPitchHeel, Param::expressionPitchPosition },
+    { Param::polyPitchShift, Param::polyPitchMix },
+    { Param::freezeMix, Param::freezeRelease },
+    { Param::swellAttack, Param::swellMix },
+    { Param::feedbackRise, Param::feedbackLevel },
+    { Param::guitarSynthWave, Param::guitarSynthMix },
+    { Param::stereoWidthAmount, Param::stereoWidthAmount },
+    { Param::phaseInvertLeft, Param::phaseInvertRight },
+    { Param::stereoBalancePosition, Param::stereoBalancePosition }
 }};
 
 struct Parameter

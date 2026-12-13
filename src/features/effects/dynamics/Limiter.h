@@ -9,6 +9,7 @@ class Limiter
 public:
     void prepare(double sampleRate) noexcept;
     void configure(const Values& values, bool immediate) noexcept;
+    void reset() noexcept { gain = 1.0f; }
     Stereo process(Stereo input) noexcept;
     float gainReduction() const noexcept;
 

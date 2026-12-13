@@ -17,8 +17,10 @@ struct ReampRig
     bool midiBypass = false;
     // Owns the asset selections so the worker never needs the live processor.
     std::function<Engine::RigAssets(int sampleRate)> prepareAssets;
+    std::function<void(Engine& engine, const TakeAssetEvent& event, int sampleRate)> applyAsset;
 };
 
 // Render the saved DI to a new, latency-compensated stereo WAV on a worker.
-TakeFileResult reampTake(const Recorder::Take& take, const juce::File& destination, const ReampRig& rig);
+TakeFileResult reampTake(const Recorder::Take& take, const juce::File& destination, const ReampRig& rig,
+                         bool replayAutomation = false);
 } // namespace cyfrin

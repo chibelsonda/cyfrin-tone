@@ -3497,8 +3497,8 @@
         {
           "parameter": "amp_gain",
           "label": "GAIN",
-          "x": 0.23913,
-          "y": 0.36531,
+          "x": 0.23413,
+          "y": 0.37007,
           "diameter": 0.05217,
           "type": "rotary",
           "sprite": "knob.png"
@@ -3506,16 +3506,16 @@
         {
           "parameter": "amp_bright",
           "label": "BRIGHT",
-          "x": 0.31304,
-          "y": 0.36531,
+          "x": 0.3095,
+          "y": 0.37007,
           "diameter": 0.04674,
           "type": "toggle"
         },
         {
           "parameter": "amp_bass",
           "label": "BASS",
-          "x": 0.38696,
-          "y": 0.36531,
+          "x": 0.38565,
+          "y": 0.37007,
           "diameter": 0.05217,
           "type": "rotary",
           "sprite": "knob.png"
@@ -3523,8 +3523,8 @@
         {
           "parameter": "amp_middle",
           "label": "MID",
-          "x": 0.46087,
-          "y": 0.36531,
+          "x": 0.46128,
+          "y": 0.37007,
           "diameter": 0.05217,
           "type": "rotary",
           "sprite": "knob.png"
@@ -3532,8 +3532,8 @@
         {
           "parameter": "amp_treble",
           "label": "TREBLE",
-          "x": 0.53478,
-          "y": 0.36531,
+          "x": 0.53666,
+          "y": 0.37007,
           "diameter": 0.05217,
           "type": "rotary",
           "sprite": "knob.png"
@@ -3541,8 +3541,8 @@
         {
           "parameter": "amp_presence",
           "label": "PRESENCE",
-          "x": 0.6087,
-          "y": 0.36531,
+          "x": 0.61229,
+          "y": 0.37007,
           "diameter": 0.05217,
           "type": "rotary",
           "sprite": "knob.png"
@@ -3550,8 +3550,8 @@
         {
           "parameter": "amp_sag",
           "label": "SAG",
-          "x": 0.68261,
-          "y": 0.36531,
+          "x": 0.68921,
+          "y": 0.37007,
           "diameter": 0.05217,
           "type": "rotary",
           "sprite": "knob.png"
@@ -3559,8 +3559,8 @@
         {
           "parameter": "amp_master",
           "label": "MASTER",
-          "x": 0.75652,
-          "y": 0.36531,
+          "x": 0.76407,
+          "y": 0.37007,
           "diameter": 0.05217,
           "type": "rotary",
           "sprite": "knob.png"
@@ -3568,15 +3568,15 @@
         {
           "parameter": "amp_on",
           "label": "POWER",
-          "x": 0.83043,
-          "y": 0.36531,
+          "x": 0.84047,
+          "y": 0.37007,
           "diameter": 0.04674,
           "type": "toggle"
         }
       ],
       "indicator": {
-        "x": 0.88152,
-        "y": 0.36531,
+        "x": 0.89236,
+        "y": 0.36823,
         "diameter": 0.01141
       },
       "panel_size": [
@@ -6438,6 +6438,935 @@
         "y": 0.65,
         "diameter": 0.033
       }
+    },
+    {
+      "id": "clean_boost",
+      "image": "pedal_chassis_narrow.png",
+      "width": 1385,
+      "height": 1136,
+      "title": "LIFTLINE",
+      "category": "pedal",
+      "panel": "pedal_chassis_narrow.png",
+      "controls": [
+        {
+          "parameter": "clean_boost_gain",
+          "label": "BOOST",
+          "x": 0.5,
+          "y": 0.48,
+          "diameter": 0.135,
+          "type": "rotary",
+          "sprite": "knob.png"
+        }
+      ],
+      "switch": {
+        "parameter": "clean_boost_on",
+        "x": 0.5,
+        "y": 0.801,
+        "diameter": 0.091
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.7025,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_narrow.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.232,
+        0.019,
+        0.768,
+        0.957
+      ]
+    },
+    {
+      "id": "analog_chorus",
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
+      "title": "SEAGLASS",
+      "category": "pedal",
+      "panel": "pedal_chassis_standard.png",
+      "controls": [
+        {
+          "parameter": "analog_chorus_rate",
+          "label": "RATE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.40869,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "analog_chorus_depth",
+          "label": "DEPTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.59131,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "analog_chorus_tone",
+          "label": "TONE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.40869,
+          "y": 0.59375,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "analog_chorus_mix",
+          "label": "MIX",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.59131,
+          "y": 0.59375,
+          "diameter": 0.1019
+        }
+      ],
+      "switch": {
+        "parameter": "analog_chorus_on",
+        "x": 0.5,
+        "y": 0.803,
+        "diameter": 0.091
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
+    },
+    {
+      "id": "dimension_chorus",
+      "image": "pedal_chassis_narrow.png",
+      "width": 1385,
+      "height": 1136,
+      "title": "HALOCLINE",
+      "category": "pedal",
+      "panel": "pedal_chassis_narrow.png",
+      "controls": [
+        {
+          "parameter": "dimension_chorus_depth",
+          "label": "DEPTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.35102,
+          "y": 0.454,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "dimension_chorus_width",
+          "label": "WIDTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5,
+          "y": 0.454,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "dimension_chorus_mix",
+          "label": "MIX",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.64898,
+          "y": 0.454,
+          "diameter": 0.1019
+        }
+      ],
+      "switch": {
+        "parameter": "dimension_chorus_on",
+        "x": 0.5,
+        "y": 0.801,
+        "diameter": 0.091
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.7025,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_narrow.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.232,
+        0.019,
+        0.768,
+        0.957
+      ]
+    },
+    {
+      "id": "through_zero_flanger",
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
+      "title": "NULLWAKE",
+      "category": "pedal",
+      "panel": "pedal_chassis_standard.png",
+      "controls": [
+        {
+          "parameter": "through_zero_flanger_rate",
+          "label": "RATE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.40869,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "through_zero_flanger_depth",
+          "label": "DEPTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.59131,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "through_zero_flanger_width",
+          "label": "WIDTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.40869,
+          "y": 0.59375,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "through_zero_flanger_mix",
+          "label": "MIX",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.59131,
+          "y": 0.59375,
+          "diameter": 0.1019
+        }
+      ],
+      "switch": {
+        "parameter": "through_zero_flanger_on",
+        "x": 0.5,
+        "y": 0.803,
+        "diameter": 0.091
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
+    },
+    {
+      "id": "multi_stage_phaser",
+      "image": "pedal_chassis_wide.png",
+      "width": 1385,
+      "height": 1136,
+      "title": "FACET",
+      "category": "pedal",
+      "panel": "pedal_chassis_wide.png",
+      "controls": [
+        {
+          "parameter": "multi_stage_phaser_rate",
+          "label": "RATE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.34301,
+          "y": 0.4082,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "multi_stage_phaser_depth",
+          "label": "DEPTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5,
+          "y": 0.4082,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "multi_stage_phaser_feedback",
+          "label": "REGEN",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.65699,
+          "y": 0.4082,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "multi_stage_phaser_width",
+          "label": "WIDTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.34301,
+          "y": 0.58594,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "multi_stage_phaser_stages",
+          "label": "STAGES",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5,
+          "y": 0.58594,
+          "diameter": 0.1019,
+          "options": [
+            "6",
+            "8",
+            "12"
+          ]
+        },
+        {
+          "parameter": "multi_stage_phaser_mix",
+          "label": "MIX",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.65699,
+          "y": 0.58594,
+          "diameter": 0.1019
+        }
+      ],
+      "switch": {
+        "parameter": "multi_stage_phaser_on",
+        "x": 0.5,
+        "y": 0.802,
+        "diameter": 0.091
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.704,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_wide.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.173,
+        0.019,
+        0.826,
+        0.958
+      ]
+    },
+    {
+      "id": "digital_delay",
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
+      "title": "DAYMARK",
+      "category": "pedal",
+      "panel": "pedal_chassis_standard.png",
+      "controls": [
+        {
+          "parameter": "digital_delay_time",
+          "label": "TIME",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.35423,
+          "y": 0.421,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "digital_delay_feedback",
+          "label": "REPEATS",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5,
+          "y": 0.421,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "digital_delay_damping",
+          "label": "HIGH CUT",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.64577,
+          "y": 0.421,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "digital_delay_modulation",
+          "label": "MOD",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.4175,
+          "y": 0.59375,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "digital_delay_mix",
+          "label": "MIX",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5825,
+          "y": 0.59375,
+          "diameter": 0.1019
+        }
+      ],
+      "switch": {
+        "parameter": "digital_delay_on",
+        "x": 0.5,
+        "y": 0.803,
+        "diameter": 0.091
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
+    },
+    {
+      "id": "tone_stack_eq",
+      "image": "pedal_chassis_narrow.png",
+      "width": 1385,
+      "height": 1136,
+      "title": "CRESTLINE",
+      "category": "pedal",
+      "panel": "pedal_chassis_narrow.png",
+      "controls": [
+        {
+          "parameter": "tone_stack_bass",
+          "label": "BASS",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.35102,
+          "y": 0.454,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "tone_stack_middle",
+          "label": "MIDDLE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5,
+          "y": 0.454,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "tone_stack_treble",
+          "label": "TREBLE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.64898,
+          "y": 0.454,
+          "diameter": 0.1019
+        }
+      ],
+      "switch": {
+        "parameter": "tone_stack_eq_on",
+        "x": 0.5,
+        "y": 0.801,
+        "diameter": 0.091
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.7025,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_narrow.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.232,
+        0.019,
+        0.768,
+        0.957
+      ]
+    },
+    {
+      "id": "octaver",
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
+      "title": "ROOTLINE",
+      "category": "pedal",
+      "panel": "pedal_chassis_standard.png",
+      "controls": [
+        {
+          "parameter": "octaver_dry",
+          "label": "DRY",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.40869,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "octaver_octave",
+          "label": "OCT -1",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.59131,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "octaver_sub",
+          "label": "OCT -2",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.40869,
+          "y": 0.59375,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "octaver_tone",
+          "label": "TONE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.59131,
+          "y": 0.59375,
+          "diameter": 0.1019
+        }
+      ],
+      "switch": {
+        "parameter": "octaver_on",
+        "x": 0.5,
+        "y": 0.803,
+        "diameter": 0.091
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
+    },
+    {
+      "id": "pitch_shifter",
+      "image": "pedal_chassis_narrow.png",
+      "width": 1385,
+      "height": 1136,
+      "title": "SWITCHBACK",
+      "category": "pedal",
+      "panel": "pedal_chassis_narrow.png",
+      "controls": [
+        {
+          "parameter": "pitch_shift_semitones",
+          "label": "SHIFT",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.35102,
+          "y": 0.454,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "pitch_shift_fine",
+          "label": "FINE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5,
+          "y": 0.454,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "pitch_shift_mix",
+          "label": "MIX",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.64898,
+          "y": 0.454,
+          "diameter": 0.1019
+        }
+      ],
+      "switch": {
+        "parameter": "pitch_shift_on",
+        "x": 0.5,
+        "y": 0.801,
+        "diameter": 0.091
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.7025,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_narrow.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.232,
+        0.019,
+        0.768,
+        0.957
+      ]
+    },
+    {
+      "id": "detune",
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
+      "title": "TWINRAIL",
+      "category": "pedal",
+      "panel": "pedal_chassis_standard.png",
+      "controls": [
+        {
+          "parameter": "detune_cents",
+          "label": "DETUNE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.35102,
+          "y": 0.454,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "detune_width",
+          "label": "WIDTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5,
+          "y": 0.454,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "detune_mix",
+          "label": "MIX",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.64898,
+          "y": 0.454,
+          "diameter": 0.1019
+        }
+      ],
+      "switch": {
+        "parameter": "detune_on",
+        "x": 0.5,
+        "y": 0.803,
+        "diameter": 0.091
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ]
+    },
+    {
+      "id": "harmonizer",
+      "image": "pedal_chassis_narrow.png",
+      "width": 1385,
+      "height": 1136,
+      "title": "KEYLINE",
+      "category": "pedal",
+      "panel": "pedal_chassis_narrow.png",
+      "controls": [
+        {
+          "parameter": "harmony_scale",
+          "label": "SCALE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.35102,
+          "y": 0.454,
+          "diameter": 0.1019,
+          "options": [
+            "MAJ",
+            "MIN"
+          ]
+        },
+        {
+          "parameter": "harmony_interval",
+          "label": "INTERVAL",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5,
+          "y": 0.454,
+          "diameter": 0.1019,
+          "options": [
+            "+3",
+            "+5",
+            "-3",
+            "-5"
+          ]
+        },
+        {
+          "parameter": "harmony_mix",
+          "label": "MIX",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.64898,
+          "y": 0.454,
+          "diameter": 0.1019
+        }
+      ],
+      "switch": {
+        "parameter": "harmony_on",
+        "x": 0.5,
+        "y": 0.801,
+        "diameter": 0.091
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.7025,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_narrow.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.232,
+        0.019,
+        0.768,
+        0.957
+      ]
+    },
+    {
+      "id": "expression_pitch",
+      "image": "expression_pitch_panel.png",
+      "width": 1254,
+      "height": 1254,
+      "title": "SWITCHYARD",
+      "category": "pedal",
+      "panel": "expression_pitch_panel.png",
+      "controls": [
+        {
+          "parameter": "expression_pitch_heel", "label": "HEEL", "type": "rotary",
+          "sprite": "knob.png", "x": 0.363, "y": 0.248, "diameter": 0.067
+        },
+        {
+          "parameter": "expression_pitch_toe", "label": "TOE", "type": "rotary",
+          "sprite": "knob.png", "x": 0.501, "y": 0.248, "diameter": 0.067
+        },
+        {
+          "parameter": "expression_pitch_mix", "label": "MIX", "type": "rotary",
+          "sprite": "knob.png", "x": 0.639, "y": 0.248, "diameter": 0.067
+        },
+        {
+          "parameter": "expression_pitch_position", "label": "Position", "type": "treadle",
+          "sprite": "expression_pitch_treadle.png", "x": 0.501, "y": 0.562, "diameter": 0.355, "height": 0.436
+        }
+      ],
+      "switch": { "parameter": "expression_pitch_on", "x": 0.501, "y": 0.872, "diameter": 0.056 },
+      "indicator": { "x": 0.571, "y": 0.872, "diameter": 0.018 },
+      "draw_hardware": true,
+      "nameplate": { "brand": 0.091, "title": 0.143, "divider": 0.177, "bypass": 0.927 },
+      "photo_shell": "expression_pitch_panel.png",
+      "source": "imagegen",
+      "photo_crop": [0.233, 0.020, 0.768, 0.972]
+    },
+    {
+      "id": "polyphonic_pitch",
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
+      "title": "CHORDLINE",
+      "category": "pedal",
+      "panel": "pedal_chassis_standard.png",
+      "controls": [
+        {
+          "parameter": "poly_pitch_shift", "label": "SHIFT", "type": "rotary",
+          "sprite": "knob.png", "x": 0.405, "y": 0.455, "diameter": 0.102
+        },
+        {
+          "parameter": "poly_pitch_mix", "label": "MIX", "type": "rotary",
+          "sprite": "knob.png", "x": 0.595, "y": 0.455, "diameter": 0.102
+        }
+      ],
+      "switch": { "parameter": "poly_pitch_on", "x": 0.5, "y": 0.801, "diameter": 0.091 },
+      "indicator": { "x": 0.5, "y": 0.7025, "diameter": 0.022 },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [0.214, 0.019, 0.787, 0.951]
+    },
+    {
+      "id": "freeze",
+      "image": "pedal_chassis_wide.png",
+      "width": 1385,
+      "height": 1136,
+      "title": "FROSTLINE",
+      "category": "pedal",
+      "panel": "pedal_chassis_wide.png",
+      "controls": [
+        {
+          "parameter": "freeze_mix", "label": "MIX", "type": "rotary",
+          "sprite": "knob.png", "x": 0.38, "y": 0.455, "diameter": 0.112
+        },
+        {
+          "parameter": "freeze_release", "label": "RELEASE", "type": "rotary",
+          "sprite": "knob.png", "x": 0.62, "y": 0.455, "diameter": 0.112
+        }
+      ],
+      "switch": { "parameter": "freeze_hold", "x": 0.5, "y": 0.802, "diameter": 0.091 },
+      "indicator": { "x": 0.5, "y": 0.722, "diameter": 0.022 },
+      "photo_shell": "pedal_chassis_wide.png",
+      "source": "imagegen",
+      "photo_crop": [0.173, 0.019, 0.826, 0.958]
+    },
+    {
+      "id": "swell",
+      "image": "pedal_chassis_narrow.png",
+      "width": 1385,
+      "height": 1136,
+      "title": "DAWNRISE",
+      "category": "pedal",
+      "panel": "pedal_chassis_narrow.png",
+      "controls": [
+        {
+          "parameter": "swell_attack", "label": "ATTACK", "type": "rotary",
+          "sprite": "knob.png", "x": 0.35102, "y": 0.454, "diameter": 0.1019
+        },
+        {
+          "parameter": "swell_threshold", "label": "THRESHOLD", "type": "rotary",
+          "sprite": "knob.png", "x": 0.5, "y": 0.454, "diameter": 0.1019
+        },
+        {
+          "parameter": "swell_mix", "label": "MIX", "type": "rotary",
+          "sprite": "knob.png", "x": 0.64898, "y": 0.454, "diameter": 0.1019
+        }
+      ],
+      "switch": { "parameter": "swell_on", "x": 0.5, "y": 0.801, "diameter": 0.091 },
+      "indicator": { "x": 0.5, "y": 0.7025, "diameter": 0.022 },
+      "photo_shell": "pedal_chassis_narrow.png",
+      "source": "imagegen",
+      "photo_crop": [0.232, 0.019, 0.768, 0.957]
+    },
+    {
+      "id": "feedback_simulator",
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
+      "title": "HOWLBACK",
+      "category": "pedal",
+      "panel": "pedal_chassis_standard.png",
+      "controls": [
+        {
+          "parameter": "feedback_sim_rise", "label": "RISE", "type": "rotary",
+          "sprite": "knob.png", "x": 0.35424, "y": 0.454, "diameter": 0.102
+        },
+        {
+          "parameter": "feedback_sim_harmonic", "label": "HARMONIC", "type": "rotary",
+          "sprite": "knob.png", "x": 0.5, "y": 0.454, "diameter": 0.102,
+          "options": ["1x", "2x", "3x"]
+        },
+        {
+          "parameter": "feedback_sim_level", "label": "LEVEL", "type": "rotary",
+          "sprite": "knob.png", "x": 0.64576, "y": 0.454, "diameter": 0.102
+        }
+      ],
+      "switch": { "parameter": "feedback_sim_on", "x": 0.5, "y": 0.801, "diameter": 0.091 },
+      "indicator": { "x": 0.5, "y": 0.7025, "diameter": 0.022 },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [0.214, 0.019, 0.787, 0.951]
+    },
+    {
+      "id": "guitar_synth",
+      "image": "pedal_chassis_wide.png",
+      "width": 1385,
+      "height": 1136,
+      "title": "WIREFORM",
+      "category": "pedal",
+      "panel": "pedal_chassis_wide.png",
+      "controls": [
+        {
+          "parameter": "guitar_synth_wave", "label": "WAVE", "type": "rotary",
+          "sprite": "knob.png", "x": 0.38, "y": 0.370, "diameter": 0.108,
+          "options": ["SINE", "SAW", "PULSE"]
+        },
+        {
+          "parameter": "guitar_synth_cutoff", "label": "CUTOFF", "type": "rotary",
+          "sprite": "knob.png", "x": 0.62, "y": 0.370, "diameter": 0.108
+        },
+        {
+          "parameter": "guitar_synth_attack", "label": "ATTACK", "type": "rotary",
+          "sprite": "knob.png", "x": 0.38, "y": 0.598, "diameter": 0.108
+        },
+        {
+          "parameter": "guitar_synth_mix", "label": "MIX", "type": "rotary",
+          "sprite": "knob.png", "x": 0.62, "y": 0.598, "diameter": 0.108
+        }
+      ],
+      "switch": { "parameter": "guitar_synth_on", "x": 0.5, "y": 0.802, "diameter": 0.091 },
+      "indicator": { "x": 0.5, "y": 0.722, "diameter": 0.022 },
+      "photo_shell": "pedal_chassis_wide.png",
+      "source": "imagegen",
+      "photo_crop": [0.173, 0.019, 0.826, 0.958]
+    },
+    {
+      "id": "stereo_width",
+      "image": "pedal_chassis_narrow.png",
+      "width": 1385,
+      "height": 1136,
+      "title": "SPANLINE",
+      "category": "pedal",
+      "panel": "pedal_chassis_narrow.png",
+      "controls": [
+        {
+          "parameter": "stereo_width_amount", "label": "WIDTH", "type": "rotary",
+          "sprite": "knob.png", "x": 0.5, "y": 0.477, "diameter": 0.134
+        }
+      ],
+      "switch": { "parameter": "stereo_width_on", "x": 0.5, "y": 0.801, "diameter": 0.091 },
+      "indicator": { "x": 0.5, "y": 0.7025, "diameter": 0.022 },
+      "photo_shell": "pedal_chassis_narrow.png",
+      "source": "imagegen",
+      "photo_crop": [0.232, 0.019, 0.768, 0.957]
+    },
+    {
+      "id": "phase_inverter",
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
+      "title": "COUNTERPHASE",
+      "category": "pedal",
+      "panel": "pedal_chassis_standard.png",
+      "controls": [
+        { "parameter": "phase_invert_left", "label": "INVERT L", "type": "toggle",
+          "x": 0.388, "y": 0.459, "diameter": 0.113 },
+        { "parameter": "phase_invert_right", "label": "INVERT R", "type": "toggle",
+          "x": 0.612, "y": 0.459, "diameter": 0.113 }
+      ],
+      "switch": { "parameter": "phase_inverter_on", "x": 0.5, "y": 0.801, "diameter": 0.091 },
+      "indicator": { "x": 0.5, "y": 0.7025, "diameter": 0.022 },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [0.214, 0.019, 0.787, 0.951]
+    },
+    {
+      "id": "stereo_balance",
+      "image": "pedal_chassis_narrow.png",
+      "width": 1385,
+      "height": 1136,
+      "title": "CENTERLINE",
+      "category": "pedal",
+      "panel": "pedal_chassis_narrow.png",
+      "controls": [
+        {
+          "parameter": "stereo_balance_position", "label": "BALANCE", "type": "rotary",
+          "sprite": "knob.png", "x": 0.5, "y": 0.477, "diameter": 0.134,
+          "options": ["L", "CENTER", "R"]
+        }
+      ],
+      "switch": { "parameter": "stereo_balance_on", "x": 0.5, "y": 0.801, "diameter": 0.091 },
+      "indicator": { "x": 0.5, "y": 0.7025, "diameter": 0.022 },
+      "photo_shell": "pedal_chassis_narrow.png",
+      "source": "imagegen",
+      "photo_crop": [0.232, 0.019, 0.768, 0.957]
     }
   ]
 }

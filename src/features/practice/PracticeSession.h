@@ -1,8 +1,11 @@
 #pragma once
 
 #include "features/practice/Metronome.h"
+#include "features/effects/dynamics/Limiter.h"
 #include "features/tuner/PitchTuner.h"
 #include "infrastructure/devices/AudioFilePlayer.h"
+
+#include <array>
 
 namespace cyfrin
 {
@@ -10,6 +13,9 @@ class PracticeSession final
 {
 public:
     static constexpr float minimumMonitorLevel = -60.0f, maximumMonitorLevel = 0.0f;
+    enum class MixerChannel { guitar, backing, master, microphone };
+    struct MixerSettings { float level, pan; bool mute, solo; };
+    struct MixerMeter { float peak, rms; };
 
     struct LoopSelection
     {
@@ -67,7 +73,17 @@ public:
     void setGuitarLevel(float decibels) noexcept;
     float backingLevel() const noexcept { return backingDb.load(std::memory_order_relaxed); }
     float guitarLevel() const noexcept { return guitarDb.load(std::memory_order_relaxed); }
-    bool mix(juce::AudioBuffer<float>& output, int linkedFrames = 0);
+    MixerSettings mixerSettings(MixerChannel channel) const noexcept;
+    void setMixerSettings(MixerChannel channel, MixerSettings settings) noexcept;
+    MixerMeter mixerMeter(MixerChannel channel) const noexcept;
+    void setMasterLimiter(bool enabled) noexcept { limiterEnabled.store(enabled, std::memory_order_relaxed); }
+    bool masterLimiter() const noexcept { return limiterEnabled.load(std::memory_order_relaxed); }
+    void setMixerEnabled(bool enabled) noexcept { mixerEnabled.store(enabled, std::memory_order_relaxed); }
+    bool isMixerEnabled() const noexcept { return mixerEnabled.load(std::memory_order_relaxed); }
+    juce::String snapshotMixer() const;
+    juce::Result restoreMixer(const juce::String& json);
+    using BackingTap = juce::FixedSizeFunction<32, void(const juce::AudioBuffer<float>&, int, int)>;
+    bool mix(juce::AudioBuffer<float>& output, int linkedFrames = 0, const BackingTap& tap = {}, const float* microphone = nullptr);
 
 private:
     enum class Operation { idle, importTrack, updateLoop, updatePlayback, saveSession, openSession };
@@ -78,7 +94,19 @@ private:
     PitchTuner pitch;
     juce::AudioBuffer<float> backing;
     juce::LinearSmoothedValue<float> guitarGain { 1.0f }, backingGain { 0.0f };
+    juce::LinearSmoothedValue<float> masterGain { 1.0f }, microphoneGain { 0.0f };
+    std::array<juce::LinearSmoothedValue<float>, 4> pans {};
+    Limiter masterLimiterDsp;
+    bool limiterWasEnabled = false;
     std::atomic<float> backingDb { -12.0f }, guitarDb { 0.0f };
+    std::atomic<float> masterDb { 0.0f }, microphoneDb { -12.0f };
+    struct MixerState
+    {
+        std::atomic<float> pan { 0.0f }, peak { 0.0f }, rms { 0.0f };
+        std::atomic<unsigned> switches { 0 };
+    };
+    std::array<MixerState, 4> mixer { MixerState {}, MixerState {}, MixerState {}, MixerState { .switches { 1u } } };
+    std::atomic<bool> mixerEnabled { false }, limiterEnabled { false };
 
     mutable std::mutex imports;
     ImportStatus selected;

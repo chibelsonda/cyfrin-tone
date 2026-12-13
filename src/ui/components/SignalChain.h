@@ -2,6 +2,7 @@
 
 #include "core/graph/SignalRouting.h"
 #include "ui/components/GearTile.h"
+#include "ui/controls/AbyControls.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -15,12 +16,15 @@ namespace cyfrin { class Processor; }
 
 namespace cyfrin::ui
 {
+class BranchMixerView;
+
 class SignalChain final : public juce::Component,
                           public juce::DragAndDropContainer,
                           public juce::DragAndDropTarget
 {
 public:
     explicit SignalChain(Processor& owner);
+    ~SignalChain() override;
     void refresh();
     void setSelected(Slot slot);
     void setActive(Slot slot, bool active);
@@ -29,6 +33,7 @@ public:
     void paint(juce::Graphics& graphics) override;
     void paintOverChildren(juce::Graphics& graphics) override;
     void resized() override;
+    void visibilityChanged() override;
     int preferredHeight(bool compact) const noexcept;
 
     std::function<void(Slot)> onSelect;
@@ -60,6 +65,7 @@ private:
     juce::PopupMenu settingsMenu(Slot slot);
     void showActions(GearTile& tile);
     void revealSelection();
+    void showMixer();
     void paintLane(juce::Graphics& graphics);
     void layoutTiles(int width, int height);
     juce::Rectangle<int> emptyBranchBounds(ChainSection section) const;
@@ -71,7 +77,11 @@ private:
     juce::Viewport scroller;
     juce::TextButton add { "Add effect" };
     juce::TextButton parallel { "Split" };
+    juce::TextButton mixer { "Mixer" };
+    std::unique_ptr<BranchMixerView> mixerPanel;
+    std::unique_ptr<juce::CallOutBox> mixerPopup;
     juce::TextButton undo { "Undo" }, redo { "Redo" };
+    AbyControls aby;
     juce::Slider blend { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight };
     juce::AudioProcessorValueTreeState::SliderAttachment blendAttachment;
     juce::Rectangle<int> input, output, lane;

@@ -6,8 +6,19 @@
 
 namespace cyfrin
 {
-TakeFileResult reampTake(const Recorder::Take& take, const juce::File& destination, const ReampRig& rig)
+TakeFileResult reampTake(const Recorder::Take& take, const juce::File& destination, const ReampRig& rig, bool replayAutomation)
 {
+    std::vector<TakeAutomationEvent> events;
+    std::vector<TakeRoutingEvent> routingEvents;
+    std::vector<TakeAssetEvent> assetEvents;
+    if (replayAutomation)
+        if (const auto result = readTakeAutomation(take.automationFile(), take.frames, events, &routingEvents, &assetEvents); result.failed())
+            return { result, {} };
+    if (!assetEvents.empty() && !rig.applyAsset)
+        return { juce::Result::fail("This reamp does not support recorded rig assets."), {} };
+    for (const auto& event : assetEvents)
+        if (!event.sourceMatches())
+            return { juce::Result::fail("Recorded rig asset is missing or changed: " + event.source.getFullPathName()), {} };
     if (take.sampleRate < Engine::minimumSampleRate || take.sampleRate > Engine::maximumSampleRate)
         return { juce::Result::fail("Reamping requires a Dry DI recorded at 22.05 to 192 kHz."), {} };
     const auto input = openTakeInput(take, take.dryFile());
@@ -44,15 +55,27 @@ TakeFileResult reampTake(const Recorder::Take& take, const juce::File& destinati
     }
 
     juce::WavAudioFormat wav;
+    const auto latency = static_cast<juce::int64>(Engine::latencyFor(rig.convolution, rig.playback.chain.included, take.sampleRate));
+    const auto changesLatency = std::any_of(routingEvents.begin(), routingEvents.end(), [&](const auto& event)
+    {
+        return static_cast<juce::int64>(Engine::latencyFor(rig.convolution, event.chain.included, take.sampleRate)) != latency;
+    });
     const auto options = juce::AudioFormatWriterOptions{}.withSampleRate(take.sampleRate).withNumChannels(2).withBitsPerSample(24);
     const auto written = writeAudioFile(temporary, wav, options, [&](juce::AudioFormatWriter& writer)
     {
         const juce::ScopedNoDenormals noDenormals;
         constexpr int blockSize = 512;
         juce::AudioBuffer<float> block(2, blockSize);
-        const auto latency = static_cast<juce::int64>(Engine::latencyFor(rig.convolution));
         const auto totalFrames = take.frames + latency + static_cast<juce::int64>(reampTailSeconds) * take.sampleRate;
         const auto stereo = input.reader->numChannels == 2;
+        auto values = rig.primary;
+        auto duplicates = rig.duplicates;
+        auto automation = events.begin();
+        auto routing = routingEvents.begin();
+        auto asset = assetEvents.begin();
+        auto playback = rig.playback;
+        auto tempo = rig.tempo;
+        auto bypass = rig.midiBypass;
         for (juce::int64 offset = 0; offset < totalFrames; offset += blockSize)
         {
             if (audioFileJobCancelled())
@@ -67,8 +90,47 @@ TakeFileResult reampTake(const Recorder::Take& take, const juce::File& destinati
                 if (!stereo)
                     block.copyFrom(1, 0, block, 0, 0, dryFrames);
             }
-            engine->processRack(block.getWritePointer(0), block.getWritePointer(1), static_cast<std::size_t>(frames),
-                                rig.primary, rig.duplicates, rig.playback, rig.tempo, rig.midiBypass);
+            for (int begin = 0; begin < frames;)
+            {
+                const auto position = offset + begin;
+                while (automation != events.end() && automation->frame <= position)
+                {
+                    auto& bank = automation->duplicate ? duplicates : values;
+                    bank[static_cast<std::size_t>(automation->parameter)] = automation->value;
+                    ++automation;
+                }
+                while (routing != routingEvents.end() && routing->frame <= position)
+                {
+                    for (std::size_t slot = 0; slot < slotCount; ++slot)
+                        if (routing->removals.test(slot) || (playback.chain.included.test(slot) && !routing->chain.included.test(slot)))
+                            ++playback.removalRevisions[slot];
+                    playback.chain = routing->chain;
+                    tempo = routing->tempo;
+                    bypass = routing->bypass;
+                    ++routing;
+                }
+                while (asset != assetEvents.end() && asset->frame <= position)
+                {
+                    if (!asset->sourceMatches())
+                        return juce::Result::fail("Recorded rig asset changed during rendering: " + asset->source.getFullPathName());
+                    try { rig.applyAsset(*engine, *asset, take.sampleRate); }
+                    catch (const std::exception& error)
+                    {
+                        return juce::Result::fail("Could not load recorded rig asset. " + juce::String::fromUTF8(error.what()));
+                    }
+                    ++asset;
+                }
+                auto span = static_cast<juce::int64>(frames - begin);
+                if (automation != events.end())
+                    span = std::min(span, automation->frame - position);
+                if (routing != routingEvents.end())
+                    span = std::min(span, routing->frame - position);
+                if (asset != assetEvents.end())
+                    span = std::min(span, asset->frame - position);
+                engine->processRack(block.getWritePointer(0, begin), block.getWritePointer(1, begin), static_cast<std::size_t>(span),
+                                    values, duplicates, playback, tempo, bypass);
+                begin += static_cast<int>(span);
+            }
             const auto skip = static_cast<int>(std::clamp<juce::int64>(latency - offset, 0, frames));
             if (skip < frames && !writer.writeFromAudioSampleBuffer(block, skip, frames - skip))
                 return juce::Result::fail("Could not write the reamped WAV.");
@@ -88,7 +150,11 @@ TakeFileResult reampTake(const Recorder::Take& take, const juce::File& destinati
 
     auto finished = std::exchange(folder, {});
     const auto link = linkReampVersion(take, target);
-    return { juce::Result::ok(), std::move(finished), link == ReampLink::saved
-        ? juce::String {} : juce::String("The render link could not be saved with the take.") };
+    juce::StringArray notices;
+    if (changesLatency)
+        notices.add("Recorded routing changed DSP latency. The export uses the starting latency for alignment.");
+    if (link != ReampLink::saved)
+        notices.add("The render link could not be saved with the take.");
+    return { juce::Result::ok(), std::move(finished), notices.joinIntoString(" ") };
 }
 } // namespace cyfrin

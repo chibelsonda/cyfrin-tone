@@ -82,7 +82,7 @@ struct LiveView::Footswitch
     std::unique_ptr<PerformanceButton> button;
 };
 
-LiveView::LiveView(Processor& owner) : processor(owner), tuner(owner.standalonePractice()->tuner())
+LiveView::LiveView(Processor& owner) : processor(owner), tuner(owner.standalonePractice()->tuner()), aby(owner)
 {
     presetName.setFont(font(32.0f, true));
     presetName.setMinimumHorizontalScale(0.68f);
@@ -120,6 +120,7 @@ LiveView::LiveView(Processor& owner) : processor(owner), tuner(owner.standaloneP
                                                          &tunerButton, &mute, &presetScroll, &switchScroll })
         addAndMakeVisible(*child);
     addChildComponent(tuner);
+    addChildComponent(aby);
     presetScroll.setViewedComponent(&presetList, false);
     switchScroll.setViewedComponent(&switchGrid, false);
     for (auto* scroll : { &presetScroll, &switchScroll })
@@ -165,6 +166,7 @@ void LiveView::rebuildPresets()
 void LiveView::rebuildFootswitches(const RackChain& chain)
 {
     displayedChain = chain;
+    aby.setVisible(chain.parallel.active());
     footswitches.clear();
     const auto addSwitch = [this](Slot slot)
     {
@@ -191,7 +193,7 @@ void LiveView::rebuildFootswitches(const RackChain& chain)
             if (slot == Slot::count)
                 processor.setRigBypassed(processor.getBypassParameter()->getValue() < 0.5f);
             else if (current.contains(slot))
-                processor.setEffectEnabled(slot, !processor.effectEnabled(slot));
+                processor.triggerEffectFootswitch(slot);
             refresh(current);
         };
         switchGrid.addAndMakeVisible(*button);
@@ -268,6 +270,13 @@ void LiveView::refresh(const RackChain& chain)
         const auto target = bypass ? MidiSwitches::Target::rigBypass : MidiSwitches::rackTarget(slot);
         const auto binding = switches.binding(target);
         String state = automatic ? "Auto-bypassed" : bypass ? (enabled ? "Bypassed" : "Processing") : (enabled ? "On" : "Off");
+        auto highlighted = enabled && !automatic;
+        if (effectOf(slot) == Effect::freeze && enabled)
+        {
+            const auto freeze = processor.freezeState(slot);
+            state = Freeze::stateName(freeze);
+            highlighted = freeze == Freeze::State::holding;
+        }
         if (binding.kind != MidiSwitches::Kind::none)
             state += String::fromUTF8(" · ") + midiBindingText(binding);
         auto title = bypass ? String("Rig bypass") : slotTitle(slot, processor.ampModel(slot));
@@ -277,7 +286,7 @@ void LiveView::refresh(const RackChain& chain)
             if (!asset.custom)
                 title = String::fromUTF8(cabinetModels[index(asset.cabinet)].name) + (isDuplicate(slot) ? " 2" : "");
         }
-        button->update(title, state, enabled && !automatic, "Right-click or Shift+F10 for MIDI Learn");
+        button->update(title, state, highlighted, "Right-click or Shift+F10 for MIDI Learn");
     }
 }
 
@@ -325,7 +334,7 @@ void LiveView::resized()
     list.removeFromTop(31);
     presetScroll.setBounds(list);
     auto switches = switchPanel.reduced(gap);
-    switches.removeFromTop(31);
+    aby.setBounds(switches.removeFromTop(31).removeFromRight(155).reduced(0, 2));
     if (tuner.isVisible())
     {
         tuner.setBounds(switches.removeFromTop(78));

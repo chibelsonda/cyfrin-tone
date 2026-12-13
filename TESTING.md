@@ -2,6 +2,8 @@
 
 Run `ctest --preset core` for the portable suite and `ctest --preset desktop` for the NAM-enabled build. The suite checks FFT partition boundaries, latency-aligned bypass, mono/stereo behavior, meters, delay timing, cabinet replacement, WAV limits, bounded parameters and a generated LSTM capture. The factory rigs render at 44.1, 48, 88.2 and 96 kHz under changing buffer sizes. The AudioProcessor wrapper is exercised by pluginval.
 
+The `dsp` target runs feature suites in `tests/dsp/effects`, `tests/dsp/cabinets`, `tests/dsp/amplifiers`, and `tests/dsp/core`. Put new cases with the feature they exercise and keep `DspTests.cpp` as the suite runner. [Suite entry points](tests/dsp/TestSuites.h)
+
 Run `ctest --preset core -R '^amp-playing-response$' -V` to check the circuit amps independently of the cabinet and pedals. The suite exercises each model at 44.1, 48, and 96 kHz. It measures dynamic cleanup on a volume ramp, mute decay and open-note sustain, spectral differences between two pickup-like inputs, separate notes in a chord, and pitch during bends and vibrato. It also checks clipping, nonfinite output, and stereo isolation.
 
 ```sh
@@ -11,6 +13,35 @@ python3 tools/blender/validate_assets.py
 ```
 
 Debug NAM builds enable Eigen's per-call allocation check during inference. The AddressSanitizer/UndefinedBehaviorSanitizer preset tests the portable build. On restricted environments where LeakSanitizer cannot inspect the process, run `ASAN_OPTIONS=detect_leaks=0 ctest --preset sanitized` and report that limitation.
+
+## Performance Studio on Windows, macOS, and Linux
+
+With FFmpeg and ffprobe available, run `ctest --preset desktop -R '^(recorder|performance-video|practice)$'`. The desktop CI matrix installs both tools and runs these tests on all three systems. Generated-media tests cover timestamp alignment, cancel and retry, backing in reamped exports, and camera list parsing. On Linux, a generated camera feed verifies the preview-to-recording handoff and ends the video stream mid-take. The recorder preserves the footage and timing, continues capturing guitar, and reopens the idle preview. The test reads the WAV to confirm it includes audio from after camera loss. Physical USB disconnect testing remains open.
+
+The Recorder suite checks 16-bit and 32-bit float take compatibility, interrupted WAV recovery, microphone isolation from the guitar rig, parameter automation across a pause, and non-destructive take edits. Its audio export test checks progress through publication and cleanup when the second stem is canceled. The video suite checks capture-mode parsing, framing and frame-rate persistence, delivery settings across export and cancel, thumbnails, and the FFmpeg-backed review frames. The reamp test compares picture packets for an untouched timeline and measures trim duration, fades, gain, and the video offset for an edited timeline. Practice tests check mixer gain, pan, limiting, metering, and snapshot restoration.
+
+On December 13, 2026, the Ubuntu standalone build succeeded and all nine desktop tests passed. The Logitech C310 was absent from the operating system's USB and V4L2 device lists, so the local camera test used generated video. Native macOS and Windows camera and hardware-encoder tests remain open.
+
+For hardware verification, record the OS, camera, FFmpeg version, interface, sample rate, and buffer size. Check preview and the saved MP4 on that OS before recording a 30-minute take. Use a visible and audible transient near both ends to measure startup offset and drift. Check for audio dropouts, dropped video frames, and timing discontinuities at pause and resume. Exercise camera and audio-interface disconnection, check that completed WAVs remain available, and verify camera permission prompts on a fresh macOS setup. The generated-media suite and the hardware checks measure different parts of the recording path.
+
+Run `build/desktop/cyfrin-recorder-tests --long-video` for the opt-in 30-minute generated-media fixture on Linux. It introduces camera drift, a paused interval, and 200 ms of processed soundtrack delay. Acceptance is a full-length video, less than 50 ms of start and end offset, and drift within one 30 fps frame. The test also seeks the saved video preview between the first flash, the final second, and an unlit part of the take. For physical acceptance, measure the same offsets from a real take after applying any manual correction. Record audio underruns and camera frame drops separately.
+
+The Linux low-storage check uses a private 24 MiB memory-backed filesystem. It crosses the 16 MiB reserve during recording, verifies that both captured WAVs are readable, checks that the next start is refused while space is low, and saves another take after freeing space. On Linux with user and mount namespaces enabled, reproduce it with this command.
+
+```sh
+unshare --user --map-root-user --mount sh -eu <<'SH'
+volume=$(mktemp -d /tmp/cyfrin-storage-test.XXXXXXXX)
+trap 'umount "$volume" 2>/dev/null || true; rmdir "$volume"' EXIT
+mount -t tmpfs -o size=24m,nosuid,nodev tmpfs "$volume"
+TMPDIR="$volume" build/desktop/cyfrin-recorder-tests --low-storage
+SH
+```
+
+The Ubuntu desktop suite passed all nine tests with camera microphone recovery and mixing, reamp routing and asset replay, and both DI taps. The 30-minute fixture measured −0.125 ms at both ends and 0 ms of drift. Linux install staging produced the Standalone, VST3, and LV2 builds and their license notices. FFmpeg 6.1.1 advertised ALSA, V4L2, libx264, AAC, and libmp3lame on the test host. Physical webcam, microphone, encoder, and sustained performance checks remain open.
+
+The Ubuntu standalone UI smoke test used an isolated X display and a silent virtual ALSA device. It reopened a generated four-second take, saved a 0.5-to-3.5-second edit with a fade, played the video inline, and exported a 1080 × 1920 MP4 at 30 fps and exactly three seconds. The source MP4's SHA-256 was unchanged. The capture controls saved aligned 32-bit float Dry DI, Processed, and Input Gain DI WAVs. A relaunch restored the test destination and format and wrote the same three stems again. All nine desktop tests passed after the preferences change.
+
+After the delivery and reamp changes, the Ubuntu UI exported the reopened take through YouTube Shorts and loaded Portrait 9:16, 1080 px, and 30 fps in the Custom video dialog. FFprobe confirmed the portrait dimensions and frame rate. All ten desktop tests passed after adding audio export progress and cancellation. The video test verified a reamped export that applied a 0.7-second selection, a 125 ms video offset, both fades, and individual stem gains.
 
 Manual acceptance includes the hardware knob and footswitch hit areas, parameter entry, persistence, compact layout, keyboard operation, real guitar monitoring and loudness-matched listening. The Linux fullscreen check covers the toolbar button, F11, Esc and restoration of window size and position at 2560×1440 and 800×600. See [implementation status](IMPLEMENTATION_STATUS.md) for which gates ran here.
 
@@ -262,7 +293,7 @@ The saved-take browser test scans two recordings after the writers have closed a
 
 The export regression decodes both 24-bit WAV and FLAC pairs and compares every sample to the saved take. It also checks 16-bit WAV and FLAC exports of individual stems, verifies file length, channels, and sample rate, and exercises repeated exports and cleanup when one stem is missing. The Linux standalone smoke test exported both stems as 24-bit FLAC and the DI as 16-bit WAV, inspected the exported headers, and used Show last export to reveal the WAV folder. The export controls were checked at 905×665.
 
-The reamp regression compares a 44.1 kHz reamped WAV against the live processor at the same rate after compensating for latency. The rig includes a custom cabinet IR, Low Latency convolution, and two delay stages using a parallel routing section. The test changes the live rig and tempo after taking the snapshot, verifies the aligned tail, and checks cleanup when the IR is missing. The Linux standalone smoke test rendered the same take with the rig active and with global bypass, checked the bypassed output against the DI, revealed the second render, and checked the controls at 905×665.
+The reamp regression compares a 44.1 kHz reamped WAV against the live processor at the same rate after compensating for latency. The rig includes a custom cabinet IR, Low Latency convolution, two parallel delay stages, and a through-zero flanger. The test changes the live rig and tempo after taking the snapshot, verifies the aligned tail, and checks cleanup when the IR is missing. The Linux standalone smoke test rendered the same take with the rig active and with global bypass, checked the bypassed output against the DI, revealed the second render, and checked the controls at 905×665.
 
 Reamp audition tests check saved links to external folders, automatic discovery of older sibling renders, duplicate links, and handling of missing or truncated files. They verify session-only playback when link storage is unavailable and compare the audition audio with the selected WAV. The Linux standalone smoke test created two versions, linked an older render from another folder, relaunched, and auditioned a linked version. It also checked the version selector and aligned waveforms at 905×665.
 
@@ -308,13 +339,183 @@ The limiter DSP tests check stereo linking, unity below the ceiling, immediate c
 
 The Linux standalone smoke test added Stonewall from Dynamics, dragged all three knobs, switched bypass from the physical footswitch, and checked all four values in the exported version 85 preset. The stage showed both vertical cables and the Gear tile showed the cable-free preview.
 
+### Liftline verification
+
+Clean boost tests check unity at 0 dB, linear gain through 24 dB, smooth automation at 44.1, 48, and 96 kHz, stereo balance, and independent gain and bypass for duplicate slots. Processor tests check effect preset transfer, an existing version 85 rig with both split branches in use, and a version 86 rig with all 128 positions saved in one branch.
+
+The standalone smoke test added Liftline from Gear, dragged Boost, operated the physical footswitch, and verified both settings in the exported version 86 rig. The stage and preview used the compact photographic shell.
+
+### Seaglass verification
+
+The analog chorus tests measure its 8 ms centered tap, wet bandwidth, Tone control, and level-dependent peak rounding. They check independent channel history, moving delay, smooth automation from 22.05 to 192 kHz, and unity at zero Mix. Processor tests cover duplicate slots in a third rack membership word, state recall, and rejection of a third word in a version 86 rig.
+
+The Linux standalone smoke test found and added Seaglass from Gear, dragged Rate and Tone, switched bypass using the hardware footswitch, and verified those changes in the exported version 87 rig. The stage showed both vertical cables and the Gear tile showed the cable-free preview.
+
+### Halocline verification
+
+Dimension chorus DSP tests cover the 6.75 ms and 11.25 ms taps, stereo spread from a mono input, invariant mono fold-down as Width changes, the dry signal at zero Mix, and smooth automation from 22.05 to 192 kHz. Processor tests cover separate settings and bypass for both slots, effect-preset transfer, and version 87 and 88 recall.
+
+The Linux standalone smoke test found Halocline in Gear, added it, dragged Depth, Width, and Mix, and toggled bypass with the footswitch. All four changes were verified in the exported version 88 rig. The stage had straight cables and jack labels inside the faceplate, with a gap above the control legends. The Gear preview was cable-free.
+
+### Nullwake verification
+
+DSP tests measure the swept tap ahead of and behind the 2 ms dry tap from 22.05 to 192 kHz. They cover cancellation where the taps meet, channel isolation, continuous automation, and both bypass timing paths. Routing tests check compensation when splitting through-zero stages across branches and when inserting or removing a slot. Processor tests cover latency reporting, undo, per-slot effect presets, and version 88 and 89 recall. The Recorder regression compares a 44.1 kHz reamp through a low-latency split rig containing Nullwake against the live processor.
+
+The Linux standalone smoke test found Nullwake in Gear, dragged all four knobs, switched its footswitch, and verified those changes in the exported version 89 rig. The footer rose from 280 to 368 samples at 44.1 kHz on insertion and retained 368 samples in pedal bypass. The stage showed both vertical cables, and the Gear tile showed the cable-free preview.
+
+### Facet verification
+
+Impulse spectra measure three, four, and six notches at equal Mix for the six-, eight-, and twelve-stage settings. DSP tests check stereo separation, smooth stage changes, feedback decay at both polarities, and exact dry output at zero Mix from 22.05 to 192 kHz. Processor tests cover discrete host choices, independent settings and bypass in both slots, effect-preset transfer, and version 89 and 90 recall. The phaser retains the existing rig latency.
+
+The Linux standalone smoke test found Facet in Gear, dragged all six knobs, selected twelve stages, and toggled the footswitch. The exported version 90 rig contained all of those changes. The stage used the wide photographic shell with vertical cables, and the Gear thumbnail showed the cable-free preview.
+
+### Daymark verification
+
+DSP tests measure independent stereo first echoes at the same interval, four synchronized subdivisions, and the two-second quarter note at 30 BPM. They verify damping on later repeats, opposing modulation, and continuous time automation at maximum feedback from 22.05 to 192 kHz. The shared tail tests exercise footswitch spillover, removal, and immediate undo. Processor tests verify independent manual and synced timing, effect-preset transfer, and version 90 and 91 recall.
+
+The Linux standalone smoke test found Daymark in Gear, dragged all five hardware knobs, selected dotted-eighth sync, tapped a new tempo, and switched bypass with the footswitch. The exported version 91 rig retained all of those settings. The stage showed both vertical cables, and the Gear thumbnail was cable-free.
+
+### Crestline verification
+
+DSP tests measure both shelves and the broad middle band, then compare the combined plotted response against rendered impulses at 22.05, 48, 96, and 192 kHz. They also check reciprocal cut and boost, stereo isolation, flat-state unity, and smooth gain automation. Processor tests cover independent gains and bypass, effect-preset transfer, and version 91 and 92 recall.
+
+The Linux standalone smoke test found Crestline in Gear, dragged all three knobs, confirmed the plot changed, and toggled bypass from the footswitch. The exported version 92 rig retained the three gains and bypass. The front-facing stage kept both cables vertical, and the Gear preview was cable-free. The bypassed plot and hardware were also inspected at 960×680.
+
+### Rootline verification
+
+DSP tests measure both down-octave voices on harmonic-rich input between 22.05 and 192 kHz. They verify independent stereo tracking, immediate dry output, pitch changes from 41.2 to 880 Hz, quiet release, and the harmonic response of Tone. Processor tests verify independent voice levels, effect-preset transfer, latency reporting, and version 92 and 93 recall.
+
+The Linux standalone smoke test selected the Pitch filter, found Rootline, moved all four knobs, and toggled the footswitch. The exported version 93 rig retained all the changes. The stage showed straight vertical cables, and the Gear preview was cable-free.
+
+### Switchback verification
+
+DSP tests measure upward and downward transposition and fine tuning from 22.05 to 192 kHz. They verify stereo phase preservation, a sample-accurate dry path, smooth live pitch changes, and attenuation above the wet anti-alias cutoff. Processor tests cover independent pitch and Mix settings, effect-preset transfer, validation of discrete controls, and version 93 and 94 rig recall.
+
+The Linux standalone smoke test found Switchback under the Pitch filter, dragged Shift, Fine, and Mix, and switched bypass with the footswitch. The version 94 export retained those settings. The stage showed both vertical cables, and the Gear preview was cable-free.
+
+### Twinrail verification
+
+DSP tests measure the opposing pitches at 9 and 30 cents from 22.05 to 192 kHz and track one-cent offsets on sustained low E and A tones. They check the wet mono balance with a mono source, stereo isolation, exact dry output, and continuous automation. The Switchback pitch tests also exercise the shared fractional grain alignment. Processor tests verify independent tuning, Width, Mix, effect-preset transfer, and version 94 and 95 recall.
+
+The Linux standalone smoke test selected Twinrail under Pitch, moved Detune, Width, and Mix, and switched bypass using the footswitch. The version 95 export retained those changes. The front-facing stage showed vertical cables, and the Gear preview was cable-free.
+
+### Keyline verification
+
+DSP tests verify scale intervals, octave wrapping, changes of key on a held note, natural minor tracking on a right-only input, and dry output on chromatic notes. Tests measure the resulting harmony from 22.05 to 192 kHz. A pre- and post-refactor comparison produced identical Rootline samples for 314,460 stereo frames at 22.05, 48, and 192 kHz. Processor tests cover independent keys and scales, effect-preset transfer, bypass, and version 95 and 96 recall.
+
+The Linux standalone smoke test found Keyline under Pitch, selected a new key in the stage header, changed Scale, Interval, and Mix on the pedal, and toggled bypass using the footswitch. The exported version 96 rig retained those settings. The stage showed both vertical cables, and the Gear preview was cable-free.
+
+### Switchyard verification
+
+DSP tests measure both two-octave endpoints and intermediate treadle pitches from 22.05 to 192 kHz. They also check reversed travel, stereo separation, and exact dry audio at a neutral pitch or zero Mix. Processor tests exercise separate MIDI assignments for two treadles, effect-preset transfer, endpoint validation, and version 96 and 97 rig recall.
+
+The Linux standalone smoke test found Switchyard under Pitch, adjusted Heel, Toe, Mix, and the treadle, and toggled the footswitch. Reopening and re-exporting the rig retained all five changes. The front-facing stage showed straight vertical leads, and the Gear and signal chain previews were cable-free.
+
+### Chordline verification
+
+DSP tests measure all six notes of two guitar chord voicings after shifts of −12, −5, +7, and +12 semitones at 22.05, 48, 96, and 192 kHz. They check stereo phase, dry and bypass latency, suppression of frequencies shifted above Nyquist, and alignment when two Chordline instances share parallel routing with a through-zero flanger. Processor tests exercise independent controls and bypass, effect-preset transfer, host latency on insertion and removal, and version 97 and 98 rig recall.
+
+The existing 48 kHz direct guitar fixture rendered at all four intervals with the original frame count, finite stereo output, and peaks below 0.35. Real-time guitar listening and closer low-register voicings remain open.
+
+The Linux standalone smoke test found Chordline under Pitch, moved the Shift and Mix knobs, and toggled bypass with the footswitch. The displayed latency stayed fixed during bypass, and reopening and re-exporting the rig restored both settings and bypass. The stage showed vertical leads and the Gear preview was cable-free.
+
+### Frostline verification
+
+DSP tests arm Hold in silence, capture a three-note stereo chord, and compare each held note at the start and after several seconds at 22.05, 48, 96, and 192 kHz. They check that later notes stay outside a latched capture, that release reaches exact dry output, and that rearming can take a new note. Parallel routing and bypass tests verify immediate dry audio with the existing rig latency. The Chordline suites also exercise the shared spectral frame processing.
+
+With the existing 48 kHz direct guitar fixture, a held passage sustained for three seconds after input stopped. The first- and third-second RMS values were 0.113 and 0.110, with a peak of 0.270.
+
+Processor tests simulate MIDI Learn, check two independent Frostline instances, preserve transient Hold during effect-preset transfer, and round-trip version 98 and 99 rigs. The Linux standalone smoke test fed a virtual audio device after arming Hold, verified the capture LED and sustained output after the source stopped, and released the hold. It also verified both knobs, independent bypass, and that the exported rig reopened ready for a new capture.
+
+### Dawnrise verification
+
+DSP tests check 30 ms, 350 ms, and 2 s attack ramps at 22.05, 48, 96, and 192 kHz. They also test stable gain on a sustained chord, retriggering after an accent or short gap, stereo linking, threshold behavior, and dry and bypass latency through the parallel rack. Processor tests check independent settings and bypass, effect-preset transfer, and version 99 and 100 rig recall.
+
+On the existing 48 kHz guitar DI fixture, the default swell reduced the first 50 ms of the measured attack by 31.7 dB RMS relative to dry. The Linux standalone smoke test adjusted all three hardware knobs, verified the footswitch and fixed rig latency, and reopened and re-exported the version 100 preset with those settings. The front-facing stage showed vertical cables, and the Gear preview was cable-free.
+
+### Howlback verification
+
+DSP tests measure the fundamental, octave, and octave-plus-fifth feedback from a synthesized guitar note at 22.05, 48, 96, and 192 kHz. They check gradual onset, pitch following through a bend and a newly picked note, release after muting, stereo isolation, a bounded wet peak, and the dry path and latency through a parallel rack. Broadband noise stays dry in the test. Processor tests cover independent settings, effect-preset transfer, harmonic validation, and version 100 and 101 rig recall.
+
+With the existing 48 kHz guitar DI fixture, the added feedback voice peaked at 0.081 full scale at the default settings and returned to silence after muting the input. The Linux standalone smoke test adjusted all three knobs, selected octave plus fifth, toggled bypass, and confirmed unchanged DSP latency. Reopening and exporting the preset preserved the Howlback settings.
+
+### Wireform verification
+
+DSP tests check low-E acquisition within 50 ms on a synthesized guitar note at 22.05, 48, 96, and 192 kHz. They distinguish the three waveforms by harmonic content, check cutoff and attack ranges, and verify picking dynamics, bends, new pitches, smooth waveform changes, release, and channel isolation. The parallel rack test checks dry transients and latency. Processor tests cover host automation, independent slots, effect-preset transfer, rejection of fractional waveforms, and version 101 and 102 rig recall.
+
+All three waveforms processed the existing 48 kHz guitar DI fixture and returned to silence within 250 ms after muting. At 100% Mix, peaks were 0.268 for sine, 0.244 for saw, and 0.277 for pulse. The Linux standalone smoke test found Wireform under Pitch and added it before the other devices. It adjusted all four hardware knobs, switched to Pulse, toggled bypass, and verified unchanged latency and identical Wireform settings after re-exporting the recalled preset. The stage and cable-free Gear thumbnail were reviewed at 1248×824 and 1500×965.
+
 ### Gear search verification
 
 The Linux standalone smoke test searched by name and description, checked case and spacing, and found Crossbeam using `4x10`. It checked mixed amp and cabinet results in All, query retention across tabs, the pedal type filter, the empty state, and Clear. It selected Loxley 90, Crossbeam 4×10, and Stonewall from the results and verified the exported rig. The search field and results were also checked at 960×680.
 
+### Spectrum Analyzer verification
+
+The spectrum suite checks frequency and dBFS calibration at 8, 44.1, 48, 96, and 192 kHz, with a 440 Hz tone at −6.02 dBFS on opposite-polarity channels and a second tone on the right channel. It checks the Nyquist limit, silence and nonfinite samples, queue overrun recovery, and stale frame rejection after reopening or changing the sample rate. The standalone processor test confirms monitor mute clears the output trace while the dry input remains visible.
+
+The Linux standalone smoke test used a paced virtual audio input. It checked the silent state, the Input and Output views, the overlaid Compare plot, and Back to Studio. It exercised the full layout at 1248×824 and the compact layout at 910×671. The standalone, VST3, and LV2 targets built. [REAPER stereo utility and analyzer verification](#reaper-stereo-utilities-and-analyzers)
+
+### Oscilloscope verification
+
+The oscilloscope suite checks all four time windows from 22.05 to 384 kHz. It exercises fractional rising-edge alignment at different starting phases, chooses the stronger stereo channel for the trigger, and preserves opposite-polarity waveforms and short transients. It also checks free run on silence and DC, interpolation between samples, and rejection of nonfinite input.
+
+The Linux standalone smoke test displayed both channels from a paced virtual stereo input and the processed output. It checked time and level changes, confirmed that Freeze held the plot while the input meter kept updating, and verified that Resume showed the new signal. It also checked navigation between Spectrum and Scope, Back to Studio, and the 910×671 compact view. The standalone, VST3, and LV2 targets built. [REAPER stereo utility and analyzer verification](#reaper-stereo-utilities-and-analyzers)
+
+### Spanline verification
+
+DSP tests measure channel separation and mono sum from 0% to 200% width, including exact unity and centered input. They check smooth automation, an opposite-polarity signal collapsing at 0%, a stereo impulse through both parallel slots, and unchanged mono output after an upstream stereo effect. Processor tests cover independent automation and bypass, effect-preset transfer, and version 102 and 103 rig recall.
+
+The Linux standalone smoke test found Spanline under Utility, adjusted the hardware knob, and checked the coincident output traces at minimum width and separated traces at maximum width in the oscilloscope. It verified bypass, unchanged rack latency, and identical Spanline settings after re-exporting the recalled rig. [REAPER stereo utility and analyzer verification](#reaper-stereo-utilities-and-analyzers)
+
+### Counterphase verification
+
+DSP tests check exact channel polarity in all four switch combinations and 5 ms full reversals at 22.05, 48, 96, and 192 kHz. They verify that reversing a switch mid-transition continues from its current gain, that a mono output follows the left switch, and that opposite polarities can cancel in parallel without moving the dry impulse. Processor tests verify boolean automation, independent bypass, effect-preset transfer and validation, and version 103 and 104 rig recall.
+
+The Linux standalone smoke test used an in-phase stereo signal on a paced virtual input. The scope showed opposing waveforms after one inversion and aligned waveforms after both inversions. The test checked both hardware switches, bypass, unchanged latency, and preset recall. Sterling 65’s Bright switch was rechecked after sharing the mounted-switch code with Counterphase. [REAPER stereo utility and analyzer verification](#reaper-stereo-utilities-and-analyzers)
+
+### Branch mixer verification
+
+DSP tests compare the default mixer against the original crossfade, measure independent gain and stereo pan, verify that mono output ignores pan, and check smooth mute. An impulse test mixes branches with different processing delays and verifies both channels stay aligned at the existing rig latency. Preset tests cover version 104 compatibility and independently saved level, pan, mute, and blend in version 105.
+
+The Linux standalone smoke test adjusted both strips and verified that muting both produced a flat output trace while the input meter kept moving. Exporting, changing, and reopening the preset restored both strips and the existing blend. The mixer remained usable at 910×671. [REAPER automation and recall](#reaper-utility-automation-and-recall)
+
+### ABY verification
+
+DSP tests verify A and B isolation, Y at the stored blend, exact fade endpoints, repeated automation, and retargeting mid-fade at 22.05, 44.1, 48, 96, and 192 kHz. Rack tests check branch latency, mixer interaction, serial processing, and a live switch into a running branch. Preset tests cover versions 105 and 106 and the A, B, and Y host choices. Simulated MIDI verifies learning without switching, named assignment recall, repeated presses, last-command priority, CC release, and serial-rig behavior.
+
+The Linux standalone smoke test compared the A and B output waveforms using a virtual input, returned to the saved 37% blend from Live with Y, and verified that the exported rig restored B and retained the same blend after recall. The selectors and Blend readout were checked at 910×671. Physical MIDI controller testing remains pending. [REAPER automation and recall](#reaper-utility-automation-and-recall)
+
+### Clean Blend verification
+
+DSP tests check the fully dry and processed endpoints, the level of a 35% mix, and dry output under both global and host bypass. Stereo impulses verify alignment through a split rig with added pedal latency. Mono automation tests check that changes stay smooth at 22.05, 48, and 192 kHz. [DSP coverage](tests/dsp/core/CleanBlendTests.cpp)
+
+The Linux standalone test typed 37%, dragged toward dry, compared the dry and fully processed output traces using a virtual input, and double-clicked to reset the slider to 100%. Preset export and import restored 37%. The control and neighboring meters were checked at 910×671. [REAPER automation and recall](#reaper-utility-automation-and-recall)
+
+### Centerline verification
+
+DSP tests check unity at center, channel isolation at both endpoints, full-range automation at 22.05, 48, 96, and 192 kHz, and a mono output at an extreme setting. Impulse tests check independent settings and bypass in a parallel route with no added delay. Processor tests cover positional text in host automation, effect-preset transfer and validation, and version 106 and 107 recall. [DSP tests](tests/dsp/effects/StereoBalanceTests.cpp) · [Preset tests](tests/presets/StereoBalanceRecallTests.cpp)
+
+The Linux standalone test found Centerline under Utility, dragged the mounted Balance knob to both endpoints, and verified that the opposite channel was flat in Scope while the favored channel continued playing. It checked the footswitch, DSP latency, preset export and recall, and layout at 910×671. The asset validator passed all 116 entries. [REAPER automation and recall](#reaper-utility-automation-and-recall)
+
+### REAPER utility automation and recall
+
+REAPER 7.86 on Linux loaded the VST3 in an isolated profile. A version 107 split rig used one Centerline on each branch. The test saved 13 automation envelopes, reopened the project in a fresh REAPER process, and verified all 208 points, parameter values, rack order, and branch membership.
+
+The reopened project rendered a 48 kHz stereo reference through 16 automation segments. Measurements from the settled part of each segment matched the expected channels and gains for A, B, both Y blend positions, independent branch level, pan and mute, both Centerline positions and bypasses, and 40% and 0% rig Clean Blend. The 0% rig segment matched the source samples exactly. Across all segments the largest steady-state error was 0.00000145 full scale. Native host checks on macOS and Windows remain pending.
+
+### REAPER stereo utilities and analyzers
+
+REAPER 7.86 on Linux reopened a version 104 rig with two Spanlines and two Counterphase pedals. All ten VST3 automation envelopes retained their 120 points, and both projects retained the rig order and parameter values. The render matched the expected stereo matrix in all twelve segments, including width from 0% to 200%, independent copies, polarity reversal, and bypass. The largest settled sample error was 0.00000286 full scale.
+
+Live playback used REAPER's Dummy Audio device at 48 kHz and 256 samples. Spectrum showed the 375 Hz and 750 Hz input tones and the expected 6 dB reduction at both output peaks. Scope showed the distinct input channels and the opposite-polarity processed channels. Freeze held the plot while the rig and meter changed, and Resume showed the new signal. Back to Studio returned from both analyzers in the rebuilt VST3. The desktop test preset passed all nine suites. macOS and Windows host checks remain pending.
+
 ### Photographic hardware verification
 
-The Linux standalone smoke test displayed all 15 amp models and eight cabinet models. It dragged Vesper Gain and Ember Gain, toggled the Vesper power switch and Ember footswitch, selected Aureole’s fourth knob, moved a Ridgeline fader and Cinder’s treadle, and dragged a Coil D1 on the new Crossbeam body. The exported rig retained the changes. The artwork review checked vertical nameplate spacing in stage art and cable-free previews. The validator checks all 96 manifest entries, including 84 photographic bodies, 407 rotary anchors, 15 faders, two treadles, and 27 toggle anchors.
+The Linux standalone smoke test displayed all 15 amp models and eight cabinet models. It dragged Vesper Gain and Ember Gain, toggled the Vesper power switch and Ember footswitch, selected Aureole’s fourth knob, moved a Ridgeline fader and Cinder’s treadle, and dragged a Coil D1 on the new Crossbeam body. The exported rig retained the changes. The artwork review checked vertical nameplate spacing in stage art and cable-free previews. The validator checks all 115 manifest entries, including 464 rotary anchors, 15 faders, three treadles, and 29 toggle anchors.
+
+The Sterling 65 control row was aligned to the photographed shaft and collar centers. The Linux standalone smoke test moved all seven knobs, switched Bright and Power, checked the pilot light, and verified the changed parameters in the exported preset. The row was also inspected in fullscreen at 1600×1050.
+
+The Linux standalone smoke test checked that hovering and operating Sterling 65 Power and Howlback's knobs and footswitch left the hardware free of orange control rings. Sterling Power also responded to Return. The cabinet dials showed no orange arcs, and the Coil D1 microphone could still be dragged between modeled positions with no capsule outline.
 
 Jack label checks covered Hush, Filament, and Silverline for the three shared shells, plus Ember, Terrace, Ridgeline, Cinder, Headland, and Stonewall for the dedicated panels. The standalone views were checked for matching margins, jack centerline alignment, and separation from fader legends and the treadle. Filament was also inspected at 1520×1010.
 
@@ -322,9 +523,23 @@ Live workspace tests verify Program Change selection, monitor fade and silence, 
 
 ### Back to Studio verification
 
+REAPER's Linux VST3 editor returned from Spectrum and Scope to the active rig during playback. [REAPER stereo utility and analyzer verification](#reaper-stereo-utilities-and-analyzers)
+
 The Linux standalone smoke test returned from Recorder, Practice, Looper, and Live to the previously selected pedal. It checked the control at the default size and at 900×670. With a paced virtual audio input, a take recorded across the transition and saved both WAVs. Looper and backing track playback were still active when their workspaces were reopened.
 
 The Recorder, Looper, and Practice suites each passed six consecutive runs after making Play wait for read-ahead at the cue. The Practice regression checks for audible output on the first block after reopening a session and starting playback at its saved position.
+
+## Saved preset favorites verification
+
+The `preset-favorites` desktop suite verifies an empty index, duplicate additions, Unicode paths, distinct presets with the same filename, edits from two library instances, and recall with the existing rig loader. It also verifies that invalid rig validation leaves the active preset in place, missing favorites can be removed, and a malformed index survives a rejected edit. [Test cases](tests/presets/PresetFavoritesTests.cpp)
+
+With a temporary Linux configuration profile, the standalone app added Sweet Child Lead, reopened it after restart, and found it by name. The VST3 in REAPER opened the same favorite from that profile. The exported rigs from both editors retained the expected routing, Loxley model and gain, Redcrest distortion, and Silverline reverb. The smoke test also checked the compact layout, rejection of a corrupt preset, missing-file feedback, and an unchanged source checksum after removal. All ten desktop suites passed.
+
+## Managed user preset verification
+
+The `user-presets` suite verifies that browsing an empty folder leaves it empty, duplicate names create separate UUIDs and files, the first file survives a second save, and recalling the saved rig preserves its routing and name. It also covers Unicode names, copied `.cyfrin` files, rejection of invalid names and malformed snapshots, and exclusion of temporary and effect files from the browser. [Test cases](tests/presets/UserPresetsTests.cpp)
+
+The Linux standalone check saved two different rigs under the same requested name, canceled a third save, and verified both files after restarting. It copied an existing rig into the folder, refreshed the User tab, searched and recalled the copied rig, and checked the compact layout. REAPER's VST3 editor found the same managed folder. Both editors recalled and exported the same numbered preset with its expected routing and controls. All eleven desktop suites passed. Native macOS and Windows UI checks remain pending.
 
 ## Sweet Child Lead preset
 

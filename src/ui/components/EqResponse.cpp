@@ -65,6 +65,14 @@ EqResponse::EqResponse(Processor& processor, Slot slot)
                            rawSetting(processor, slot, Param::acousticSimulatorVoice) };
         axis = { 25.0, 20000.0, -24, 8 };
     }
+    else if (effect == Effect::toneStackEq)
+    {
+        model = ToneStack { rawSetting(processor, slot, Param::toneStackBass),
+                            rawSetting(processor, slot, Param::toneStackMiddle),
+                            rawSetting(processor, slot, Param::toneStackTreble),
+                            {}, ToneStackEqualizer::response(rate, {}) };
+        axis = { 30.0, 16000.0, -16, 16 };
+    }
     else
     {
         model = Parametric { rawSetting(processor, slot, Param::eqFrequency), rawSetting(processor, slot, Param::eqGain),
@@ -162,6 +170,18 @@ void EqResponse::update(double sampleRate, bool enabled)
             repaintNeeded = true;
         }
     }
+    else if (auto* tone = std::get_if<ToneStack>(&model))
+    {
+        const ToneStackEqualizer::Controls settings { tone->bass->load(std::memory_order_relaxed),
+                                                      tone->middle->load(std::memory_order_relaxed),
+                                                      tone->treble->load(std::memory_order_relaxed) };
+        if (rateChanged || tone->settings != settings)
+        {
+            tone->settings = settings;
+            tone->response = ToneStackEqualizer::response(displayRate, settings);
+            repaintNeeded = true;
+        }
+    }
     else
     {
         auto& graphic = std::get<Graphic>(model);
@@ -205,6 +225,7 @@ void EqResponse::paint(Graphics& graphics)
     const auto* wah = std::get_if<WahSweep>(&model);
     const auto* resonant = std::get_if<Resonant>(&model);
     const auto* acoustic = std::get_if<Acoustic>(&model);
+    const auto* tone = std::get_if<ToneStack>(&model);
     if (parametric != nullptr)
     {
         const auto gain = (parametric->gain > 0.0f ? "+" : "") + String(parametric->gain, 1);
@@ -290,7 +311,7 @@ void EqResponse::paint(Graphics& graphics)
             nextLabelStart = labelStart + labelWidth + 2;
         }
     };
-    if (parametric != nullptr)
+    if (parametric != nullptr || tone != nullptr)
     {
         for (const auto frequency : { 60.0, 100.0, 250.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0, 20000.0 })
             drawTick(frequency);
@@ -371,6 +392,10 @@ void EqResponse::paint(Graphics& graphics)
     else if (acoustic != nullptr)
     {
         drawCurve([this, acoustic](double frequency) { return acoustic->response.magnitudeDb(rate, frequency); }, 0.0);
+    }
+    else if (tone != nullptr)
+    {
+        drawCurve([this, tone](double frequency) { return tone->response.magnitudeDb(rate, frequency); }, 0.0);
     }
     else
     {

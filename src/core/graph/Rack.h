@@ -27,7 +27,13 @@ enum class Slot : unsigned
     germaniumFuzz, germaniumFuzz2, octaveFuzz, octaveFuzz2, tubeSaturation, tubeSaturation2,
     tapeSaturation, tapeSaturation2, cleanCrunch, cleanCrunch2,
     opticalCompressor, opticalCompressor2, fetCompressor, fetCompressor2, guitarSustainer, guitarSustainer2,
-    noiseSuppressor, noiseSuppressor2, volumePedal, volumePedal2, expander, expander2, limiter, limiter2, count
+    noiseSuppressor, noiseSuppressor2, volumePedal, volumePedal2, expander, expander2, limiter, limiter2,
+    cleanBoost, cleanBoost2, analogChorus, analogChorus2, dimensionChorus, dimensionChorus2,
+    throughZeroFlanger, throughZeroFlanger2, multiStagePhaser, multiStagePhaser2, digitalDelay, digitalDelay2,
+    toneStackEq, toneStackEq2, octaver, octaver2, pitchShifter, pitchShifter2, detune, detune2,
+    harmonizer, harmonizer2, expressionPitch, expressionPitch2, polyphonicPitch, polyphonicPitch2, freeze, freeze2,
+    swell, swell2, feedbackSimulator, feedbackSimulator2, guitarSynth, guitarSynth2, stereoWidth, stereoWidth2,
+    phaseInverter, phaseInverter2, stereoBalance, stereoBalance2, count
 };
 
 constexpr auto slotCount = static_cast<std::size_t>(Slot::count);
@@ -87,6 +93,26 @@ constexpr auto guitarSustainerSlotCount = static_cast<std::size_t>(Slot::noiseSu
 constexpr auto noiseSuppressorSlotCount = static_cast<std::size_t>(Slot::volumePedal);
 constexpr auto volumePedalSlotCount = static_cast<std::size_t>(Slot::expander);
 constexpr auto expanderSlotCount = static_cast<std::size_t>(Slot::limiter);
+constexpr auto limiterSlotCount = static_cast<std::size_t>(Slot::cleanBoost);
+constexpr auto cleanBoostSlotCount = static_cast<std::size_t>(Slot::analogChorus);
+constexpr auto analogChorusSlotCount = static_cast<std::size_t>(Slot::dimensionChorus);
+constexpr auto dimensionChorusSlotCount = static_cast<std::size_t>(Slot::throughZeroFlanger);
+constexpr auto throughZeroFlangerSlotCount = static_cast<std::size_t>(Slot::multiStagePhaser);
+constexpr auto multiStagePhaserSlotCount = static_cast<std::size_t>(Slot::digitalDelay);
+constexpr auto digitalDelaySlotCount = static_cast<std::size_t>(Slot::toneStackEq);
+constexpr auto toneStackEqSlotCount = static_cast<std::size_t>(Slot::octaver);
+constexpr auto octaverSlotCount = static_cast<std::size_t>(Slot::pitchShifter);
+constexpr auto pitchShifterSlotCount = static_cast<std::size_t>(Slot::detune);
+constexpr auto detuneSlotCount = static_cast<std::size_t>(Slot::harmonizer);
+constexpr auto harmonizerSlotCount = static_cast<std::size_t>(Slot::expressionPitch);
+constexpr auto expressionPitchSlotCount = static_cast<std::size_t>(Slot::polyphonicPitch);
+constexpr auto polyphonicPitchSlotCount = static_cast<std::size_t>(Slot::freeze);
+constexpr auto freezeSlotCount = static_cast<std::size_t>(Slot::swell);
+constexpr auto swellSlotCount = static_cast<std::size_t>(Slot::feedbackSimulator);
+constexpr auto feedbackSimulatorSlotCount = static_cast<std::size_t>(Slot::guitarSynth);
+constexpr auto guitarSynthSlotCount = static_cast<std::size_t>(Slot::stereoWidth);
+constexpr auto stereoWidthSlotCount = static_cast<std::size_t>(Slot::phaseInverter);
+constexpr auto phaseInverterSlotCount = static_cast<std::size_t>(Slot::phaseInverter2) + 1;
 constexpr std::size_t bankCount = 2;
 using RackOrder = std::array<Slot, slotCount>;
 
@@ -210,7 +236,27 @@ inline constexpr std::array slotsByEffect {
     EffectSlots { Slot::noiseSuppressor, Slot::noiseSuppressor2 },
     EffectSlots { Slot::volumePedal, Slot::volumePedal2 },
     EffectSlots { Slot::expander, Slot::expander2 },
-    EffectSlots { Slot::limiter, Slot::limiter2 }
+    EffectSlots { Slot::limiter, Slot::limiter2 },
+    EffectSlots { Slot::cleanBoost, Slot::cleanBoost2 },
+    EffectSlots { Slot::analogChorus, Slot::analogChorus2 },
+    EffectSlots { Slot::dimensionChorus, Slot::dimensionChorus2 },
+    EffectSlots { Slot::throughZeroFlanger, Slot::throughZeroFlanger2 },
+    EffectSlots { Slot::multiStagePhaser, Slot::multiStagePhaser2 },
+    EffectSlots { Slot::digitalDelay, Slot::digitalDelay2 },
+    EffectSlots { Slot::toneStackEq, Slot::toneStackEq2 },
+    EffectSlots { Slot::octaver, Slot::octaver2 },
+    EffectSlots { Slot::pitchShifter, Slot::pitchShifter2 },
+    EffectSlots { Slot::detune, Slot::detune2 },
+    EffectSlots { Slot::harmonizer, Slot::harmonizer2 },
+    EffectSlots { Slot::expressionPitch, Slot::expressionPitch2 },
+    EffectSlots { Slot::polyphonicPitch, Slot::polyphonicPitch2 },
+    EffectSlots { Slot::freeze, Slot::freeze2 },
+    EffectSlots { Slot::swell, Slot::swell2 },
+    EffectSlots { Slot::feedbackSimulator, Slot::feedbackSimulator2 },
+    EffectSlots { Slot::guitarSynth, Slot::guitarSynth2 },
+    EffectSlots { Slot::stereoWidth, Slot::stereoWidth2 },
+    EffectSlots { Slot::phaseInverter, Slot::phaseInverter2 },
+    EffectSlots { Slot::stereoBalance, Slot::stereoBalance2 }
 };
 static_assert(slotsByEffect.size() == effectCount && slotCount == bankCount * effectCount);
 

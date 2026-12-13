@@ -13,9 +13,10 @@ std::unique_ptr<juce::MemoryMappedAudioFormatReader> openTakeStem(const juce::Fi
         return {};
 
     std::unique_ptr<juce::MemoryMappedAudioFormatReader> reader(juce::WavAudioFormat().createMemoryMappedReader(file));
-    if (!reader || reader->bitsPerSample != 24 || reader->numChannels < 1 || reader->numChannels > 2
+    if (!reader || (reader->bitsPerSample != 16 && reader->bitsPerSample != 24 && reader->bitsPerSample != 32)
+        || reader->numChannels < 1 || reader->numChannels > 2 || reader->lengthInSamples <= 0
         || reader->sampleRate < 8000.0 || reader->sampleRate > 192000.0
-        || reader->lengthInSamples > size / (3 * reader->numChannels))
+        || reader->lengthInSamples > size / (reader->bitsPerSample / 8 * reader->numChannels))
         return {};
 
     // WAV headers can still declare a full take after a file has been truncated.
@@ -42,19 +43,50 @@ std::vector<Recorder::Take> scanSavedTakes(const juce::File& destination)
             return {};
 
         Recorder::Take take { child.getFile() };
-        const auto dry = openTakeStem(take.dryFile());
-        if (!dry)
-            continue;
+        const auto manifest = take.folder.getChildFile("Take.json");
+        if (manifest.existsAsFile())
+        {
+            if (manifest.getSize() > 4096)
+                continue;
+            const auto state = juce::JSON::parse(manifest.loadFileAsString());
+            const auto* metadata = state.getDynamicObject();
+            if (metadata == nullptr || !metadata->getProperty("version").isInt()
+                || static_cast<int>(metadata->getProperty("version")) != 1)
+                continue;
+            const auto guitar = metadata->getProperty("guitar").toString();
+            if (guitar != "dry" && guitar != "processed")
+                continue;
+            take.hasDry = guitar == "dry";
+            take.hasProcessed = guitar == "processed";
+        }
+        const auto dry = take.hasDry ? openTakeStem(take.dryFile()) : nullptr;
         const auto wetFile = take.wetFile();
-        const auto wet = openTakeStem(wetFile);
-        if (!wet || wet->lengthInSamples != dry->lengthInSamples || wet->sampleRate != dry->sampleRate)
+        const auto wet = take.hasProcessed ? openTakeStem(wetFile) : nullptr;
+        const auto* main = dry ? dry.get() : wet.get();
+        if (main == nullptr || (take.hasDry && !dry) || (take.hasProcessed && !wet)
+            || (dry && wet && (wet->lengthInSamples != dry->lengthInSamples || wet->sampleRate != dry->sampleRate)))
             continue;
 
-        take.frames = dry->lengthInSamples;
-        take.sampleRate = static_cast<int>(dry->sampleRate);
+        take.frames = main->lengthInSamples;
+        take.sampleRate = static_cast<int>(main->sampleRate);
         if (const auto mix = openTakeStem(take.practiceMixFile()))
             take.hasPracticeMix = mix->numChannels == 2 && mix->lengthInSamples == take.frames && mix->sampleRate == take.sampleRate;
-        entries.push_back({ std::move(take), wetFile.getLastModificationTime() });
+        if (const auto track = openTakeStem(take.backingFile()))
+            take.hasBackingTrack = track->numChannels == 2 && track->lengthInSamples == take.frames && track->sampleRate == take.sampleRate;
+        if (const auto mic = openTakeStem(take.microphoneFile()))
+            take.hasMicrophone = mic->numChannels == 1 && mic->lengthInSamples == take.frames && mic->sampleRate == take.sampleRate;
+        if (const auto mic = openTakeStem(take.cameraMicrophoneFile()))
+            take.hasCameraMicrophone = mic->lengthInSamples == take.frames && mic->sampleRate == take.sampleRate;
+        if (!take.hasCameraMicrophone && !take.cameraMicrophoneFile().exists() && hasPerformanceVideoTimeline(take.folder))
+        {
+            VideoTimeline timing;
+            take.canRecoverCameraMicrophone = readPerformanceVideoTimeline(take.folder, timing).wasOk()
+                && timing.sampleRate == take.sampleRate && timing.frames == take.frames && timing.microphoneBits > 0;
+        }
+        if (const auto inputGain = openTakeStem(take.inputGainFile()))
+            take.hasInputGainDI = inputGain->lengthInSamples == take.frames && inputGain->sampleRate == take.sampleRate;
+        const auto mod = (take.hasProcessed ? wetFile : take.dryFile()).getLastModificationTime();
+        entries.push_back({ std::move(take), mod });
     }
     std::sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b)
     {

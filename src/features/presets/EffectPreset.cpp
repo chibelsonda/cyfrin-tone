@@ -23,7 +23,10 @@ constexpr std::array<std::string_view, effectCount> effectIds {
     "acoustic_simulator", "transparent_overdrive", "blues_overdrive", "mid_boost_overdrive", "british_distortion",
     "hard_clip_distortion", "modern_distortion", "metal_distortion", "silicon_fuzz", "germanium_fuzz",
     "octave_fuzz", "tube_saturation", "tape_saturation", "clean_crunch", "optical_compressor", "fet_compressor",
-    "guitar_sustainer", "noise_suppressor", "volume_pedal", "expander", "limiter"
+    "guitar_sustainer", "noise_suppressor", "volume_pedal", "expander", "limiter", "clean_boost", "analog_chorus",
+    "dimension_chorus", "through_zero_flanger", "multi_stage_phaser", "digital_delay", "tone_stack_eq", "octaver",
+    "pitch_shifter", "detune", "harmonizer", "expression_pitch", "polyphonic_pitch", "freeze", "swell", "feedback_simulator", "guitar_synth",
+    "stereo_width", "phase_inverter", "stereo_balance"
 };
 
 struct ParameterList
@@ -81,7 +84,10 @@ bool validValue(Param id, float value) noexcept
         || id == Param::highPassSlope || id == Param::lowPassSlope || id == Param::envelopeFilterMode || id == Param::resonantFilterMode
         || id == Param::acousticSimulatorVoice || id == Param::ampModel || id == Param::ampBright
         || id == Param::ampCascade || id == Param::ampFat || id == Param::ampSilk || id == Param::ampContour
-        || id == Param::ampPad || id == Param::ampNotch || id == Param::ampDeep;
+        || id == Param::ampPad || id == Param::ampNotch || id == Param::ampDeep || id == Param::pitchShiftSemitones
+        || id == Param::pitchShiftFine || id == Param::harmonyKey || id == Param::harmonyScale || id == Param::harmonyInterval
+        || id == Param::expressionPitchHeel || id == Param::expressionPitchToe || id == Param::polyPitchShift
+        || id == Param::feedbackHarmonic || id == Param::guitarSynthWave;
     return std::isfinite(value) && value >= parameter.minimum && value <= parameter.maximum
         && (!parameter.toggle || value == 0.0f || value == 1.0f)
         && (!discrete || value == std::trunc(value));

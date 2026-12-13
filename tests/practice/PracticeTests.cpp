@@ -718,7 +718,7 @@ void verifyRecordingIsolation(const juce::File& folder, const juce::File& wave)
     waitUntil([&] { return !practice->isImporting(); }, "Standalone practice import timed out");
     require(practice->setLoopSelection({ 0.1, 0.18, true }), "Could not loop the backing track before recording");
     waitUntil([&] { return !practice->isUpdatingLoop(); }, "Recording loop setup timed out");
-    require(practice->backingTrack().play() && recorder->start(folder, { .savePracticeMix = true }),
+    require(practice->backingTrack().play() && recorder->start(folder, { .savePracticeMix = true, .saveBackingTrack = true }),
             "Could not record while the backing track played");
     waitUntil([&] { return recorder->state() == Recorder::State::recording; }, "Could not start recording");
 
@@ -739,6 +739,14 @@ void verifyRecordingIsolation(const juce::File& folder, const juce::File& wave)
     waitUntil([&] { return recorder->state() == Recorder::State::saved; }, "Could not save guitar take while practicing");
     const auto take = recorder->latestTake();
     const auto mix = readPracticeMix(*recorder, 9 * block);
+    require(take && take->hasBackingTrack, "The independent backing stem was not saved");
+    const auto backingReader = openTakeStem(take->backingFile());
+    juce::AudioBuffer<float> backing(2, 9 * block);
+    require(backingReader && backingReader->numChannels == 2 && backingReader->sampleRate == 48000
+        && backingReader->lengthInSamples == backing.getNumSamples() && backingReader->mapEntireFile()
+        && backingReader->read(&backing, 0, backing.getNumSamples(), 0, true, true)
+        && std::abs(backing.getSample(0, 9 * block - 1) - 0.4f) < 1.0e-6f,
+        "The backing stem included guitar or monitor gain, or lost alignment with the take");
     const auto expectedLevel = guitar * juce::Decibels::decibelsToGain(-6.0f)
         + 0.4f * juce::Decibels::decibelsToGain(practice->backingLevel());
     require(std::abs(mix.getSample(0, 9 * block - 1) - expectedLevel) < 1.0e-5f,
@@ -758,7 +766,17 @@ void verifyRecordingIsolation(const juce::File& folder, const juce::File& wave)
     }
     const auto takes = scanSavedTakes(folder);
     require(std::any_of(takes.begin(), takes.end(), [&](const auto& saved)
-        { return saved.folder == take->folder && saved.hasPracticeMix; }), "The take browser did not rediscover the practice mix");
+        { return saved.folder == take->folder && saved.hasPracticeMix && saved.hasBackingTrack; }),
+        "The take browser did not rediscover the practice mix and backing stem");
+    require(recorder->start(folder, { .saveBackingTrack = true }), "Could not start a backing-stem take without the monitor mix");
+    waitUntil([&] { return recorder->state() == Recorder::State::recording; }, "Independent backing recording did not start");
+    audio.clear();
+    processor->processBlockBypassed(audio, midi);
+    recorder->stop();
+    waitUntil([&] { return recorder->state() == Recorder::State::saved; }, "Independent backing recording did not finish");
+    const auto backingTake = recorder->latestTake();
+    require(backingTake && backingTake->hasBackingTrack && !backingTake->hasPracticeMix && backingTake->frames == block,
+            "Recording the backing stem required the optional monitor mix");
     processor->releaseResources();
 }
 
@@ -859,7 +877,8 @@ void testLinkedCountIn(const juce::File& folder, const juce::File& wave)
     practice.setBackingLevel(0.0f);
     track.seek(cue);
     require(recorder.start(folder, { .cueBacking = [&track] { return track.cueForRecording(); },
-                                      .countInBeats = beats, .tempo = processor->displayTempo(), .savePracticeMix = true }),
+                                      .countInBeats = beats, .tempo = processor->displayTempo(), .savePracticeMix = true,
+                                      .saveBackingTrack = true }),
             "Could not arm the count-in");
     waitUntil([&] { return recorder.state() == Recorder::State::countingIn; }, "Count-in did not start");
     require(recorder.countInBeatsRemaining() == beats, "Two bars did not start with eight beats left");
@@ -920,6 +939,12 @@ void testLinkedCountIn(const juce::File& folder, const juce::File& wave)
     waitUntil([&] { return recorder.state() == Recorder::State::saved; }, "Counted take did not save");
     verifyQuietTake(recorder, captured + block);
     const auto mix = readPracticeMix(recorder, captured + block);
+    const auto backingStem = openTakeStem(recorder.latestTake()->backingFile());
+    juce::AudioBuffer<float> unscaledBacking(2, captured + block);
+    require(backingStem && backingStem->lengthInSamples == captured + block && backingStem->mapEntireFile()
+        && backingStem->read(&unscaledBacking, 0, captured + block, 0, true, true)
+        && unscaledBacking.getMagnitude(0, captured) > 0.08f,
+        "The backing stem included paused or count-in frames, or was silent on the downbeat");
     for (int channel = 0; channel < 2; ++channel)
         for (int i = 0; i < mix.getNumSamples(); ++i)
             require(std::abs(mix.getSample(channel, i) - expectedMix.getSample(channel, i)) < 3.0e-7f,
@@ -949,6 +974,36 @@ void runPracticeTests(const juce::File& folder, const juce::File& mp3)
     juce::FlacAudioFormat flacFormat;
     const auto wave = makeBackingTrack(folder, wavFormat, "Practice.wav");
     const auto flac = makeBackingTrack(folder, flacFormat, "Practice.flac");
+    {
+        using Channel = PracticeSession::MixerChannel;
+        PracticeSession session;
+        session.prepare(256, 48000.0);
+        session.setMixerEnabled(true);
+        session.setMixerSettings(Channel::guitar, { 0.0f, 1.0f, false, true });
+        session.setMasterLimiter(true);
+        juce::AudioBuffer<float> mix(2, 2048);
+        const auto fill = [&]
+        {
+            for (int channel = 0; channel < 2; ++channel)
+                juce::FloatVectorOperations::fill(mix.getWritePointer(channel), 1.2f, mix.getNumSamples());
+        };
+        fill();
+        require(session.mix(mix) && mix.getSample(0, 2047) == 0.0f
+            && std::abs(mix.getSample(1, 2047) - juce::Decibels::decibelsToGain(-3.0f)) < 1.0e-5f,
+            "The recorder mixer did not pan guitar or limit the master");
+        const auto peak = session.mixerMeter(Channel::master);
+        require(peak.peak >= 1.19f && peak.rms > 0.6f, "The mixer did not report signal and clipping levels");
+        session.setMixerSettings(Channel::master, { 0.0f, 0.0f, true, false });
+        fill();
+        require(session.mix(mix) && mix.getSample(1, 2047) == 0.0f, "The mixer did not mute the master");
+
+        PracticeSession restored;
+        require(restored.restoreMixer(session.snapshotMixer()).wasOk() && restored.isMixerEnabled() && restored.masterLimiter()
+            && restored.mixerSettings(Channel::guitar).pan == 1.0f && restored.mixerSettings(Channel::guitar).solo
+            && restored.mixerSettings(Channel::master).mute, "Could not restore mixer settings");
+        require(restored.restoreMixer("{\"version\":1}").failed() && restored.mixerSettings(Channel::master).mute,
+            "An invalid mixer snapshot changed the active mix");
+    }
     testTransport(folder, wave, flac);
     testPracticeSessionPersistence(folder, wave);
     testRelinkPracticeBacking(folder, wave);

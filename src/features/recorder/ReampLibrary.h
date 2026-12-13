@@ -11,6 +11,8 @@ inline constexpr int reampTailSeconds = 4;
 
 enum class ReampLink { saved, sessionOnly, incompatible };
 
+bool isReampForTake(const Recorder::Take& take, const juce::File& file);
+
 // Validate the render and remember its path beside the original take.
 ReampLink linkReampVersion(const Recorder::Take& take, const juce::File& file);
 

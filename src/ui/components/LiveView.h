@@ -2,6 +2,7 @@
 
 #include "core/graph/SignalRouting.h"
 #include "ui/components/TunerView.h"
+#include "ui/controls/AbyControls.h"
 
 #include <memory>
 #include <optional>
@@ -35,6 +36,7 @@ private:
 
     Processor& processor;
     TunerView tuner;
+    AbyControls aby;
     juce::Label presetName, tempo, notice;
     juce::TextButton previous { "Previous" }, next { "Next" }, tap { "Tap tempo" };
     juce::TextButton tunerButton { "Tuner" }, mute { "Mute output" };
