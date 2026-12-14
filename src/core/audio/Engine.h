@@ -109,7 +109,26 @@ struct RackPlayback;
 
 struct MeterReading
 {
-    float inputPeak = 0, inputRms = 0, outputPeak = 0, outputRms = 0;
+    struct Channel { float peak = 0, rms = 0; };
+    using Channels = std::array<Channel, 2>;
+    Channels input {}, output {};
+};
+
+struct AtomicChannelMeter
+{
+    void store(MeterReading::Channel level) noexcept
+    {
+        peak.store(level.peak, std::memory_order_relaxed);
+        rms.store(level.rms, std::memory_order_relaxed);
+    }
+
+    MeterReading::Channel load() const noexcept
+    {
+        return { peak.load(std::memory_order_relaxed), rms.load(std::memory_order_relaxed) };
+    }
+
+private:
+    std::atomic<float> peak {}, rms {};
 };
 
 class Engine
@@ -147,7 +166,7 @@ public:
                      ParallelSection split = {}) noexcept;
     void processRack(float* left, float* right, std::size_t frames, const Values& primary,
                      const Values& duplicates, const RackPlayback& playback, double bpm, bool hostBypass,
-                     RigInputTap tap = {}) noexcept;
+                     RigInputTap tap = {}, bool meterStereoInput = true) noexcept;
     MeterReading meters() const noexcept;
     Freeze::State freezeState(Slot slot) const noexcept { return banks[bankOf(slot)].freeze.state(); }
     float dynamicsMeterDb(Slot slot) const noexcept;
@@ -228,7 +247,8 @@ private:
     Stereo processEffect(Slot slot, Stereo input, bool stereoOutput) noexcept;
     void setTargets(const std::array<Values, bankCount>& values, double bpm, bool hostBypass, bool immediate) noexcept;
     void renderRack(float* left, float* right, std::size_t frames, const Values& primary, const Values& duplicates,
-                    const Route& requested, double bpm, bool hostBypass, RigInputTap tap = {}) noexcept;
+                    const Route& requested, double bpm, bool hostBypass, RigInputTap tap = {},
+                    bool meterStereoInput = true) noexcept;
 
     Alignment<0> dryAlignment;
     std::array<Alignment<0>, 3> splitAlignment;
@@ -341,7 +361,7 @@ private:
     int dryLatencyFade = 0;
     static constexpr int orderFadeLength = 128;
     double sampleRate = 48000;
-    std::array<std::atomic<float>, 4> meterValues {};
+    std::array<AtomicChannelMeter, 2> inputMeters, outputMeters;
     std::array<std::atomic<float>, bankCount> autoWahPositions {}, envelopeFilterCutoffs {};
     std::array<std::atomic<float>, slotCount> dynamicsMeters {};
     std::atomic<unsigned> keptCabinets { 0 }, autoBypassedCabinets { 0 };

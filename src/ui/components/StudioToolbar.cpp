@@ -62,6 +62,9 @@ private:
 StudioToolbar::StudioToolbar(Processor& processor) : midiSwitches(processor.standaloneMidiSwitches())
 {
     preset.setTitle("Current preset");
+    preset.setTooltip("Choose a factory preset");
+    preset.setColour(juce::ComboBox::backgroundColourId, juce::Colours::transparentBlack);
+    preset.setColour(juce::ComboBox::arrowColourId, juce::Colours::transparentBlack);
     const auto choices = studioPresets();
     for (std::size_t i = 0; i < choices.size(); ++i)
         preset.addItem(String::fromUTF8(choices[i].name), static_cast<int>(i + 1));
@@ -72,6 +75,11 @@ StudioToolbar::StudioToolbar(Processor& processor) : midiSwitches(processor.stan
     };
     previous.setTitle("Previous factory preset");
     next.setTitle("Next factory preset");
+    for (auto* arrow : { &previous, &next })
+    {
+        arrow->setColour(juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
+        arrow->setColour(juce::TextButton::textColourOffId, secondary);
+    }
     previous.setTooltip("Previous preset");
     next.setTooltip("Next preset");
     previous.onClick = [this] { if (onPresetStep) onPresetStep(-1); };
@@ -208,6 +216,18 @@ void StudioToolbar::refresh()
 void StudioToolbar::paint(Graphics& graphics)
 {
     drawChrome(graphics, getLocalBounds(), false);
+    if (!presetFrame.isEmpty())
+    {
+        const auto frame = presetFrame.toFloat();
+        graphics.setGradientFill(juce::ColourGradient(raised, frame.getTopLeft(), recessed, frame.getBottomLeft(), false));
+        graphics.fillRoundedRectangle(frame, controlRadius + 1.0f);
+        drawOutline(graphics, frame, controlRadius + 1.0f, border);
+        graphics.setColour(border);
+        const auto dividerTop = frame.getY() + 5.0f;
+        const auto dividerBottom = frame.getBottom() - 5.0f;
+        graphics.drawVerticalLine(preset.getX(), dividerTop, dividerBottom);
+        graphics.drawVerticalLine(next.getX() - 1, dividerTop, dividerBottom);
+    }
 
     const auto compact = getWidth() < compactToolbarWidth;
     graphics.drawImage(appIcon(), { 15.0f, 8.0f, 42.0f, 42.0f });
@@ -261,11 +281,13 @@ void StudioToolbar::resized()
     const auto presetStart = std::max(presetsPanel.getRight() + 6, getWidth() * 23 / 100);
     area.removeFromLeft(presetStart - area.getX());
     area.removeFromRight(10);
-    auto group = area.removeFromLeft(std::min(getWidth() * 31 / 100, area.getWidth()));
-    previous.setBounds(group.removeFromLeft(32));
-    group.removeFromLeft(4);
-    next.setBounds(group.removeFromRight(32));
-    group.removeFromRight(4);
+    presetFrame = area.removeFromLeft(std::min(getWidth() * 31 / 100, area.getWidth()));
+    auto group = presetFrame.reduced(1);
+    const auto arrowWidth = std::min(compact ? 28 : 34, group.getWidth() / 3);
+    previous.setBounds(group.removeFromLeft(arrowWidth));
+    group.removeFromLeft(1);
+    next.setBounds(group.removeFromRight(arrowWidth));
+    group.removeFromRight(1);
     preset.setBounds(group);
 }
 } // namespace cyfrin::ui

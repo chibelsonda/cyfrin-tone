@@ -1480,7 +1480,7 @@ The target is an expressive and professional sound, not a claim of exact reprodu
 
 ## 22. Audio device setup
 
-Create a guided first-launch audio configuration experience.
+Create a guided first-launch audio configuration experience. The standalone settings dialog groups device routing and MIDI in Devices, signal levels and monitoring in Levels, and measurement and reconnection in Diagnostics. Mute audio input is available on every tab.
 
 Allow users to select:
 
@@ -1663,13 +1663,32 @@ Run analysis outside the real-time audio thread.
 
 Prefer local processing.
 
-The current deterministic local subset is implemented through `analyzeToneReference`,
-`analyzeToneReferenceRange`, and `calibratePresetFromReference`. It validates bounded mono/stereo WAV input, extracts
-finite spectral, dynamic, and stereo features with a bounded offline DFT, supports selecting a bounded 60-second time
-range to exclude silence or unrelated sections, and returns an editable preset adjustment with confidence and explicit
-limitations. The standalone `--analyze-reference` and `--calibrate` commands exercise this path without network
-access. Source separation, candidate optimization, loudness-matched comparison, and validated reference corpora
-remain follow-up work.
+Studio Tone Match imports reference and dry DI WAVs locally, displays their waveforms, and analyzes independently
+selected passages on a background worker. Studio calibration renders a snapshot of the active rack with its
+duplicate controls, routing, and audio assets. It offers cancellation and previews primary circuit-amp EQ and
+rig Output suggestions before applying them. Applying requires a rig that still matches the measured snapshot.
+The review plays a loudness-matched comparison of the measured and suggested rig settings, using the same
+dry passage with four seconds of decay. Switching A and B keeps the playhead aligned. Rendering and matching
+run on a background worker, while the preview plays through the final output after the standalone recording taps.
+The same offline analyzer uses `analyzeToneReference` and `analyzeToneReferenceRange` through
+`cyfrin-render --analyze-reference`. It validates mono or stereo WAV input and analyzes a selected passage of up to
+60 seconds. The report covers level, dynamic spread, spectral energy, and stereo width. The local `--calibrate`
+command renders a selected rig with the user's dry DI, searches Bass, Middle, Treble, and Output within a bounded
+number of trials, and reports editable parameter changes with before-and-after measurements. The optional
+`--ab-dir` export renders both presets using the same dry passage and matches their integrated loudness for
+listening. Optional `--rank-rigs` compares the built-in circuit amps and modeled cabinet IRs in up to 48 offline
+renders, reports the closest tested pairs by spectral error, and calibrates the highest-ranked pair. The search
+holds the effects chain and control settings fixed across hardware candidates. Dominant-pitch windows provide
+even and odd overtone levels through the eighth harmonic. Matching notes across the reference and dry DI gives
+an overtone-change estimate relevant to saturation, with contributions from the rest of the signal path.
+Comparable overtone profiles can refine close spectral ties in the rig ranking. With the dry DI from the same
+take, calibration estimates stereo repeat timing from a regularized transfer response. It reports the strongest
+resolved repeat per reference channel as an advisory Time setting. For an isolated reverb tail, the dry DI
+identifies the release point. The analyzer fits the smoothed reference level from 5 to 25 dB below the early
+tail peak, with headroom above the noise floor, and extrapolates a broadband 60 dB decay time. Resolved delay
+repeats leave the reverb estimate unresolved. Source separation, reverb type and mix estimation, delay feedback and mix
+estimation, identifying the source and amount of saturation, external IR and capture comparison, validated
+reference corpora, and in-app rig ranking remain follow-up work.
 
 Obtain explicit user consent before sending audio to external services.
 

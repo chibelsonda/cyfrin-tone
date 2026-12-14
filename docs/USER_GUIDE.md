@@ -2,19 +2,29 @@
 
 ## Connect and play
 
-**Audio/MIDI Settings** opens the first time you run the standalone app. Reopen it from **Options → Audio/MIDI Settings** to change your setup or check your signal. Select your audio interface, guitar input channel and outputs. Start at 48 kHz and 128 samples. Use an instrument-level input. The standalone app starts with input muted to guard against microphone feedback.
+**Audio/MIDI Settings** opens the first time you run the standalone app. Reopen it from **Options → Audio/MIDI Settings**. In **Devices**, select your audio interface, guitar input channel, outputs, sample rate, buffer, and MIDI inputs. Start at 48 kHz and 128 samples. Use an instrument-level input. The standalone app starts with input muted to guard against microphone feedback. **Mute audio input** is available above every tab.
 
-Play a note and check for **Input signal detected** below the device controls. The indicator reads the selected input channels while **Mute audio input** is on. If it keeps waiting for a signal, check the selected channel and the interface's input gain. Clear **Mute audio input** when you are ready to hear the rig. Use computer playback on your interface for processed monitoring.
+In **Levels**, play a note and check for **Input signal detected**. The indicator reads the selected input channels while **Mute audio input** is on. If it keeps waiting for a signal, check the selected channel and the interface's input gain. Clear **Mute audio input** when you are ready to hear the rig. Use computer playback on your interface for processed monitoring.
 
-To check input noise, leave your guitar connected at its normal playing settings, keep the strings quiet, and click **Measure noise**. The dialog measures two seconds from the first active input channel, which feeds the guitar rig. It shows the result in dBFS RMS before the rig's input gain or effects. **Mute audio input** can stay on. Measure again after changing the input channel or interface gain.
+**Input peak** shows the loudest enabled interface input before mute and rig gain. **Output peak** shows the loudest channel of app playback before it reaches the driver. Both report dBFS and hold peaks and **CLIP** warnings for two seconds. If input clips, lower the interface gain. If output clips, lower the rig output or the level of the playback source.
 
-The settings display estimates monitoring latency from the driver-reported input and output delays plus the rig's DSP latency. A physical loopback test measures the full round trip. On supported backends the dialog also shows the driver's overrun and underrun count. Try a larger buffer if the count rises during playing and you hear interruptions.
+Use **Rig input trim** and **Rig output level** to adjust the same gain values shown in the Studio footer. The values belong to the current rig and follow preset recall. Enable **Mute app playback** when monitoring directly on your interface. The checkbox shares Live's monitor mute and silences all app playback, including backing audio. Leave **Mute audio input** cleared when you want the guitar signal to reach the rig or Recorder.
+
+In **Diagnostics**, keep your guitar connected at its normal playing settings, keep the strings quiet, and click **Measure noise**. The dialog measures two seconds from the first active input channel, which feeds the guitar rig. It shows the result in dBFS RMS before the rig's input gain or effects. **Mute audio input** can stay on. Measure again after changing the input channel or interface gain.
+
+The settings display estimates monitoring latency from the driver-reported input and output delays plus the rig's DSP latency. On supported backends the dialog also shows the driver's overrun and underrun count. Try a larger buffer if the count rises during playing and you hear interruptions.
+
+To measure the interface round trip, connect the first enabled line output to the first enabled line input with a suitable line-level cable. Turn off hardware direct monitoring and keep **Mute audio input** checked until you remove the loopback cable. [Line-level loopback wiring](https://support.focusrite.com/hc/en-gb/articles/360005040720-How-to-set-up-a-Focusrite-interface-in-OBS) · [Hardware direct monitoring](https://support.focusrite.com/hc/en-gb/articles/207546305-What-is-direct-monitoring)
+
+Click **Measure loopback** after finishing any active recording. The app briefly pauses playback to send a quiet test signal. It displays the measured interface delay in milliseconds and samples. The test signal goes directly through the selected device route and bypasses the rig. If there is no return, check the cable and enabled channels. If the return clips, lower the interface's line input gain and retry. Run the test again after changing the device, channels, sample rate, or buffer.
 
 On Linux with a UMC204HD, choose **ALSA**, then select **UMC204HD 192k, USB Audio; Front output / input** for both Input and Output. Under **Active input channels**, select **channel 1** or **channel 2** to match the guitar jack you use. Select output channels **1** and **2** for the main output pair. Clear **Mute audio input** when you are ready to monitor through the rig. Duplex playback was verified at 44.1 kHz and a 512-sample buffer.
 
-If your interface disconnects, plug it back in and click **Reconnect audio** at the bottom of **Audio/MIDI Settings**. The app refreshes the device list and retries the configured input and output with their saved channels, sample rate, and buffer size. If the interface is still missing, the dialog identifies the unavailable endpoint. If you changed drivers, select the intended driver and interface first. Reopening the interface ends an active take. Check **Input signal detected** before resuming.
+If your interface disconnects, plug it back in and click **Reconnect audio** in **Diagnostics**. The app refreshes the device list and retries the configured input and output with their saved channels, sample rate, and buffer size. If the interface is still missing, the dialog identifies the unavailable endpoint. If you changed drivers, select the intended driver and interface in **Devices** first. Reopening the interface ends an active take. Check **Input signal detected** in **Levels** before resuming.
 
-Choose a factory preset from the preset library or the toolbar. Use the library search to filter by name or category. Watch the meters in the footer and adjust input and output gain there. If you hear dry and processed guitar together, disable hardware direct monitoring on that interface channel. In a DAW, use its audio device and monitoring settings.
+Click the current preset name in the toolbar to open the factory preset menu. Use the arrows on either side to step through factory presets. Use the preset library search to filter by name or category.
+
+Watch the meters in the footer and adjust input and output gain there. Each meter has separate **L** and **R** LED rows, with the louder channel's peak in dBFS below. A mono guitar input lights **L**. The output rows follow what you hear, including standalone playback and monitor mute. If you hear dry and processed guitar together, disable hardware direct monitoring on that interface channel. In a DAW, use its audio device and monitoring settings.
 
 In the standalone app, click **Maximize** in the title bar or at the far right of the Studio toolbar, or press **F11**. The title bar stays visible, with **Minimize**, **Restore**, and **Close** available. Click **Restore** or press **F11** or **Esc** to return to the previous window size and position.
 
@@ -54,13 +64,13 @@ History is shared between standalone and plug-in editors in the same local profi
 
 ## Compare the input and output spectra
 
-Click **Spectrum** in the meter bar. **Input** shows the signal before the rig's input gain and effects. **Output** shows the final signal. In the standalone app, Output includes any backing track, metronome, or loop you hear, and follows monitor mute. **Compare** overlays the two traces and shows each signal's strongest frequency and level in dBFS.
+Click the bars icon in the footer. Hover over it to see **Spectrum analyzer**. **Input** shows the signal before the rig's input gain and effects. **Output** shows the final signal. In the standalone app, Output includes any backing track, metronome, or loop you hear, and follows monitor mute. **Compare** overlays the two traces and shows each signal's strongest frequency and level in dBFS.
 
 The horizontal scale runs from 20 Hz to 20 kHz. The region above the current device's Nyquist limit is shaded. Each trace shows the stronger channel at each frequency, so opposite-polarity stereo signals remain visible. Click **Spectrum** again or use **Back to Studio** to close the analyzer. Opening the display leaves the signal chain and audio latency unchanged.
 
 ## Inspect the waveform with the oscilloscope
 
-Click **Scope** in the meter bar. **Input** shows the audio before the rig and **Output** shows what the app sends to the output. Mono shows one trace and stereo shows separate left and right traces. The readings below the graph show each channel's peak level in dBFS.
+Click the waveform icon in the footer. Hover over it to see **Oscilloscope**. **Input** shows the audio before the rig and **Output** shows what the app sends to the output. Mono shows one trace and stereo shows separate left and right traces. The readings below the graph show each channel's peak level in dBFS.
 
 Use **Time** to show 5, 10, 20, or 50 ms. Use **Range** to zoom from ±1 to ±0.25 full scale without changing audio gain. The dotted line marks a rising zero crossing when the scope can trigger. With silence or no clear crossing it shows the latest samples in Free run. **Freeze** holds the traces while audio keeps playing. Click **Resume** for live readings again.
 
@@ -114,7 +124,7 @@ Use **Video → Camera microphone** to select a microphone exposed alongside the
 
 Install FFmpeg with `libx264`, AAC, and the camera input for your OS. Recorder uses Video4Linux2 on Linux, AVFoundation on macOS, and DirectShow on Windows. Make FFmpeg available on the app's `PATH`. On macOS, Recorder also checks common Homebrew and MacPorts locations. Allow camera access when your OS prompts for it. [FFmpeg input devices](https://ffmpeg.org/ffmpeg-devices.html)
 
-**Camera preview** opens beside the timeline when video is on. Drag the divider to resize it or choose **Fullscreen** to check framing. **Hide preview** frees timeline space while the current video capture continues. Choose **Camera capture format** for modes reported by the device. Recorder prefers 1080p at 30 fps when advertised. **Compatible mode** uses the default input and caps the encoded picture at 720p. Use **Video framing** for a centered landscape, portrait, or square crop. **Mirror preview** affects the live view. The preview can stay visible during count-in, recording, and pause. Choose **Video off** or leave Recorder to release the camera between takes.
+**Camera preview** opens beside the timeline when video is on. Drag the divider to resize it or choose **Fullscreen** to fill the Recorder workspace. Press **Esc** or select **Exit fullscreen** to return to the timeline. **Hide preview** frees timeline space while the current video capture continues. Choose **Camera capture format** for modes reported by the device. Recorder prefers 1080p at 30 fps, then 720p at 30 fps, when advertised. **Compatible mode** uses the default input and caps the encoded picture at 720p. Use **Video framing** for a centered landscape, portrait, or square crop. **Mirror preview** affects the live view. The preview can stay visible during count-in, recording, and pause. Choose **Video off** or leave Recorder to release the camera between takes.
 
 Click **Record** and wait for the camera to open. The existing count-in, pause, resume, and stop controls also apply to the video. The camera stays active until you stop. The exported video omits the count-in and paused intervals. After **Stop**, Recorder shows export progress as it saves `Performance.mp4` beside the guitar WAVs. Use **Files → Show take files** or **Open saved video** in the Video menu to find it.
 
@@ -259,9 +269,11 @@ Use **Save rig…** or **Export preset** in Studio to keep the scene bank with t
 
 ## Tune your guitar
 
-In standalone **Practice** or **Live**, click **Tuner** and play one string at a time. The display shows the nearest chromatic note, its frequency, and how many cents flat or sharp it is. The center turns green within three cents of the note. The reference is A4 at 440 Hz.
+In the standalone app, click the tuning fork icon in the footer. Hover over it to see **Chromatic tuner**. The panel opens above the footer and stays available as you switch workspaces. Click the icon again to close it. **Practice** and **Live** also have their own tuner buttons.
 
-The tuner reads the first active input before the rig. You can keep hearing your rig and any backing track while you tune, or mute the monitor from Live. The panel stops analyzing when you close it or leave the workspace.
+Play one string at a time. The display shows the nearest chromatic note, its frequency, and how many cents flat or sharp it is. The center turns green within three cents of the note. The reference is A4 at 440 Hz.
+
+The tuner reads the first active input before the rig. You can keep hearing your rig and any backing track while you tune, or mute the monitor from Live. Analysis stops when the last tuner panel closes.
 
 ## Shape the tone
 
@@ -440,6 +452,64 @@ The listening comparison generates level-matched WAVs for Orison Lead, Melodic L
 Search **Melodic Lead** in **Presets → Factory** to find both rigs. **Melodic Lead** sets Relay **Threshold** to −23 dB. **Melodic Lead Sustain** sets it to −30 dB and uses the same amp, cabinet, and other settings. Play the same held note and fast phrase on each preset. Repeat with a different pickup to hear how it responds.
 
 For footswitch control, add both presets to the same Live setlist and step between them with **Previous** and **Next**. Those buttons also support MIDI Learn. [Setlist setup](#arrange-live-setlists) · [MIDI setup](#step-through-a-setlist-with-midi)
+
+## Analyze a reference passage
+
+Click **Tone Match** in the Studio footer. Use **Import WAV** under **Reference** for an isolated guitar recording and under **Dry DI** for an unprocessed recording. Each file opens with a waveform and an analysis of its first 60 seconds, or the whole file if it is shorter. Enter **Start (s)** and **End (s)**, then click **Analyze** to inspect a different passage up to 60 seconds long. The reports show levels, band energy, overtones when available, and stereo readings for stereo files. **Back to Studio** keeps the files and ranges available while the editor is open.
+
+The same analyzer is available offline from the command line. The range is given in seconds and can cover up to 60 seconds. Omit the range to analyze a shorter file from start to end.
+
+```sh
+cmake --preset core
+cmake --build --preset core --target cyfrin-render
+build/core/cyfrin-render --analyze-reference reference.wav --range 1 2.5
+```
+
+The report shows peak and RMS level, crest factor, the spread between quiet and loud active windows, and the share of energy in each frequency band. Stereo files also report channel correlation and the share of energy in the difference signal. Use a passage with the playing you want to compare. For a mixed recording, the analysis describes the whole selected mix.
+
+For isolated single notes, the report shows how many analysis windows had a dominant pitch and measures even and odd overtones relative to the fundamental. During calibration, the dry DI provides a baseline for the overtone change on shared notes. This measures a possible effect of saturation along with contributions from the instrument, EQ, cabinet, and recording. Chords and noisy passages may yield too few pitched windows for this comparison.
+
+### Calibrate the current rig in Studio
+
+Analyze the same phrase in both Tone Match panels and click **Calibrate rig**. Studio renders the dry passage through a snapshot of the current rig. It shows progress and offers **Cancel** during the search.
+
+Review the current and suggested values alongside the spectral error and rendered RMS. **Apply changes** updates the listed controls in the active rig. The search can adjust Bass, Middle, and Treble on an enabled primary circuit amp and Output for the full rig. With a NAM capture on the primary amp, or when that amp is absent or bypassed, the search covers Output. Run calibration again if you change the rig before applying the suggestions.
+
+Use **Play A** to hear the current rig and **Play B** to hear the suggested settings on the same dry passage. The first click prepares both clips at equal loudness and includes four seconds for delay and reverb to decay. Switching while a clip is playing keeps your place in the phrase. **Stop** returns to live monitoring and the next play starts from the beginning. Playback also stops when you leave Tone Match. In a plug-in host, the track must be processing audio for you to hear the preview.
+
+### Calibrate a preset with dry guitar
+
+Pair an isolated reference with a dry guitar WAV of the same phrase. Choose a starting rig from `cyfrin-render --presets`. Use `--range` for the reference and `--di-range` for the dry guitar when the phrase starts at different times. Both ranges use seconds and support up to 60 seconds each.
+
+```sh
+build/core/cyfrin-render --calibrate reference.wav dry.wav melodic-lead --range 1 3.5 --di-range 2 4.5
+```
+
+Calibration renders up to 14 trials locally. It compares the rig's frequency-band energy and RMS level with the reference, then reports accepted changes to the amplifier's Bass, Middle, and Treble and the rig's Output. The result depends on the starting rig, guitar, and playing. Apply the suggested values in Studio or copy the printed `--set` options into `cyfrin-render --render`. Press **Ctrl+C** to cancel.
+
+For a delay timing estimate, use the dry DI from the same take as the reference. Start the two selected ranges within about 25 ms of the same point in the performance and include at least one second of audio with distinct attacks. The report gives the strongest resolved repeat in milliseconds for each channel. It searches from 50 to 2,000 ms when the selected ranges contain enough audio to observe the repeat. Use the estimate as a starting point for the pedal's Time control. Heavily modulated, weak, or diffuse repeats may be unresolved.
+
+For a reverb decay estimate, use the same take and select a passage where the dry guitar stops. Leave at least 120 ms of quiet at the end of `--di-range` and include the entire fading tail in `--range`. The reference range can extend beyond the dry range. The command fits a 20 dB drop above the noise floor and reports the estimated time for a 60 dB drop. Use the measured decay as a starting point for the pedal's Decay control. Strong delay repeats leave the reverb estimate unresolved.
+
+Add `--ab-dir` with a new directory name to export a level-matched listening comparison.
+
+```sh
+build/core/cyfrin-render --calibrate reference.wav dry.wav melodic-lead --range 1 3.5 --di-range 2 4.5 --ab-dir lead-comparison
+```
+
+Play `A-before.wav` and `B-calibrated.wav` from the new folder at the same player volume. Both clips use the selected dry phrase and include four seconds for delay and reverb to decay. The command targets −23 LUFS over the phrase and lowers both clips together when a peak in either clip needs more headroom. Comparison gain is applied only to the exported files.
+
+### Rank amp and cabinet combinations
+
+Add `--rank-rigs` to compare the built-in circuit amps and modeled cabinet IRs. Choose a starting preset with both stages enabled.
+
+```sh
+build/core/cyfrin-render --calibrate reference.wav dry.wav melodic-lead --range 1 3.5 --di-range 2 4.5 --rank-rigs --ab-dir lead-rig-comparison
+```
+
+The search compares every amp with the starting cabinet, tests other cabinets with the three closest amps, then rechecks all amps if a different cabinet ranks first. It uses up to 48 renders with the same control settings and effects chain. Lower spectral error means the rendered frequency balance is closer to the reference. Pairs within 0.15 dB of their group's best spectral match can be reordered by overtone similarity when every pair in the group has enough shared pitched material.
+
+The report shows the top five pairs and calibrates the best one. Select the named amp and cabinet in Studio and apply the suggested settings, or copy the printed `--cabinet` and `--set` options into `cyfrin-render --render`. With `--ab-dir`, clip A uses the original rig and clip B uses the calibrated winner.
 
 ## Choose a cabinet
 

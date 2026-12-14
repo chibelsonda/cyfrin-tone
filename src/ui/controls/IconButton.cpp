@@ -36,7 +36,45 @@ std::unique_ptr<juce::Drawable> iconArtwork(Icon icon)
 bool isBuiltInIcon(Icon icon)
 {
     return icon == Icon::record || icon == Icon::play || icon == Icon::pause || icon == Icon::stop
-        || icon == Icon::panelLeft;
+        || icon == Icon::panelLeft || icon == Icon::spectrum || icon == Icon::scope || icon == Icon::tuner
+        || icon == Icon::chevronLeft || icon == Icon::chevronRight;
+}
+
+void drawAnalysisIcon(juce::Graphics& graphics, Icon icon, juce::Rectangle<float> bounds)
+{
+    juce::Path path;
+    if (icon == Icon::spectrum)
+    {
+        path.startNewSubPath(1.5f, 13.5f);
+        path.lineTo(14.5f, 13.5f);
+        path.startNewSubPath(3.0f, 10.5f);
+        path.lineTo(3.0f, 6.5f);
+        path.startNewSubPath(6.3f, 10.5f);
+        path.lineTo(6.3f, 2.5f);
+        path.startNewSubPath(9.7f, 10.5f);
+        path.lineTo(9.7f, 4.5f);
+        path.startNewSubPath(13.0f, 10.5f);
+        path.lineTo(13.0f, 7.5f);
+    }
+    else if (icon == Icon::scope)
+    {
+        path.startNewSubPath(1.0f, 8.0f);
+        path.cubicTo(3.5f, 2.0f, 5.5f, 2.0f, 8.0f, 8.0f);
+        path.cubicTo(10.5f, 14.0f, 12.5f, 14.0f, 15.0f, 8.0f);
+    }
+    else if (icon == Icon::tuner)
+    {
+        path.startNewSubPath(4.0f, 1.75f);
+        path.lineTo(4.0f, 6.0f);
+        path.quadraticTo(4.0f, 10.0f, 8.0f, 10.0f);
+        path.quadraticTo(12.0f, 10.0f, 12.0f, 6.0f);
+        path.lineTo(12.0f, 1.75f);
+        path.startNewSubPath(8.0f, 10.0f);
+        path.lineTo(8.0f, 14.25f);
+    }
+    const auto transform = juce::AffineTransform::scale(bounds.getWidth() / 16.0f).translated(bounds.getPosition());
+    graphics.strokePath(path, juce::PathStrokeType(1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded),
+                        transform);
 }
 
 void drawBuiltInIcon(juce::Graphics& graphics, Icon icon, juce::Rectangle<float> bounds)
@@ -66,6 +104,20 @@ void drawBuiltInIcon(juce::Graphics& graphics, Icon icon, juce::Rectangle<float>
                              shape.getX() + 1.0f, shape.getBottom());
         graphics.fillPath(triangle);
     }
+    else if (icon == Icon::chevronLeft || icon == Icon::chevronRight)
+    {
+        const auto centre = bounds.getCentre();
+        const auto offset = bounds.getWidth() * (icon == Icon::chevronLeft ? 0.15f : -0.15f);
+        const auto halfHeight = bounds.getHeight() * 0.23f;
+        juce::Path chevron;
+        chevron.startNewSubPath(centre.x + offset, centre.y - halfHeight);
+        chevron.lineTo(centre.x - offset, centre.y);
+        chevron.lineTo(centre.x + offset, centre.y + halfHeight);
+        graphics.strokePath(chevron, juce::PathStrokeType(1.55f, juce::PathStrokeType::curved,
+                                                        juce::PathStrokeType::rounded));
+    }
+    else
+        drawAnalysisIcon(graphics, icon, bounds);
 }
 } // namespace
 

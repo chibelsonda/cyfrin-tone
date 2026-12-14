@@ -870,6 +870,7 @@ void Processor::prepareToPlay(double sampleRate, int blockSize)
     }
     engine.prepareRig(sampleRate, std::move(prepared), mode);
     signals.setSampleRate(sampleRate);
+    comparisonPlayback.setSampleRate(static_cast<unsigned>(std::lround(sampleRate)));
     cabinetMode.active = mode;
     displayedRate.store(static_cast<float>(sampleRate), std::memory_order_relaxed);
     assetLock.unlock();
@@ -889,9 +890,10 @@ void Processor::prepareToPlay(double sampleRate, int blockSize)
 void Processor::releaseResources()
 {
     signals.setSampleRate(0.0);
+    comparisonPlayback.setSampleRate(0);
+    monitorMixActive.store(false, std::memory_order_relaxed);
     if (recorder)
     {
-        monitorMixActive.store(false, std::memory_order_relaxed);
         recorder->deviceStopped();
         takePlayback->release();
         practice->release();
@@ -972,9 +974,11 @@ void Processor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
     const auto bypassRig = bypassed || midiBypass.load(std::memory_order_relaxed);
     if (recorder)
         recorder->captureRigAutomation(primary, duplicates, playback, bpm, bypassRig);
+    const auto stereoGuitarInput = inputs > 1 && !micEnabled;
     engine.processRack(buffer.getWritePointer(0), stereo ? buffer.getWritePointer(1) : nullptr,
                        static_cast<std::size_t>(buffer.getNumSamples()), primary, duplicates,
-                       playback, bpm, bypassRig, recorder ? recorder->inputGainTap() : RigInputTap {});
+                       playback, bpm, bypassRig, recorder ? recorder->inputGainTap() : RigInputTap {}, stereoGuitarInput);
+    bool monitorChanged = false;
     if (recorder)
     {
         recorder->endBlock(buffer);
@@ -1027,7 +1031,15 @@ void Processor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
                 mixed = mix(buffer, recording.linkedFrames, bpm);
             }
         }
-        const auto frames = buffer.getNumSamples();
+        monitorChanged = mixed || loopMixed;
+    }
+
+    if (!bypassed && !isNonRealtime())
+        monitorChanged = comparisonPlayback.render(buffer) || monitorChanged;
+
+    const auto frames = buffer.getNumSamples();
+    if (recorder)
+    {
         const auto muted = monitorMuted();
         monitorGain.setTargetValue(muted ? 0.0f : 1.0f);
         const auto fading = monitorGain.isSmoothing();
@@ -1037,16 +1049,16 @@ void Processor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
         else if (muted)
             buffer.clear();
 
-        const auto useMonitorMeters = mixed || loopMixed || muted || fading;
-        if (useMonitorMeters)
-        {
-            const auto left = buffer.getRMSLevel(0, 0, frames);
-            const auto right = stereo ? buffer.getRMSLevel(1, 0, frames) : left;
-            monitorPeak.store(buffer.getMagnitude(0, frames), std::memory_order_relaxed);
-            monitorRms.store(std::sqrt(0.5f * (left * left + right * right)), std::memory_order_relaxed);
-        }
-        monitorMixActive.store(useMonitorMeters, std::memory_order_relaxed);
+        monitorChanged = monitorChanged || muted || fading;
     }
+    if (monitorChanged)
+    {
+        monitorMeters[0].store({ buffer.getMagnitude(0, 0, frames), buffer.getRMSLevel(0, 0, frames) });
+        monitorMeters[1].store(stereo ? MeterReading::Channel { buffer.getMagnitude(1, 0, frames),
+                                                              buffer.getRMSLevel(1, 0, frames) }
+                                      : MeterReading::Channel {});
+    }
+    monitorMixActive.store(monitorChanged, std::memory_order_relaxed);
     signals.push(SignalCapture::Source::output, buffer.getReadPointer(0),
                   stereo ? buffer.getReadPointer(1) : nullptr, buffer.getNumSamples());
     midi.clear();
@@ -1062,10 +1074,7 @@ MeterReading Processor::meters() const noexcept
 {
     auto reading = engine.meters();
     if (monitorMixActive.load(std::memory_order_relaxed))
-    {
-        reading.outputPeak = monitorPeak.load(std::memory_order_relaxed);
-        reading.outputRms = monitorRms.load(std::memory_order_relaxed);
-    }
+        reading.output = { monitorMeters[0].load(), monitorMeters[1].load() };
     return reading;
 }
 
@@ -1342,12 +1351,7 @@ ReampRig Processor::snapshotReampRig(bool includeInactiveAssets) const
     rig.cabinetOverrides = engine.cabinetOverrides();
     rig.midiBypass = midiBypass.load(std::memory_order_relaxed);
 
-    struct Source
-    {
-        juce::File file;
-        CabinetVoicing cabinet;
-    };
-    std::array<Source, assetKeys.size()> sources;
+    std::array<TakeAssetEvent, assetKeys.size()> sources;
     {
         const std::scoped_lock lock(assets);
         rig.convolution = cabinetMode.active;
@@ -1361,17 +1365,31 @@ ReampRig Processor::snapshotReampRig(bool includeInactiveAssets) const
             const auto& asset = assetFor(slot);
             if (asset.loading)
                 throw std::runtime_error("Wait for the rig's audio assets to finish loading.");
-            sources[i] = { asset.active ? asset.file : juce::File {}, asset.cabinet };
+            rig.assetRevisions[index(slot)] = asset.request;
+            if (slot == Slot::amp)
+                rig.primaryAmpCaptured = asset.active;
+            sources[i] = { 0, slot, asset.active ? asset.file : juce::File {}, asset.cabinet, 0, {} };
         }
     }
+    for (auto& source : sources)
+        if (source.source != juce::File {})
+        {
+            source.sourceBytes = source.source.getSize();
+            source.sourceModified = source.source.getLastModificationTime();
+        }
+    rig.assetsUnchanged = [sources] { return std::ranges::all_of(sources, &TakeAssetEvent::sourceMatches); };
     rig.prepareAssets = [sources = std::move(sources), mode = rig.convolution](int sampleRate)
     {
         Engine::RigAssets prepared;
-        for (std::size_t i = 0; i < sources.size(); ++i)
+        for (const auto& source : sources)
         {
-            const auto& source = sources[i];
-            if (source.file != juce::File {} || source.cabinet != CabinetVoicing {})
-                prepareAsset(assetKeys[i].slot, source.file, sampleRate, source.cabinet, mode).storeIn(prepared, assetKeys[i].slot);
+            if (source.source == juce::File {} && source.cabinet == CabinetVoicing {})
+                continue;
+            if (!source.sourceMatches())
+                throw std::runtime_error("A rig audio asset changed or is unavailable. Reload it and try again.");
+            prepareAsset(source.slot, source.source, sampleRate, source.cabinet, mode).storeIn(prepared, source.slot);
+            if (!source.sourceMatches())
+                throw std::runtime_error("A rig audio asset changed while loading. Reload it and try again.");
         }
         return prepared;
     };

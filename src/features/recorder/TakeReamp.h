@@ -15,9 +15,25 @@ struct ReampRig
     CabinetConvolution convolution = CabinetConvolution::standard;
     unsigned cabinetOverrides = 0;
     bool midiBypass = false;
+    bool primaryAmpCaptured = false;
+    std::array<unsigned, slotCount> assetRevisions {};
     // Owns the asset selections so the worker never needs the live processor.
     std::function<Engine::RigAssets(int sampleRate)> prepareAssets;
     std::function<void(Engine& engine, const TakeAssetEvent& event, int sampleRate)> applyAsset;
+    std::function<bool()> assetsUnchanged;
+
+    bool hasPrimaryCircuitAmp() const noexcept
+    {
+        return playback.chain.contains(Slot::amp) && primary[index(Param::ampOn)] >= 0.5f && !primaryAmpCaptured;
+    }
+
+    bool sameSettingsAs(const ReampRig& other) const noexcept
+    {
+        return playback.chain == other.playback.chain && primary == other.primary && duplicates == other.duplicates
+            && tempo == other.tempo && convolution == other.convolution && cabinetOverrides == other.cabinetOverrides
+            && midiBypass == other.midiBypass && primaryAmpCaptured == other.primaryAmpCaptured
+            && assetRevisions == other.assetRevisions;
+    }
 };
 
 // Render the saved DI to a new, latency-compensated stereo WAV on a worker.

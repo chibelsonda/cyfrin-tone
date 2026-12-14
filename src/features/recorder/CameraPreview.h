@@ -13,6 +13,7 @@ std::vector<juce::Image> makeTakeThumbnails(const juce::File& video, double dura
 inline constexpr int takePreviewFps = 12, takePreviewWidth = 160, takePreviewHeight = 90;
 juce::Image decodeTakePreviewSecond(const juce::File& video, int startSecond,
                                     const std::function<bool()>& canceled = {});
+inline constexpr int cameraPreviewPollMs = 16;
 
 class CameraPreview final
 {

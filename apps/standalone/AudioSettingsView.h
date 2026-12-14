@@ -1,0 +1,24 @@
+#pragma once
+
+#include "apps/standalone/AudioDeviceStatus.h"
+
+namespace cyfrin
+{
+class AudioSettingsView final : public juce::Component
+{
+public:
+    AudioSettingsView(juce::AudioDeviceManager& manager, juce::Value& muted, InputNoiseMeasurement& noise,
+                      AudioPeakHold& peaks, AudioLoopbackMeasurement& loopback,
+                      std::function<juce::AudioProcessor*()> processor,
+                      int maxInputs, int maxOutputs, bool showMuteInput);
+    void paint(juce::Graphics& graphics) override;
+    void resized() override;
+
+private:
+    juce::AudioDeviceSelectorComponent selector;
+    juce::Viewport devices;
+    AudioDeviceStatus status;
+    juce::ToggleButton muteInput { "Mute audio input" };
+    juce::TabbedComponent tabs { juce::TabbedButtonBar::TabsAtTop };
+};
+} // namespace cyfrin

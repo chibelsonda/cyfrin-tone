@@ -1,5 +1,6 @@
 #include "apps/plugin/Processor.h"
 #include "core/serialization/Wave.h"
+#include "features/analyzer/ToneReference.h"
 #include "features/practice/PracticeSession.h"
 #include "features/recorder/CameraPreview.h"
 #include "features/recorder/Recorder.h"
@@ -916,14 +917,33 @@ exec "$CYFRIN_TEST_PREVIEW_FFMPEG" "${args[@]}"
         }
         throw std::runtime_error(juce::String(message).toStdString() + " " + preview->snapshot().message.toStdString());
     };
+    const auto expectSmoothPreview = [&preview](const char* message)
+    {
+        const auto deadline = std::chrono::steady_clock::now() + 1s;
+        auto previous = preview->snapshot().frame;
+        int frames = 0;
+        while (std::chrono::steady_clock::now() < deadline)
+        {
+            auto frame = preview->snapshot().frame;
+            if (frame.isValid() && frame != previous)
+            {
+                previous = std::move(frame);
+                ++frames;
+            }
+            std::this_thread::sleep_for(5ms);
+        }
+        expect(frames >= 20, message);
+    };
 
     preview->show(camera);
     waitForColour(false, "No live image before recording.");
+    expectSmoothPreview("The idle preview delivered fewer than 20 updates from a 30 FPS feed.");
     PerformanceVideo capture(captureFolder);
     const auto started = capture.start({ camera, VideoAudio::processed, preview }, [] { return true; });
     if (started.failed())
         throw std::runtime_error(started.getErrorMessage().toStdString());
     waitForColour(true, "No live image from the recording stream.");
+    expectSmoothPreview("The recording preview delivered fewer than 20 updates from a 30 FPS feed.");
     const auto stopped = capture.stop(true);
     if (stopped.failed())
         throw std::runtime_error(stopped.getErrorMessage().toStdString());
@@ -1033,6 +1053,10 @@ int performanceVideoExport(const juce::File& folder)
         "[dshow @ 0x1]   vcodec=mjpeg min s=320x240 fps=24 max s=3840x2160 fps=60\n");
     expect(winModes.size() == 2 && winModes[0].format == "mjpeg" && winModes[0].codec && winModes[1].fps == 30,
            "DirectShow did not prefer supported compressed modes or excluded fixed camera modes");
+    expect(preferredCameraMode(macModes) == macModes[0], "Camera selection did not prefer 1080p at 30 FPS");
+    expect(preferredCameraMode(winModes) == winModes[1], "Camera selection missed an advertised 720p at 30 FPS mode");
+    expect(preferredCameraMode(std::span(winModes).first(1)) == CameraMode {},
+           "Camera selection did not keep compatible mode when neither preferred format was available");
     juce::String output;
     if (!runMediaTool({ "ffmpeg", "-version" }, output) || !runMediaTool({ "ffprobe", "-version" }, output))
     {
@@ -1475,6 +1499,7 @@ void runSetlistTests(const juce::File& folder);
 void runLiveNavigationMidiTests();
 void runLiveScenesTests(const juce::File& folder);
 void runMelodicLeadTests(const juce::File& folder, const juce::File& reference);
+void runStudioToneCalibrationTests(const cyfrin::Wave& dry);
 
 int main(int argc, char** argv)
 {
@@ -1519,6 +1544,12 @@ int main(int argc, char** argv)
         {
             runSpectrumTests();
             std::cout << "Spectrum tests passed.\n";
+        }
+        else if (mode == "--studio-tone-calibration")
+        {
+            expect(argc == 3, "Provide the dry guitar WAV");
+            runStudioToneCalibrationTests(cyfrin::readToneReferenceWave(argv[2]));
+            std::cout << "Studio tone calibration tests passed.\n";
         }
         else if (mode == "--oscilloscope")
         {

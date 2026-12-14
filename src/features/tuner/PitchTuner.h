@@ -22,7 +22,9 @@ public:
 
     void prepare(double rate);
     void release();
-    void setEnabled(bool enabled) noexcept;
+    // Pair these calls on the UI thread for each visible tuner.
+    void addReader() noexcept;
+    void removeReader() noexcept;
     bool isPrepared() const noexcept { return prepared.load(std::memory_order_acquire); }
     std::optional<Note> note() const noexcept;
     void push(const float* samples, int frames) noexcept;
@@ -44,11 +46,13 @@ private:
     };
 
     void enqueue(unsigned session) noexcept;
+    void changeSession() noexcept;
     void run() override;
 
     std::atomic<bool> prepared { false };
     // Odd sessions are active. A new session discards frames from a previous activation.
     std::atomic<unsigned> session { 0 };
+    int readers = 0;
     std::atomic<Result> result { Result {} };
     juce::AbstractFifo queue { queueSize };
     std::array<Frame, queueSize> pending {};

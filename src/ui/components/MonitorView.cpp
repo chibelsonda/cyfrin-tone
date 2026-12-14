@@ -9,28 +9,41 @@ namespace cyfrin::ui
 {
 namespace
 {
-void drawMeter(Graphics& graphics, Rectangle<int> area, float peak, float rms)
-{
-    const auto peakDb = juce::Decibels::gainToDecibels(peak, -90.0f);
-    const auto rmsDb = juce::Decibels::gainToDecibels(rms, -90.0f);
-    auto value = (peakDb > -90.0f ? String(peakDb, 1) : String::fromUTF8("−∞")) + " dBFS";
-    const auto clipping = peak >= 1.0f;
-    if (clipping)
-        value = "CLIP  " + value;
-    drawText(graphics, value, area.removeFromBottom(16), 10, clipping ? Colour(0xfff08973) : secondary,
-             juce::Justification::centredRight);
+const Colour clipColour(0xfff08973);
 
-    constexpr int segmentCount = 15;
-    const auto rail = area.withSizeKeepingCentre(area.getWidth(), 9).toFloat();
+void drawMeterChannel(Graphics& graphics, Rectangle<int> row, const char* label, MeterReading::Channel level)
+{
+    const auto peakDb = juce::Decibels::gainToDecibels(level.peak, -90.0f);
+    const auto rmsDb = juce::Decibels::gainToDecibels(level.rms, -90.0f);
+    const auto clipping = level.peak >= 1.0f;
+    drawText(graphics, label, row.removeFromLeft(12), 10, clipping ? clipColour : secondary,
+             juce::Justification::centredLeft);
+
+    const auto segmentCount = std::clamp(row.getWidth() / 4, 1, 15);
+    const auto rail = row.withSizeKeepingCentre(row.getWidth(), 7).toFloat();
     const auto step = rail.getWidth() / static_cast<float>(segmentCount);
     for (auto i = 0; i < segmentCount; ++i)
     {
         const auto floorDb = -60.0f + 60.0f * static_cast<float>(i) / static_cast<float>(segmentCount);
-        const auto level = rmsDb > floorDb ? (floorDb >= -12.0f ? accent : green) : peakDb > floorDb ? accent : inactive;
-        graphics.setColour(clipping && i == segmentCount - 1 ? Colour(0xfff08973) : level);
+        const auto colour = rmsDb > floorDb ? (floorDb >= -12.0f ? accent : green) : peakDb > floorDb ? accent : inactive;
+        graphics.setColour(clipping && i == segmentCount - 1 ? clipColour : colour);
         graphics.fillRoundedRectangle(rail.withX(rail.getX() + static_cast<float>(i) * step)
-                                             .withWidth(std::max(0.0f, step - 2)), 1.4f);
+                                             .withWidth(std::max(0.0f, step - 1.5f)), 1.2f);
     }
+}
+
+void drawMeter(Graphics& graphics, Rectangle<int> area, const MeterReading::Channels& channels)
+{
+    const auto peak = std::max(channels[0].peak, channels[1].peak);
+    const auto peakDb = juce::Decibels::gainToDecibels(peak, -90.0f);
+    const auto clipping = peak >= 1.0f;
+    auto value = (peakDb > -90.0f ? String(peakDb, 1) : String::fromUTF8("−∞")) + " dBFS";
+    if (clipping)
+        value = area.getWidth() >= 95 ? "CLIP  " + value : "CLIP";
+    const auto readout = area.removeFromBottom(15);
+    drawMeterChannel(graphics, area.removeFromTop(area.getHeight() / 2), "L", channels[0]);
+    drawMeterChannel(graphics, area, "R", channels[1]);
+    drawText(graphics, value, readout, 10, clipping ? clipColour : secondary, juce::Justification::centredRight);
 }
 } // namespace
 
@@ -65,23 +78,40 @@ MonitorView::MonitorView(Processor& owner)
     protectionLink = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(owner.automation(),
         parameters[index(Param::protection)].id, protection);
     spectrum.setTitle("Open or close the spectrum analyzer");
-    spectrum.setTooltip("Compare the input and output frequency spectra");
+    spectrum.setTooltip("Spectrum analyzer");
     spectrum.onClick = [this] { if (onSpectrumToggle) onSpectrumToggle(); };
     addAndMakeVisible(spectrum);
     oscilloscope.setTitle("Open or close the oscilloscope");
-    oscilloscope.setTooltip("View the input or output waveform over time");
+    oscilloscope.setTooltip("Oscilloscope");
     oscilloscope.onClick = [this] { if (onOscilloscopeToggle) onOscilloscopeToggle(); };
     addAndMakeVisible(oscilloscope);
+    if (owner.standalonePractice())
+    {
+        tuner.setTitle("Show or hide the chromatic tuner");
+        tuner.setTooltip("Chromatic tuner");
+        tuner.onClick = [this] { if (onTunerToggle) onTunerToggle(); };
+        addAndMakeVisible(tuner);
+    }
+    toneMatch.setTitle("Open or close Tone Match");
+    toneMatch.setTooltip("Analyze a reference recording and dry guitar DI");
+    toneMatch.onClick = [this] { if (onToneMatchToggle) onToneMatchToggle(); };
+    addAndMakeVisible(toneMatch);
     uiScale.setTitle("UI scale");
     uiScale.setTooltip("Set the size of text, buttons, and icons across Cyfrin Tone");
     uiScale.onClick = [this] { if (onUiScaleMenu) onUiScaleMenu(uiScale); };
     addAndMakeVisible(uiScale);
 }
 
-void MonitorView::setAnalysisVisible(bool spectrumVisible, bool oscilloscopeVisible)
+void MonitorView::setAnalysisVisible(bool spectrumVisible, bool oscilloscopeVisible, bool toneMatchVisible)
 {
     spectrum.setToggleState(spectrumVisible, juce::dontSendNotification);
     oscilloscope.setToggleState(oscilloscopeVisible, juce::dontSendNotification);
+    toneMatch.setToggleState(toneMatchVisible, juce::dontSendNotification);
+}
+
+void MonitorView::setTunerVisible(bool visible)
+{
+    tuner.setToggleState(visible, juce::dontSendNotification);
 }
 
 void MonitorView::setUiScale(int percentage)
@@ -91,10 +121,16 @@ void MonitorView::setUiScale(int percentage)
 
 void MonitorView::refresh(MeterReading measured, int latencySamples)
 {
-    levels.inputPeak = std::max(measured.inputPeak, levels.inputPeak * 0.82f);
-    levels.outputPeak = std::max(measured.outputPeak, levels.outputPeak * 0.82f);
-    levels.inputRms = std::max(measured.inputRms, levels.inputRms * 0.82f);
-    levels.outputRms = std::max(measured.outputRms, levels.outputRms * 0.82f);
+    const auto update = [](MeterReading::Channels& current, const MeterReading::Channels& next)
+    {
+        for (std::size_t channel = 0; channel < current.size(); ++channel)
+        {
+            current[channel].peak = std::max(next[channel].peak, current[channel].peak * 0.82f);
+            current[channel].rms = std::max(next[channel].rms, current[channel].rms * 0.82f);
+        }
+    };
+    update(levels.input, measured.input);
+    update(levels.output, measured.output);
     protection.setButtonText(protection.getToggleState() ? "Protection on" : "Protection off");
     repaint(inputMeter);
     repaint(outputMeter);
@@ -108,32 +144,44 @@ void MonitorView::refresh(MeterReading measured, int latencySamples)
 void MonitorView::resized()
 {
     constexpr int scaleButtonWidth = 70;
-    constexpr int middleWidth = 444 + 8 + scaleButtonWidth;
+    constexpr int toneMatchButtonWidth = 88;
+    constexpr int buttonGap = 8, controlGap = 12, protectionWidth = 114;
+    const auto blendWidth = getWidth() < 1040 ? 128 : 160;
+    const auto iconCount = tuner.isVisible() ? 3 : 2;
+    const auto middleWidth = iconCount * (iconButtonWidth + buttonGap) + toneMatchButtonWidth + buttonGap
+        + scaleButtonWidth + 2 * controlGap + blendWidth + protectionWidth;
     auto body = getLocalBounds().reduced(11, 6);
     const auto endpointWidth = std::clamp((body.getWidth() - middleWidth) / 2, 0, 228);
     const auto placeEndpoint = [](StudioControl& knob, Rectangle<int> endpoint)
     {
-        const auto compact = endpoint.getWidth() < 150;
+        const auto compact = endpoint.getWidth() < 170;
         knob.title.setBounds(endpoint.removeFromLeft(compact ? 36 : 44));
         knob.slider.setBounds(endpoint.removeFromLeft(compact ? 48 : 56));
         endpoint.removeFromLeft(8);
-        return endpoint.withSizeKeepingCentre(endpoint.getWidth(), 35);
+        return endpoint.withSizeKeepingCentre(endpoint.getWidth(), 39);
     };
     inputMeter = placeEndpoint(input, body.removeFromLeft(endpointWidth));
     outputMeter = placeEndpoint(output, body.removeFromRight(endpointWidth));
 
     auto middle = body.withSizeKeepingCentre(std::min(body.getWidth(), middleWidth), 44);
     const auto buttonSize = [](Rectangle<int> area) { return area.withSizeKeepingCentre(area.getWidth(), compactButtonHeight); };
-    spectrum.setBounds(buttonSize(middle.removeFromLeft(78)));
-    middle.removeFromLeft(8);
-    oscilloscope.setBounds(buttonSize(middle.removeFromLeft(60)));
-    middle.removeFromLeft(8);
+    const auto placeIcon = [&](IconButton& button)
+    {
+        button.setBounds(buttonSize(middle.removeFromLeft(iconButtonWidth)));
+        middle.removeFromLeft(buttonGap);
+    };
+    placeIcon(spectrum);
+    placeIcon(oscilloscope);
+    if (tuner.isVisible())
+        placeIcon(tuner);
+    toneMatch.setBounds(buttonSize(middle.removeFromLeft(toneMatchButtonWidth)));
+    middle.removeFromLeft(buttonGap);
     uiScale.setBounds(buttonSize(middle.removeFromLeft(scaleButtonWidth)));
-    middle.removeFromLeft(12);
-    auto blendArea = middle.removeFromLeft(160);
+    middle.removeFromLeft(controlGap);
+    auto blendArea = middle.removeFromLeft(blendWidth);
     blendTitle = blendArea.removeFromTop(17);
     cleanBlend.setBounds(blendArea);
-    middle.removeFromLeft(12);
+    middle.removeFromLeft(controlGap);
     protection.setBounds(middle.removeFromTop(compactButtonHeight));
     latency = middle;
 }
@@ -141,8 +189,8 @@ void MonitorView::resized()
 void MonitorView::paint(Graphics& graphics)
 {
     drawChrome(graphics, getLocalBounds(), true);
-    drawMeter(graphics, inputMeter, levels.inputPeak, levels.inputRms);
-    drawMeter(graphics, outputMeter, levels.outputPeak, levels.outputRms);
+    drawMeter(graphics, inputMeter, levels.input);
+    drawMeter(graphics, outputMeter, levels.output);
     drawText(graphics, "Clean blend", blendTitle, 12, secondary, juce::Justification::centred);
     drawText(graphics, String(displayedLatency) + " samples DSP latency", latency,
              10, muted, juce::Justification::centred);

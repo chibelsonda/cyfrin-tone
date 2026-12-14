@@ -13,6 +13,23 @@ namespace
 static_assert(std::atomic<float>::is_always_lock_free);
 static_assert(std::atomic<unsigned>::is_always_lock_free);
 
+struct BlockLevel
+{
+    void add(float sample) noexcept
+    {
+        peak = std::max(peak, std::abs(sample));
+        squares += static_cast<double>(sample) * sample;
+    }
+
+    MeterReading::Channel read(double frameCount) const noexcept
+    {
+        return { peak, static_cast<float>(std::sqrt(squares / frameCount)) };
+    }
+
+    float peak = 0;
+    double squares = 0;
+};
+
 constexpr std::array ampSlots { Slot::amp, Slot::amp2 };
 static_assert(ampSlots.size() == bankCount);
 struct LatencyPedal { Slot slot; Param enabled; };
@@ -320,8 +337,9 @@ void Engine::prepareRig(double rate, RigAssets assets, CabinetConvolution mode)
     abyRouter.prepare(sampleRate);
     for (auto& smoother : enabled)
         smoother.coefficient = timeCoefficient(8, sampleRate);
-    for (auto& value : meterValues)
-        value.store(0, std::memory_order_relaxed);
+    for (auto* meters : { &inputMeters, &outputMeters })
+        for (auto& meter : *meters)
+            meter.store({});
     for (auto& meter : dynamicsMeters)
         meter.store(0.0f, std::memory_order_relaxed);
     for (auto* readings : { &autoWahPositions, &envelopeFilterCutoffs })
@@ -837,7 +855,8 @@ void Engine::processRack(float* left, float* right, std::size_t frames, const Va
 }
 
 void Engine::processRack(float* left, float* right, std::size_t frames, const Values& primary,
-                         const Values& duplicates, const RackPlayback& playback, double bpm, bool hostBypass, RigInputTap tap) noexcept
+                         const Values& duplicates, const RackPlayback& playback, double bpm, bool hostBypass,
+                         RigInputTap tap, bool meterStereoInput) noexcept
 {
     const auto& chain = playback.chain;
     if (!chain.valid())
@@ -849,11 +868,12 @@ void Engine::processRack(float* left, float* right, std::size_t frames, const Va
     for (std::size_t i = 0; i < latencyPedals.size(); ++i)
         requested.latencyRemovals[i] = playback.removalRevisions[index(latencyPedals[i].slot)];
     renderRack(left, right, frames, chain.renderValues(primary), chain.renderValues(duplicates, true),
-               requested, bpm, hostBypass, tap);
+               requested, bpm, hostBypass, tap, meterStereoInput);
 }
 
 void Engine::renderRack(float* left, float* right, std::size_t frames, const Values& primary,
-                        const Values& duplicates, const Route& requested, double bpm, bool hostBypass, RigInputTap tap) noexcept
+                        const Values& duplicates, const Route& requested, double bpm, bool hostBypass,
+                        RigInputTap tap, bool meterStereoInput) noexcept
 {
     if (!prepared || left == nullptr || frames == 0)
         return;
@@ -868,8 +888,7 @@ void Engine::renderRack(float* left, float* right, std::size_t frames, const Val
     updateCabinetBypass(initial);
     initial = false;
 
-    float inputPeak = 0, outputPeak = 0;
-    double inputSquare = 0, outputSquare = 0;
+    std::array<BlockLevel, 2> inputLevels {}, outputLevels {};
     for (std::size_t i = 0; i < frames; ++i)
     {
         const Stereo raw { sanitized(left[i]), sanitized(right != nullptr ? right[i] : left[i]) };
@@ -891,8 +910,8 @@ void Engine::renderRack(float* left, float* right, std::size_t frames, const Val
             if (destination.right != nullptr)
                 destination.right[position] = signal[1];
         }
-        inputPeak = std::max({ inputPeak, std::abs(signal[0]), std::abs(signal[1]) });
-        inputSquare += static_cast<double>(signal[0]) * signal[0] + static_cast<double>(signal[1]) * signal[1];
+        inputLevels[0].add(signal[0]);
+        inputLevels[1].add(signal[1]);
 
         signal = processRoute(signal, right != nullptr);
 
@@ -907,14 +926,14 @@ void Engine::renderRack(float* left, float* right, std::size_t frames, const Val
         left[i] = output[0];
         if (right != nullptr)
             right[i] = output[1];
-        outputPeak = std::max({ outputPeak, std::abs(output[0]), std::abs(output[1]) });
-        outputSquare += static_cast<double>(output[0]) * output[0] + static_cast<double>(output[1]) * output[1];
+        outputLevels[0].add(output[0]);
+        outputLevels[1].add(output[1]);
     }
-    const auto divisor = static_cast<double>(frames) * 2.0;
-    const std::array reading { inputPeak, static_cast<float>(std::sqrt(inputSquare / divisor)),
-                              outputPeak, static_cast<float>(std::sqrt(outputSquare / divisor)) };
-    for (std::size_t i = 0; i < reading.size(); ++i)
-        meterValues[i].store(reading[i], std::memory_order_relaxed);
+    const auto count = static_cast<double>(frames);
+    inputMeters[0].store(inputLevels[0].read(count));
+    inputMeters[1].store(right != nullptr && meterStereoInput ? inputLevels[1].read(count) : MeterReading::Channel {});
+    outputMeters[0].store(outputLevels[0].read(count));
+    outputMeters[1].store(right != nullptr ? outputLevels[1].read(count) : MeterReading::Channel {});
     constexpr std::array envelopeSlots { Slot::envelopeFilter, Slot::envelopeFilter2 };
     const auto publishDynamics = [this](Slot slot, float decibels)
     {
@@ -945,7 +964,6 @@ float Engine::dynamicsMeterDb(Slot slot) const noexcept
 
 MeterReading Engine::meters() const noexcept
 {
-    return { meterValues[0].load(std::memory_order_relaxed), meterValues[1].load(std::memory_order_relaxed),
-             meterValues[2].load(std::memory_order_relaxed), meterValues[3].load(std::memory_order_relaxed) };
+    return { { inputMeters[0].load(), inputMeters[1].load() }, { outputMeters[0].load(), outputMeters[1].load() } };
 }
 } // namespace cyfrin

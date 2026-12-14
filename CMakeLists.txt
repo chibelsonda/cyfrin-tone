@@ -142,8 +142,18 @@ add_library(cyfrin_core STATIC
     src/features/effects/reverb/ReverseReverb.cpp
     src/features/effects/reverb/ConvolutionReverb.cpp
     src/core/audio/Engine.cpp
+    src/core/audio/OfflinePresetRender.cpp
     src/features/neural-modeling/NamFile.cpp
     src/features/neural-modeling/NamModel.cpp
+    src/features/analyzer/ToneReference.cpp
+    src/features/analyzer/ToneHarmonics.cpp
+    src/features/analyzer/ToneDelayAnalysis.cpp
+    src/features/analyzer/ToneReverbAnalysis.cpp
+    src/features/analyzer/SpectralComparison.cpp
+    src/features/analyzer/DryPassage.cpp
+    src/features/analyzer/ToneCalibration.cpp
+    src/features/analyzer/ToneComparison.cpp
+    src/features/analyzer/ToneRigRanking.cpp
     src/core/parameters/Preset.cpp
     src/features/presets/MelodicLeadPreset.cpp
     src/core/graph/SignalRouting.cpp
@@ -157,11 +167,71 @@ else()
     target_compile_options(cyfrin_core PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
 endif()
 
-add_executable(cyfrin-render tools/audio-analysis/Render.cpp)
+add_executable(cyfrin-render
+    tools/audio-analysis/Render.cpp
+    tools/audio-analysis/ToneCalibrationReport.cpp
+    tools/audio-analysis/ToneReferenceCommand.cpp
+    tools/audio-analysis/ToneComparisonExport.cpp)
 target_link_libraries(cyfrin-render PRIVATE cyfrin_core)
 include(CTest)
 if(BUILD_TESTING)
     find_package(Threads REQUIRED)
+    add_executable(cyfrin-tone-reference-tests tests/analyzer/ToneReferenceTests.cpp)
+    target_link_libraries(cyfrin-tone-reference-tests PRIVATE cyfrin_core)
+    add_test(NAME tone-reference COMMAND cyfrin-tone-reference-tests)
+    add_test(NAME tone-reference-cli
+        COMMAND cyfrin-render --analyze-reference "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio/reference-di.wav"
+                --range 1 2.5)
+    set_tests_properties(tone-reference-cli PROPERTIES PASS_REGULAR_EXPRESSION "Range 1[.]000 to 2[.]500 s [(]72000 frames[)]")
+
+    add_executable(cyfrin-tone-harmonics-tests tests/analyzer/ToneHarmonicsTests.cpp)
+    target_link_libraries(cyfrin-tone-harmonics-tests PRIVATE cyfrin_core)
+    add_test(NAME tone-harmonics COMMAND cyfrin-tone-harmonics-tests)
+
+    add_executable(cyfrin-tone-delay-tests tests/analyzer/ToneDelayAnalysisTests.cpp)
+    target_link_libraries(cyfrin-tone-delay-tests PRIVATE cyfrin_core)
+    add_test(NAME tone-delay COMMAND cyfrin-tone-delay-tests)
+    add_test(NAME tone-delay-cli
+        COMMAND "${CMAKE_COMMAND}" "-Drenderer=$<TARGET_FILE:cyfrin-render>"
+                "-Ddry=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio/reference-di.wav"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/analyzer/ToneDelayAnalysisCli.cmake")
+
+    add_executable(cyfrin-tone-reverb-tests tests/analyzer/ToneReverbAnalysisTests.cpp)
+    target_link_libraries(cyfrin-tone-reverb-tests PRIVATE cyfrin_core)
+    add_test(NAME tone-reverb COMMAND cyfrin-tone-reverb-tests)
+    add_test(NAME tone-reverb-cli
+        COMMAND "${CMAKE_COMMAND}" "-Drenderer=$<TARGET_FILE:cyfrin-render>"
+                "-Ddry=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio/reference-di.wav"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/analyzer/ToneReverbAnalysisCli.cmake")
+
+    add_executable(cyfrin-tone-calibration-tests tests/analyzer/ToneCalibrationTests.cpp)
+    target_link_libraries(cyfrin-tone-calibration-tests PRIVATE cyfrin_core)
+    add_test(NAME tone-calibration
+        COMMAND cyfrin-tone-calibration-tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio/reference-di.wav")
+    add_test(NAME tone-calibration-cli
+        COMMAND cyfrin-render --calibrate
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio/reference-di.wav"
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio/reference-di.wav"
+                melodic-lead --range 1 1.9 --di-range 1 1.9)
+    set_tests_properties(tone-calibration-cli PROPERTIES PASS_REGULAR_EXPRESSION "Base rig Melodic Lead [(]melodic-lead[)]")
+
+    add_executable(cyfrin-tone-comparison-tests tests/analyzer/ToneComparisonTests.cpp)
+    target_link_libraries(cyfrin-tone-comparison-tests PRIVATE cyfrin_core)
+    add_test(NAME tone-comparison COMMAND cyfrin-tone-comparison-tests)
+    add_test(NAME tone-comparison-cli
+        COMMAND "${CMAKE_COMMAND}" "-Drenderer=$<TARGET_FILE:cyfrin-render>"
+                "-Ddry=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio/reference-di.wav"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/analyzer/ToneComparisonCli.cmake")
+
+    add_executable(cyfrin-tone-rig-ranking-tests tests/analyzer/ToneRigRankingTests.cpp)
+    target_link_libraries(cyfrin-tone-rig-ranking-tests PRIVATE cyfrin_core)
+    add_test(NAME tone-rig-ranking
+        COMMAND cyfrin-tone-rig-ranking-tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio/reference-di.wav")
+    add_test(NAME tone-rig-ranking-cli
+        COMMAND "${CMAKE_COMMAND}" "-Drenderer=$<TARGET_FILE:cyfrin-render>"
+                "-Ddry=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio/reference-di.wav"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/analyzer/ToneRigRankingCli.cmake")
+
     add_executable(cyfrin-dsp-tests
         tests/dsp/DspTests.cpp
         tests/dsp/core/EngineTests.cpp
@@ -252,6 +322,9 @@ if(CYFRIN_BUILD_DESKTOP)
     include(cmake/PatchJuceAlsa.cmake)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         cyfrin_patch_juce_alsa()
+    elseif(WIN32)
+        include(cmake/PatchJuceWindows.cmake)
+        cyfrin_patch_juce_windows_audio()
     endif()
 
     set(formats Standalone VST3)
@@ -331,6 +404,9 @@ if(CYFRIN_BUILD_DESKTOP)
     target_sources(CyfrinTone PRIVATE
         apps/plugin/Processor.cpp
         apps/plugin/ProcessorLiveScenes.cpp
+        apps/plugin/ProcessorToneCalibration.cpp
+        src/features/analyzer/StudioToneCalibration.cpp
+        src/features/analyzer/ToneComparisonPlayback.cpp
         src/features/analyzer/Oscilloscope.cpp
         src/features/analyzer/SpectrumAnalysis.cpp
         src/features/analyzer/SignalCapture.cpp
@@ -382,6 +458,12 @@ if(CYFRIN_BUILD_DESKTOP)
         src/ui/components/LiveScenesPanel.cpp
         src/ui/components/RecorderView.cpp
         src/ui/components/TunerView.cpp
+        src/ui/components/tone-match/ToneMatchView.cpp
+        src/ui/components/tone-match/ToneMatchReview.cpp
+        src/ui/components/tone-match/ToneMatchAudition.cpp
+        src/ui/components/tone-match/ToneMatchSourceView.cpp
+        src/ui/components/tone-match/ToneMatchSourceJobs.cpp
+        src/ui/components/tone-match/ToneMatchPlots.cpp
         src/ui/components/PresetLibrary.cpp
         src/ui/components/PresetLibraryActions.cpp
         src/ui/components/PresetLibraryRows.cpp
@@ -413,6 +495,19 @@ if(CYFRIN_BUILD_DESKTOP)
         cyfrin_core CyfrinHardware CyfrinIcons juce::juce_audio_utils juce::juce_dsp juce::juce_cryptography
         PUBLIC juce::juce_recommended_config_flags)
     if(BUILD_TESTING)
+        add_executable(cyfrin-audio-peak-hold-tests
+            apps/standalone/AudioPeakHold.cpp
+            tests/standalone/AudioPeakHoldTests.cpp)
+        target_include_directories(cyfrin-audio-peak-hold-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+        add_test(NAME audio-peak-hold COMMAND cyfrin-audio-peak-hold-tests)
+
+        add_executable(cyfrin-audio-loopback-tests
+            apps/standalone/AudioLoopbackMeasurement.cpp
+            tests/standalone/AudioLoopbackMeasurementTests.cpp)
+        target_include_directories(cyfrin-audio-loopback-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+        target_include_directories(cyfrin-audio-loopback-tests SYSTEM PRIVATE third-party/signalsmith-linear/include)
+        add_test(NAME audio-loopback COMMAND cyfrin-audio-loopback-tests)
+
         add_executable(cyfrin-recorder-tests
             apps/standalone/AudioDeviceRecovery.cpp
             apps/standalone/InputNoiseMeasurement.cpp
@@ -449,6 +544,7 @@ if(CYFRIN_BUILD_DESKTOP)
             tests/practice/PracticeTests.cpp
             tests/analyzer/OscilloscopeTests.cpp
             tests/analyzer/SpectrumTests.cpp
+            tests/analyzer/StudioToneCalibrationTests.cpp
             tests/tuner/TunerTests.cpp)
         target_include_directories(cyfrin-recorder-tests PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}" src
@@ -466,6 +562,8 @@ if(CYFRIN_BUILD_DESKTOP)
         add_test(NAME tuner COMMAND cyfrin-recorder-tests --tuner
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio/practice-tone.mp3")
         add_test(NAME spectrum COMMAND cyfrin-recorder-tests --spectrum)
+        add_test(NAME studio-tone-calibration COMMAND cyfrin-recorder-tests --studio-tone-calibration
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio/reference-di.wav")
         add_test(NAME oscilloscope COMMAND cyfrin-recorder-tests --oscilloscope)
         add_test(NAME gear-browser COMMAND cyfrin-recorder-tests --gear-browser)
         add_test(NAME audio-device-recovery COMMAND cyfrin-recorder-tests --audio-device-recovery)
@@ -482,9 +580,14 @@ if(CYFRIN_BUILD_DESKTOP)
         target_sources(CyfrinTone_Standalone PRIVATE
             apps/standalone/Standalone.cpp
             apps/standalone/AudioDeviceStatus.cpp
+            apps/standalone/AudioSettingsView.cpp
             apps/standalone/AudioDeviceRecovery.cpp
+            apps/standalone/AudioLoopbackMeasurement.cpp
+            apps/standalone/AudioPeakHold.cpp
+            apps/standalone/AudioSetupControls.cpp
             apps/standalone/InputNoiseMeasurement.cpp)
         target_include_directories(CyfrinTone_Standalone PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" src)
+        target_include_directories(CyfrinTone_Standalone SYSTEM PRIVATE third-party/signalsmith-linear/include)
         target_compile_definitions(CyfrinTone_Standalone PRIVATE JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1)
     endif()
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

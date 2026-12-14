@@ -53,11 +53,11 @@ void testChromaticPitch()
                                   Probe { 96000, 28, -17.0 }, Probe { 192000, 23, 8.0 },
                                   Probe { 8000, 63, 4.0 } };
     PitchTuner tuner;
+    tuner.addReader();
     std::array<float, 509> input {};
     for (const auto probe : probes)
     {
         tuner.prepare(probe.rate);
-        tuner.setEnabled(true);
         require(tuner.isPrepared() && !tuner.note(), "Reopening the device kept a stale tuner reading");
         const auto hertz = frequencyOf(probe.note, probe.cents);
         int cursor = 0;
@@ -88,10 +88,14 @@ void testChromaticPitch()
         const auto reading = tuner.note();
         return reading && reading->midiNote == 45;
     }, "The tuner could not reacquire a string after noise");
-    tuner.setEnabled(false);
-    require(!tuner.note(), "Disabling the tuner left a visible reading");
-    tuner.setEnabled(true);
-    require(!tuner.note(), "Enabling the tuner displayed a reading from an earlier activation");
+    tuner.addReader();
+    require(tuner.note().has_value(), "Opening a second tuner cleared the shared reading");
+    tuner.removeReader();
+    require(tuner.note().has_value(), "Closing one tuner cleared the other tuner's reading");
+    tuner.removeReader();
+    require(!tuner.note(), "Closing the last tuner left a visible reading");
+    tuner.addReader();
+    require(!tuner.note(), "Reopening the tuner displayed a reading from an earlier activation");
     input.fill(0.0f);
     for (int block = 0; block < 8; ++block)
         tuner.push(input.data(), static_cast<int>(input.size()));
@@ -99,6 +103,7 @@ void testChromaticPitch()
     require(!tuner.note(), "Silence produced a tuner note");
     tuner.release();
     require(!tuner.isPrepared() && !tuner.note(), "Device release left the tuner active");
+    tuner.removeReader();
 }
 
 void testStandaloneInput(const juce::File& backing)
@@ -117,7 +122,7 @@ void testStandaloneInput(const juce::File& backing)
     practice.setBackingLevel(0.0f);
     require(practice.backingTrack().play(), "Could not play the tuner isolation fixture");
     practice.metronome().setEnabled(true);
-    practice.tuner().setEnabled(true);
+    practice.tuner().addReader();
 
     juce::AudioBuffer<float> stereo(2, block);
     juce::MidiBuffer midi;
@@ -142,6 +147,7 @@ void testStandaloneInput(const juce::File& backing)
         const auto reading = practice.tuner().note();
         return reading && reading->midiNote == 40 && std::abs(reading->cents + 18.0f) < 3.0f;
     }, "The tuner did not read the dry guitar while the rig and backing were playing");
+    practice.tuner().removeReader();
     processor.releaseResources();
 }
 }

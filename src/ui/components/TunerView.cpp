@@ -38,7 +38,7 @@ TunerView::TunerView(PitchTuner& source) : tuner(source)
 TunerView::~TunerView()
 {
     if (analysing)
-        tuner.setEnabled(false);
+        tuner.removeReader();
 }
 
 void TunerView::refresh()
@@ -47,7 +47,10 @@ void TunerView::refresh()
     if (showing != analysing)
     {
         analysing = showing;
-        tuner.setEnabled(showing);
+        if (analysing)
+            tuner.addReader();
+        else
+            tuner.removeReader();
     }
     if (!showing)
         return;
@@ -86,6 +89,7 @@ void TunerView::paint(Graphics& graphics)
 {
     graphics.setColour(recessed);
     graphics.fillRoundedRectangle(getLocalBounds().toFloat(), panelRadius);
+    drawOutline(graphics, getLocalBounds().toFloat(), panelRadius, border);
 
     const auto area = scale.reduced(20, 0).toFloat();
     const auto middle = area.getCentreY() - 5.0f;

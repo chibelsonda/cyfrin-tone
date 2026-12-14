@@ -15,7 +15,7 @@ namespace cyfrin { class AudioFilePlayer; }
 
 namespace cyfrin::ui
 {
-class RecorderView final : public juce::Component, private juce::Timer, public juce::FileDragAndDropTarget
+class RecorderView final : public juce::Component, private juce::MultiTimer, public juce::FileDragAndDropTarget
 {
 public:
     RecorderView(Processor& processor, const juce::Value& colour);
@@ -31,6 +31,7 @@ public:
     void filesDropped(const juce::StringArray& files, int x, int y) override;
 
 private:
+    class FullscreenCamera;
     enum class OutputAction { exportStems, reamp };
     enum AuditionItem { dryItem = 1, processedItem, practiceMixItem, backingItem, microphoneItem, cameraMicItem,
                         inputGainItem, locateItem, firstReampItem };
@@ -43,7 +44,9 @@ private:
         std::atomic<bool> cancelRequested { false };
     };
 
-    void timerCallback() override;
+    enum TimerId { transportTimer, cameraTimer };
+    void timerCallback(int id) override;
+    void timerCallback();
     void startTake();
     void showCaptureSettings();
     void saveCapturePreferences();
@@ -64,7 +67,9 @@ private:
     void showCameraMicrophoneMenu();
     void selectVideoCamera(const VideoCamera& camera, VideoAudio audio);
     void refreshCameraPreview();
+    void updateCameraFrame();
     void openCameraFullscreen();
+    void closeCameraFullscreen();
     void selectFolder();
     void showTakeActions();
     void showExportMenu();
@@ -148,6 +153,7 @@ private:
     std::vector<CameraMode> cameraModes;
     std::shared_ptr<CameraPreview> cameraPreview;
     CameraPreview::Snapshot displayedPreview;
+    std::unique_ptr<FullscreenCamera> fullscreenPreview;
     juce::File latestSeen, pendingSelection, lastExport, lastReamp, pendingReampSelection, rememberedBacking;
     std::unique_ptr<juce::FileChooser> chooser, outputChooser;
     juce::Rectangle<int> panel, heading, cameraArea, cameraDivider, timelineArea, timelineRuler, dryLane, wetLane;

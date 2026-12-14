@@ -177,8 +177,19 @@ void StudioLook::drawButtonBackground(Graphics& graphics, juce::Button& button, 
                           bool highlighted, bool down)
 {
     const auto bounds = button.getLocalBounds().toFloat();
-    const auto base = down ? colour.brighter(0.13f) : highlighted ? colour.brighter(0.08f) : colour;
-    fillStudioSurface(graphics, bounds, controlRadius, base, button.getToggleState() ? 0.055f : 0.018f);
+    if (colour.isTransparent())
+    {
+        if (highlighted || down)
+        {
+            graphics.setColour(foreground.withAlpha(down ? 0.11f : 0.065f));
+            graphics.fillRoundedRectangle(bounds, controlRadius);
+        }
+    }
+    else
+    {
+        const auto base = down ? colour.brighter(0.13f) : highlighted ? colour.brighter(0.08f) : colour;
+        fillStudioSurface(graphics, bounds, controlRadius, base, button.getToggleState() ? 0.055f : 0.018f);
+    }
     if (button.hasKeyboardFocus(true))
         drawOutline(graphics, bounds, controlRadius, accent, focusThickness);
 }
@@ -188,7 +199,10 @@ void StudioLook::drawComboBox(Graphics& graphics, int width, int height, bool pr
 {
     const Rectangle<float> bounds(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height));
     const auto fill = box.findColour(juce::ComboBox::backgroundColourId);
-    graphics.setColour(pressed ? fill.brighter(0.12f) : fill);
+    auto surface = pressed ? fill.brighter(0.12f) : fill;
+    if (fill.isTransparent() && (pressed || box.isPopupActive()))
+        surface = foreground.withAlpha(0.065f);
+    graphics.setColour(surface);
     graphics.fillRoundedRectangle(bounds, controlRadius);
     if (box.hasKeyboardFocus(true))
         drawOutline(graphics, bounds, controlRadius, accent, focusThickness);
@@ -201,6 +215,13 @@ void StudioLook::drawComboBox(Graphics& graphics, int width, int height, bool pr
     arrow.lineTo(x + 6.0f, y - 2.0f);
     graphics.setColour(box.findColour(juce::ComboBox::arrowColourId).withMultipliedAlpha(box.isEnabled() ? 1.0f : 0.4f));
     graphics.strokePath(arrow, juce::PathStrokeType(1.35f));
+}
+
+void StudioLook::positionComboBoxText(juce::ComboBox& box, juce::Label& label)
+{
+    LookAndFeel_V4::positionComboBoxText(box, label);
+    if (box.findColour(juce::ComboBox::arrowColourId).isTransparent())
+        label.setBounds(box.getLocalBounds().reduced(8, 1));
 }
 
 void StudioLook::drawTextEditorOutline(Graphics& graphics, int width, int height, juce::TextEditor& editor)

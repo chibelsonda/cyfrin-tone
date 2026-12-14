@@ -19,6 +19,8 @@
 #include "ui/components/SignalChain.h"
 #include "ui/components/SpectrumView.h"
 #include "ui/components/OscilloscopeView.h"
+#include "ui/components/TunerView.h"
+#include "ui/components/tone-match/ToneMatchView.h"
 #include "ui/theme/StudioTheme.h"
 #include "ui/components/StudioToolbar.h"
 
@@ -26,6 +28,7 @@
 #include <array>
 #include <cmath>
 #include <optional>
+#include <utility>
 
 namespace cyfrin
 {
@@ -89,6 +92,26 @@ void saveUiPreference(const char* key, int value)
     }
 }
 
+class FooterTooltips final : public juce::TooltipWindow
+{
+public:
+    FooterTooltips(juce::Component& parent, const ui::MonitorView& monitor)
+        : TooltipWindow(&parent, 500), footer(monitor)
+    {
+        setColour(backgroundColourId, ui::raised);
+        setColour(textColourId, ui::foreground);
+        setColour(outlineColourId, ui::border);
+    }
+
+private:
+    String getTipFor(juce::Component& component) override
+    {
+        return footer.isParentOf(&component) ? TooltipWindow::getTipFor(component) : String {};
+    }
+
+    const ui::MonitorView& footer;
+};
+
 } // namespace
 
 struct Editor::Studio final : juce::Component, private juce::Timer, private juce::KeyListener
@@ -132,8 +155,10 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
                 namLibrary->setVisible(false);
             resized();
         };
-        monitor.onSpectrumToggle = [this] { toggleAnalysis(spectrumView); };
-        monitor.onOscilloscopeToggle = [this] { toggleAnalysis(oscilloscopeView); };
+        monitor.onSpectrumToggle = [this] { toggleWorkspace(spectrumView, processor.signalCapture()); };
+        monitor.onOscilloscopeToggle = [this] { toggleWorkspace(oscilloscopeView, processor.signalCapture()); };
+        monitor.onTunerToggle = [this] { toggleTuner(); };
+        monitor.onToneMatchToggle = [this] { toggleWorkspace(toneMatchView, processor); };
         monitor.onUiScaleMenu = [this](juce::Component& target) { showUiScaleMenu(target); };
         toolbar.onRecorderToggle = [this]
         {
@@ -286,20 +311,19 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
             return view != nullptr && view->isVisible();
         }));
         monitor.setBounds(area.removeFromBottom(compact ? 58 : 66));
-        monitor.setAnalysisVisible(spectrumView && spectrumView->isVisible(), oscilloscopeView && oscilloscopeView->isVisible());
+        monitor.setAnalysisVisible(spectrumView && spectrumView->isVisible(), oscilloscopeView && oscilloscopeView->isVisible(),
+                                   toneMatchView && toneMatchView->isVisible());
         area.reduce(gap, gap);
-        if (recorderView)
-            recorderView->setBounds(area);
-        if (practiceView)
-            practiceView->setBounds(area);
-        if (looperView)
-            looperView->setBounds(area);
-        if (liveView)
-            liveView->setBounds(area);
-        if (spectrumView)
-            spectrumView->setBounds(area);
-        if (oscilloscopeView)
-            oscilloscopeView->setBounds(area);
+        for (auto* view : workspaces())
+            if (view != nullptr)
+                view->setBounds(area);
+        if (tunerView && tunerView->isVisible())
+        {
+            const auto panelWidth = std::min(460, area.getWidth());
+            const auto left = std::clamp(monitor.tunerCentreX() - panelWidth / 2, area.getX(), area.getRight() - panelWidth);
+            tunerView->setBounds(left, area.getBottom() - 84, panelWidth, 84);
+            tunerView->toFront(false);
+        }
         const auto width = area.getWidth();
         if (library.isVisible())
         {
@@ -371,20 +395,37 @@ private:
         menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&target).withDeletionCheck(*this));
     }
 
-    std::array<juce::Component*, 6> workspaces() const noexcept
+    std::array<juce::Component*, 7> workspaces() const noexcept
     {
-        return { recorderView.get(), practiceView.get(), looperView.get(), liveView.get(), spectrumView.get(), oscilloscopeView.get() };
+        return { recorderView.get(), practiceView.get(), looperView.get(), liveView.get(),
+                 spectrumView.get(), oscilloscopeView.get(), toneMatchView.get() };
     }
 
-    template <typename View>
-    void toggleAnalysis(std::unique_ptr<View>& view)
+    void toggleTuner()
+    {
+        if (!tunerView)
+        {
+            auto* practice = processor.standalonePractice();
+            if (practice == nullptr)
+                return;
+            tunerView = std::make_unique<ui::TunerView>(practice->tuner());
+            addChildComponent(*tunerView);
+        }
+        tunerView->setVisible(!tunerView->isVisible());
+        monitor.setTunerVisible(tunerView->isVisible());
+        resized();
+        tunerView->refresh();
+    }
+
+    template <typename View, typename... Args>
+    void toggleWorkspace(std::unique_ptr<View>& view, Args&&... args)
     {
         hideOtherWorkspaces(view.get());
         if (view)
             view->setVisible(!view->isVisible());
         else
         {
-            view = std::make_unique<View>(processor.signalCapture());
+            view = std::make_unique<View>(std::forward<Args>(args)...);
             addAndMakeVisible(*view);
         }
         if (view->isVisible())
@@ -746,6 +787,8 @@ private:
         }
         const auto routing = processor.routingState().chain;
         monitor.refresh(processor.meters(), processor.displayLatency());
+        if (tunerView)
+            tunerView->refresh();
         if (liveView)
         {
             const auto liveVisible = liveView->isVisible();
@@ -941,6 +984,7 @@ private:
     ui::GearBrowser gear;
     ui::SignalChain chain;
     ui::MonitorView monitor;
+    FooterTooltips footerTooltips { *this, monitor };
     ui::StudioToolbar toolbar;
     juce::Value waveformColour { 1 };
     std::unique_ptr<ui::RecorderView> recorderView;
@@ -949,6 +993,8 @@ private:
     std::unique_ptr<ui::LiveView> liveView;
     std::unique_ptr<ui::SpectrumView> spectrumView;
     std::unique_ptr<ui::OscilloscopeView> oscilloscopeView;
+    std::unique_ptr<ui::TunerView> tunerView;
+    std::unique_ptr<ui::ToneMatchView> toneMatchView;
     std::unique_ptr<ui::NamLibraryView> namLibrary;
     juce::Component::SafePointer<juce::DocumentWindow> standaloneWindow;
     std::unique_ptr<juce::FileChooser> chooser;

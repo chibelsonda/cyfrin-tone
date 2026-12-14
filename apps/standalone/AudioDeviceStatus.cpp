@@ -1,5 +1,8 @@
 #include "apps/standalone/AudioDeviceStatus.h"
 
+#include "apps/plugin/Processor.h"
+#include "features/recorder/Recorder.h"
+
 #include <cmath>
 #include <utility>
 
@@ -43,24 +46,84 @@ juce::String noiseDescription(InputNoiseMeasurement::Reading reading)
     }
     return {};
 }
+
+void showPeak(juce::Label& label, const juce::String& direction, bool hasChannels, AudioPeakHold::Reading reading,
+              const juce::String& clipAdvice)
+{
+    const auto level = reading.peak < 1.0e-6f       ? juce::String("-inf")
+                     : reading.peak >= AudioPeakHold::clipLevel && reading.peak < 1.0f
+                         ? juce::String("0.0")
+                         : juce::String(20.0 * std::log10(reading.peak), 1);
+    auto text = direction + " peak  " + level + " dBFS";
+    if (reading.clipped)
+        text += "  |  CLIP  " + clipAdvice;
+    label.setText(hasChannels ? text : juce::String {}, juce::dontSendNotification);
+    label.setColour(juce::Label::textColourId,
+                    hasChannels && reading.clipped ? juce::Colour(0xffffa080)
+                                                   : label.getLookAndFeel().findColour(juce::Label::textColourId));
+}
+
+bool recordingTake(juce::AudioProcessor* processor)
+{
+    auto* engine = dynamic_cast<Processor*>(processor);
+    auto* recorder = engine != nullptr ? engine->standaloneRecorder() : nullptr;
+    if (recorder == nullptr)
+        return false;
+    using State = Recorder::State;
+    const auto state = recorder->state();
+    return state == State::opening || state == State::countingIn || state == State::recording || state == State::paused;
+}
+
+juce::String loopbackDescription(AudioLoopbackMeasurement::Result result)
+{
+    using Outcome = AudioLoopbackMeasurement::Outcome;
+    switch (result.outcome)
+    {
+        case Outcome::measured:
+            return "Measured loopback " + milliseconds(result.delayFrames, result.sampleRate)
+                + " (" + juce::String(result.delayFrames) + " samples)";
+        case Outcome::noReturn:  return "No return. Check the loopback cable and channels.";
+        case Outcome::ambiguous: return "Multiple returns. Turn off direct monitoring.";
+        case Outcome::clipped:   return "Return clipped. Lower the interface input gain.";
+        case Outcome::invalid:   return "Invalid return. Check the audio interface.";
+    }
+    return {};
+}
 } // namespace
 
 AudioDeviceStatus::AudioDeviceStatus(juce::AudioDeviceManager& manager, juce::Value& muted,
-                                     InputNoiseMeasurement& measurement, std::function<int()> readRigLatency)
-    : devices(manager), recovery(manager), muteInput(muted), noise(measurement), rigLatency(std::move(readRigLatency)),
-      inputLevel(manager.getInputLevelGetter())
+                                     InputNoiseMeasurement& measurement, AudioPeakHold& peakHold,
+                                     AudioLoopbackMeasurement& loopbackMeasurement,
+                                     std::function<juce::AudioProcessor*()> readProcessor)
+    : devices(manager), recovery(manager), muteInput(muted), noise(measurement), peaks(peakHold),
+      loopback(loopbackMeasurement), processor(std::move(readProcessor)),
+      inputLevel(manager.getInputLevelGetter()), setupControls(dynamic_cast<Processor*>(processor()))
 {
     guide.setText("Choose the input and output, then play a note to check the signal. "
                   "Use computer playback on your interface to hear the processed rig.", juce::dontSendNotification);
-    for (auto* label : { &guide, &input, &latency, &dropouts, &recoveryStatus, &noiseStatus })
+    loopbackGuide.setText("For loopback, connect the first enabled line output to the first enabled line input. "
+                         "Turn off hardware direct monitoring.", juce::dontSendNotification);
+    for (auto* label : { &guide, &input, &inputPeak, &outputPeak })
         addAndMakeVisible(*label);
+    for (auto* label : { &latency, &dropouts, &recoveryStatus, &noiseStatus, &loopbackGuide, &loopbackStatus })
+        diagnostics.addAndMakeVisible(*label);
+    inputPeak.setTooltip("Highest enabled input peak before mute and rig gain. Peaks and clipping hold for two seconds.");
+    outputPeak.setTooltip("Highest app playback peak before the driver. Peaks and clipping hold for two seconds.");
+    addAndMakeVisible(setupControls);
     reconnectButton.setTooltip("Reopen the interface. This ends an active take.");
     reconnectButton.onClick = [this] { reconnect(); };
-    addAndMakeVisible(reconnectButton);
+    diagnostics.addAndMakeVisible(reconnectButton);
     noiseButton.setTooltip("Measure two seconds of guitar input before rig gain. Keep the strings quiet.");
     noiseButton.onClick = [this] { measureNoise(); };
-    addAndMakeVisible(noiseButton);
+    diagnostics.addAndMakeVisible(noiseButton);
+    loopbackButton.setTooltip("Measure the interface's round trip with a brief test signal. App playback pauses during the test.");
+    loopbackButton.onClick = [this] { measureLoopback(); };
+    diagnostics.addAndMakeVisible(loopbackButton);
 
+    {
+        const juce::ScopedLock lock(devices.getAudioCallbackLock());
+        peaks.setEnabled(true);
+    }
     timerCallback();
     startTimerHz(8);
 }
@@ -70,22 +133,39 @@ AudioDeviceStatus::~AudioDeviceStatus()
     stopTimer();
     const juce::ScopedLock lock(devices.getAudioCallbackLock());
     noise.cancel();
+    peaks.setEnabled(false);
+    loopback.interrupt();
 }
 
 void AudioDeviceStatus::resized()
 {
-    auto area = getLocalBounds().reduced(10, 4);
+    auto area = getLocalBounds().reduced(14, 12);
     guide.setBounds(area.removeFromTop(42));
     input.setBounds(area.removeFromTop(22));
-    latency.setBounds(area.removeFromTop(22));
-    dropouts.setBounds(area.removeFromTop(22));
-    auto actions = area.removeFromBottom(30);
-    reconnectButton.setBounds(actions.removeFromRight(132));
-    recoveryStatus.setBounds(actions);
-    area.removeFromBottom(4);
-    auto measurement = area.removeFromBottom(30);
-    noiseButton.setBounds(measurement.removeFromRight(132));
-    noiseStatus.setBounds(measurement);
+    inputPeak.setBounds(area.removeFromTop(22));
+    outputPeak.setBounds(area.removeFromTop(22));
+    area.removeFromTop(8);
+    setupControls.setBounds(area.removeFromTop(AudioSetupControls::panelHeight));
+}
+
+void AudioDeviceStatus::DiagnosticsPage::resized()
+{
+    auto area = getLocalBounds().reduced(14, 12);
+    owner.latency.setBounds(area.removeFromTop(28));
+    owner.dropouts.setBounds(area.removeFromTop(24));
+    area.removeFromTop(12);
+    owner.loopbackGuide.setBounds(area.removeFromTop(42));
+    const auto placeAction = [&](juce::Label& status, juce::TextButton& action)
+    {
+        auto row = area.removeFromTop(32);
+        action.setBounds(row.removeFromRight(132));
+        row.removeFromRight(8);
+        status.setBounds(row);
+        area.removeFromTop(6);
+    };
+    placeAction(owner.loopbackStatus, owner.loopbackButton);
+    placeAction(owner.noiseStatus, owner.noiseButton);
+    placeAction(owner.recoveryStatus, owner.reconnectButton);
 }
 
 void AudioDeviceStatus::reconnect()
@@ -106,6 +186,8 @@ void AudioDeviceStatus::measureNoise()
 
     {
         const juce::ScopedLock lock(devices.getAudioCallbackLock());
+        if (loopback.active())
+            return;
         noise.start();
     }
     constexpr auto graceMilliseconds = 2000;
@@ -119,6 +201,7 @@ void AudioDeviceStatus::refreshNoise(bool hasInput)
     using State = InputNoiseMeasurement::State;
     const auto now = juce::Time::getMillisecondCounterHiRes();
     InputNoiseMeasurement::Reading reading;
+    bool loopbackActive;
     {
         const juce::ScopedLock lock(devices.getAudioCallbackLock());
         reading = noise.reading();
@@ -127,13 +210,96 @@ void AudioDeviceStatus::refreshNoise(bool hasInput)
             noise.interrupt();
             reading = noise.reading();
         }
+        loopbackActive = loopback.active();
     }
     noiseStatus.setText(noiseDescription(reading), juce::dontSendNotification);
-    noiseButton.setEnabled(hasInput && reading.state != State::measuring);
+    noiseButton.setEnabled(hasInput && reading.state != State::measuring && !loopbackActive);
+}
+
+void AudioDeviceStatus::refreshPeaks(bool hasInput, bool hasOutput)
+{
+    AudioPeakHold::Reading captured, playback;
+    {
+        const juce::ScopedLock lock(devices.getAudioCallbackLock());
+        captured = peaks.input();
+        playback = peaks.output();
+    }
+
+    showPeak(inputPeak, "Input", hasInput, captured, "Lower interface gain");
+    showPeak(outputPeak, "Output", hasOutput, playback, "Lower app output level");
+}
+
+void AudioDeviceStatus::measureLoopback()
+{
+    bool canceled;
+    {
+        const juce::ScopedLock lock(devices.getAudioCallbackLock());
+        canceled = loopback.active();
+        if (canceled)
+            loopback.interrupt();
+        else if (noise.reading().state == InputNoiseMeasurement::State::measuring)
+            return;
+    }
+    if (!canceled)
+    {
+        auto* device = devices.getCurrentAudioDevice();
+        if (device == nullptr || !device->isPlaying() || device->getActiveInputChannels().isZero()
+            || device->getActiveOutputChannels().isZero() || !static_cast<bool>(muteInput.getValue())
+            || recordingTake(processor()))
+            return;
+
+        auto capture = AudioLoopbackMeasurement::prepare(device->getCurrentSampleRate());
+        if (!capture)
+            return;
+        loopbackDeadline = juce::Time::getMillisecondCounterHiRes() + 2500.0;
+        const juce::ScopedLock lock(devices.getAudioCallbackLock());
+        loopback.start(std::move(*capture));
+    }
+    timerCallback();
+}
+
+void AudioDeviceStatus::refreshLoopback(bool hasChannels)
+{
+    using State = AudioLoopbackMeasurement::State;
+    const auto muted = static_cast<bool>(muteInput.getValue());
+    const auto takeActive = recordingTake(processor());
+    const auto now = juce::Time::getMillisecondCounterHiRes();
+    State state;
+    bool measuringNoise;
+    std::optional<AudioLoopbackMeasurement::Capture> capture;
+    {
+        const juce::ScopedLock lock(devices.getAudioCallbackLock());
+        if (!hasChannels || (loopback.active() && (!muted || takeActive || now >= loopbackDeadline)))
+            loopback.interrupt();
+        capture = loopback.takeCapture();
+        state = loopback.state();
+        measuringNoise = noise.reading().state == InputNoiseMeasurement::State::measuring;
+    }
+    if (capture)
+        measuredLoopback = AudioLoopbackMeasurement::analyse(*capture);
+
+    auto text = juce::String("Interface round-trip latency");
+    if (state == State::finished)
+        text = loopbackDescription(measuredLoopback);
+    else if (state == State::measuring)
+        text = "Measuring interface loopback...";
+    else if (!hasChannels)
+        text = "Select an input and output to measure loopback.";
+    else if (!muted)
+        text = "Mute audio input to measure loopback.";
+    else if (takeActive)
+        text = "Finish the recording to measure loopback.";
+    else if (state == State::interrupted)
+        text = "Loopback interrupted. Ready to retry.";
+    const auto running = state == State::measuring;
+    loopbackStatus.setText(text, juce::dontSendNotification);
+    loopbackButton.setButtonText(running ? "Cancel" : "Measure loopback");
+    loopbackButton.setEnabled(running || (hasChannels && muted && !takeActive && !measuringNoise));
 }
 
 void AudioDeviceStatus::timerCallback()
 {
+    setupControls.refreshMonitoring();
     auto* device = devices.getCurrentAudioDevice();
     if (device == nullptr || !device->isPlaying())
     {
@@ -141,7 +307,9 @@ void AudioDeviceStatus::timerCallback()
         latency.setText({}, juce::dontSendNotification);
         dropouts.setText({}, juce::dontSendNotification);
         recoveryStatus.setText({}, juce::dontSendNotification);
+        refreshPeaks(false, false);
         refreshNoise(false);
+        refreshLoopback(false);
         return;
     }
 
@@ -153,21 +321,22 @@ void AudioDeviceStatus::timerCallback()
     if (hasInput && static_cast<bool>(muteInput.getValue()))
         signal += "  |  Input muted";
     input.setText(signal, juce::dontSendNotification);
+    refreshPeaks(hasInput, hasOutput);
     refreshNoise(hasInput);
+    refreshLoopback(hasInput && hasOutput);
 
     if (!hasOutput)
         latency.setText("No output channel selected", juce::dontSendNotification);
     else
-        latency.setText(hasInput ? monitoringLatency(*device, rigLatency()) : juce::String {}, juce::dontSendNotification);
+    {
+        const auto* current = processor();
+        latency.setText(hasInput ? monitoringLatency(*device, current != nullptr ? current->getLatencySamples() : 0)
+                                 : juce::String {}, juce::dontSendNotification);
+    }
 
-#if JUCE_WINDOWS
-    // JUCE 8.0.12's Windows backends publish non-atomic driver counters.
-    dropouts.setText("Driver dropout monitoring unavailable", juce::dontSendNotification);
-#else
     const auto driverXRuns = device->getXRunCount();
     const auto status = driverXRuns >= 0 ? "Driver overruns and underruns " + juce::String(driverXRuns)
                                        : "Callback overruns (estimated) " + juce::String(devices.getXRunCount());
     dropouts.setText(status, juce::dontSendNotification);
-#endif
 }
 } // namespace cyfrin

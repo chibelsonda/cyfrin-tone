@@ -114,44 +114,6 @@ void drawCamera(Graphics& graphics, juce::Rectangle<int> bounds, const CameraPre
     }
 }
 
-class FullscreenCamera final : public juce::Component, private juce::Timer
-{
-public:
-    FullscreenCamera(std::shared_ptr<CameraPreview> preview, bool mirror, VideoLayout framing)
-        : camera(std::move(preview)), mirrored(mirror), layout(framing)
-    {
-        setOpaque(true);
-        setSize(820, 520);
-        addAndMakeVisible(close);
-        close.onClick = [this]
-        {
-            if (auto* dialog = findParentComponentOfClass<juce::DialogWindow>())
-                dialog->exitModalState(0);
-        };
-        timerCallback();
-        startTimerHz(24);
-    }
-
-private:
-    void timerCallback() override
-    {
-        auto next = camera->snapshot();
-        if (next.frame != displayed.frame || next.message != displayed.message)
-        {
-            displayed = std::move(next);
-            repaint();
-        }
-    }
-    void paint(juce::Graphics& graphics) override { drawCamera(graphics, getLocalBounds(), displayed, mirrored, layout); }
-    void resized() override { close.setBounds(getLocalBounds().reduced(12).removeFromTop(desktopButtonHeight).removeFromRight(120)); }
-
-    std::shared_ptr<CameraPreview> camera;
-    const bool mirrored;
-    const VideoLayout layout;
-    CameraPreview::Snapshot displayed;
-    juce::TextButton close { "Exit fullscreen" };
-};
-
 class RecorderMixer final : public juce::Component, private juce::Timer
 {
 public:
@@ -273,6 +235,43 @@ private:
     juce::TextButton restore { "Restore take mix" };
 };
 } // namespace
+
+class RecorderView::FullscreenCamera final : public juce::Component
+{
+public:
+    explicit FullscreenCamera(RecorderView& recorder) : owner(recorder)
+    {
+        setOpaque(true);
+        setFocusContainerType(FocusContainerType::keyboardFocusContainer);
+        addAndMakeVisible(close);
+        close.addShortcut(juce::KeyPress(juce::KeyPress::escapeKey));
+        close.setTooltip("Return to Recorder (Esc)");
+        close.onClick = [this] { owner.closeCameraFullscreen(); };
+    }
+
+    void show()
+    {
+        setBounds(owner.getLocalBounds());
+        setVisible(true);
+        toFront(false);
+        close.grabKeyboardFocus();
+    }
+
+private:
+    void paint(Graphics& graphics) override
+    {
+        drawCamera(graphics, getLocalBounds(), owner.displayedPreview, owner.mirrorCamera,
+                   owner.videoOptions ? owner.videoOptions->framing : VideoLayout::original);
+    }
+
+    void resized() override
+    {
+        close.setBounds(getLocalBounds().reduced(12).removeFromTop(desktopButtonHeight).removeFromRight(120));
+    }
+
+    RecorderView& owner;
+    juce::TextButton close { "Exit fullscreen" };
+};
 
 RecorderView::RecorderView(Processor& owner, const juce::Value& colour)
     : processor(owner), recorder(*owner.standaloneRecorder()), player(*owner.standalonePlayback()),
@@ -445,11 +444,13 @@ RecorderView::RecorderView(Processor& owner, const juce::Value& colour)
     timerCallback();
     if (!scanning)
         requestTakeScan();
-    startTimerHz(16);
+    startTimer(transportTimer, 1000 / 16);
 }
 
 RecorderView::~RecorderView()
 {
+    stopTimer(transportTimer);
+    stopTimer(cameraTimer);
     if (cameraPreview)
         cameraPreview->show({});
 }
@@ -515,14 +516,30 @@ void RecorderView::refreshCameraPreview()
     if (!cameraPreview)
         return;
     if (videoOptions && isShowing() && previewExpanded && !readingCameraModes && !reviewingVideo)
+    {
         cameraPreview->show(videoOptions->camera, videoOptions->mode);
+        if (!isTimerRunning(cameraTimer))
+            startTimer(cameraTimer, cameraPreviewPollMs);
+    }
     else
+    {
+        closeCameraFullscreen();
         cameraPreview->show({});
+        stopTimer(cameraTimer);
+    }
+    updateCameraFrame();
+}
+
+void RecorderView::updateCameraFrame()
+{
     auto next = cameraPreview->snapshot();
     if (displayedPreview.frame != next.frame || displayedPreview.message != next.message)
     {
         displayedPreview = std::move(next);
-        repaint(cameraArea);
+        if (fullscreenPreview && fullscreenPreview->isVisible())
+            fullscreenPreview->repaint();
+        else
+            repaint(cameraArea.reduced(9).withTrimmedTop(25));
     }
 }
 
@@ -530,14 +547,22 @@ void RecorderView::openCameraFullscreen()
 {
     if (!cameraPreview || !videoOptions)
         return;
-    juce::DialogWindow::LaunchOptions options;
-    options.dialogTitle = "Camera preview";
-    options.dialogBackgroundColour = recessed;
-    options.content.setOwned(new FullscreenCamera(cameraPreview, mirrorCamera, videoOptions->framing));
-    options.componentToCentreAround = this;
-    options.useNativeTitleBar = false;
-    if (auto* window = options.launchAsync())
-        window->setFullScreen(true);
+    if (!fullscreenPreview)
+    {
+        fullscreenPreview = std::make_unique<FullscreenCamera>(*this);
+        addChildComponent(*fullscreenPreview);
+    }
+    fullscreenPreview->show();
+}
+
+void RecorderView::closeCameraFullscreen()
+{
+    if (!fullscreenPreview || !fullscreenPreview->isVisible())
+        return;
+    const auto restoreFocus = fullscreenPreview->hasKeyboardFocus(true) && cameraFullscreen.isShowing();
+    fullscreenPreview->setVisible(false);
+    if (restoreFocus)
+        cameraFullscreen.grabKeyboardFocus();
 }
 
 void RecorderView::startTake()
@@ -1158,12 +1183,7 @@ void RecorderView::selectVideoCamera(const VideoCamera& camera, VideoAudio audio
             safe->readingCameraModes = false;
             safe->cameraModes = std::move(modes);
             safe->videoOptions = VideoOptions { device, audio };
-            const auto preferred = std::find_if(safe->cameraModes.begin(), safe->cameraModes.end(), [](const CameraMode& mode)
-            {
-                return mode.width == 1920 && mode.height == 1080 && mode.fps == 30;
-            });
-            if (preferred != safe->cameraModes.end())
-                safe->videoOptions->mode = *preferred;
+            safe->videoOptions->mode = preferredCameraMode(safe->cameraModes);
             updateLabel(*safe);
         });
     });
@@ -2049,6 +2069,14 @@ void RecorderView::showMessage(String message)
     status.setTooltip(message);
 }
 
+void RecorderView::timerCallback(int id)
+{
+    if (id == cameraTimer)
+        updateCameraFrame();
+    else
+        timerCallback();
+}
+
 void RecorderView::timerCallback()
 {
     refreshCameraPreview();
@@ -2311,6 +2339,9 @@ void RecorderView::paint(Graphics& graphics)
                                   static_cast<float>(cameraDivider.getCentreY() + 18));
     }
 
+    if (!graphics.clipRegionIntersects(timelineArea))
+        return;
+
     const auto live = showsLiveTimeline();
     const auto range = timelineRange(live);
     if (live)
@@ -2395,6 +2426,8 @@ void RecorderView::paint(Graphics& graphics)
 
 void RecorderView::resized()
 {
+    if (fullscreenPreview)
+        fullscreenPreview->setBounds(getLocalBounds());
     panel = getLocalBounds().reduced(8);
     auto body = panel.reduced(12);
     const auto narrow = body.getWidth() < 730;

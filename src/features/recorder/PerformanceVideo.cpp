@@ -7,7 +7,9 @@
 #include <condition_variable>
 #include <cstddef>
 #include <cstdlib>
+#include <filesystem>
 #include <mutex>
+#include <optional>
 #include <string_view>
 #include <thread>
 #include <tuple>
@@ -168,6 +170,20 @@ std::vector<CameraMode> parseFfmpegCameraModes(CameraBackend backend, const Stri
         }
     }
     return modes;
+}
+
+CameraMode preferredCameraMode(std::span<const CameraMode> modes)
+{
+    for (const auto width : { 1920, 1280 })
+    {
+        const auto match = std::ranges::find_if(modes, [width](const auto& mode)
+        {
+            return mode.width == width && mode.height == width * 9 / 16 && mode.fps == 30;
+        });
+        if (match != modes.end())
+            return *match;
+    }
+    return {};
 }
 
 File performanceCameraSource(const File& folder) { return folder.getChildFile("Camera Source.mkv"); }
@@ -647,12 +663,14 @@ void addCameraInput(juce::StringArray& arguments, const String& device, bool tim
 
 void addPreviewOutput(juce::StringArray& arguments, const File& frame)
 {
-    // The null slave keeps recording if the separate preview muxer encounters a write error.
+    // Keep the preview queue shallow and take frames as they arrive, without waiting to resample them.
     const auto path = frame.getFullPathName().replace("\\", "\\\\").replace("'", "\\'").replace("|", "\\|");
     const auto target = "[f=image2:update=1:atomic_writing=1:onfail=ignore]" + path + "|[f=null]-";
     arguments.addArray({ "-map", "0:v:0", "-an", "-vf",
-        "setpts=PTS-STARTPTS,fps=10,scale=w='min(640,iw)':h='min(360,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
-        "-c:v", "mjpeg", "-q:v", "5", "-threads", "1", "-f", "tee", "-use_fifo", "1",
+        "setpts=PTS-STARTPTS,select='isnan(prev_selected_t)+gte(t-prev_selected_t,0.030)',"
+        "scale=w='min(640,iw)':h='min(360,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2:flags=fast_bilinear",
+        "-c:v", "mjpeg", "-q:v", "5", "-threads", "1", "-fps_mode", "passthrough", "-enc_time_base:v", "1:1000",
+        "-f", "tee", "-use_fifo", "1",
         "-fifo_options", "queue_size=2:drop_pkts_on_overflow=1", target });
 }
 
@@ -960,7 +978,8 @@ struct CameraPreview::Worker
         const auto log = directory.getChildFile("preview.log");
         const auto idleFrame = directory.getChildFile("idle.jpg");
         File source;
-        juce::Time lastModified;
+        std::filesystem::path sourcePath;
+        std::optional<std::filesystem::file_time_type> lastModified;
         auto lastFrame = steady_clock::now();
         auto retryAt = steady_clock::time_point::max();
         unsigned applied = 0;
@@ -986,7 +1005,12 @@ struct CameraPreview::Worker
                 const auto device = requested;
                 const auto mode = requestedMode;
                 source = device.isEmpty() ? File {} : directory.getChildFile(recording ? "recording.jpg" : "idle.jpg");
-                lastModified = {};
+               #if JUCE_WINDOWS
+                sourcePath = source.getFullPathName().toWideCharPointer();
+               #else
+                sourcePath = source.getFullPathName().toStdString();
+               #endif
+                lastModified.reset();
                 lastFrame = steady_clock::now();
                 if (source == idleFrame)
                 {
@@ -1019,9 +1043,11 @@ struct CameraPreview::Worker
             if (source != File {} && applied == revision)
             {
                 lock.unlock();
-                const auto modified = source.getLastModificationTime();
+                // JUCE reports whole seconds on Linux, so use the filesystem's higher-resolution clock.
+                std::error_code fileError;
+                const auto modified = std::filesystem::last_write_time(sourcePath, fileError);
                 juce::Image image;
-                if (modified.toMilliseconds() > 0 && modified != lastModified)
+                if (!fileError && modified != lastModified)
                 {
                     lastModified = modified;
                     const auto size = source.getSize();
@@ -1031,7 +1057,7 @@ struct CameraPreview::Worker
                         lastFrame = steady_clock::now();
                 }
                 const auto exited = camera.owns_lock() && !preview.running();
-                const auto timedOut = steady_clock::now() - lastFrame > seconds(lastModified.toMilliseconds() == 0 ? 6 : 2);
+                const auto timedOut = steady_clock::now() - lastFrame > seconds(lastModified ? 2 : 6);
                 String error;
                 if (exited || timedOut)
                 {
@@ -1061,7 +1087,7 @@ struct CameraPreview::Worker
             else if (source == File {})
                 changed.wait(lock, updated);
             else
-                changed.wait_for(lock, milliseconds(65), updated);
+                changed.wait_for(lock, milliseconds(cameraPreviewPollMs), updated);
         }
         lock.unlock();
         release();

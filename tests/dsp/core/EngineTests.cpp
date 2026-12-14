@@ -46,12 +46,33 @@ void bypassAndMeters()
     cyfrin::Engine engine;
     engine.prepare(48000);
     engine.process(left.data(), right.data(), 32, values);
-    expect(std::abs(engine.meters().inputPeak - 0.5f) < 1e-6f, "Input peak is incorrect");
+    expect(engine.meters().input[0].peak == 0.5f && engine.meters().input[1].peak == 0.5f, "Input peaks are incorrect");
     engine.process(left.data() + 32, right.data() + 32, left.size() - 32, values);
     expect(left == right, "Mono-expanded bypass must have equal channels");
     expect(left[cyfrin::Engine::latency] == 0.5f, "Bypass does not honor reported latency");
     left[cyfrin::Engine::latency] = 0;
     expect(std::all_of(left.begin(), left.end(), [](float sample) { return sample == 0; }), "Bypass added a spurious sample");
+
+    right.fill(0.0f);
+    left[0] = -0.5f;
+    right[1] = 0.125f;
+    engine.process(left.data(), right.data(), left.size(), values);
+    const auto stereo = engine.meters();
+    const auto rmsScale = 1.0 / std::sqrt(static_cast<double>(left.size()));
+    for (const auto* meters : { &stereo.input, &stereo.output })
+        expect((*meters)[0].peak == 0.5f && (*meters)[1].peak == 0.125f
+               && std::abs((*meters)[0].rms - 0.5f * rmsScale) < 1e-6f
+               && std::abs((*meters)[1].rms - 0.125f * rmsScale) < 1e-6f,
+               "The stereo meter did not preserve separate channel peaks and RMS");
+
+    left.fill(0.0f);
+    left[0] = 0.25f;
+    engine.process(left.data(), nullptr, left.size(), values);
+    const auto mono = engine.meters();
+    expect(mono.input[0].peak == 0.25f && mono.output[0].peak == 0.25f
+           && mono.input[1].peak == 0.0f && mono.output[1].peak == 0.0f
+           && mono.input[1].rms == 0.0f && mono.output[1].rms == 0.0f,
+           "Mono processing left a reading in the right meter");
 }
 
 void referenceRigs()

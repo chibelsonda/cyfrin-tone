@@ -1,4 +1,4 @@
-#include "apps/standalone/AudioDeviceStatus.h"
+#include "apps/standalone/AudioSettingsView.h"
 
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_audio_plugin_client/detail/juce_PluginUtilities.h>

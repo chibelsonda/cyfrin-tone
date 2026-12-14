@@ -111,12 +111,22 @@ void PitchTuner::release()
     result.store(Result {}, std::memory_order_relaxed);
 }
 
-void PitchTuner::setEnabled(bool enabled) noexcept
+void PitchTuner::addReader() noexcept
 {
-    const auto current = session.load(std::memory_order_relaxed);
-    if (enabled == ((current & 1u) != 0))
-        return;
-    session.store(current + 1, std::memory_order_relaxed);
+    if (++readers == 1)
+        changeSession();
+}
+
+void PitchTuner::removeReader() noexcept
+{
+    jassert(readers > 0);
+    if (--readers == 0)
+        changeSession();
+}
+
+void PitchTuner::changeSession() noexcept
+{
+    session.fetch_add(1, std::memory_order_relaxed);
     notify();
 }
 

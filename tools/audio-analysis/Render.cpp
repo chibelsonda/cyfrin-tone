@@ -1,5 +1,7 @@
+#include "ToneReferenceCommand.h"
+
 #include "core/audio/Engine.h"
-#include "core/audio/Tempo.h"
+#include "core/audio/OfflinePresetRender.h"
 #include "core/graph/SignalRouting.h"
 #include "core/serialization/Wave.h"
 
@@ -14,6 +16,7 @@
 #include <numbers>
 #include <stdexcept>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace
@@ -36,15 +39,6 @@ std::size_t parseBlockSize(std::string_view argument)
         throw std::runtime_error("Block size must be an integer from 32 to 2048");
     return size;
 }
-void renderBlock(cyfrin::Engine& engine, float* left, float* right, std::size_t frames,
-                 const cyfrin::Preset& selected, const cyfrin::RackPlayback& playback)
-{
-    if (selected.chain.empty())
-        engine.process(left, right, frames, selected.values);
-    else
-        engine.processRack(left, right, frames, selected.values, {}, playback, cyfrin::defaultTempo, false);
-}
-
 void applyParameterOverride(cyfrin::Values& values, std::string_view argument)
 {
     const auto separator = argument.find('=');
@@ -67,43 +61,34 @@ void applyParameterOverride(cyfrin::Values& values, std::string_view argument)
 std::vector<float> renderOptions(cyfrin::Preset& selected, std::span<char*> arguments, unsigned rate)
 {
     std::vector<float> impulse;
-    if (!arguments.empty() && std::string_view(arguments.front()) != "--set")
+    if (!arguments.empty() && !std::string_view(arguments.front()).starts_with("--"))
     {
         impulse = cyfrin::prepareImpulse(cyfrin::readWave(arguments.front(), 32768, 1024 * 1024), rate);
         arguments = arguments.subspan(1);
     }
+    bool cabinetSelected = false;
     while (!arguments.empty())
     {
-        if (arguments.size() < 2 || std::string_view(arguments[0]) != "--set")
-            throw std::runtime_error("Expected --set PARAM=VALUE after the optional cabinet IR");
-        applyParameterOverride(selected.values, arguments[1]);
+        const auto option = std::string_view(arguments.front());
+        if (arguments.size() < 2 || (option != "--cabinet" && option != "--set"))
+            throw std::runtime_error("Expected --cabinet MODEL or --set PARAM=VALUE");
+        if (option == "--cabinet")
+        {
+            if (cabinetSelected || !impulse.empty())
+                throw std::runtime_error("Choose one modeled cabinet or one cabinet IR");
+            const auto model = cyfrin::cabinetModelForId(arguments[1]);
+            if (!model)
+                throw std::runtime_error("Unknown cabinet model");
+            selected.cabinet = *model;
+            cabinetSelected = true;
+        }
+        else
+            applyParameterOverride(selected.values, arguments[1]);
         arguments = arguments.subspan(2);
     }
     return impulse;
 }
 
-cyfrin::SlotMask renderMembership(const cyfrin::Preset& selected)
-{
-    if (!selected.chain.empty())
-        return cyfrin::presetRack(selected).included;
-    cyfrin::SlotMask enabled {};
-    for (std::size_t effect = 0; effect < cyfrin::effectSwitches.size(); ++effect)
-        if (cyfrin::param(selected.values, cyfrin::effectSwitches[effect]) >= 0.5f)
-            enabled |= cyfrin::slotBit(cyfrin::primarySlot(static_cast<cyfrin::Effect>(effect)));
-    return enabled;
-}
-
-void process(cyfrin::Wave& audio, const cyfrin::Preset& selected, std::span<const float> impulse = {})
-{
-    if (audio.right.empty())
-        audio.right = audio.left;
-    cyfrin::Engine engine;
-    engine.prepare(audio.rate, impulse, {}, selected.cabinet);
-    const cyfrin::RackPlayback playback { cyfrin::presetRack(selected) };
-    constexpr std::size_t block = 128;
-    for (std::size_t i = 0; i < audio.left.size(); i += block)
-        renderBlock(engine, audio.left.data() + i, audio.right.data() + i, std::min(block, audio.left.size() - i), selected, playback);
-}
 void analyze(const cyfrin::Wave& audio)
 {
     double square = 0, rightSquare = 0, cross = 0, dcLeft = 0, dcRight = 0;
@@ -151,7 +136,7 @@ void benchmark(const cyfrin::Preset& selected, std::size_t blockSize)
             left[i] = right[i] = static_cast<float>(0.20 * std::sin(phase) + 0.05 * std::sin(3 * phase));
         }
         const auto start = std::chrono::steady_clock::now();
-        renderBlock(engine, left.data(), right.data(), left.size(), selected, playback);
+        cyfrin::renderOfflinePresetBlock(engine, left.data(), right.data(), left.size(), selected, playback);
         const auto stop = std::chrono::steady_clock::now();
         if (block >= warmup)
             elapsed.push_back(std::chrono::duration<double, std::micro>(stop - start).count());
@@ -192,25 +177,25 @@ int main(int argc, char** argv)
             auto audio = cyfrin::readWave(argv[2], maximumBytes / 2, maximumBytes);
             auto selected = preset(argv[4]);
             const auto impulse = renderOptions(selected, { argv + 5, static_cast<std::size_t>(argc - 5) }, audio.rate);
-            const auto latency = cyfrin::Engine::latencyFor(cyfrin::CabinetConvolution::standard, renderMembership(selected), audio.rate);
-            const auto padding = static_cast<std::size_t>(audio.rate) * 4 + latency;
-            audio.left.resize(audio.left.size() + padding);
-            if (!audio.right.empty())
-                audio.right.resize(audio.right.size() + padding);
-            process(audio, selected, impulse);
-            audio.left.erase(audio.left.begin(), audio.left.begin() + static_cast<std::ptrdiff_t>(latency));
-            audio.right.erase(audio.right.begin(), audio.right.begin() + static_cast<std::ptrdiff_t>(latency));
-            cyfrin::writeWave(argv[3], audio);
-            analyze(audio);
+            const auto tailFrames = static_cast<std::size_t>(audio.rate) * 4;
+            const auto rendered = cyfrin::renderOfflinePreset(std::move(audio), selected, impulse, tailFrames);
+            cyfrin::writeWave(argv[3], rendered);
+            analyze(rendered);
         }
         else if (command == "--analyze" && argc == 3)
             analyze(cyfrin::readWave(argv[2], 64u * 1024u * 1024u, 128u * 1024u * 1024u));
+        else if (command == "--analyze-reference")
+            analyzeReferenceCommand({ argv + 2, static_cast<std::size_t>(argc - 2) });
+        else if (command == "--calibrate" && argc >= 5)
+            calibrateToneCommand(preset(argv[4]), argv[2], argv[3], { argv + 5, static_cast<std::size_t>(argc - 5) });
         else if (command == "--bench" && (argc == 3 || argc == 4))
             benchmark(preset(argv[2]), argc == 4 ? parseBlockSize(argv[3]) : 64u);
         else
         {
-            std::cerr << "cyfrin-render --presets | --render INPUT.wav OUTPUT.wav PRESET [CAB.wav] [--set PARAM=VALUE]...\n"
-                      << "              --analyze FILE.wav | --bench PRESET [BLOCK_SIZE] | --cabinet-ir OUTPUT.wav [MODEL [MIC]]\n";
+            std::cerr << "cyfrin-render --presets | --render INPUT.wav OUTPUT.wav PRESET [CAB.wav | --cabinet MODEL] [--set PARAM=VALUE]...\n"
+                      << "              --analyze FILE.wav | --analyze-reference FILE.wav [--range START END]\n"
+                      << "              --calibrate REFERENCE.wav DRY.wav PRESET [--range START END] [--di-range START END] [--rank-rigs] [--ab-dir DIRECTORY]\n"
+                      << "              --bench PRESET [BLOCK_SIZE] | --cabinet-ir OUTPUT.wav [MODEL [MIC]]\n";
             return EXIT_FAILURE;
         }
         return EXIT_SUCCESS;

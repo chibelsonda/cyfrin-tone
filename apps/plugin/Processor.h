@@ -6,6 +6,7 @@
 #include "features/presets/RecentPresets.h"
 #include "core/audio/Tempo.h"
 #include "features/analyzer/SignalCapture.h"
+#include "features/analyzer/ToneComparisonPlayback.h"
 #include "features/amplifiers/AmpModel.h"
 #include "core/graph/SignalRouting.h"
 
@@ -63,6 +64,8 @@ public:
     MidiSwitches* standaloneMidiSwitches() noexcept { return midiSwitches.get(); }
     MidiPresetPrograms* standaloneMidiPresets() noexcept { return midiPresets.get(); }
     ReampRig snapshotReampRig(bool includeInactiveAssets = false) const;
+    bool applyToneCalibration(const ReampRig& measured, const Values& suggested);
+    ToneComparisonPlayback& toneComparison() noexcept { return comparisonPlayback; }
     Values values() const noexcept;
     void setValues(const Values& settings);
     MeterReading meters() const noexcept;
@@ -188,7 +191,7 @@ private:
     std::optional<double> lastTempoTap;
     std::atomic<float> displayedRate { 48000.0f };
     std::atomic<int> displayedLatency { static_cast<int>(Engine::latency) };
-    std::atomic<float> monitorPeak { 0.0f }, monitorRms { 0.0f };
+    std::array<AtomicChannelMeter, 2> monitorMeters;
     std::atomic<bool> monitorMixActive { false };
     std::atomic<bool> muteMonitor { false };
     juce::SmoothedValue<float> monitorGain { 1.0f };
@@ -204,6 +207,7 @@ private:
     RealtimeSnapshot<LiveScene> sceneTarget;
     std::atomic<unsigned> sceneRevision { 0 };
     SignalCapture signals;
+    ToneComparisonPlayback comparisonPlayback;
     std::unique_ptr<AudioFilePlayer> takePlayback;
     std::unique_ptr<PracticeSession> practice;
     std::unique_ptr<PerformanceLooper> looper;

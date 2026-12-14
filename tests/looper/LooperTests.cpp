@@ -1405,7 +1405,8 @@ void testStandaloneRouting(const juce::File& folder)
         require(std::abs(audio.getSample(0, i) - loopMonitor) < 1.0e-6f
                 && std::abs(audio.getSample(1, i) - loopMonitor) < 1.0e-6f,
                 "The loop captured the click or did not apply the selected level");
-    require(std::abs(processor.meters().outputPeak - loopMonitor) < 1.0e-6f,
+    const auto output = processor.meters().output;
+    require(std::abs(output[0].peak - loopMonitor) < 1.0e-6f && std::abs(output[1].peak - loopMonitor) < 1.0e-6f,
             "The output meter did not reflect the loop level");
     recorder.stop();
     waitFor(Recorder::State::saved);
@@ -1513,8 +1514,9 @@ void testLiveMonitorMute(const juce::File& folder)
             && audio.getSample(1, frames - 1) == 0, "Live monitor mute did not ramp both channels to silence");
     require(processor.selectFactoryPreset(1) && processor.monitorMuted(), "A preset recall cleared the monitor mute");
     render();
-    require(audio.getMagnitude(0, frames) == 0 && processor.meters().outputPeak == 0
-            && processor.meters().inputPeak > 0 && looper.status().state == State::playing
+    const auto mutedMeters = processor.meters();
+    require(audio.getMagnitude(0, frames) == 0 && mutedMeters.output[0].peak == 0 && mutedMeters.output[1].peak == 0
+            && mutedMeters.input[0].peak > 0 && looper.status().state == State::playing
             && looper.status().length == loop.length, "Live mute interrupted the loop, the input, or the output meters");
     recorder.stop();
     waitFor(Recorder::State::saved);

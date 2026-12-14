@@ -48,7 +48,8 @@ public:
 private:
     class MaximizeButton;
     juce::ComboBox preset;
-    juce::TextButton previous { juce::String::fromUTF8("‹") }, next { juce::String::fromUTF8("›") };
+    IconButton previous { "Previous preset", IconButton::Icon::chevronLeft }, next { "Next preset", IconButton::Icon::chevronRight };
+    juce::Rectangle<int> presetFrame;
     juce::TextButton returnToStudio { "Back to Studio" };
     IconButton presetsPanel { "Presets panel", IconButton::Icon::panelLeft };
     juce::TextButton precision { "Parameters" }, recorder { "Recorder" }, practice { "Practice" };

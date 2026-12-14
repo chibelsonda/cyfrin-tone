@@ -42,6 +42,7 @@ public:
                               bool highlighted, bool down) override;
     void drawComboBox(Graphics& graphics, int width, int height, bool pressed, int buttonX, int buttonY,
                       int buttonWidth, int buttonHeight, juce::ComboBox& box) override;
+    void positionComboBoxText(juce::ComboBox& box, juce::Label& label) override;
     void drawTextEditorOutline(Graphics& graphics, int width, int height, juce::TextEditor& editor) override;
     void drawPopupMenuBackground(Graphics& graphics, int width, int height) override;
     void drawCallOutBoxBackground(juce::CallOutBox&, Graphics& graphics, const juce::Path& outline, juce::Image&) override;

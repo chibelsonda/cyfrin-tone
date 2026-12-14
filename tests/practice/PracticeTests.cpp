@@ -690,7 +690,7 @@ void testMetronomeRecording(const juce::File& folder)
     audio.clear();
     processor->processBlock(audio, midi);
     const auto peak = audio.getMagnitude(0, block);
-    require(peak > 0.05f && std::abs(processor->meters().outputPeak - peak) < 1.0e-6f,
+    require(peak > 0.05f && std::abs(processor->meters().output[0].peak - peak) < 1.0e-6f,
             "The metronome was missing from the output or meter");
     recorder.stop();
     waitUntil([&] { return recorder.state() == Recorder::State::saved; }, "Metronome take did not save");
@@ -730,11 +730,21 @@ void verifyRecordingIsolation(const juce::File& folder, const juce::File& wave)
         processor->processBlockBypassed(audio, midi);
     }
     require(audio.getMagnitude(0, block) > 0.08f, "The backing track was not audible at the standalone output");
-    require(std::abs(processor->meters().outputPeak - audio.getMagnitude(0, block)) < 1.0e-6f,
-            "The output meter did not include the backing track");
+    const auto backingMeters = processor->meters();
+    require(backingMeters.output[0].peak > backingMeters.output[1].peak, "The backing fixture needs unequal channel levels");
+    for (int channel = 0; channel < audio.getNumChannels(); ++channel)
+    {
+        const auto level = backingMeters.output[static_cast<std::size_t>(channel)];
+        require(std::abs(level.peak - audio.getMagnitude(channel, 0, block)) < 1.0e-6f
+                && std::abs(level.rms - audio.getRMSLevel(channel, 0, block)) < 1.0e-6f,
+                "The output meter did not follow the backing track on its own channel");
+    }
     constexpr float guitar = 0.2f;
     juce::FloatVectorOperations::fill(audio.getWritePointer(0), guitar, block);
     processor->processBlockBypassed(audio, midi);
+    const auto monoInput = processor->meters().input;
+    require(monoInput[0].peak > 0.0f && monoInput[1].peak == 0.0f && monoInput[1].rms == 0.0f,
+            "Duplicating mono guitar for stereo processing also duplicated its input meter");
     recorder->stop();
     waitUntil([&] { return recorder->state() == Recorder::State::saved; }, "Could not save guitar take while practicing");
     const auto take = recorder->latestTake();

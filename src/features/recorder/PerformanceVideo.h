@@ -98,6 +98,7 @@ std::vector<VideoCamera> availableCameraMicrophones(juce::String* diagnostic = n
 std::vector<VideoCamera> parseAlsaCaptureDevices(const juce::String& listing);
 std::vector<CameraMode> availableCameraModes(const juce::String& device);
 std::vector<CameraMode> parseFfmpegCameraModes(CameraBackend backend, const juce::String& listing);
+CameraMode preferredCameraMode(std::span<const CameraMode> modes);
 std::int64_t videoTimeUs() noexcept;
 juce::File performanceCameraSource(const juce::File& folder);
 bool hasPerformanceVideoTimeline(const juce::File& folder);
