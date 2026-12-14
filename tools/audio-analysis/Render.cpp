@@ -159,7 +159,12 @@ int main(int argc, char** argv)
         {
             for (const auto choices : { cyfrin::studioPresets(), cyfrin::factoryPresets() })
                 for (const auto& entry : choices)
-                    std::cout << entry.id << "  " << entry.name << "  (" << entry.category << ")\n";
+                {
+                    std::cout << entry.id << "  " << entry.name << "  (";
+                    if (*entry.artist != '\0')
+                        std::cout << entry.artist << " / ";
+                    std::cout << entry.category << ")\n";
+                }
         }
         else if (command == "--cabinet-ir" && argc >= 3 && argc <= 5)
         {

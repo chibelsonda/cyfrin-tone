@@ -59,8 +59,8 @@ NamLibraryView::NamLibraryView()
     setOpaque(true);
     search.setTitle("Search captures");
     search.setTextToShowWhenEmpty("Search captures", muted);
-    search.setIndents(9, 6);
     search.setFont(font(13.0f));
+    centreTextInput(search, 9);
     search.onEscapeKey = [this] { setVisible(false); };
     const auto filterSelection = [this]
     {

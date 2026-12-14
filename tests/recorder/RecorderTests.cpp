@@ -1499,7 +1499,9 @@ void runSetlistTests(const juce::File& folder);
 void runLiveNavigationMidiTests();
 void runLiveScenesTests(const juce::File& folder);
 void runMelodicLeadTests(const juce::File& folder, const juce::File& reference);
+void runArtistLeadPresetTests(const cyfrin::Wave& dry);
 void runStudioToneCalibrationTests(const cyfrin::Wave& dry);
+void runStudioToneRankingTests(const cyfrin::Wave& dry);
 
 int main(int argc, char** argv)
 {
@@ -1550,6 +1552,12 @@ int main(int argc, char** argv)
             expect(argc == 3, "Provide the dry guitar WAV");
             runStudioToneCalibrationTests(cyfrin::readToneReferenceWave(argv[2]));
             std::cout << "Studio tone calibration tests passed.\n";
+        }
+        else if (mode == "--studio-tone-ranking")
+        {
+            expect(argc == 3, "Provide the dry guitar WAV");
+            runStudioToneRankingTests(cyfrin::readToneReferenceWave(argv[2]));
+            std::cout << "Studio tone ranking tests passed.\n";
         }
         else if (mode == "--oscilloscope")
         {
@@ -1602,6 +1610,12 @@ int main(int argc, char** argv)
         {
             runMelodicLeadTests(folder.path, juce::File(juce::String::fromUTF8(argv[2])));
             std::cout << "Melodic Lead tests passed.\n";
+        }
+        else if (mode == "--artist-lead-presets")
+        {
+            expect(argc == 3, "Provide the dry guitar WAV");
+            runArtistLeadPresetTests(cyfrin::readToneReferenceWave(argv[2]));
+            std::cout << "Artist lead preset tests passed.\n";
         }
         else
         {

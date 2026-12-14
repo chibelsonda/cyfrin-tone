@@ -19,6 +19,10 @@ inline constexpr int desktopButtonHeight = 32, compactButtonHeight = 28;
 inline constexpr int iconSize = 16, iconButtonWidth = 36;
 
 juce::Font font(float height, bool emphasized = false);
+void centreTextInput(juce::TextEditor& editor, int leftIndent = 4,
+                     juce::Justification alignment = juce::Justification::centredLeft);
+void addTextInput(juce::AlertWindow& dialog, const String& name, const String& value, const String& label);
+void centreEditableLabel(juce::Label& label);
 void drawText(Graphics& graphics, String content, Rectangle<int> bounds, float size,
               Colour colour, int justification = juce::Justification::centredLeft, bool emphasized = false);
 void drawPanel(Graphics& graphics, Rectangle<int> bounds);

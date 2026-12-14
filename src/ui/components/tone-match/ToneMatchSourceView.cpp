@@ -45,7 +45,7 @@ ToneMatchSourceView::ToneMatchSourceView(juce::ThreadPool& jobs, bool& choosing,
     for (auto* field : { &start, &end })
     {
         field->setFont(font(13.0f));
-        field->setJustification(juce::Justification::centred);
+        centreTextInput(*field, 4, juce::Justification::centred);
         field->setInputRestrictions(16, "0123456789.");
         field->onTextChange = [this] { selectionEdited(); };
         field->onReturnKey = [this] { analyzeSelection(); };

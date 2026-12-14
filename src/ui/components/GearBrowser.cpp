@@ -40,7 +40,7 @@ GearBrowser::GearBrowser()
     search.setTitle("Search amps, pedals and cabs");
     search.setTextToShowWhenEmpty("Search gear", muted);
     search.setFont(font(13.0f));
-    search.setIndents(9, 6);
+    centreTextInput(search, 9);
     search.onTextChange = [this]
     {
         clearSearch.setVisible(search.getText().isNotEmpty());

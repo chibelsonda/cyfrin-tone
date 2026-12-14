@@ -22,6 +22,10 @@ With 100% system scaling in isolated Linux X11 displays, fullscreen Auto set the
 
 In REAPER 7.86 on Linux, the VST3 editor used 100% UI scale in Auto on an unscaled 4K display. Selecting 150% enlarged the controls within the floating window. Shrinking the window capped the scale at 124%, and expanding it restored 150%. The scaled **Spectrum** button opened the analyzer. The desktop build and all 15 tests passed. Native Windows and macOS display-scaling checks remain open.
 
+## Single-line text input alignment
+
+Linux offscreen renders of the Presets, Gear, and NAM search fields placed both placeholders and typed text within two pixels of the vertical centre at 100% and 125% UI scale. The same check confirmed centred alignment on the Tone Match range input. Full-window Linux checks and native Windows and macOS checks remain open.
+
 ## Stereo footer meters
 
 The engine tests measure separate peak and RMS readings with unequal left and right impulses, then check that switching to mono clears the right meter. The standalone tests compare both output readings with the actual backing-track mix, check loop playback and monitor mute, and verify that a mono guitar input only registers on the left. In an isolated Linux standalone session, unequal input levels lit different numbers of segments in each input and output row. With one input selected and the rig bypassed, only the left input lit while both output rows showed the centered signal. The rows remained legible at 1380 × 850 and 905 × 665. Native Windows and macOS footer layout checks remain open.
@@ -673,6 +677,10 @@ With a 1.80-second DI and a reference rendered from it, canceling calibration ke
 
 The A/B regression renders a 48 kHz DI for 44.1 kHz playback and checks that both clips retain the phrase duration and four-second tail, with less than 0.05 LU between them. It checks synchronized switching and both stereo channels at the processor output, Stop, replay from the start, automatic end, and exclusion from offline host renders. The isolated Linux standalone review showed playback on the output meters, stopped when returning to Studio, and still applied the reviewed settings. Listening on physical outputs and playback in a plug-in host remain open. [A/B transport](src/features/analyzer/ToneComparisonPlayback.cpp) · [Studio regression](tests/analyzer/StudioToneCalibrationTests.cpp)
 
+### Studio amp and cabinet ranking
+
+On an isolated Linux standalone display, ranking the selected 1.80-second DI against its Crownline 30 and Bramble 1×12 reference put that pair first out of the five shown. The Vesper 50 and Foundry 4×12 starting rig measured 1.19 dB spectral error and the known reference pair measured 0.00 dB at display precision. Cancel preserved both sources. Selecting Orison 55 and Bramble let A and B play through the output meters. Switching presets blocked Apply until ranking was run again. Applying Crownline and Bramble updated both hardware panels while keeping the other blocks in place. The desktop regression also covers cancellation, custom cabinet rejection, loudness matching, and preserving the other controls and routing. Physical listening and plug-in host UI verification remain open. [Studio test](tests/analyzer/StudioToneRankingTests.cpp) · [Ranking review](src/ui/components/tone-match/ToneMatchRanking.cpp) · [User guide](docs/USER_GUIDE.md#rank-amp-and-cabinet-pairs-in-studio)
+
 ## Melodic Lead reference verification
 
 The factory **Melodic Lead** preset is the eight-stage Section 21 reference. The desktop test checks the order and enabled state of every stage, the Orison and Foundry models, and a saved-preset round trip. It processes the original guitar phrase through the desktop engine and checks finite output, peak headroom, and the stereo tail with and without delay and plate. The Linux standalone UI test loaded the preset from Factory search and verified the rack order after export and reimport. All fifteen desktop suites passed. [Preset definition](src/features/presets/MelodicLeadPreset.cpp) · [Test cases](tests/presets/MelodicLeadTests.cpp)
@@ -737,6 +745,12 @@ python3 tools/audio-analysis/compare_melodic_lead_sustain.py build/desktop/cyfri
 ### Melodic Lead preset comparison
 
 The `melodic-lead` desktop test recalls **Melodic Lead** and **Melodic Lead Sustain** through the same factory picker path. It checks that both have the same cabinet and chain, Relay Threshold is the sole parameter difference, and neither uses a reserved MIDI program. Switching back restores the reference values. The `melodic-lead-sustain` reference DI render matches `melodic-lead --set comp_threshold=-30` byte for byte. The original preset's render matches the previous reference. Both are available in Studio and can be added to a Live setlist for an in-person comparison. [Test cases](tests/presets/MelodicLeadTests.cpp) · [Live comparison](docs/USER_GUIDE.md#compare-live-sustain)
+
+## Artist song preset verification
+
+On an isolated Linux standalone display, the Factory **Artist** menu showed three songs per artist. Down and Up switched between artist categories. Searching for November Rain within Slash returned the first-solo preset and loaded its Loxley 90 rig. A switch to User left its category and tag controls available, and returning to Factory restored the Slash selection. **All presets** made Vesper Lead available again. The filter and search also fit at 904 × 704. [Artist filter](src/ui/components/PresetLibraryRows.cpp) · [Preset browser](src/ui/components/PresetLibrary.cpp)
+
+The `artist-lead-presets` desktop suite recalls all nine songs from Factory and checks their rack order, amp, cabinet, song-specific effects, and state round trip. The presets leave the established MIDI program range available for the original factory and user entries. On an isolated Linux standalone display, each artist search returned three songs. Searching for November Rain by name returned its first-solo preset. The offline renderer produced stereo output from the original 48 kHz DI at its recorded level and with 8 dB of added input. Across the 18 renders, the highest peak was −3.91 dBFS and none reached full scale. The nine stock renders measured −24.61 to −23.47 dBFS RMS over the complete clip. Listening with different pickups and comparing the sounds with the records remain open. [Preset definitions](src/features/presets/ArtistLeadPresets.cpp) · [Desktop test](tests/presets/ArtistLeadPresetTests.cpp) · [Song list](docs/USER_GUIDE.md#artist-song-presets)
 
 ## Sweet Child Lead preset
 

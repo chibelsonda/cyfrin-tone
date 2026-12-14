@@ -283,11 +283,23 @@ Drag or scroll a knob. Double-click a knob to reset it. Choose **Parameters** fo
 
 Use **Export preset** and **Import preset** at the top of the preset library to save or open a `.cyfrin` preset. A DAW also saves the rig in its session.
 
-### Sweet Child Lead
+### Artist song presets
 
-Open [Sweet Child Lead](../assets/presets/Sweet%20Child%20Lead.cyfrin) with **Import preset**. Redcrest British Distortion drives the cascaded Loxley 90 into a Foundry 4×12 with an angled Coil D1 mic. Silverline plate reverb runs at 24% mix with a 1.92-second decay and 26 ms of pre-delay. Cinder Wah starts bypassed.
+Open **Presets → Factory** and choose **Joe Satriani**, **Slash**, or **Steve Vai** from the **Artist** menu. Use **Search presets** to narrow that artist's songs by title or part. Choose **All presets** to browse the full Factory list again. Each song preset uses Cyfrin Tone's built-in gear to approximate the sound of the named part.
 
-Use the neck humbucker for the opening solo phrases. For the faster section, switch to the bridge humbucker, turn on **Cinder**, and sweep **Position** with its on-screen control or an [assigned expression pedal](#sweep-cinder-wah-with-a-midi-expression-pedal). [Slash’s Guitar World interview](https://www.guitarworld.com/features/slash-izzy-stradlin-guns-n-roses-appetite-destruction)
+| Artist | Preset | Part and starting sound |
+| --- | --- | --- |
+| Joe Satriani | **Surfing with the Alien** | Lead with Filament tube saturation, Northwick 80, and Twinrail detune. Cinder is available for wah phrasing. [Guitar World tone breakdown](https://www.guitarworld.com/artists/the-secrets-behind-joe-satrianis-tone-on-surfing-with-the-alien) |
+| Joe Satriani | **Always with Me, Always with You** | Singing melody with Vesper 50, light chorus, and a 352 ms stereo delay. |
+| Joe Satriani | **Satch Boogie** | Main riff with cranked Northwick 80, an Anvil 2×12, and a short room. [Satriani's track-by-track interview](https://www.musicradar.com/news/joe-satriani-talks-surfing-with-the-alien-track-by-track) |
+| Steve Vai | **For the Love of God** | Sustained lead with Orison 55, wide detune, a 420 ms stereo delay, and hall reverb. [Vai's album notes](https://vai.com/solo/passion-warfare-25th-anniversary-edition2016/) |
+| Steve Vai | **Tender Surrender** | Driven lead with Juniper 35, Lucent overdrive, and plate reverb. Roll back the guitar volume for quieter phrases. [Vai's album notes](https://www.vai.com/solo/alien-guitar-secrets1995/) |
+| Steve Vai | **The Audience Is Listening** | Main riff with Loxley 90, Rivet hard clipping, and a short room. [Vai's Guitar World interview](https://www.guitarworld.com/artists/steve-vai-talks-passion-and-warfare-and-its-sophisticated-antecedent-modern) |
+| Slash | **Sweet Child O' Mine** | Solo with Loxley 90, Redcrest distortion, and Silverline plate. Start on the neck pickup. For the faster section, use the bridge pickup and turn on Cinder. [Slash's Guitar World interview](https://www.guitarworld.com/features/slash-izzy-stradlin-guns-n-roses-appetite-destruction) |
+| Slash | **November Rain** | First solo with Loxley 90 and a light plate. Try the neck pickup with the guitar's tone rolled back. [Slash's zZounds interview](https://www.zzounds.com/lp/slash-interview) |
+| Slash | **Welcome to the Jungle** | Intro with Loxley 90 and Daymark set to 318 ms. Try the bridge pickup and let the repeats ring between phrases. [Guitar World tone breakdown](https://www.guitarworld.com/artists/tone-secrets-behind-welcome-jungle-guns-roses-slash-gnr-appetite-destruction) |
+
+The separate **Sweet Child Lead** file pairs Loxley 90 and Foundry 4×12 with the angled Coil D1 mic. Use **Import preset** to load it, or choose **Sweet Child O' Mine** in Factory for the song collection version. [Sweet Child Lead preset file](../assets/presets/Sweet%20Child%20Lead.cyfrin)
 
 ### Control volume with Headland
 
@@ -476,6 +488,12 @@ Analyze the same phrase in both Tone Match panels and click **Calibrate rig**. S
 Review the current and suggested values alongside the spectral error and rendered RMS. **Apply changes** updates the listed controls in the active rig. The search can adjust Bass, Middle, and Treble on an enabled primary circuit amp and Output for the full rig. With a NAM capture on the primary amp, or when that amp is absent or bypassed, the search covers Output. Run calibration again if you change the rig before applying the suggestions.
 
 Use **Play A** to hear the current rig and **Play B** to hear the suggested settings on the same dry passage. The first click prepares both clips at equal loudness and includes four seconds for delay and reverb to decay. Switching while a clip is playing keeps your place in the phrase. **Stop** returns to live monitoring and the next play starts from the beginning. Playback also stops when you leave Tone Match. In a plug-in host, the track must be processing audio for you to hear the preview.
+
+### Rank amp and cabinet pairs in Studio
+
+Load and analyze the reference and dry passages, then click **Rank amp and cab**. The active chain needs an enabled primary circuit amp and modeled cabinet. The search holds the settings and the rest of the rack fixed. It keeps your current microphone setup when testing the starting cabinet and uses the factory mic on other cabinets.
+
+Select one of the five closest tested pairs. The review shows their spectral errors and the starting rig's score when available. **Play A** plays the starting rig and **Play B** plays the selected pair at matched loudness. **Apply amp and cab** updates the pair after checking that the rig still matches the starting snapshot. You can then run **Calibrate rig** to tune EQ and Output for the selected hardware.
 
 ### Calibrate a preset with dry guitar
 

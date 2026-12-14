@@ -1,0 +1,39 @@
+#pragma once
+
+#include "features/analyzer/ToneRigRanking.h"
+#include "ui/components/tone-match/ToneMatchAudition.h"
+
+namespace cyfrin::ui
+{
+class ToneMatchRanking final : public juce::Component
+{
+public:
+    using Preview = std::function<ToneMatchAudition::Render(ToneRigCandidate)>;
+
+    ToneMatchRanking(Processor& processor, juce::ThreadPool& worker);
+    void showResult(ToneRigRanking result, ToneRigCandidate currentRig, Preview preview);
+    void showStale(const juce::String& error);
+    void dismiss();
+    void stopPlayback() { audition.stop(); }
+    void paint(juce::Graphics& graphics) override;
+    void resized() override;
+
+    std::function<void(const ToneRigCandidate&)> onApply;
+    std::function<void()> onBack;
+
+private:
+    void select(std::size_t index);
+
+    std::array<juce::TextButton, 5> rows;
+    juce::TextButton apply { "Apply amp and cab" }, back { "Back to files" };
+    juce::Label message;
+    ToneMatchAudition audition;
+    juce::Rectangle<int> panelBounds;
+    juce::String baseline;
+    ToneRigRanking result;
+    ToneRigCandidate current {};
+    Preview preview;
+    std::size_t selected = 0;
+    bool stale = false;
+};
+} // namespace cyfrin::ui

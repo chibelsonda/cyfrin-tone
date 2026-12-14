@@ -155,6 +155,7 @@ add_library(cyfrin_core STATIC
     src/features/analyzer/ToneComparison.cpp
     src/features/analyzer/ToneRigRanking.cpp
     src/core/parameters/Preset.cpp
+    src/features/presets/ArtistLeadPresets.cpp
     src/features/presets/MelodicLeadPreset.cpp
     src/core/graph/SignalRouting.cpp
     src/core/serialization/Wave.cpp)
@@ -459,7 +460,9 @@ if(CYFRIN_BUILD_DESKTOP)
         src/ui/components/RecorderView.cpp
         src/ui/components/TunerView.cpp
         src/ui/components/tone-match/ToneMatchView.cpp
+        src/ui/components/tone-match/ToneMatchJobs.cpp
         src/ui/components/tone-match/ToneMatchReview.cpp
+        src/ui/components/tone-match/ToneMatchRanking.cpp
         src/ui/components/tone-match/ToneMatchAudition.cpp
         src/ui/components/tone-match/ToneMatchSourceView.cpp
         src/ui/components/tone-match/ToneMatchSourceJobs.cpp
@@ -522,6 +525,7 @@ if(CYFRIN_BUILD_DESKTOP)
             tests/presets/LiveNavigationMidiTests.cpp
             tests/presets/LiveScenesTests.cpp
             tests/presets/MelodicLeadTests.cpp
+            tests/presets/ArtistLeadPresetTests.cpp
             tests/ui/GearBrowserTests.cpp
             tests/presets/DetuneRecallTests.cpp
             tests/presets/HarmonizerRecallTests.cpp
@@ -545,6 +549,7 @@ if(CYFRIN_BUILD_DESKTOP)
             tests/analyzer/OscilloscopeTests.cpp
             tests/analyzer/SpectrumTests.cpp
             tests/analyzer/StudioToneCalibrationTests.cpp
+            tests/analyzer/StudioToneRankingTests.cpp
             tests/tuner/TunerTests.cpp)
         target_include_directories(cyfrin-recorder-tests PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}" src
@@ -564,6 +569,8 @@ if(CYFRIN_BUILD_DESKTOP)
         add_test(NAME spectrum COMMAND cyfrin-recorder-tests --spectrum)
         add_test(NAME studio-tone-calibration COMMAND cyfrin-recorder-tests --studio-tone-calibration
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio/reference-di.wav")
+        add_test(NAME studio-tone-ranking COMMAND cyfrin-recorder-tests --studio-tone-ranking
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio/reference-di.wav")
         add_test(NAME oscilloscope COMMAND cyfrin-recorder-tests --oscilloscope)
         add_test(NAME gear-browser COMMAND cyfrin-recorder-tests --gear-browser)
         add_test(NAME audio-device-recovery COMMAND cyfrin-recorder-tests --audio-device-recovery)
@@ -574,6 +581,8 @@ if(CYFRIN_BUILD_DESKTOP)
         add_test(NAME setlists COMMAND cyfrin-recorder-tests --setlists)
         add_test(NAME live-scenes COMMAND cyfrin-recorder-tests --live-scenes)
         add_test(NAME melodic-lead COMMAND cyfrin-recorder-tests --melodic-lead
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio/reference-di.wav")
+        add_test(NAME artist-lead-presets COMMAND cyfrin-recorder-tests --artist-lead-presets
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio/reference-di.wav")
     endif()
     if(CMAKE_SYSTEM_NAME MATCHES "^(Linux|Windows|Darwin)$")

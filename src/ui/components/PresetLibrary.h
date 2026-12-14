@@ -42,9 +42,11 @@ public:
 private:
     enum class Tab { factory, user, favorites, recent, count };
     static constexpr auto tabCount = static_cast<std::size_t>(Tab::count);
+    static constexpr int allArtists = 1;
     static constexpr auto indexOf(Tab value) noexcept { return static_cast<std::size_t>(value); }
     void showTab(Tab next);
     void refreshUserPresets();
+    void configureArtistFilter();
     void refreshFavorites();
     void refreshRecentPresets();
     void refreshPresetLinks(Tab target, std::span<const PresetReference> entries, const juce::Result& result);
@@ -62,6 +64,8 @@ private:
 
     juce::TextEditor search;
     PresetFilters filters;
+    juce::ComboBox artistFilter;
+    juce::Label artistLabel;
     juce::TextButton save { "Export preset" }, load { "Import preset" };
     juce::TextButton midiPrograms { "MIDI presets" };
     std::array<juce::TextButton, tabCount> tabs { juce::TextButton { "Factory" }, juce::TextButton { "User" },

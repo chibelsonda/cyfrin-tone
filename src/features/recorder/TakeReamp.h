@@ -16,6 +16,8 @@ struct ReampRig
     unsigned cabinetOverrides = 0;
     bool midiBypass = false;
     bool primaryAmpCaptured = false;
+    bool primaryCabinetCustom = false;
+    CabinetVoicing primaryCabinet;
     std::array<unsigned, slotCount> assetRevisions {};
     // Owns the asset selections so the worker never needs the live processor.
     std::function<Engine::RigAssets(int sampleRate)> prepareAssets;
@@ -27,11 +29,17 @@ struct ReampRig
         return playback.chain.contains(Slot::amp) && primary[index(Param::ampOn)] >= 0.5f && !primaryAmpCaptured;
     }
 
+    bool hasPrimaryModeledCabinet() const noexcept
+    {
+        return playback.chain.contains(Slot::cabinet) && primary[index(Param::cabOn)] >= 0.5f && !primaryCabinetCustom;
+    }
+
     bool sameSettingsAs(const ReampRig& other) const noexcept
     {
         return playback.chain == other.playback.chain && primary == other.primary && duplicates == other.duplicates
             && tempo == other.tempo && convolution == other.convolution && cabinetOverrides == other.cabinetOverrides
             && midiBypass == other.midiBypass && primaryAmpCaptured == other.primaryAmpCaptured
+            && primaryCabinetCustom == other.primaryCabinetCustom && primaryCabinet == other.primaryCabinet
             && assetRevisions == other.assetRevisions;
     }
 };

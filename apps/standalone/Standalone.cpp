@@ -155,6 +155,13 @@ public:
     {
         return new WindowTitleButton(buttonType);
     }
+
+    juce::Label* createSliderTextBox(juce::Slider& slider) override
+    {
+        auto* label = LookAndFeel_V4::createSliderTextBox(slider);
+        ui::centreEditableLabel(*label);
+        return label;
+    }
 };
 
 class StandaloneWindow final : public juce::StandaloneFilterWindow, public Editor::WindowControls

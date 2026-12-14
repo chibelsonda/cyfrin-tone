@@ -846,12 +846,12 @@ void RecorderView::showTakeEditDialog()
     const auto seconds = [rate](std::int64_t frames) { return String(static_cast<double>(frames) / rate, 9); };
     auto* window = new juce::AlertWindow("Edit take", "These edits apply to playback and new exports.",
                                          juce::MessageBoxIconType::NoIcon, this);
-    window->addTextEditor("start", seconds(takeEdit.start), "Start (seconds)");
-    window->addTextEditor("end", takeEdit.end == 0 ? String {} : seconds(takeEdit.end), "End (seconds, blank for full length)");
-    window->addTextEditor("fadeIn", seconds(takeEdit.fadeIn), "Fade in (seconds)");
-    window->addTextEditor("fadeOut", seconds(takeEdit.fadeOut), "Fade out (seconds)");
-    window->addTextEditor("gain", String(takeEdit.gainDb, 3), "Gain (dB)");
-    window->addTextEditor("videoOffset", String(takeEdit.videoOffsetMs), "Video delay (ms, -1000 to +1000)");
+    addTextInput(*window, "start", seconds(takeEdit.start), "Start (seconds)");
+    addTextInput(*window, "end", takeEdit.end == 0 ? String {} : seconds(takeEdit.end), "End (seconds, blank for full length)");
+    addTextInput(*window, "fadeIn", seconds(takeEdit.fadeIn), "Fade in (seconds)");
+    addTextInput(*window, "fadeOut", seconds(takeEdit.fadeOut), "Fade out (seconds)");
+    addTextInput(*window, "gain", String(takeEdit.gainDb, 3), "Gain (dB)");
+    addTextInput(*window, "videoOffset", String(takeEdit.videoOffsetMs), "Video delay (ms, -1000 to +1000)");
     window->addButton("Save edit", 1, juce::KeyPress(juce::KeyPress::returnKey));
     window->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
     window->enterModalState(true, juce::ModalCallbackFunction::create(
@@ -891,7 +891,7 @@ void RecorderView::showTrackGainDialog()
                                  take->hasCameraMicrophone, take->hasInputGainDI };
     for (std::size_t index = 0; index < names.size(); ++index)
         if (available[index])
-            window->addTextEditor(names[index], String(takeEdit.trackGains[index], 3), names[index]);
+            addTextInput(*window, names[index], String(takeEdit.trackGains[index], 3), names[index]);
     window->addButton("Save gains", 1, juce::KeyPress(juce::KeyPress::returnKey));
     window->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
     window->enterModalState(true, juce::ModalCallbackFunction::create(

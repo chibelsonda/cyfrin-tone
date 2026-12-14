@@ -54,9 +54,18 @@ ToneRigRanking rankToneRigs(const ToneReferenceProfile& reference, const Wave& d
     if (index(preset.cabinet) >= cabinetModels.size())
         throw std::runtime_error("Rig ranking requires a modeled cabinet as the starting cabinet");
 
+    return rankToneRigModels(reference, dry, passage, ampModelFor(param(preset.values, Param::ampModel)), preset.cabinet,
+        [&preset](const Wave& audio, const ToneRigCandidate& candidate) { return renderOfflinePreset(audio, candidate.applyTo(preset)); },
+        onRender);
+}
+
+ToneRigRanking rankToneRigModels(const ToneReferenceProfile& reference, const Wave& dry, DryPassage passage,
+                                 AmpModel startingAmp, CabinetModel startingCabinet,
+                                 const std::function<Wave(const Wave&, const ToneRigCandidate&)>& render,
+                                 const std::function<void(unsigned)>& onRender)
+{
     const auto prepared = prepareDryPassage(dry, passage);
     const SpectralComparison comparison(reference, dry.rate);
-    const auto startingAmp = ampModelFor(param(preset.values, Param::ampModel));
     ToneRigRanking result;
     result.candidates.reserve(ToneRigRanking::maxRenders);
     const auto evaluate = [&](AmpModel model, CabinetModel cabinet)
@@ -65,7 +74,7 @@ ToneRigRanking rankToneRigs(const ToneReferenceProfile& reference, const Wave& d
         if (onRender)
             onRender(result.renders);
         ToneRigCandidate candidate { model, cabinet };
-        const auto audio = renderOfflinePreset(prepared.audio, candidate.applyTo(preset));
+        const auto audio = render(prepared.audio, candidate);
         try
         {
             const auto profile = prepared.analyzeRender(audio);
@@ -83,12 +92,12 @@ ToneRigRanking rankToneRigs(const ToneReferenceProfile& reference, const Wave& d
         }
     };
 
-    evaluate(startingAmp, preset.cabinet);
+    evaluate(startingAmp, startingCabinet);
     if (!result.candidates.empty())
         result.startingErrorDb = result.candidates.front().spectralErrorDb;
     for (std::size_t i = 0; i < ampModelNames.size(); ++i)
         if (const auto model = static_cast<AmpModel>(i); model != startingAmp)
-            evaluate(model, preset.cabinet);
+            evaluate(model, startingCabinet);
 
     if (result.candidates.empty())
         throw std::runtime_error("No amplifier produced a measurable, unclipped render with the starting cabinet");
@@ -97,11 +106,11 @@ ToneRigRanking rankToneRigs(const ToneReferenceProfile& reference, const Wave& d
     // Appending keeps the shortlisted amplifiers at the front until the final sort.
     for (std::size_t i = 0; i < shortlisted; ++i)
         for (const auto& cabinet : cabinetModels)
-            if (cabinet.model != preset.cabinet)
+            if (cabinet.model != startingCabinet)
                 evaluate(result.candidates[i].amp, cabinet.model);
 
     const auto bestCabinet = std::ranges::min_element(result.candidates, {}, &ToneRigCandidate::spectralErrorDb)->cabinet;
-    if (bestCabinet != preset.cabinet)
+    if (bestCabinet != startingCabinet)
         for (std::size_t i = 0; i < ampModelNames.size(); ++i)
         {
             const auto model = static_cast<AmpModel>(i);

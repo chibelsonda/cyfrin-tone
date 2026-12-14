@@ -33,4 +33,8 @@ struct ToneRigRanking
 
 ToneRigRanking rankToneRigs(const ToneReferenceProfile& reference, const Wave& dry, DryPassage passage,
                             const Preset& preset, const std::function<void(unsigned)>& onRender = {});
+ToneRigRanking rankToneRigModels(const ToneReferenceProfile& reference, const Wave& dry, DryPassage passage,
+                                 AmpModel startingAmp, CabinetModel startingCabinet,
+                                 const std::function<Wave(const Wave&, const ToneRigCandidate&)>& render,
+                                 const std::function<void(unsigned)>& onRender = {});
 } // namespace cyfrin

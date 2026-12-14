@@ -3,6 +3,7 @@
 #include "apps/plugin/Processor.h"
 #include "core/parameters/Preset.h"
 #include "features/presets/UserPresets.h"
+#include "ui/theme/StudioTheme.h"
 
 #include <utility>
 
@@ -133,7 +134,7 @@ void LiveSetlistControls::requestName(std::optional<Setlist> list)
 {
     auto* dialog = new juce::AlertWindow(list ? "Rename setlist" : "New setlist", {},
         juce::MessageBoxIconType::NoIcon, this);
-    dialog->addTextEditor("name", list ? list->name : juce::String {}, "Setlist name");
+    addTextInput(*dialog, "name", list ? list->name : juce::String {}, "Setlist name");
     dialog->addButton(list ? "Save" : "Create", 1, juce::KeyPress(juce::KeyPress::returnKey));
     dialog->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
     dialog->enterModalState(true, juce::ModalCallbackFunction::create(
@@ -200,8 +201,8 @@ void LiveSetlistControls::editCue(const Setlist& list, std::size_t index)
 {
     const auto& cue = list.entries[index];
     auto* dialog = new juce::AlertWindow("Edit song and section", {}, juce::MessageBoxIconType::NoIcon, this);
-    dialog->addTextEditor("song", cue.song, "Song");
-    dialog->addTextEditor("section", cue.section, "Section");
+    addTextInput(*dialog, "song", cue.song, "Song");
+    addTextInput(*dialog, "section", cue.section, "Section");
     dialog->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
     dialog->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
     dialog->enterModalState(true, juce::ModalCallbackFunction::create(

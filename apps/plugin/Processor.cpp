@@ -1,4 +1,5 @@
 #include "apps/plugin/Processor.h"
+#include "features/analyzer/ToneRigRanking.h"
 #include "features/effects/pitch/DiatonicHarmony.h"
 #include "features/looper/LooperFootswitch.h"
 #include "features/looper/PerformanceLooper.h"
@@ -1368,6 +1369,11 @@ ReampRig Processor::snapshotReampRig(bool includeInactiveAssets) const
             rig.assetRevisions[index(slot)] = asset.request;
             if (slot == Slot::amp)
                 rig.primaryAmpCaptured = asset.active;
+            if (slot == Slot::cabinet)
+            {
+                rig.primaryCabinet = asset.cabinet;
+                rig.primaryCabinetCustom = asset.active;
+            }
             sources[i] = { 0, slot, asset.active ? asset.file : juce::File {}, asset.cabinet, 0, {} };
         }
     }
@@ -1398,6 +1404,57 @@ ReampRig Processor::snapshotReampRig(bool includeInactiveAssets) const
         prepareAsset(event.slot, event.source, sampleRate, event.cabinet, mode).publish(destination, event.slot);
     };
     return rig;
+}
+
+bool Processor::applyRankedToneRig(const ReampRig& measured, const ToneRigCandidate& candidate)
+{
+    const auto isCurrent = [&]
+    {
+        return measured.sameSettingsAs(snapshotReampRig()) && (!measured.assetsUnchanged || measured.assetsUnchanged());
+    };
+    if (!measured.hasPrimaryCircuitAmp() || !measured.hasPrimaryModeledCabinet()
+        || index(candidate.amp) >= ampModelNames.size() || index(candidate.cabinet) >= cabinetModels.size()
+        || !isCurrent())
+        return false;
+
+    const auto replaceCabinet = candidate.cabinet != measured.primaryCabinet.model;
+    const CabinetVoicing voicing { candidate.cabinet };
+    double sampleRate;
+    {
+        const std::scoped_lock lock(assets);
+        sampleRate = rate;
+    }
+    PreparedAsset prepared;
+    if (replaceCabinet)
+        prepared = prepareAsset(Slot::cabinet, {}, sampleRate > 0 ? sampleRate : 48000.0, voicing, measured.convolution);
+    if (!isCurrent())
+        return false;
+
+    {
+        const juce::ScopedLock callbackLock(getCallbackLock());
+        {
+            const std::scoped_lock lock(assets);
+            auto& cabinet = assetFor(Slot::cabinet);
+            if (rate != sampleRate || cabinetMode.active != measured.convolution
+                || cabinet.request != measured.assetRevisions[index(Slot::cabinet)]
+                || assetFor(Slot::amp).request != measured.assetRevisions[index(Slot::amp)])
+                return false;
+            if (replaceCabinet)
+            {
+                if (rate > 0)
+                {
+                    prepared.publish(engine, Slot::cabinet);
+                    if (recorder)
+                        recorder->noteRigAsset(Slot::cabinet, {}, voicing);
+                }
+                cabinet = { {}, std::move(prepared.title), voicing, {}, cabinet.request + 1 };
+            }
+        }
+        setParameterValue(Param::ampModel, static_cast<float>(index(candidate.amp)));
+    }
+    if (replaceCabinet)
+        triggerAsyncUpdate();
+    return true;
 }
 
 juce::String Processor::presetName() const

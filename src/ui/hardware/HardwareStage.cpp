@@ -195,6 +195,7 @@ public:
         value.setJustificationType(juce::Justification::centred);
         value.setFont(font(13));
         value.setEditable(true);
+        centreEditableLabel(value);
         value.setWantsKeyboardFocus(true);
         value.setColour(juce::Label::backgroundColourId, background);
         value.setColour(juce::Label::textColourId, foreground);

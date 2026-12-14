@@ -17,7 +17,7 @@ public:
     using Render = std::function<ToneComparison(unsigned, std::stop_token)>;
 
     ToneMatchAudition(Processor& processor, juce::ThreadPool& worker);
-    void setSource(Render source);
+    void setSource(Render source, juce::String name = "calibrated rig");
     void clear();
     void stop();
     void resized() override;
@@ -35,5 +35,6 @@ private:
     ToneComparisonSide requestedSide = ToneComparisonSide::before;
     juce::TextButton before { "Play A" }, after { "Play B" }, stopButton { "Stop" };
     juce::Label status;
+    juce::String comparisonName;
 };
 } // namespace cyfrin::ui

@@ -10,10 +10,35 @@
 
 namespace cyfrin::ui
 {
+void PresetLibrary::configureArtistFilter()
+{
+    juce::StringArray artists;
+    for (const auto& preset : studioPresets())
+        if (*preset.artist != '\0')
+            artists.addIfNotAlreadyThere(String::fromUTF8(preset.artist));
+    artists.sortNatural();
+
+    artistLabel.setText("Artist", juce::dontSendNotification);
+    artistLabel.setFont(font(12.0f));
+    artistLabel.setColour(juce::Label::textColourId, secondary);
+    artistLabel.setBorderSize({});
+    artistFilter.setTitle("Filter factory presets by artist");
+    artistFilter.addItem("All presets", allArtists);
+    artistFilter.addItemList(artists, allArtists + 1);
+    artistFilter.setSelectedId(allArtists, juce::dontSendNotification);
+    const auto showArtists = !artists.isEmpty();
+    addChildComponent(artistLabel);
+    addChildComponent(artistFilter);
+    artistLabel.setVisible(showArtists);
+    artistFilter.setVisible(showArtists);
+}
+
 void PresetLibrary::addFactoryRow(std::size_t presetIndex, Tab target)
 {
     const auto& preset = studioPresets()[presetIndex];
     auto category = String::fromUTF8(preset.category);
+    if (*preset.artist != '\0')
+        category = String::fromUTF8(preset.artist) + " / " + category;
     if (target != Tab::factory)
         category = String::fromUTF8("Factory · ") + category;
     auto row = std::make_unique<PresetRow>(String::fromUTF8(preset.name), category);

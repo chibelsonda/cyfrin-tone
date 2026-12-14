@@ -26,20 +26,16 @@ PresetLibrary::PresetLibrary(bool showMidiPrograms, const RecentPresets* history
     search.setTitle("Search presets");
     search.setTextToShowWhenEmpty("Search presets", muted);
     search.setFont(font(13.0f));
-    search.setIndents(9, 6);
-    search.onTextChange = [this]
+    centreTextInput(search, 9);
+    const auto filterChanged = [this]
     {
         scroller.setViewPosition(0, 0);
         resized();
         repaint();
     };
+    search.onTextChange = filterChanged;
     addAndMakeVisible(search);
-    filters.onChange = [this]
-    {
-        scroller.setViewPosition(0, 0);
-        resized();
-        repaint();
-    };
+    filters.onChange = filterChanged;
     addChildComponent(filters);
 
     for (std::size_t i = 0; i < tabs.size(); ++i)
@@ -48,6 +44,8 @@ PresetLibrary::PresetLibrary(bool showMidiPrograms, const RecentPresets* history
         tabs[i].onClick = [this, i] { showTab(static_cast<Tab>(i)); };
         addAndMakeVisible(tabs[i]);
     }
+    configureArtistFilter();
+    artistFilter.onChange = filterChanged;
     addPreset.setTitle("Add a saved preset to favorites");
     addPreset.onClick = [this] { if (onChooseFavorite) onChooseFavorite(); };
     addChildComponent(addPreset);
@@ -99,6 +97,9 @@ void PresetLibrary::showTab(Tab next)
     saveUser.setVisible(next == Tab::user);
     openFolder.setVisible(next == Tab::user);
     filters.setVisible(next == Tab::user);
+    const auto showArtists = next == Tab::factory && artistFilter.getNumItems() > 1;
+    artistFilter.setVisible(showArtists);
+    artistLabel.setVisible(showArtists);
     scroller.setViewPosition(0, 0);
     switch (next)
     {
@@ -258,7 +259,14 @@ void PresetLibrary::resized()
         tabBar.removeFromLeft(tabGap);
         tabs[indexOf(Tab::recent)].setBounds(tabBar);
     }
-    if (activeTab == Tab::favorites)
+    if (artistFilter.isVisible())
+    {
+        body.removeFromTop(4);
+        auto artistRow = body.removeFromTop(22);
+        artistLabel.setBounds(artistRow.removeFromLeft(38));
+        artistFilter.setBounds(artistRow);
+    }
+    else if (activeTab == Tab::favorites)
     {
         body.removeFromTop(4);
         addPreset.setBounds(body.removeFromTop(26));
@@ -275,6 +283,9 @@ void PresetLibrary::resized()
     }
     body.removeFromTop(4);
     const auto query = search.getText().trim();
+    const auto artist = activeTab == Tab::factory && artistFilter.getSelectedId() > allArtists
+        ? artistFilter.getText() : String {};
+    const auto catalog = studioPresets();
     constexpr auto rowHeight = 36;
     int contentsHeight = 0;
     const auto& activeRows = rows[indexOf(activeTab)];
@@ -282,11 +293,13 @@ void PresetLibrary::resized()
         if (&group != &activeRows)
             for (const auto& row : group)
                 row->setVisible(false);
-    for (const auto& row : activeRows)
+    for (std::size_t i = 0; i < activeRows.size(); ++i)
     {
+        const auto& row = activeRows[i];
         const auto searchMatches = query.isEmpty() || row->getName().containsIgnoreCase(query)
                                                    || row->subtitle().containsIgnoreCase(query);
-        const auto matches = searchMatches && (activeTab != Tab::user || filters.accepts(row->metadata()));
+        const auto artistMatches = artist.isEmpty() || artist == catalog[i].artist;
+        const auto matches = searchMatches && artistMatches && (activeTab != Tab::user || filters.accepts(row->metadata()));
         row->setVisible(matches);
         if (matches)
         {

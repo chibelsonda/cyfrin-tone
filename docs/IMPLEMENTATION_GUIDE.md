@@ -1670,6 +1670,10 @@ rig Output suggestions before applying them. Applying requires a rig that still 
 The review plays a loudness-matched comparison of the measured and suggested rig settings, using the same
 dry passage with four seconds of decay. Switching A and B keeps the playhead aligned. Rendering and matching
 run on a background worker, while the preview plays through the final output after the standalone recording taps.
+Studio can also rank amp and cabinet pairs in the measured rack. It shows the five closest tested pairs and
+provides loudness-matched audition of each pair before applying the primary amp and cabinet. Ranking holds
+the other settings fixed and requires a primary circuit amp and modeled cabinet. A replacement cabinet
+uses its factory mic. Applying requires that the live rig still matches the measured snapshot.
 The same offline analyzer uses `analyzeToneReference` and `analyzeToneReferenceRange` through
 `cyfrin-render --analyze-reference`. It validates mono or stereo WAV input and analyzes a selected passage of up to
 60 seconds. The report covers level, dynamic spread, spectral energy, and stereo width. The local `--calibrate`
@@ -1687,8 +1691,8 @@ resolved repeat per reference channel as an advisory Time setting. For an isolat
 identifies the release point. The analyzer fits the smoothed reference level from 5 to 25 dB below the early
 tail peak, with headroom above the noise floor, and extrapolates a broadband 60 dB decay time. Resolved delay
 repeats leave the reverb estimate unresolved. Source separation, reverb type and mix estimation, delay feedback and mix
-estimation, identifying the source and amount of saturation, external IR and capture comparison, validated
-reference corpora, and in-app rig ranking remain follow-up work.
+estimation, identifying the source and amount of saturation, external IR and capture comparison, and validated
+reference corpora remain follow-up work.
 
 Obtain explicit user consent before sending audio to external services.
 

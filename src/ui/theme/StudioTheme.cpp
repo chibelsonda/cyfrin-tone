@@ -42,6 +42,28 @@ juce::Font font(float height, bool emphasized)
     return juce::Font(juce::FontOptions(typeface.family, emphasized ? typeface.mediumStyle : "Regular", height));
 }
 
+void centreTextInput(juce::TextEditor& editor, int leftIndent, juce::Justification alignment)
+{
+    editor.setIndents(leftIndent, 0);
+    editor.setJustification(alignment);
+}
+
+void addTextInput(juce::AlertWindow& dialog, const String& name, const String& value, const String& label)
+{
+    dialog.addTextEditor(name, value, label);
+    if (auto* editor = dialog.getTextEditor(name))
+        centreTextInput(*editor);
+}
+
+void centreEditableLabel(juce::Label& label)
+{
+    label.onEditorShow = [&label]
+    {
+        if (auto* editor = label.getCurrentTextEditor())
+            centreTextInput(*editor, 4, label.getJustificationType());
+    };
+}
+
 void drawText(Graphics& graphics, String content, Rectangle<int> bounds, float size,
               Colour colour, int justification, bool emphasized)
 {
@@ -257,6 +279,7 @@ juce::Label* StudioLook::createSliderTextBox(juce::Slider& slider)
 {
     auto* label = LookAndFeel_V4::createSliderTextBox(slider);
     label->setFont(font(13.0f));
+    centreEditableLabel(*label);
     return label;
 }
 

@@ -2,6 +2,7 @@
 #include "features/neural-modeling/NamFile.h"
 
 #include "features/amplifiers/AmpModel.h"
+#include "features/presets/ArtistLeadPresets.h"
 #include "features/presets/MelodicLeadPreset.h"
 
 #include <algorithm>
@@ -842,7 +843,16 @@ std::span<const Preset> studioPresets()
             Preset { "harbor-single-ten", "Harbor Single Ten", "Compact clean", harborSingle, CabinetModel::lark },
             Preset { "juniper-four-ten", "Juniper Four Ten", "Open-back blues", juniperFourTen, CabinetModel::crossbeam },
             melodicLeadPreset(),
-            melodicLeadSustainPreset()
+            melodicLeadSustainPreset(),
+            surfingWithTheAlienPreset(),
+            alwaysWithMePreset(),
+            satchBoogiePreset(),
+            forTheLoveOfGodPreset(),
+            tenderSurrenderPreset(),
+            theAudienceIsListeningPreset(),
+            sweetChildPreset(),
+            novemberRainPreset(),
+            welcomeToTheJunglePreset()
         };
     }();
     return presets;

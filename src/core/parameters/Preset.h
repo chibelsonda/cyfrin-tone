@@ -304,6 +304,7 @@ struct Preset
     Values values;
     CabinetModel cabinet = CabinetModel::foundry;
     std::span<const Effect> chain {};
+    const char* artist = "";
 };
 
 Values defaults() noexcept;

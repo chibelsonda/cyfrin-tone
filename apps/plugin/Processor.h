@@ -27,6 +27,7 @@ class PerformanceLooper;
 class MidiSwitches;
 class MidiPresetPrograms;
 struct ReampRig;
+struct ToneRigCandidate;
 
 class Processor final : public juce::AudioProcessor, private juce::AsyncUpdater, private juce::Timer
 {
@@ -65,6 +66,7 @@ public:
     MidiPresetPrograms* standaloneMidiPresets() noexcept { return midiPresets.get(); }
     ReampRig snapshotReampRig(bool includeInactiveAssets = false) const;
     bool applyToneCalibration(const ReampRig& measured, const Values& suggested);
+    bool applyRankedToneRig(const ReampRig& measured, const ToneRigCandidate& candidate);
     ToneComparisonPlayback& toneComparison() noexcept { return comparisonPlayback; }
     Values values() const noexcept;
     void setValues(const Values& settings);

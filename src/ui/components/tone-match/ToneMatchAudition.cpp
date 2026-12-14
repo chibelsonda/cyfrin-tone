@@ -13,8 +13,7 @@ constexpr auto ready = "Loudness-matched A/B";
 ToneMatchAudition::ToneMatchAudition(Processor& owner, juce::ThreadPool& jobs)
     : processor(owner), worker(jobs)
 {
-    before.setTooltip("Play the rig before calibration.");
-    after.setTooltip("Play the suggested settings.");
+    before.setTooltip("Play the current rig.");
     before.onClick = [this] { play(ToneComparisonSide::before); };
     after.onClick = [this] { play(ToneComparisonSide::after); };
     stopButton.onClick = [this] { stop(); };
@@ -28,10 +27,12 @@ ToneMatchAudition::ToneMatchAudition(Processor& owner, juce::ThreadPool& jobs)
     addAndMakeVisible(status);
 }
 
-void ToneMatchAudition::setSource(Render source)
+void ToneMatchAudition::setSource(Render source, String name)
 {
     clear();
     render = std::move(source);
+    comparisonName = std::move(name);
+    after.setTooltip("Play the " + comparisonName + ".");
     setVisible(static_cast<bool>(render));
 }
 
@@ -132,7 +133,7 @@ void ToneMatchAudition::timerCallback()
     if (!active)
         stopTimer();
     setStatus(active == ToneComparisonSide::before ? "Playing A (current rig)"
-              : active == ToneComparisonSide::after ? "Playing B (calibrated rig)" : ready);
+              : active == ToneComparisonSide::after ? "Playing B (" + comparisonName + ")" : ready);
     refreshControls();
 }
 
