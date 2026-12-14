@@ -274,3 +274,24 @@ The tone generator is a local deterministic keyword mapper with bounded values. 
 Keep pitch aligns overlapping stereo waveform segments on the file read-ahead thread. Each 32 ms hop is placed on the requested source timeline. A normalized stereo correlation search aligns the overlap within 16 ms of that position, and a raised-cosine fade joins the matched waveforms. Both channels use the same offset.
 
 The player applies the semitone ratio through resampling alongside device sample-rate conversion. The stretch stage uses the requested speed divided by the pitch multiplier to account for the tempo change introduced by resampling. The stretched loop uses an integer output length mapped to the original source loop length. Seeks reset the overlap history at the cue, and count-in uses the same prepared stream as manual playback. With speed at 100% and transposition at zero, the player sends the file directly to read-ahead.
+
+## Noise control
+
+Hush and Stillwire retain their existing response and parameter IDs. The new processors each have two independent rack slots. The built-in factory rigs use calibrated starting points that can be adjusted for the guitar and interface level. [Specification](docs/NOISE_CONTROL_IMPLEMENTATION_GUIDE.md) · [Verification](TESTING.md#noise-control-verification)
+
+| Device | Detector and gain behavior |
+| --- | --- |
+| Silent Core | Stereo peak detector and separate opening and closing thresholds. Hold counts consecutive samples below the closing threshold. The gain moves between unity and the selected attenuation. |
+| Iron Gate | Fast peak detector with a 3 ms detector decay, adjustable sensitivity and detector cuts. Short defaults expose the spacing between fast notes. |
+| Velvet Gate | Stereo envelope and a continuous soft-knee downward expansion curve. Hysteresis and hold keep gain open through short gaps. The ratio decreases from 3.25:1 to 1:1 as Softness increases. |
+| Adaptive Silence | Stereo RMS floor estimate and peak gate detector. Automatic tracking excludes open gates, held notes and digital silence, and can rise at most 6 dB above the last learned baseline. Manual Learn measures the quiet input, Freeze holds the estimate, and Manual uses the fixed threshold. |
+| Precision Gate | Peak or RMS detector with adjustable averaging and detector cuts. Linked mode follows the stronger channel. Independent mode processes each channel separately. Local, dry, split, and external keys control the same gain stages. |
+| Signal Guardian | Uses the same aligned key routes, with its own trim and threshold. The default is the dry guitar key, so noisy downstream amplification cannot trigger the gate by itself. |
+| Quiet Spectrum | Four time-domain bands split at 150 Hz, 750 Hz, and 3.5 kHz. Per-band noise estimates drive a bounded Wiener-inspired attenuation. Transient protection opens bands on sudden attacks, and Artifact Control couples adjacent band gains. Mix blends the effect with its input. |
+| Breakline | Separate downward expander. Ratio 1:1 and Range 0 dB both yield unity. Knee defaults to the previous fixed 6 dB width. |
+
+Thresholds use dBFS. Closing threshold equals opening threshold minus hysteresis. The detector filters affect the key only. At Range 0 dB the gate applies unity gain. Attack and Release are one-pole time constants, so each reaches 63.2% of a fixed target change after the stated time. Hold is a sample count recomputed from the sample rate. The detector's own averaging and decay precede these gain timings. Velvet Gate and Breakline compute positive reduction from the distance below threshold, multiply the soft-knee distance by the ratio minus one, then limit it to Range. Knee 0 uses a hard breakpoint. The gain itself remains smoothed.
+
+The gate family and Quiet Spectrum add zero frames in their default configurations. Precision Gate can delay its audio and effect bypass by 3 ms while detecting the undelayed key. The engine counts the rounded sample delay in host reporting, branch compensation, global bypass, and offline rendering. Sources that lack a valid routing tap fall back to local detection. Signal Guardian and Precision Gate read the input of the existing split only when their stage follows that point. The plugin's optional mono or stereo Gate Key bus supplies the external key. The standalone's second audio-interface channel retains its existing purpose. [DSP source](src/features/effects/dynamics) · [Key alignment](src/core/audio/Engine.cpp)
+
+Learning uses bounded state per instance. The controls and routing are stored in presets. A fresh DSP instance starts from its own initial estimate. Noise profiles are measured in memory and can be frozen for the current session. Quiet Spectrum cannot separate noise that overlaps the guitar inside the same band.

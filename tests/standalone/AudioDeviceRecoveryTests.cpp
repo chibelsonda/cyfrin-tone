@@ -151,4 +151,26 @@ void runAudioDeviceRecoveryTests()
     hardware->busy = false;
     expect(recovery.reconnect().wasOk() && devices.getAudioDeviceSetup() == implicit,
            "Retry lost the implicit default setup after an open failure");
+
+    juce::Value muted(false);
+    expect(cyfrin::muteUnavailableInput(devices, muted) && !static_cast<bool>(muted.getValue()),
+           "The input was muted while the interface was running with an active input");
+    auto playbackOnly = implicit;
+    playbackOnly.inputDeviceName.clear();
+    playbackOnly.inputChannels.clear();
+    expect(devices.setAudioDeviceSetup(playbackOnly, false).isEmpty(), "Could not open a playback-only device");
+    expect(!cyfrin::muteUnavailableInput(devices, muted) && static_cast<bool>(muted.getValue())
+               && devices.getCurrentAudioDevice()->isPlaying(),
+           "Missing input did not mute the input while playback continued");
+
+    expect(devices.setAudioDeviceSetup(implicit, false).isEmpty(), "Could not restore the input device");
+    expect(cyfrin::muteUnavailableInput(devices, muted) && static_cast<bool>(muted.getValue()),
+           "Returning input automatically unmuted the interface");
+    muted.setValue(false);
+    expect(cyfrin::muteUnavailableInput(devices, muted) && !static_cast<bool>(muted.getValue()),
+           "The restored input could not be unmuted");
+
+    devices.closeAudioDevice();
+    expect(!cyfrin::muteUnavailableInput(devices, muted) && static_cast<bool>(muted.getValue()),
+           "A stopped audio device left the input unmuted");
 }

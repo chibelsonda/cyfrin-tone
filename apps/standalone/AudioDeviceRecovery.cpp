@@ -39,6 +39,15 @@ bool listsDevice(juce::StringArray names, const juce::String& name)
 }
 } // namespace
 
+bool muteUnavailableInput(juce::AudioDeviceManager& devices, juce::Value& muteInput)
+{
+    auto* device = devices.getCurrentAudioDevice();
+    const auto available = device != nullptr && device->isPlaying() && !device->getActiveInputChannels().isZero();
+    if (!available && !static_cast<bool>(muteInput.getValue()))
+        muteInput.setValue(true);
+    return available;
+}
+
 juce::Result AudioDeviceRecovery::reconnect()
 {
     auto* type = devices.getCurrentDeviceTypeObject();

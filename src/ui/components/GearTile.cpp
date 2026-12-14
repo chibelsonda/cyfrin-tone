@@ -43,7 +43,8 @@ bool GearTile::matchesSearch(const juce::StringArray& terms) const
     const String category = deviceCategoryNames[index(studioDevice(deviceSlot).category)];
     return std::ranges::all_of(terms, [&](const String& term)
     {
-        return name.containsIgnoreCase(term) || description.containsIgnoreCase(term) || category.containsIgnoreCase(term);
+        return name.containsIgnoreCase(term) || description.containsIgnoreCase(term) || category.containsIgnoreCase(term)
+            || (isNoiseControl(effectOf(deviceSlot)) && String("Gates and Noise Control").containsIgnoreCase(term));
     });
 }
 

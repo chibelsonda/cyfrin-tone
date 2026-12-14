@@ -51,7 +51,8 @@ def main():
                 "dimension_chorus", "through_zero_flanger", "multi_stage_phaser", "digital_delay", "tone_stack_eq",
                 "octaver", "pitch_shifter", "detune", "harmonizer", "expression_pitch", "polyphonic_pitch",
                 "freeze", "swell", "feedback_simulator", "guitar_synth", "stereo_width", "phase_inverter",
-                "stereo_balance", "knob", "microphone"}
+                "stereo_balance", "knob", "microphone", "standard_gate", "hard_gate", "soft_gate",
+                "adaptive_gate", "studio_gate", "keyed_gate", "spectral_suppressor"}
     included = {entry["id"] for entry in manifest["hardware"]}
     assert included == expected and len(manifest["hardware"]) == len(expected)
     assets = {entry["id"]: entry for entry in manifest["hardware"]}

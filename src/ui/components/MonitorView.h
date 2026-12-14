@@ -17,13 +17,16 @@ public:
     void setTunerVisible(bool visible);
     int tunerCentreX() const noexcept { return getX() + tuner.getBounds().getCentreX(); }
     void setUiScale(int percentage);
+    void setInputStatus(bool available, bool muted);
     void resized() override;
     void paint(juce::Graphics& graphics) override;
     std::function<void()> onSpectrumToggle, onOscilloscopeToggle, onTunerToggle, onToneMatchToggle;
+    std::function<void()> onAudioSettings;
     std::function<void(juce::Component&)> onUiScaleMenu;
 
 private:
     StudioControl input, output;
+    juce::TextButton inputStatus;
     juce::Slider cleanBlend { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight };
     juce::TextButton protection { "Protection on" };
     IconButton spectrum { "Spectrum", IconButton::Icon::spectrum }, oscilloscope { "Scope", IconButton::Icon::scope },

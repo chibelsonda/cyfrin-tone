@@ -1510,7 +1510,8 @@ void runSetlistTests(const juce::File& folder);
 void runLiveNavigationMidiTests();
 void runLiveScenesTests(const juce::File& folder);
 void runMelodicLeadTests(const juce::File& folder, const juce::File& reference);
-void runArtistLeadPresetTests(const cyfrin::Wave& dry);
+void runArtistLeadPresetTests(const cyfrin::Wave& dry, const juce::File& bundledSweetChild);
+void runNoiseControlRecallTests();
 void runStudioToneCalibrationTests(const cyfrin::Wave& dry);
 void runStudioToneRankingTests(const cyfrin::Wave& dry);
 
@@ -1622,10 +1623,12 @@ int main(int argc, char** argv)
             runMelodicLeadTests(folder.path, juce::File(juce::String::fromUTF8(argv[2])));
             std::cout << "Melodic Lead tests passed.\n";
         }
+        else if (mode == "--noise-control-recall")
+            runNoiseControlRecallTests();
         else if (mode == "--artist-lead-presets")
         {
-            expect(argc == 3, "Provide the dry guitar WAV");
-            runArtistLeadPresetTests(cyfrin::readToneReferenceWave(argv[2]));
+            expect(argc == 4, "Provide the dry guitar WAV and bundled Sweet Child preset");
+            runArtistLeadPresetTests(cyfrin::readToneReferenceWave(argv[2]), juce::File(juce::String::fromUTF8(argv[3])));
             std::cout << "Artist lead preset tests passed.\n";
         }
         else

@@ -34,6 +34,7 @@ int main()
         cyfrin::test::runDriveAliasingTests();
         cyfrin::test::runFuzzAndSaturationTests();
         cyfrin::test::runDynamicsTests();
+        cyfrin::test::runNoiseControlTests();
         cyfrin::test::runTailTests();
         cyfrin::test::runChorusAndFlangerTests();
         cyfrin::test::runPhaserTests();

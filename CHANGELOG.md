@@ -2,6 +2,8 @@
 
 ## 0.1.0 development milestone
 
+- Added Silent Core, Iron Gate, Velvet Gate, Adaptive Silence, Precision Gate, Signal Guardian, and Quiet Spectrum with native hardware controls, meters, and starter rigs. Breakline now exposes its Knee control.
+
 - Added the preset library, dedicated hardware workspace, Gear browser, signal-chain strip and split monitor footer.
 - Split the studio panels and shared controls into independently editable components.
 - Refined the toolbar and hardware workspace for compact windows and large displays.

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <utility>
 
 namespace cyfrin::ui
@@ -101,8 +102,30 @@ void paintNameplate(Graphics& graphics, const StudioDevice& device, Rectangle<fl
              juce::Justification::centred, true);
 }
 
-void paintControls(Graphics& graphics, const juce::var& entry, Rectangle<float> art, bool labels, bool preview)
+void paintAlignedLegend(Graphics& graphics, const juce::var& control, const juce::Array<juce::var>& controls,
+                        Rectangle<float> art, juce::Point<float> centre, float diameter)
 {
+    const auto x = coordinate(control, "x");
+    const auto y = coordinate(control, "y");
+    auto width = 0.16f;
+    for (const auto& neighbour : controls)
+    {
+        const auto gap = std::abs(x - coordinate(neighbour, "x"));
+        if (gap > 0.0f && coordinate(neighbour, "y") == y)
+            width = std::min(width, gap * 0.88f);
+    }
+
+    const auto text = lettering(control.getProperty("label", {}).toString(), art.getHeight() * 0.029f,
+                                 art.getWidth() * width);
+    const auto ink = text.getBounds();
+    const auto bottom = centre.y - 0.555f * diameter - art.getHeight() * 0.009f;
+    graphics.setColour(foreground);
+    graphics.fillPath(text, juce::AffineTransform::translation(centre.x - ink.getCentreX(), bottom - ink.getBottom()));
+}
+
+void paintControls(Graphics& graphics, const juce::var& entry, Rectangle<float> art, Effect effect, bool labels, bool preview)
+{
+    const auto alignedLegends = isNoiseControl(effect);
     const auto controls = entry.getProperty("controls", {});
     if (const auto* items = controls.getArray())
     {
@@ -116,10 +139,15 @@ void paintControls(Graphics& graphics, const juce::var& entry, Rectangle<float> 
             const auto labelHeight = (style == "toggle" ? 0.030f : 0.023f) * art.getHeight();
             if (labels && (style == "rotary" || style == "toggle"))
             {
-                const auto label = Rectangle<float>(diameter * 1.46f, labelHeight)
-                    .withCentre({ x, y - 0.67f * diameter - labelHeight * 0.56f });
-                drawText(graphics, control.getProperty("label", {}).toString(), label.toNearestInt(),
-                         labelHeight, foreground.withAlpha(0.88f), juce::Justification::centred, true);
+                if (alignedLegends)
+                    paintAlignedLegend(graphics, control, *items, art, centre, diameter);
+                else
+                {
+                    const auto label = Rectangle<float>(diameter * 1.46f, labelHeight)
+                        .withCentre({ x, y - 0.67f * diameter - labelHeight * 0.56f });
+                    drawText(graphics, control.getProperty("label", {}).toString(), label.toNearestInt(),
+                             labelHeight, foreground.withAlpha(0.88f), juce::Justification::centred, true);
+                }
             }
             if (labels && style == "rotary")
             {
@@ -134,7 +162,7 @@ void paintControls(Graphics& graphics, const juce::var& entry, Rectangle<float> 
                     graphics.drawLine(juce::Line<float>(centre.getPointOnCircumference(diameter * 0.515f, angle),
                                                         centre.getPointOnCircumference(diameter * 0.555f, angle)),
                                       art.getHeight() * 0.00145f);
-                    if (options != nullptr)
+                    if (options != nullptr && !alignedLegends)
                     {
                         const auto choiceWidth = (1.46f * diameter) / static_cast<float>(steps);
                         const auto choiceX = x + choiceWidth * (static_cast<float>(tick) + 0.5f) - 0.73f * diameter;
@@ -219,14 +247,38 @@ juce::Image renderPedalArtwork(const StudioDevice& device, PedalArtwork kind, in
         graphics.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
     graphics.drawImage(source, art, juce::RectanglePlacement::stretchToFit);
     if (shell.isNotEmpty())
+    {
         paintNameplate(graphics, device, art, entry.getProperty("nameplate", {}));
-    paintControls(graphics, entry, art, shell.isNotEmpty(), cropPreview);
+        const auto accentHex = entry.getProperty("face_accent", {}).toString();
+        if (accentHex.isNotEmpty())
+        {
+            const auto finish = juce::Colour::fromString("ff" + accentHex);
+            const auto stripe = Rectangle<float>(art.getWidth() * 0.39f, art.getHeight() * 0.007f)
+                .withCentre({ art.getCentreX(), art.getY() + art.getHeight() * 0.252f });
+            graphics.setColour(finish.withAlpha(0.85f));
+            graphics.fillRoundedRectangle(stripe, stripe.getHeight() * 0.4f);
+
+            const auto indicator = entry.getProperty("indicator", {});
+            const auto diameter = coordinate(indicator, "diameter") * art.getWidth();
+            const auto lamp = Rectangle<float>(diameter, diameter).withCentre({
+                art.getX() + coordinate(indicator, "x") * art.getWidth(),
+                art.getY() + coordinate(indicator, "y") * art.getHeight() });
+            graphics.setGradientFill(juce::ColourGradient(juce::Colour(0xffd2c4b4), lamp.getTopLeft(),
+                                                          juce::Colour(0xff48443d), lamp.getBottomRight(), false));
+            graphics.fillEllipse(lamp);
+            graphics.setColour(juce::Colour(0xff492b25));
+            graphics.fillEllipse(lamp.reduced(diameter * 0.18f));
+        }
+    }
+    paintControls(graphics, entry, art, device.effect, shell.isNotEmpty(), cropPreview);
     if (labels != jackLabels.end())
     {
         if (!preview && labels->leftSocket > 0.0f)
             drawPedalConnections(graphics, art, labels->leftSocket, labels->axis);
         paintJackLabels(graphics, art, *labels);
     }
+    else if (const auto inset = coordinate(entry, "jack_inset"); inset > 0.0f)
+        paintJackLabels(graphics, art, JackLabels { nullptr, inset, 1.0f - inset, 0.303f });
     if (static_cast<bool>(entry.getProperty("draw_hardware", false)))
     {
         const auto bounds = [&](const char* key)

@@ -31,6 +31,10 @@
 #include "features/effects/dynamics/GuitarSustainer.h"
 #include "features/effects/dynamics/OpticalCompressor.h"
 #include "features/effects/dynamics/NoiseGate.h"
+#include "features/effects/dynamics/AdaptiveGate.h"
+#include "features/effects/dynamics/DetectorGate.h"
+#include "features/effects/dynamics/QuietSpectrum.h"
+#include "features/effects/dynamics/SoftGate.h"
 #include "features/effects/dynamics/NoiseSuppressor.h"
 #include "features/effects/dynamics/VolumePedal.h"
 #include "features/effects/dynamics/Expander.h"
@@ -99,6 +103,12 @@
 
 namespace cyfrin
 {
+struct ExternalGateKey
+{
+    const float* left = nullptr;
+    const float* right = nullptr;
+};
+
 struct RigInputTap
 {
     struct Span { float* left = nullptr; float* right = nullptr; std::size_t frames = 0; };
@@ -141,7 +151,8 @@ public:
         return bankCount * (2 * OversampledWaveshaper::latency + cabinetConvolutionInfo(mode).partitionSize);
     }
     static constexpr std::size_t latency = bankCount * (2 * OversampledWaveshaper::latency + Convolver::partitionSize);
-    static std::size_t latencyFor(CabinetConvolution mode, SlotMask members, double sampleRate) noexcept;
+    static std::size_t latencyFor(CabinetConvolution mode, SlotMask members, double sampleRate,
+                                  bool studioLookahead = false, bool duplicateStudioLookahead = false) noexcept;
     static constexpr double tailSeconds = 90.0;
     Engine() = default;
 
@@ -166,10 +177,11 @@ public:
                      ParallelSection split = {}) noexcept;
     void processRack(float* left, float* right, std::size_t frames, const Values& primary,
                      const Values& duplicates, const RackPlayback& playback, double bpm, bool hostBypass,
-                     RigInputTap tap = {}, bool meterStereoInput = true) noexcept;
+                     RigInputTap tap = {}, bool meterStereoInput = true, ExternalGateKey key = {}) noexcept;
     MeterReading meters() const noexcept;
     Freeze::State freezeState(Slot slot) const noexcept { return banks[bankOf(slot)].freeze.state(); }
     float dynamicsMeterDb(Slot slot) const noexcept;
+    GateReadings gateReadings(Slot slot) const noexcept;
     const std::atomic<float>& autoWahPosition(Slot slot) const noexcept { return autoWahPositions[bankOf(slot)]; }
     const std::atomic<float>& envelopeFilterCutoff(Slot slot) const noexcept { return envelopeFilterCutoffs[bankOf(slot)]; }
     unsigned cabinetOverrides() const noexcept { return keptCabinets.load(std::memory_order_relaxed); }
@@ -222,7 +234,7 @@ private:
         SlotMask tailMembers = 0;
         SlotMask latencyMembers = 0;
         std::array<unsigned, slotCount> tailRemovals {};
-        std::array<unsigned, 2 * bankCount> latencyRemovals {};
+        std::array<unsigned, 3 * bankCount> latencyRemovals {};
         bool operator==(const Route&) const = default;
     };
 
@@ -248,9 +260,21 @@ private:
     void setTargets(const std::array<Values, bankCount>& values, double bpm, bool hostBypass, bool immediate) noexcept;
     void renderRack(float* left, float* right, std::size_t frames, const Values& primary, const Values& duplicates,
                     const Route& requested, double bpm, bool hostBypass, RigInputTap tap = {},
-                    bool meterStereoInput = true) noexcept;
+                    bool meterStereoInput = true, ExternalGateKey key = {}) noexcept;
 
     Alignment<0> dryAlignment;
+    Alignment<0> gateKeyHistory, splitKeyHistory, externalKeyHistory;
+    Stereo currentSplitKey {}, currentExternalKey {};
+    bool externalKeyAvailable = false;
+    std::array<Alignment<0>, bankCount> studioLookahead;
+    Stereo currentGateKey {};
+    struct GateKeyPosition
+    {
+        std::size_t upstream = 0, fromSplit = 0;
+        bool afterSplit = false;
+    };
+    std::array<GateKeyPosition, bankCount> studioKey {}, keyedKey {};
+    GateKeys gateKeys(const GateKeyPosition& position) const noexcept;
     std::array<Alignment<0>, 3> splitAlignment;
     std::array<std::size_t, 3> splitDelay {};
     // Each incoming path records the amp slots upstream of the cabinet.
@@ -259,6 +283,11 @@ private:
     {
         Alignment<OversampledWaveshaper::latency> driveAlignment;
         NoiseGate gate;
+        DetectorGate standardGate { DetectorGate::Mode::standard }, hardGate { DetectorGate::Mode::hard };
+        DetectorGate studioGate { DetectorGate::Mode::studio }, keyedGate { DetectorGate::Mode::keyed };
+        SoftGate softGate;
+        AdaptiveGate adaptiveGate;
+        QuietSpectrum quietSpectrum;
         Compressor compressor;
         OpticalCompressor opticalCompressor;
         FetCompressor fetCompressor;
@@ -364,6 +393,14 @@ private:
     std::array<AtomicChannelMeter, 2> inputMeters, outputMeters;
     std::array<std::atomic<float>, bankCount> autoWahPositions {}, envelopeFilterCutoffs {};
     std::array<std::atomic<float>, slotCount> dynamicsMeters {};
+    struct AtomicGateReadings
+    {
+        std::atomic<float> detector { -180.0f }, opening { -90.0f }, closing { -90.0f }, floor { -180.0f };
+        std::atomic<bool> open { false }, keyAvailable { true };
+        std::atomic<unsigned> source { 0 };
+        void publish(const GateReadings& reading) noexcept;
+    };
+    std::array<AtomicGateReadings, slotCount - stereoBalanceSlotCount> noiseReadings {};
     std::atomic<unsigned> keptCabinets { 0 }, autoBypassedCabinets { 0 };
     bool initial = true;
     bool prepared = false;

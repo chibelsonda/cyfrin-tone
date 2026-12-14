@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 namespace cyfrin
 {
@@ -37,7 +38,9 @@ constexpr std::array latencyPedals {
     LatencyPedal { Slot::throughZeroFlanger, Param::throughZeroFlangerOn },
     LatencyPedal { Slot::throughZeroFlanger2, Param::throughZeroFlangerOn },
     LatencyPedal { Slot::polyphonicPitch, Param::polyPitchOn },
-    LatencyPedal { Slot::polyphonicPitch2, Param::polyPitchOn }
+    LatencyPedal { Slot::polyphonicPitch2, Param::polyPitchOn },
+    LatencyPedal { Slot::studioGate, Param::studioGateLookahead },
+    LatencyPedal { Slot::studioGate2, Param::studioGateLookahead }
 };
 constexpr auto latencyPedalMask = []
 {
@@ -82,6 +85,18 @@ float protect(float sample) noexcept
     const auto excess = std::max(0.0f, std::abs(sample) - knee);
     return std::abs(sample) <= knee ? sample : std::copysign(knee + excess / (1 + excess / (ceiling - knee)), sample);
 }
+std::size_t studioLookaheadSamples(double rate) noexcept
+{
+    return static_cast<std::size_t>(std::lround(0.003 * rate));
+}
+
+SlotMask activeLatencyPedals(SlotMask members, bool studioLookahead, bool duplicateStudioLookahead) noexcept
+{
+    const auto excluded = (studioLookahead ? SlotMask {} : slotBit(Slot::studioGate))
+                        | (duplicateStudioLookahead ? SlotMask {} : slotBit(Slot::studioGate2));
+    return members & latencyPedalMask & ~excluded;
+}
+
 std::size_t stageLatency(Slot slot, std::size_t cabinetPartition, SlotMask latent, double rate) noexcept
 {
     switch (effectOf(slot))
@@ -91,6 +106,7 @@ std::size_t stageLatency(Slot slot, std::size_t cabinetPartition, SlotMask laten
         case Effect::cabinet: return cabinetPartition;
         case Effect::throughZeroFlanger: return latent.test(index(slot)) ? ThroughZeroFlanger::referenceDelay(rate) : 0;
         case Effect::polyphonicPitch: return latent.test(index(slot)) ? PolyphonicPitch::latencyFor(rate) : 0;
+        case Effect::studioGate: return latent.test(index(slot)) ? studioLookaheadSamples(rate) : 0;
         default: return 0;
     }
 }
@@ -109,9 +125,11 @@ std::size_t pedalLatency(SlotMask members, double rate) noexcept
 }
 } // namespace
 
-std::size_t Engine::latencyFor(CabinetConvolution mode, SlotMask members, double sampleRate) noexcept
+std::size_t Engine::latencyFor(CabinetConvolution mode, SlotMask members, double sampleRate,
+                               bool studioLookahead, bool duplicateStudioLookahead) noexcept
 {
-    return latencyFor(mode) + pedalLatency(members, supportedRate(sampleRate));
+    return latencyFor(mode) + pedalLatency(activeLatencyPedals(members, studioLookahead, duplicateStudioLookahead),
+                                          supportedRate(sampleRate));
 }
 
 template<class Resource, std::size_t Latency>
@@ -230,6 +248,11 @@ void Engine::prepareRig(double rate, RigAssets assets, CabinetConvolution mode)
     dryLatencyFade = 0;
     const auto maximumLatency = latency + pedalLatency(latencyPedalMask, sampleRate);
     dryAlignment.prepare(maximumLatency);
+    gateKeyHistory.prepare(maximumLatency);
+    splitKeyHistory.prepare(maximumLatency);
+    externalKeyHistory.prepare(maximumLatency);
+    for (auto& alignment : studioLookahead)
+        alignment.prepare(studioLookaheadSamples(sampleRate));
     for (auto& alignment : splitAlignment)
         alignment.prepare(maximumLatency);
     const auto factoryRoom = std::any_of(assets.reverbs.begin(), assets.reverbs.end(),
@@ -250,6 +273,13 @@ void Engine::prepareRig(double rate, RigAssets assets, CabinetConvolution mode)
         bank.amp.prepare(sampleRate);
         bank.driveAlignment = {};
         bank.gate.prepare(sampleRate);
+        bank.standardGate.prepare(sampleRate);
+        bank.hardGate.prepare(sampleRate);
+        bank.softGate.prepare(sampleRate);
+        bank.adaptiveGate.prepare(sampleRate);
+        bank.studioGate.prepare(sampleRate);
+        bank.keyedGate.prepare(sampleRate);
+        bank.quietSpectrum.prepare(sampleRate);
         bank.compressor.prepare(sampleRate);
         bank.opticalCompressor.prepare(sampleRate);
         bank.fetCompressor.prepare(sampleRate);
@@ -382,6 +412,13 @@ void Engine::setTargets(const std::array<Values, bankCount>& settings, double bp
         auto& bank = banks[i];
         const auto& controls = settings[i];
         bank.gate.configure(controls);
+        bank.standardGate.configure(controls, immediate);
+        bank.hardGate.configure(controls, immediate);
+        bank.softGate.configure(controls, immediate);
+        bank.adaptiveGate.configure(controls, immediate);
+        bank.studioGate.configure(controls, immediate);
+        bank.keyedGate.configure(controls, immediate);
+        bank.quietSpectrum.configure(controls, immediate);
         bank.compressor.configure(controls);
         bank.opticalCompressor.configure(controls, immediate);
         bank.fetCompressor.configure(controls, immediate);
@@ -504,8 +541,10 @@ void Engine::applyRoute(const Route& route) noexcept
         auto& bank = banks[bankOf(slot)];
         if (effectOf(slot) == Effect::throughZeroFlanger)
             bank.throughZeroFlanger.reset();
-        else
+        else if (effectOf(slot) == Effect::polyphonicPitch)
             bank.polyphonicPitch.reset();
+        else
+            studioLookahead[bankOf(slot)].reset();
     }
     activeRoute = route;
     rigLatency = baseRigLatency + pedalLatency(route.latencyMembers, sampleRate);
@@ -523,9 +562,25 @@ void Engine::applyRoute(const Route& route) noexcept
         }
         return sources;
     };
+    const auto trackKeys = [&](std::size_t start, std::size_t end, std::size_t latency,
+                               std::optional<std::size_t> splitInput = {})
+    {
+        for (auto i = start; i < end; ++i)
+        {
+            const auto slot = route.order[i];
+            const GateKeyPosition position { latency, latency - splitInput.value_or(latency), splitInput.has_value() };
+            if (effectOf(slot) == Effect::studioGate)
+                studioKey[bankOf(slot)] = position;
+            else if (effectOf(slot) == Effect::keyedGate)
+                keyedKey[bankOf(slot)] = position;
+            latency += stageLatency(slot, cabinetPartition, route.latencyMembers, sampleRate);
+        }
+        return latency;
+    };
     if (!split.active())
     {
         track(0, slotCount, {});
+        trackKeys(0, slotCount, 0);
         return;
     }
     const auto before = track(0, split.before, {});
@@ -534,18 +589,10 @@ void Engine::applyRoute(const Route& route) noexcept
     const auto b = track(middle, split.join(), before);
     track(split.join(), slotCount, { a.front(), b.front() });
 
-    const auto pathLatency = [&](std::size_t start, std::size_t end)
-    {
-        std::size_t samples = 0;
-        for (auto i = start; i < end; ++i)
-        {
-            const auto slot = route.order[i];
-            samples += stageLatency(slot, cabinetPartition, route.latencyMembers, sampleRate);
-        }
-        return samples;
-    };
-    const auto latencyA = pathLatency(split.before, middle);
-    const auto latencyB = pathLatency(middle, split.join());
+    const auto prefixLatency = trackKeys(0, split.before, 0);
+    const auto latencyA = trackKeys(split.before, middle, prefixLatency, prefixLatency) - prefixLatency;
+    const auto latencyB = trackKeys(middle, split.join(), prefixLatency, prefixLatency) - prefixLatency;
+    trackKeys(split.join(), slotCount, prefixLatency + latencyA + latencyB, prefixLatency);
     const auto longer = std::max(latencyA, latencyB);
     // Restore the latency of the former serial route after matching both branches.
     splitDelay = { longer - latencyA, longer - latencyB, std::min(latencyA, latencyB) };
@@ -595,6 +642,9 @@ void Engine::replaceCabinets(RigAssets::Cabinets cabinets, CabinetConvolution mo
     baseRigLatency = latencyFor(mode);
     dryLatencyFade = 0;
     dryAlignment.reset();
+    gateKeyHistory.reset();
+    splitKeyHistory.reset();
+    externalKeyHistory.reset();
     for (auto& alignment : splitAlignment)
         alignment.reset();
     for (std::size_t i = 0; i < cabinets.size(); ++i)
@@ -656,11 +706,14 @@ Stereo Engine::processRoute(Stereo signal, bool stereoOutput) noexcept
         return processRange(signal, 0, slotCount, stereoOutput);
 
     const auto source = processRange(signal, 0, split.before, stereoOutput);
+    currentSplitKey = source;
     const auto middle = split.before + split.branchA;
     const auto a = splitAlignment[0].tick(processRange(source, split.before, middle, stereoOutput), splitDelay[0]);
     const auto b = splitAlignment[1].tick(processRange(source, middle, split.join(), stereoOutput), splitDelay[1]);
     const auto joined = splitAlignment[2].tick(branchMixer.process(a, b, abyRouter.position(amount), stereoOutput), splitDelay[2]);
-    return processRange(joined, split.join(), slotCount, stereoOutput);
+    const auto output = processRange(joined, split.join(), slotCount, stereoOutput);
+    splitKeyHistory.tick(source, 0);
+    return output;
 }
 
 float Engine::transitionGain(const Route& requested) noexcept
@@ -693,6 +746,14 @@ float Engine::transitionGain(const Route& requested) noexcept
     return gain;
 }
 
+GateKeys Engine::gateKeys(const GateKeyPosition& position) const noexcept
+{
+    return { gateKeyHistory.tap(currentGateKey, position.upstream),
+             position.afterSplit ? splitKeyHistory.tap(currentSplitKey, position.fromSplit) : Stereo {},
+             externalKeyAvailable ? externalKeyHistory.tap(currentExternalKey, position.upstream) : Stereo {},
+             position.afterSplit, externalKeyAvailable };
+}
+
 Stereo Engine::processEffect(Slot slot, Stereo input, bool stereoOutput) noexcept
 {
     const auto stage = index(slot);
@@ -709,6 +770,10 @@ Stereo Engine::processEffect(Slot slot, Stereo input, bool stereoOutput) noexcep
     {
         case Effect::drive: dry = bank.driveAlignment.tick(input); break;
         case Effect::amp: dry = bank.model.dry.tick(input); break;
+        case Effect::studioGate:
+            if (activeRoute.latencyMembers.test(stage))
+                dry = studioLookahead[bankOf(slot)].tick(input, studioLookaheadSamples(sampleRate));
+            break;
         case Effect::cabinet:
             dry = bank.cabinet.dry.tick(input, cabinetPartition);
             gain = bank.cabinetGuard.next();
@@ -728,6 +793,17 @@ Stereo Engine::processEffect(Slot slot, Stereo input, bool stereoOutput) noexcep
     switch (effect)
     {
         case Effect::gate: processed = bank.gate.process(input); break;
+        case Effect::standardGate: processed = bank.standardGate.process(input); break;
+        case Effect::hardGate: processed = bank.hardGate.process(input); break;
+        case Effect::softGate: processed = bank.softGate.process(input); break;
+        case Effect::adaptiveGate: processed = bank.adaptiveGate.process(input); break;
+        case Effect::studioGate:
+            processed = bank.studioGate.process(input, gateKeys(studioKey[bankOf(slot)]), dry);
+            break;
+        case Effect::keyedGate:
+            processed = bank.keyedGate.process(input, gateKeys(keyedKey[bankOf(slot)]), input);
+            break;
+        case Effect::spectralSuppressor: processed = bank.quietSpectrum.process(input); break;
         case Effect::compressor: processed = bank.compressor.process(input); break;
         case Effect::opticalCompressor: processed = bank.opticalCompressor.process(input); break;
         case Effect::fetCompressor: processed = bank.fetCompressor.process(input); break;
@@ -856,24 +932,26 @@ void Engine::processRack(float* left, float* right, std::size_t frames, const Va
 
 void Engine::processRack(float* left, float* right, std::size_t frames, const Values& primary,
                          const Values& duplicates, const RackPlayback& playback, double bpm, bool hostBypass,
-                         RigInputTap tap, bool meterStereoInput) noexcept
+                         RigInputTap tap, bool meterStereoInput, ExternalGateKey key) noexcept
 {
     const auto& chain = playback.chain;
     if (!chain.valid())
         return;
-    Route requested { chain.order, chain.renderSection(), chain.included & tailSlotMask, chain.included & latencyPedalMask };
+    const auto latent = activeLatencyPedals(chain.included, param(primary, Param::studioGateLookahead) >= 0.5f,
+                                            param(duplicates, Param::studioGateLookahead) >= 0.5f);
+    Route requested { chain.order, chain.renderSection(), chain.included & tailSlotMask, latent };
     for (std::size_t stage = 0; stage < slotCount; ++stage)
         if (tailSlotMask.test(stage))
             requested.tailRemovals[stage] = playback.removalRevisions[stage];
     for (std::size_t i = 0; i < latencyPedals.size(); ++i)
         requested.latencyRemovals[i] = playback.removalRevisions[index(latencyPedals[i].slot)];
     renderRack(left, right, frames, chain.renderValues(primary), chain.renderValues(duplicates, true),
-               requested, bpm, hostBypass, tap, meterStereoInput);
+               requested, bpm, hostBypass, tap, meterStereoInput, key);
 }
 
 void Engine::renderRack(float* left, float* right, std::size_t frames, const Values& primary,
                         const Values& duplicates, const Route& requested, double bpm, bool hostBypass,
-                        RigInputTap tap, bool meterStereoInput) noexcept
+                        RigInputTap tap, bool meterStereoInput, ExternalGateKey key) noexcept
 {
     if (!prepared || left == nullptr || frames == 0)
         return;
@@ -888,10 +966,11 @@ void Engine::renderRack(float* left, float* right, std::size_t frames, const Val
     updateCabinetBypass(initial);
     initial = false;
 
+    externalKeyAvailable = key.left != nullptr;
     std::array<BlockLevel, 2> inputLevels {}, outputLevels {};
     for (std::size_t i = 0; i < frames; ++i)
     {
-        const Stereo raw { sanitized(left[i]), sanitized(right != nullptr ? right[i] : left[i]) };
+        const Stereo raw { sanitized(left[i]), sanitized(right != nullptr && meterStereoInput ? right[i] : left[i]) };
         const auto transition = transitionGain(requested);
         const auto previousDry = dryLatencyFade > 0 ? dryAlignment.tap(raw, previousRigLatency) : Stereo {};
         auto dry = dryAlignment.tick(raw, rigLatency);
@@ -913,7 +992,14 @@ void Engine::renderRack(float* left, float* right, std::size_t frames, const Val
         inputLevels[0].add(signal[0]);
         inputLevels[1].add(signal[1]);
 
+        currentGateKey = signal;
+        if (externalKeyAvailable)
+            currentExternalKey = { sanitized(key.left[i]), sanitized(key.right != nullptr ? key.right[i] : key.left[i]) };
+        else
+            currentExternalKey = {};
         signal = processRoute(signal, right != nullptr);
+        gateKeyHistory.tick(currentGateKey, 0);
+        externalKeyHistory.tick(currentExternalKey, 0);
 
         const auto gainOut = outputGain.next();
         const auto protectionAmount = protection.next();
@@ -941,8 +1027,26 @@ void Engine::renderRack(float* left, float* right, std::size_t frames, const Val
         const auto active = enabled[position].target > 0.0f && wet.target > 0.0f;
         dynamicsMeters[position].store(active ? decibels : 0.0f, std::memory_order_relaxed);
     };
+    const auto publishNoise = [&](Slot slot, GateReadings reading)
+    {
+        const auto position = index(slot);
+        noiseReadings[position - stereoBalanceSlotCount].publish(reading);
+        publishDynamics(slot, reading.gainReductionDb);
+    };
     for (std::size_t i = 0; i < banks.size(); ++i)
     {
+        const auto slot = [i](Effect effect) { return i == 0 ? primarySlot(effect) : duplicateSlot(effect); };
+        const auto& bank = banks[i];
+        publishNoise(slot(Effect::standardGate), bank.standardGate.readings());
+        publishNoise(slot(Effect::hardGate), bank.hardGate.readings());
+        publishNoise(slot(Effect::softGate), bank.softGate.readings());
+        publishNoise(slot(Effect::adaptiveGate), bank.adaptiveGate.readings());
+        publishNoise(slot(Effect::studioGate), bank.studioGate.readings());
+        publishNoise(slot(Effect::keyedGate), bank.keyedGate.readings());
+        GateReadings spectrum;
+        spectrum.noiseFloorDb = bank.quietSpectrum.noiseFloorDb();
+        spectrum.gainReductionDb = bank.quietSpectrum.reductionDb();
+        publishNoise(slot(Effect::spectralSuppressor), spectrum);
         autoWahPositions[i].store(banks[i].autoWah.position(), std::memory_order_relaxed);
         const auto cutoff = started[index(envelopeSlots[i])] ? banks[i].envelopeFilter.cutoff() : 0.0f;
         envelopeFilterCutoffs[i].store(cutoff, std::memory_order_relaxed);
@@ -960,6 +1064,30 @@ float Engine::dynamicsMeterDb(Slot slot) const noexcept
 {
     const auto position = index(slot);
     return position < dynamicsMeters.size() ? dynamicsMeters[position].load(std::memory_order_relaxed) : 0.0f;
+}
+
+void Engine::AtomicGateReadings::publish(const GateReadings& reading) noexcept
+{
+    detector.store(reading.detectorDb, std::memory_order_relaxed);
+    opening.store(reading.openingDb, std::memory_order_relaxed);
+    closing.store(reading.closingDb, std::memory_order_relaxed);
+    floor.store(reading.noiseFloorDb, std::memory_order_relaxed);
+    open.store(reading.open, std::memory_order_relaxed);
+    source.store(static_cast<unsigned>(reading.keySource), std::memory_order_relaxed);
+    keyAvailable.store(reading.keyAvailable, std::memory_order_relaxed);
+}
+
+GateReadings Engine::gateReadings(Slot slot) const noexcept
+{
+    const auto position = index(slot);
+    if (position < stereoBalanceSlotCount || position >= slotCount)
+        return {};
+    const auto& reading = noiseReadings[position - stereoBalanceSlotCount];
+    return { reading.detector.load(std::memory_order_relaxed), reading.opening.load(std::memory_order_relaxed),
+             reading.closing.load(std::memory_order_relaxed), dynamicsMeterDb(slot), reading.floor.load(std::memory_order_relaxed),
+             reading.open.load(std::memory_order_relaxed),
+             static_cast<GateKeySource>(reading.source.load(std::memory_order_relaxed)),
+             reading.keyAvailable.load(std::memory_order_relaxed) };
 }
 
 MeterReading Engine::meters() const noexcept

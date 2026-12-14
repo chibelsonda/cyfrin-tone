@@ -4,11 +4,13 @@
 #include "features/amplifiers/AmpModel.h"
 #include "features/presets/ArtistLeadPresets.h"
 #include "features/presets/MelodicLeadPreset.h"
+#include "features/presets/NoiseControlPresets.h"
 
 #include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <string>
+#include <vector>
 
 namespace cyfrin
 {
@@ -543,7 +545,83 @@ const std::array<Parameter, parameterCount> parameters {{
     { "branch_b_mute", "Branch B Mute", "", 0, 1, 0, 1, true },
     { "aby_mode", "ABY Routing", "", 0, 2, 2, 1 },
     { "stereo_balance_on", "Stereo Balance", "", 0, 1, 0, 1, true },
-    { "stereo_balance_position", "Position", "", -100, 100, 0, 1 }
+    { "stereo_balance_position", "Position", "", -100, 100, 0, 1 },
+    { "standard_gate_on", "Enabled", "", 0, 1, 0, 1, true },
+    { "standard_gate_threshold", "Threshold", "dBFS", -90, 0, -60, 0.1f },
+    { "standard_gate_attack", "Attack", "ms", 0.1f, 100, 2, 0.1f },
+    { "standard_gate_hold", "Hold", "ms", 0, 1000, 50, 1 },
+    { "standard_gate_release", "Release", "ms", 5, 3000, 180, 1 },
+    { "standard_gate_range", "Range", "dB", 0, 100, 40, 0.1f },
+    { "standard_gate_hysteresis", "Hysteresis", "dB", 0, 20, 5, 0.1f },
+    { "hard_gate_on", "Enabled", "", 0, 1, 0, 1, true },
+    { "hard_gate_threshold", "Threshold", "dBFS", -90, 0, -45, 0.1f },
+    { "hard_gate_attack", "Attack", "ms", 0.1f, 100, 0.5f, 0.1f },
+    { "hard_gate_hold", "Hold", "ms", 0, 1000, 15, 1 },
+    { "hard_gate_release", "Release", "ms", 5, 3000, 60, 1 },
+    { "hard_gate_range", "Range", "dB", 0, 100, 80, 0.1f },
+    { "hard_gate_hysteresis", "Hysteresis", "dB", 0, 20, 6, 0.1f },
+    { "hard_gate_sensitivity", "Sensitivity", "%", 0, 100, 50, 1 },
+    { "hard_gate_high_pass", "Detector HP", "Hz", 20, 2000, 85, 1 },
+    { "hard_gate_low_pass", "Detector LP", "Hz", 1000, 20000, 8000, 1 },
+    { "soft_gate_on", "Enabled", "", 0, 1, 0, 1, true },
+    { "soft_gate_threshold", "Threshold", "dBFS", -90, 0, -65, 0.1f },
+    { "soft_gate_softness", "Softness", "%", 0, 100, 65, 1 },
+    { "soft_gate_release", "Release", "ms", 5, 3000, 400, 1 },
+    { "soft_gate_range", "Range", "dB", 0, 100, 15, 0.1f },
+    { "soft_gate_attack", "Attack", "ms", 0.1f, 100, 2, 0.1f },
+    { "soft_gate_hold", "Hold", "ms", 0, 1000, 100, 1 },
+    { "soft_gate_knee", "Knee", "dB", 0, 24, 12, 0.1f },
+    { "soft_gate_hysteresis", "Hysteresis", "dB", 0, 20, 3, 0.1f },
+    { "adaptive_gate_on", "Enabled", "", 0, 1, 0, 1, true },
+    { "adaptive_gate_sensitivity", "Sensitivity", "%", 0, 100, 55, 1 },
+    { "adaptive_gate_margin", "Noise Margin", "dB", 3, 24, 10, 0.1f },
+    { "adaptive_gate_speed", "Adaptation", "%", 0, 100, 35, 1 },
+    { "adaptive_gate_release", "Release", "ms", 5, 3000, 260, 1 },
+    { "adaptive_gate_threshold", "Threshold", "dBFS", -90, 0, -63, 0.1f },
+    { "adaptive_gate_minimum", "Min Threshold", "dBFS", -90, -30, -78, 0.1f },
+    { "adaptive_gate_maximum", "Max Threshold", "dBFS", -75, 0, -48, 0.1f },
+    { "adaptive_gate_mode", "Mode", "", 0, 2, 1, 1 },
+    { "adaptive_gate_freeze", "Freeze", "", 0, 1, 0, 1, true },
+    { "adaptive_gate_range", "Range", "dB", 0, 100, 28, 0.1f },
+    { "adaptive_gate_hysteresis", "Hysteresis", "dB", 0, 20, 5, 0.1f },
+    { "studio_gate_on", "Enabled", "", 0, 1, 0, 1, true },
+    { "studio_gate_threshold", "Threshold", "dBFS", -90, 0, -56, 0.1f },
+    { "studio_gate_attack", "Attack", "ms", 0.1f, 100, 2, 0.1f },
+    { "studio_gate_hold", "Hold", "ms", 0, 1000, 65, 1 },
+    { "studio_gate_release", "Release", "ms", 5, 3000, 210, 1 },
+    { "studio_gate_range", "Range", "dB", 0, 100, 45, 0.1f },
+    { "studio_gate_hysteresis", "Hysteresis", "dB", 0, 20, 5, 0.1f },
+    { "studio_gate_detector", "Detector", "", 0, 1, 0, 1 },
+    { "studio_gate_average", "Averaging", "ms", 0.5f, 100, 8, 0.1f },
+    { "studio_gate_high_pass", "Detector HP", "Hz", 20, 2000, 20, 1 },
+    { "studio_gate_low_pass", "Detector LP", "Hz", 1000, 20000, 16000, 1 },
+    { "studio_gate_link", "Stereo Link", "", 0, 1, 1, 1 },
+    { "studio_gate_source", "Key Source", "", 0, 3, 0, 1 },
+    { "studio_gate_lookahead", "3 ms Lookahead", "", 0, 1, 0, 1, true },
+    { "keyed_gate_on", "Enabled", "", 0, 1, 0, 1, true },
+    { "keyed_gate_threshold", "Threshold", "dBFS", -90, 0, -55, 0.1f },
+    { "keyed_gate_attack", "Attack", "ms", 0.1f, 100, 1, 0.1f },
+    { "keyed_gate_hold", "Hold", "ms", 0, 1000, 55, 1 },
+    { "keyed_gate_release", "Release", "ms", 5, 3000, 160, 1 },
+    { "keyed_gate_range", "Range", "dB", 0, 100, 48, 0.1f },
+    { "keyed_gate_hysteresis", "Hysteresis", "dB", 0, 20, 5, 0.1f },
+    { "keyed_gate_source", "Key Source", "", 0, 3, 1, 1 },
+    { "keyed_gate_trim", "Key Trim", "dB", -24, 24, 0, 0.1f },
+    { "keyed_gate_detector", "Detector", "", 0, 1, 0, 1 },
+    { "keyed_gate_high_pass", "Detector HP", "Hz", 20, 2000, 60, 1 },
+    { "keyed_gate_low_pass", "Detector LP", "Hz", 1000, 20000, 10000, 1 },
+    { "spectral_suppressor_on", "Enabled", "", 0, 1, 0, 1, true },
+    { "spectral_suppressor_reduction", "Reduction", "dB", 0, 40, 12, 0.1f },
+    { "spectral_suppressor_sensitivity", "Sensitivity", "%", 0, 100, 50, 1 },
+    { "spectral_suppressor_smoothing", "Smoothing", "ms", 5, 500, 90, 1 },
+    { "spectral_suppressor_mix", "Mix", "%", 0, 100, 100, 1 },
+    { "spectral_suppressor_learn", "Learn Noise", "", 0, 1, 0, 1, true },
+    { "spectral_suppressor_tilt", "Frequency Tilt", "%", -100, 100, 15, 1 },
+    { "spectral_suppressor_transient", "Transients", "%", 0, 100, 70, 1 },
+    { "spectral_suppressor_freeze", "Freeze", "", 0, 1, 0, 1, true },
+    { "spectral_suppressor_minimum", "Minimum Gain", "dB", -40, 0, -24, 0.1f },
+    { "spectral_suppressor_artifact", "Artifact Control", "%", 0, 100, 55, 1 },
+    { "expander_knee", "Knee", "dB", 0, 24, 6, 0.1f }
 }};
 
 const std::array<Param, effectCount> effectSwitches { Param::gateOn, Param::compOn, Param::driveOn, Param::ampOn,
@@ -560,7 +638,9 @@ const std::array<Param, effectCount> effectSwitches { Param::gateOn, Param::comp
     Param::cleanBoostOn, Param::analogChorusOn, Param::dimensionChorusOn, Param::throughZeroFlangerOn,
     Param::multiStagePhaserOn, Param::digitalDelayOn, Param::toneStackEqOn, Param::octaverOn, Param::pitchShiftOn,
     Param::detuneOn, Param::harmonyOn, Param::expressionPitchOn, Param::polyPitchOn, Param::freezeOn, Param::swellOn,
-    Param::feedbackOn, Param::guitarSynthOn, Param::stereoWidthOn, Param::phaseInverterOn, Param::stereoBalanceOn };
+    Param::feedbackOn, Param::guitarSynthOn, Param::stereoWidthOn, Param::phaseInverterOn, Param::stereoBalanceOn,
+    Param::standardGateOn, Param::hardGateOn, Param::softGateOn, Param::adaptiveGateOn,
+    Param::studioGateOn, Param::keyedGateOn, Param::spectralSuppressorOn };
 
 Values defaults() noexcept
 {
@@ -576,7 +656,8 @@ Values bounded(Values values) noexcept
     {
         const auto& p = parameters[i];
         const auto safe = std::isfinite(values[i]) ? std::clamp(values[i], p.minimum, p.maximum) : p.initial;
-        values[i] = p.toggle ? (safe >= 0.5f ? 1.0f : 0.0f) : safe;
+        values[i] = p.toggle ? (safe >= 0.5f ? 1.0f : 0.0f)
+            : noiseParameterChoices(static_cast<Param>(i)).empty() ? safe : std::round(safe);
     }
     return values;
 }
@@ -817,7 +898,7 @@ std::span<const Preset> studioPresets()
         auto juniperFourTen = juniper;
         juniperFourTen[index(Param::cabLowCut)] = 68;
         juniperFourTen[index(Param::cabHighCut)] = 6800;
-        return std::array {
+        const std::array current {
             Preset { "vesper-lead", "Vesper Lead", "Lead", lead },
             Preset { "vesper-clean", "Vesper Clean", "Clean", clean },
             Preset { "ember-crunch", "Ember Crunch", "Distortion", crunch },
@@ -859,6 +940,12 @@ std::span<const Preset> studioPresets()
             theAudienceIsListeningSoloPreset(),
             welcomeToTheJungleSoloPreset()
         };
+        const auto noise = noiseControlPresets();
+        std::vector<Preset> result;
+        result.reserve(current.size() + noise.size());
+        result.insert(result.end(), current.begin(), current.end());
+        result.insert(result.end(), noise.begin(), noise.end());
+        return result;
     }();
     return presets;
 }

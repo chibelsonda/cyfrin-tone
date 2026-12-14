@@ -73,6 +73,7 @@ public:
     MeterReading meters() const noexcept;
     SignalCapture& signalCapture() noexcept { return signals; }
     float dynamicsMeterDb(Slot slot) const noexcept { return engine.dynamicsMeterDb(slot); }
+    GateReadings gateReadings(Slot slot) const noexcept { return engine.gateReadings(slot); }
     const std::atomic<float>& autoWahPosition(Slot slot) const noexcept { return engine.autoWahPosition(slot); }
     const std::atomic<float>& envelopeFilterCutoff(Slot slot) const noexcept { return engine.envelopeFilterCutoff(slot); }
     SignalRouting::State routingState() const { return routing.state(); }
@@ -183,6 +184,7 @@ private:
     void updateCabinetConvolution(CabinetConvolution mode);
     void routingChanged();
     void reportLatency();
+    std::array<bool, bankCount> lastStudioLookahead {};
     void handleAsyncUpdate() override;
 
     juce::AudioProcessorValueTreeState state;

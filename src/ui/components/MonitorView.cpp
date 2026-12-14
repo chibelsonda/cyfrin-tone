@@ -60,6 +60,11 @@ MonitorView::MonitorView(Processor& owner)
     output.attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
         owner.automation(), parameters[index(Param::output)].id, output.slider);
 
+    inputStatus.setColour(juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
+    inputStatus.setColour(juce::TextButton::textColourOffId, accent);
+    inputStatus.onClick = [this] { if (onAudioSettings) onAudioSettings(); };
+    addChildComponent(inputStatus);
+
     cleanBlend.setTitle("Clean blend, percent processed rig");
     cleanBlend.setTooltip("Blend the dry guitar with the processed rig. 0% rig is fully clean. Double-click to reset.");
     cleanBlend.setTextBoxStyle(juce::Slider::TextBoxRight, false, 64, 20);
@@ -119,6 +124,22 @@ void MonitorView::setUiScale(int percentage)
     uiScale.setButtonText("UI " + String(percentage) + "%");
 }
 
+void MonitorView::setInputStatus(bool available, bool muted)
+{
+    inputStatus.setVisible(!available || muted);
+    if (!inputStatus.isVisible())
+        return;
+
+    const auto label = available ? "Muted" : "No input";
+    if (inputStatus.getButtonText() == label)
+        return;
+    const auto reason = available ? "Audio input is muted to prevent feedback."
+                                  : "No active input device or channel. Audio input is muted.";
+    inputStatus.setButtonText(label);
+    inputStatus.setTitle(juce::String(reason) + " Open Audio/MIDI Settings.");
+    inputStatus.setTooltip(inputStatus.getTitle());
+}
+
 void MonitorView::refresh(MeterReading measured, int latencySamples)
 {
     const auto update = [](MeterReading::Channels& current, const MeterReading::Channels& next)
@@ -161,6 +182,7 @@ void MonitorView::resized()
         return endpoint.withSizeKeepingCentre(endpoint.getWidth(), 39);
     };
     inputMeter = placeEndpoint(input, body.removeFromLeft(endpointWidth));
+    inputStatus.setBounds(inputMeter.withSizeKeepingCentre(inputMeter.getWidth(), 22));
     outputMeter = placeEndpoint(output, body.removeFromRight(endpointWidth));
 
     auto middle = body.withSizeKeepingCentre(std::min(body.getWidth(), middleWidth), 44);
@@ -189,7 +211,8 @@ void MonitorView::resized()
 void MonitorView::paint(Graphics& graphics)
 {
     drawChrome(graphics, getLocalBounds(), true);
-    drawMeter(graphics, inputMeter, levels.input);
+    if (!inputStatus.isVisible())
+        drawMeter(graphics, inputMeter, levels.input);
     drawMeter(graphics, outputMeter, levels.output);
     drawText(graphics, "Clean blend", blendTitle, 12, secondary, juce::Justification::centred);
     drawText(graphics, String(displayedLatency) + " samples DSP latency", latency,

@@ -68,7 +68,8 @@ Wave renderOfflinePreset(Wave audio, const Preset& preset, std::span<const float
 {
     validateOfflineAudio(audio);
     const RackPlayback playback { presetRack(preset) };
-    const auto latency = Engine::latencyFor(CabinetConvolution::standard, renderMembership(preset, playback.chain), audio.rate);
+    const auto latency = Engine::latencyFor(CabinetConvolution::standard, renderMembership(preset, playback.chain),
+                                            audio.rate, param(preset.values, Param::studioGateLookahead) >= 0.5f);
     Engine engine;
     engine.prepare(audio.rate, impulse, {}, preset.cabinet);
     return renderOfflineAudio(std::move(audio), latency, tailFrames, [&](float* left, float* right, std::size_t frames)

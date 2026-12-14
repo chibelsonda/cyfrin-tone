@@ -4,6 +4,8 @@
 
 **Audio/MIDI Settings** opens the first time you run the standalone app. Reopen it from **Options → Audio/MIDI Settings**. In **Devices**, select your audio interface, guitar input channel, outputs, sample rate, buffer, and MIDI inputs. Start at 48 kHz and 128 samples. Use an instrument-level input. The standalone app starts with input muted to guard against microphone feedback. **Mute audio input** is available above every tab.
 
+The Studio footer shows **Muted** beside the input gain when input mute is on. **No input** means there is no active input device or channel, so the app mutes input automatically. Click either status to open **Audio/MIDI Settings**. After reconnecting or enabling an input, clear **Mute audio input** when you are ready to hear the rig.
+
 In **Levels**, play a note and check for **Input signal detected**. The indicator reads the selected input channels while **Mute audio input** is on. If it keeps waiting for a signal, check the selected channel and the interface's input gain. Clear **Mute audio input** when you are ready to hear the rig. Use computer playback on your interface for processed monitoring.
 
 **Input peak** shows the loudest enabled interface input before mute and rig gain. **Output peak** shows the loudest channel of app playback before it reaches the driver. Both report dBFS and hold peaks and **CLIP** warnings for two seconds. If input clips, lower the interface gain. If output clips, lower the rig output or the level of the playback source.
@@ -299,18 +301,18 @@ Open **Presets → Factory** and choose **Joe Satriani**, **Slash**, or **Steve 
 | Joe Satriani | **Always with Me, Always with You** | Singing lead with Briar overdrive, Vesper 50, Anvil 2×12, light chorus, and a 352 ms stereo delay. |
 | Joe Satriani | **Satch Boogie** | Main riff with Filament tube saturation, Northwick 80, Anvil 2×12, and a short room. [Satriani's track-by-track interview](https://www.musicradar.com/news/joe-satriani-talks-surfing-with-the-alien-track-by-track) |
 | Joe Satriani | **Satch Boogie (Solo)** | Northwick 80 with Filament tube saturation, Bramble 1×12, and a short echo. |
-| Joe Satriani | **Love Thing** | Melody lead with Lucent overdrive, Northwick 80, a fuller midrange, a 352 ms echo, and a light plate. [Album recording](https://www.youtube.com/watch?v=6d5hvC3YGCg) |
+| Joe Satriani | **Love Thing** | Melody lead with Lucent overdrive blended for a rounder attack, Northwick 80, a 352 ms echo, and a light plate. [Album recording](https://www.youtube.com/watch?v=6d5hvC3YGCg) |
 | Joe Satriani | **Cryin'** | Warm sustained lead with Redcrest distortion, Relay compression, Ironwake 100, Bramble 1×12, a 397 ms stereo echo, and plate reverb. [Album recording](https://www.youtube.com/watch?v=GG9m0jA8tdc) |
 | Steve Vai | **For the Love of God** | Sustained lead with Redcrest distortion, Orison 55, Anvil 2×12, wide detune, a 420 ms stereo delay, and hall reverb. [Vai's album notes](https://vai.com/solo/passion-warfare-25th-anniversary-edition2016/) |
 | Steve Vai | **Tender Surrender** | Driven lead with Briar overdrive, Juniper 35, Foundry 4×12, and plate reverb. Roll back the guitar volume for quieter phrases. [Vai's album notes](https://www.vai.com/solo/alien-guitar-secrets1995/) |
 | Steve Vai | **The Audience Is Listening** | Main riff with Loxley 90, Rivet hard clipping, and a short room. [Vai's Guitar World interview](https://www.guitarworld.com/artists/steve-vai-talks-passion-and-warfare-and-its-sophisticated-antecedent-modern) |
 | Steve Vai | **The Audience Is Listening (Solo)** | Loxley 90, Rivet distortion, Anvil 2×12, short echo, and plate reverb. |
-| Slash | **Sweet Child O' Mine** | Solo with Redcrest set for moderate drive into Loxley 90, Anvil 2×12, and Silverline plate. Start on the neck pickup. For the faster section, use the bridge pickup and turn on Cinder. [Slash's Guitar World interview](https://www.guitarworld.com/features/slash-izzy-stradlin-guns-n-roses-appetite-destruction) |
-| Slash | **November Rain** | First solo with Redcrest distortion, Loxley 90, Anvil 2×12, and a light plate. Try the neck pickup with the guitar's tone rolled back. [Slash's zZounds interview](https://www.zzounds.com/lp/slash-interview) |
+| Slash | **Sweet Child O' Mine** | Solo with light Redcrest drive into Loxley 90, Anvil 2×12, and Silverline plate. Start on the neck pickup. For the faster section, use the bridge pickup and turn on Cinder. [Slash's Guitar World interview](https://www.guitarworld.com/features/slash-izzy-stradlin-guns-n-roses-appetite-destruction) |
+| Slash | **November Rain** | First solo with Redcrest drive into Loxley 90 with Cascade off, Anvil 2×12, and a light plate. Try the neck pickup with the guitar's tone rolled back. [Slash's zZounds interview](https://www.zzounds.com/lp/slash-interview) |
 | Slash | **Welcome to the Jungle** | Intro with Redcrest distortion, Loxley 90, and Daymark set to 318 ms. Try the bridge pickup and let the repeats ring between phrases. [Guitar World tone breakdown](https://www.guitarworld.com/artists/tone-secrets-behind-welcome-jungle-guns-roses-slash-gnr-appetite-destruction) |
 | Slash | **Welcome to the Jungle (Solo)** | Redcrest distortion, Loxley 90, and Anvil 2×12 with a quieter 248 ms echo and a short plate. |
 
-The separate **Sweet Child Lead** file pairs Loxley 90 and Foundry 4×12 with the angled Coil D1 mic. Use **Import preset** to load it, or choose **Sweet Child O' Mine** in Factory for the song collection version. [Sweet Child Lead preset file](../assets/presets/Sweet%20Child%20Lead.ct)
+The separate **Sweet Child Lead** file shares the lighter drive settings and pairs Loxley 90 with Foundry 4×12 and the angled Coil D1 mic. Use **Import preset** to load the updated file, or reselect **Sweet Child O' Mine** in Factory for the song collection version. [Sweet Child Lead preset file](../assets/presets/Sweet%20Child%20Lead.ct)
 
 ### Control volume with Headland
 
@@ -920,3 +922,18 @@ Open **Capture** on an amp to load a supported mono LSTM `.nam` capture at the c
 Right-click an effect tile or focus it and press **Shift+F10**, then open **Settings**. Use **Copy settings** and **Paste settings** to transfer controls between effects of the same type, including across rigs. Use **Save effect preset** and **Load effect preset** to keep those settings in a `.cyfrinfx` file.
 
 The target effect keeps its place in the chain, its bypass state and any loaded amp capture or IR. Full rig presets use the `.ct` extension.
+
+### Choose a noise control pedal
+
+In **Gear → Pedals**, open **Gates and Noise Control**. Use the search box to find a device by name. Start with one device. **Silent Core** handles general noise between notes, **Velvet Gate** suits quiet playing and sustained lead notes, and **Iron Gate** is for fast, tight stops. Put the gate before overdrive for input cleanup and before delay and reverb so their tails can ring.
+
+- **Silent Core** opens above Threshold. It stays open while the signal is between the opening and closing thresholds. Range sets how much the closed gate attenuates.
+- **Velvet Gate** attenuates gradually below its knee. For a melodic lead, lower Threshold until lightly picked notes pass and increase Range only as needed.
+- **Iron Gate** uses a fast, filtered peak detector. Detector HP and LP affect what opens it. Begin with a low Threshold and raise it until pauses between muted notes are controlled.
+- **Adaptive Silence** follows a steady background automatically when **Adaptive** is on. Turn **Adaptive** off to use the manual Threshold. Use **Freeze** to hold the current floor estimate.
+- **Precision Gate** offers Peak or RMS detection and linked or independent stereo operation. Leave Lookahead off for the lowest monitoring latency. Enable it for 3 ms of anticipation and additional reported delay.
+- **Signal Guardian** uses **Dry guitar** by default. Put it after the noisy gain stage and before the cabinet, delay and reverb. **Split input** uses the common feed of an upstream split. **External** uses the DAW's optional Gate Key input. An unavailable key falls back to the local detector.
+- **Quiet Spectrum** estimates background noise automatically in four frequency bands. Adjust **Reduction** and **Mix** while comparing a note decay. **Freeze** holds the current estimate until the DSP resets.
+- **Breakline** provides gradual downward expansion with Threshold, Ratio, Knee, Attack, Release and Range. Use a low ratio for subtle cleanup and set 1:1 to return to unity.
+
+Search Factory for **Smooth Melodic Lead**, **Long Sustain**, **Tight Metal Rhythm**, or another starter rig. To take just that pedal's settings, open the pedal's context menu and choose **Settings → Factory effect presets**. The displayed defaults are starting points. Calibrate Threshold for your pickup and interface rather than lifting your interface gain to meet the preset.

@@ -55,10 +55,18 @@ TakeFileResult reampTake(const Recorder::Take& take, const juce::File& destinati
     }
 
     juce::WavAudioFormat wav;
-    const auto latency = static_cast<juce::int64>(Engine::latencyFor(rig.convolution, rig.playback.chain.included, take.sampleRate));
-    const auto changesLatency = std::any_of(routingEvents.begin(), routingEvents.end(), [&](const auto& event)
+    const auto latencyFor = [&](SlotMask members)
     {
-        return static_cast<juce::int64>(Engine::latencyFor(rig.convolution, event.chain.included, take.sampleRate)) != latency;
+        return static_cast<juce::int64>(Engine::latencyFor(rig.convolution, members, take.sampleRate,
+            param(rig.primary, Param::studioGateLookahead) >= 0.5f, param(rig.duplicates, Param::studioGateLookahead) >= 0.5f));
+    };
+    const auto latency = latencyFor(rig.playback.chain.included);
+    const auto changesLatency = std::ranges::any_of(events, [](const auto& event)
+    {
+        return event.parameter == static_cast<int>(Param::studioGateLookahead);
+    }) || std::ranges::any_of(routingEvents, [&](const auto& event)
+    {
+        return latencyFor(event.chain.included) != latency;
     });
     const auto options = juce::AudioFormatWriterOptions{}.withSampleRate(take.sampleRate).withNumChannels(2).withBitsPerSample(24);
     const auto written = writeAudioFile(temporary, wav, options, [&](juce::AudioFormatWriter& writer)
@@ -152,7 +160,7 @@ TakeFileResult reampTake(const Recorder::Take& take, const juce::File& destinati
     const auto link = linkReampVersion(take, target);
     juce::StringArray notices;
     if (changesLatency)
-        notices.add("Recorded routing changed DSP latency. The export uses the starting latency for alignment.");
+        notices.add("The recorded rig changed DSP latency. The export uses the starting latency for alignment.");
     if (link != ReampLink::saved)
         notices.add("The render link could not be saved with the take.");
     return { juce::Result::ok(), std::move(finished), notices.joinIntoString(" ") };

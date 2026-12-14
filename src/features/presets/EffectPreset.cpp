@@ -26,7 +26,8 @@ constexpr std::array<std::string_view, effectCount> effectIds {
     "guitar_sustainer", "noise_suppressor", "volume_pedal", "expander", "limiter", "clean_boost", "analog_chorus",
     "dimension_chorus", "through_zero_flanger", "multi_stage_phaser", "digital_delay", "tone_stack_eq", "octaver",
     "pitch_shifter", "detune", "harmonizer", "expression_pitch", "polyphonic_pitch", "freeze", "swell", "feedback_simulator", "guitar_synth",
-    "stereo_width", "phase_inverter", "stereo_balance"
+    "stereo_width", "phase_inverter", "stereo_balance",
+    "standard_gate", "hard_gate", "soft_gate", "adaptive_gate", "studio_gate", "keyed_gate", "spectral_suppressor"
 };
 
 struct ParameterList
@@ -45,6 +46,7 @@ constexpr auto presetParameters = []
         for (auto parameter = index(effectControls[i].first); parameter <= index(effectControls[i].last); ++parameter)
             lists[i].add(static_cast<Param>(parameter));
     }
+    lists[static_cast<std::size_t>(Effect::expander)].add(Param::expanderKnee);
     auto& amp = lists[static_cast<std::size_t>(Effect::amp)];
     for (const auto id : ampPresetExtras)
         amp.add(id);
@@ -87,7 +89,7 @@ bool validValue(Param id, float value) noexcept
         || id == Param::ampPad || id == Param::ampNotch || id == Param::ampDeep || id == Param::pitchShiftSemitones
         || id == Param::pitchShiftFine || id == Param::harmonyKey || id == Param::harmonyScale || id == Param::harmonyInterval
         || id == Param::expressionPitchHeel || id == Param::expressionPitchToe || id == Param::polyPitchShift
-        || id == Param::feedbackHarmonic || id == Param::guitarSynthWave;
+        || id == Param::feedbackHarmonic || id == Param::guitarSynthWave || !noiseParameterChoices(id).empty();
     return std::isfinite(value) && value >= parameter.minimum && value <= parameter.maximum
         && (!parameter.toggle || value == 0.0f || value == 1.0f)
         && (!discrete || value == std::trunc(value));
@@ -199,7 +201,8 @@ std::optional<EffectPreset> decodeEffectPreset(std::string_view text)
         const auto optionalCabinetControl = control == Param::cabMicBlend || control == Param::cabMicInvert
                                          || control == Param::cabMicDelay || control == Param::cabLevel
                                          || control == Param::cabPan;
-        if (!optionalCabinetControl && (!isAmp || (control < Param::namCalibrateInput && !optionalAmpControl(control))))
+        if (!optionalCabinetControl && control != Param::expanderKnee
+            && (!isAmp || (control < Param::namCalibrateInput && !optionalAmpControl(control))))
             return std::nullopt;
         preset.settings[i] = parameters[index(control)].initial;
     }

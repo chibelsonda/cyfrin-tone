@@ -22,3 +22,7 @@ The studio uses Roboto when available, with a native sans-serif fallback. Button
 - `GearBrowser` and `SignalChain` use `GearTile` for selection and bypass feedback.
 - `StudioToolbar` owns preset navigation, parameters, bypass and fullscreen controls.
 - `MonitorView` owns the gain knobs, meters and protection control. `StudioTheme` and `StudioKnob` provide the shared rendering and controls.
+
+## Noise control
+
+Gear keeps Gates and Noise Control within Dynamics and matches the subgroup name in search. The pedal faces center each control legend on its knob or switch, with spacing based on that control row. The selectors show their choices through tooltips and the shared precision editor. Adaptive Silence has an Adaptive switch, and Quiet Spectrum places Freeze alongside its frequency and transient controls. The catalog previews keep the same enclosure finish and crop away the stage cables. [Hardware mappings](HARDWARE_ASSET_PIPELINE.md#noise-control-devices)

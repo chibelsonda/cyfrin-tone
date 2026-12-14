@@ -20,7 +20,8 @@ enum class Effect : unsigned
     opticalCompressor, fetCompressor, guitarSustainer, noiseSuppressor, volumePedal, expander, limiter, cleanBoost,
     analogChorus, dimensionChorus, throughZeroFlanger, multiStagePhaser, digitalDelay, toneStackEq, octaver, pitchShifter,
     detune, harmonizer, expressionPitch, polyphonicPitch, freeze, swell, feedbackSimulator, guitarSynth, stereoWidth,
-    phaseInverter, stereoBalance, count
+    phaseInverter, stereoBalance,
+    standardGate, hardGate, softGate, adaptiveGate, studioGate, keyedGate, spectralSuppressor, count
 };
 constexpr auto effectCount = static_cast<std::size_t>(Effect::count);
 using Order = std::array<Effect, effectCount>;
@@ -46,7 +47,8 @@ inline constexpr Order serialOrder { Effect::gate, Effect::compressor, Effect::d
                                     Effect::octaver, Effect::pitchShifter, Effect::detune, Effect::harmonizer,
                                     Effect::expressionPitch, Effect::polyphonicPitch, Effect::freeze, Effect::swell,
                                     Effect::feedbackSimulator, Effect::guitarSynth, Effect::stereoWidth, Effect::phaseInverter,
-                                    Effect::stereoBalance };
+                                    Effect::stereoBalance, Effect::standardGate, Effect::hardGate, Effect::softGate,
+                                    Effect::adaptiveGate, Effect::studioGate, Effect::keyedGate, Effect::spectralSuppressor };
 inline constexpr std::array effectNames { "Gate", "Compressor", "Overdrive", "Amplifier",
                                           "Cabinet", "Parametric EQ", "Stereo Delay", "Hall Reverb", "Stereo Chorus",
                                           "Stereo Flanger", "Four-Stage Phaser", "Stereo Tremolo", "Harmonic Tremolo",
@@ -65,7 +67,9 @@ inline constexpr std::array effectNames { "Gate", "Compressor", "Overdrive", "Am
                                           "Dimension Chorus", "Through-Zero Flanger", "Multi-Stage Phaser", "Digital Delay",
                                           "Amp-Style EQ", "Octaver", "Pitch Shifter", "Detune", "Harmonizer",
                                           "Expression Pitch", "Polyphonic Pitch", "Freeze", "Swell", "Feedback Simulator", "Guitar Synth",
-                                          "Stereo Width", "Phase Inverter", "Stereo Balance" };
+                                          "Stereo Width", "Phase Inverter", "Stereo Balance",
+                                          "Standard Noise Gate", "Hard Noise Gate", "Soft Noise Gate", "Adaptive Noise Gate",
+                                          "Studio Noise Gate", "Keyed Noise Gate", "Continuous Noise Suppressor" };
 static_assert(effectNames.size() == effectCount);
 
 enum class Param : unsigned
@@ -178,10 +182,43 @@ enum class Param : unsigned
     branchALevel, branchAPan, branchAMute, branchBLevel, branchBPan, branchBMute,
     abyMode,
     stereoBalanceOn, stereoBalancePosition,
+    standardGateOn, standardGateThreshold, standardGateAttack, standardGateHold, standardGateRelease, standardGateRange, standardGateHysteresis,
+    hardGateOn, hardGateThreshold, hardGateAttack, hardGateHold, hardGateRelease, hardGateRange, hardGateHysteresis, hardGateSensitivity, hardGateHighPass, hardGateLowPass,
+    softGateOn, softGateThreshold, softGateSoftness, softGateRelease, softGateRange, softGateAttack, softGateHold, softGateKnee, softGateHysteresis,
+    adaptiveGateOn, adaptiveGateSensitivity, adaptiveGateMargin, adaptiveGateSpeed, adaptiveGateRelease, adaptiveGateThreshold, adaptiveGateMinimum, adaptiveGateMaximum, adaptiveGateMode, adaptiveGateFreeze, adaptiveGateRange, adaptiveGateHysteresis,
+    studioGateOn, studioGateThreshold, studioGateAttack, studioGateHold, studioGateRelease, studioGateRange, studioGateHysteresis, studioGateDetector, studioGateAverage, studioGateHighPass, studioGateLowPass, studioGateLink, studioGateSource, studioGateLookahead,
+    keyedGateOn, keyedGateThreshold, keyedGateAttack, keyedGateHold, keyedGateRelease, keyedGateRange, keyedGateHysteresis, keyedGateSource, keyedGateTrim, keyedGateDetector, keyedGateHighPass, keyedGateLowPass,
+    spectralSuppressorOn, spectralSuppressorReduction, spectralSuppressorSensitivity, spectralSuppressorSmoothing, spectralSuppressorMix, spectralSuppressorLearn, spectralSuppressorTilt, spectralSuppressorTransient, spectralSuppressorFreeze, spectralSuppressorMinimum, spectralSuppressorArtifact,
+    expanderKnee,
     count
 };
 constexpr auto parameterCount = static_cast<std::size_t>(Param::count);
 constexpr auto index(Param parameter) noexcept { return static_cast<std::size_t>(parameter); }
+inline constexpr std::array detectorChoices { "Peak", "RMS" };
+inline constexpr std::array gateSourceChoices { "Local input", "Dry guitar", "Split input", "External" };
+inline constexpr std::array adaptiveGateChoices { "Manual", "Adaptive", "Learn Noise" };
+inline constexpr std::array gateLinkChoices { "Independent", "Linked" };
+
+constexpr std::span<const char* const> noiseParameterChoices(Param param) noexcept
+{
+    switch (param)
+    {
+        case Param::studioGateDetector:
+        case Param::keyedGateDetector: return detectorChoices;
+        case Param::studioGateSource:
+        case Param::keyedGateSource: return gateSourceChoices;
+        case Param::adaptiveGateMode: return adaptiveGateChoices;
+        case Param::studioGateLink: return gateLinkChoices;
+        default: return {};
+    }
+}
+
+constexpr bool isNoiseControl(Effect effect) noexcept
+{
+    return effect == Effect::gate || effect == Effect::noiseSuppressor || effect == Effect::expander
+        || (effect >= Effect::standardGate && effect <= Effect::spectralSuppressor);
+}
+
 inline constexpr std::array namCalibrationParams { Param::namCalibrateInput, Param::namInputReference,
                                                    Param::namCalibrateOutput, Param::namOutputReference };
 inline constexpr std::array branchMixerControls {
@@ -277,7 +314,14 @@ inline constexpr std::array<EffectControls, effectCount> effectControls {{
     { Param::guitarSynthWave, Param::guitarSynthMix },
     { Param::stereoWidthAmount, Param::stereoWidthAmount },
     { Param::phaseInvertLeft, Param::phaseInvertRight },
-    { Param::stereoBalancePosition, Param::stereoBalancePosition }
+    { Param::stereoBalancePosition, Param::stereoBalancePosition },
+    { Param::standardGateThreshold, Param::standardGateHysteresis },
+    { Param::hardGateThreshold, Param::hardGateLowPass },
+    { Param::softGateThreshold, Param::softGateHysteresis },
+    { Param::adaptiveGateSensitivity, Param::adaptiveGateHysteresis },
+    { Param::studioGateThreshold, Param::studioGateLookahead },
+    { Param::keyedGateThreshold, Param::keyedGateLowPass },
+    { Param::spectralSuppressorReduction, Param::spectralSuppressorArtifact }
 }};
 
 struct Parameter

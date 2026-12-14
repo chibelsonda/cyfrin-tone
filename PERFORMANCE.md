@@ -50,3 +50,7 @@ The Crownline Chime preset processed 12,000 stereo blocks at 48 kHz for each buf
 The Rookwell Crunch preset processed 12,000 stereo blocks at 48 kHz for each buffer size. The 64-frame run measured 143.7 µs at p99 against a 1,333.3 µs deadline. The 256-frame run measured 461.3 µs at p99 against a 5,333.3 µs deadline. Both runs had zero blocks over the deadline.
 
 The Northwick Rock preset processed 12,000 stereo blocks at 48 kHz for each buffer size. The 64-frame run measured 156.9 µs at p99 against a 1,333.3 µs deadline. The 256-frame run measured 500.9 µs at p99 against a 5,333.3 µs deadline. Both runs had zero blocks over the deadline.
+
+## Noise-control callback timing
+
+The Ryzen 9 9900X Linux x64 release build processed 12,000 stereo blocks per noise-control rig at 48 kHz and 128 frames. The eight runs included the corresponding amp, cabinet and any time effects in each rig. P99 ranged from 217 to 318 µs against a 2,667 µs deadline, with zero late blocks. Quiet Spectrum with its clean rig reached a 318 µs p99. The benchmark measures offline engine callbacks and excludes interface scheduling. The default zero-lookahead configuration adds no delay beyond the rest of the rack. The optional Precision Gate lookahead adds 3 ms per enabled lookahead setting, including while its effect is bypassed. [Verification](TESTING.md#noise-control-verification)

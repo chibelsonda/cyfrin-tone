@@ -855,7 +855,21 @@ The gain review used the same recorded DI at −8, 0, and +8 dB across all fourt
 | Quiet probe harmonics relative to fundamental | −12.7 dBr | −20.5 dBr |
 | Hot probe harmonics relative to fundamental | −12.4 dBr | −15.0 dBr |
 
-The artist preset regression test checks that soft and strong DI renders differ by more than 1.5 dB RMS on Sweet Child. The quiet probe still checks for drive on every preset. The updated Sweet Child preset produced zero full-scale frames at 44.1 and 48 kHz across all three DI levels. The highest peak was −14.09 dBFS. The level-matched Sweet Child previews use the same test phrase at −23 LUFS. Live listening with different pickups remains open. [Artist preset tests](tests/presets/ArtistLeadPresetTests.cpp) · [Reference DI](tests/fixtures/audio/reference-di.wav)
+In that pass, the Sweet Child preset produced zero full-scale frames at 44.1 and 48 kHz across all three DI levels. The highest peak was −14.09 dBFS. The level-matched previews used the same test phrase at −23 LUFS. [Reference DI](tests/fixtures/audio/reference-di.wav)
+
+### Artist preset saturation review
+
+The next review rendered all fourteen presets with the recorded bridge DI at −8, 0, and +8 dB. It measured single-tone harmonics at 220 Hz and used an equal-amplitude 173 Hz and 257 Hz pair at a combined peak of 0.32 to compare intermodulation with the time effects bypassed. The three retuned presets matched their prior nominal phrase loudness to 0.1 LUFS. The other eleven nominal renders were sample-identical. [Artist preset definitions](src/features/presets/ArtistLeadPresets.cpp)
+
+| Preset | Hot two-tone intermodulation before and after | Soft-to-hot output RMS change across the DI sweep |
+| --- | ---: | ---: |
+| Sweet Child O' Mine | −8.1 to −17.0 dBr | 2.1 to 6.4 dB |
+| November Rain | −8.0 to −9.6 dBr | 0.3 to 2.7 dB |
+| Love Thing | −4.7 to −7.3 dBr | 5.1 to 7.1 dB |
+
+The updated Sweet Child uses lower input trim and Redcrest drive, softer Loxley gain and focus, and a lower cabinet high cut. The bundled **Sweet Child Lead** now shares the same drive settings while retaining its Foundry 4×12 and angled Coil D1. Using that modeled cabinet response, its nominal phrase changed from −16.6 to −20.6 LUFS. The added regression checks the bundled file through the processor, verifies moderate drive at normal input and checks that higher input does not bring back the hotter voicing. [Bundled preset](assets/presets/Sweet%20Child%20Lead.ct) · [Artist preset tests](tests/presets/ArtistLeadPresetTests.cpp)
+
+The 42 bridge DI renders at 48 kHz and the 56 additional renders at 44.1 kHz stayed below full scale. The latter used the normalized Wolfgang neck humbucker and Sire T7 combined single-coil recordings at 0 and +8 dB. The strongest peak in that set was −10.35 dBFS. The before and after previews match to −23 LUFS. These are recorded DI checks. Live listening and calibration with the physical guitars and interface remain open. [Guitar-TECHS recording setup](https://guitar-techs.github.io/) · [CC BY 4.0 dataset](https://zenodo.org/records/14963133)
 
 ## Sweet Child Lead preset
 
@@ -876,6 +890,8 @@ The Windows CMake overlay generates against JUCE 8.0.12 without modifying the so
 ### Audio device recovery
 
 The `audio-device-recovery` suite verifies that rescanning detects the returning interface, a missing interface leaves the current fallback running, and an unsuccessful reopen restores a previously working fallback. It also checks recovery of a stopped stream and retry after an implicit default device fails to open. The Linux standalone test removed the virtual ALSA endpoint from the device list while the app was running. **Reconnect audio** identified the missing input. Restoring the endpoint and retrying reopened input 2 and outputs 1 and 2 at 48 kHz and 256 samples. Physical USB unplug and reconnect checks and native Windows and macOS testing remain open. [Recovery tests](tests/standalone/AudioDeviceRecoveryTests.cpp)
+
+On an isolated Linux standalone at 125% UI scale, the input mute appeared beside the input gain with no banner below the title bar. Clicking the footer status opened **Audio/MIDI Settings**. Switching the input to **None** while unmuted kept the output active, checked and disabled **Mute audio input**, and showed **No input** in the footer. Restoring the input made the checkbox available and kept it checked. Manually clearing it brought back the input meter. The recovery suite also checks a stopped device and the playback-only case. Native Windows and macOS checks for the mute display and physical device loss remain open. [Input mute and recovery](apps/standalone/AudioDeviceRecovery.cpp)
 
 ### Guitar input noise floor
 
@@ -898,3 +914,32 @@ The rebuilt standalone reopened the physical UMC204HD through **Front output / i
 With a physical UMC204HD, select **Front output / input** for both ALSA endpoints, set 48 kHz and 256 samples, and open Audio/MIDI Settings with the default single guitar input. The unpatched build crashed in the JUCE input meter. The patched build kept the dialog open while switching the input and output to **None** and back in separate checks. The kernel reported two physical capture channels and four playback channels at 48 kHz. The patch keeps ALSA's physical stream width separate from the channels the app selected. [Build patch](cmake/PatchJuceAlsa.cmake)
 
 The duplex playback check at 44.1 kHz and 512 samples measured the playback queue as the distance between ALSA's application and hardware pointers. The previous build measured −592 to −48 frames. The prefilled stream stayed at least 938 frames ahead, including after switching from input 1 to input 2 in the settings dialog. ALSA ran a four-channel playback stream with outputs 1 and 2 selected. An isolated stereo input test fed a signal only to channel 2 and verified a mono dry take and processed audio on both output channels. [Upstream duplex fix](https://github.com/juce-framework/JUCE/commit/c8193558e11d54e04713436dc1aa50e64c6471ef)
+
+## Noise-control verification
+
+The DSP suite checks threshold hysteresis, exact hold counts, the 63.2% gain time constant at 44.1, 48, 88.2 and 96 kHz, expander knee and range, Peak versus RMS selection, detector filtering, and independent versus stereo-linked action. It checks noise learning and freezing during a decaying note, verifies Quiet Spectrum against seeded noise and a strong tone, and compares 32- and 2,048-frame renders of the externally keyed gate. A bypassed impulse retains its expected lookahead latency.
+
+The native processor suite recalls all thirteen starter rigs, duplicates Precision Gate, restores version 108 state, and verifies a mono host key in the buffer shared by mono input and stereo output. At 48 kHz the selected lookahead adds 144 samples. The existing version 106 and 107 state tests still pass. [DSP tests](tests/dsp/effects/NoiseControlTests.cpp) · [Processor tests](tests/presets/NoiseControlRecallTests.cpp)
+
+The Linux standalone smoke test searched for and mounted all seven new processors at 1350 × 920 and inspected the two-row parameter view at 910 × 671. The Precision Gate hardware switch raised the footer latency from 280 to 424 samples at 48 kHz. The hardware validator passed 123 asset entries. REAPER on Linux loaded two VST3 instances with independent threshold values, exposed a gate threshold automation envelope, and reopened the project with that envelope and both instances intact. The LV2 target built. Host-side LV2 behavior and native macOS and Windows validation are still open.
+
+The simplified editor pass checked the seven pedal faces, switched Adaptive Silence to Manual from its hardware toggle, and checked Quiet Spectrum in the compact Parameters view. The LCD and manual Learn Noise controls were removed from the editor. The Gear browser and noise-control recall tests passed after the change. [Hardware editor](src/ui/hardware/HardwareStage.cpp) · [Control coordinates](assets/hardware/manifest.json)
+
+The label pass inspected all seven pedals plus Hush, Stillwire and Breakline at 1350 × 920 and 910 × 671. The control legends use the mounted control centers and keep the selector choices in the tooltip and Parameters view. The relocated Adaptive switch selected Manual, and the labeled Lookahead switch changed the reported latency to 424 samples at 48 kHz. The hardware validator, Gear browser test and noise-control recall test passed. [Legend painter](src/ui/hardware/PedalArtwork.cpp) · [Control placement](assets/hardware/manifest.json)
+
+### Recorded DI comparisons
+
+For each mode, the comparison renders the same fixture with seeded noise and 60 Hz hum through the same factory rig with the noise control bypassed and enabled. Playback levels are matched to −23 LUFS over the phrase. The noise measurement uses the pause before playing. The pick measurement uses the opening pick, and the sustain measurement uses the last held note. These measurements describe one performance at one calibrated input level.
+
+| Mode | Noise reduction in the pause | Pick level change | Held note change |
+| --- | ---: | ---: | ---: |
+| Silent Core | 40.00 dB | −0.03 dB | 0.00 dB |
+| Iron Gate | 80.26 dB | 0.00 dB | 0.00 dB |
+| Velvet Gate | 3.07 dB | 0.00 dB | 0.00 dB |
+| Adaptive Silence | 28.00 dB | −0.03 dB | 0.00 dB |
+| Precision Gate | 45.00 dB | −0.15 dB | 0.00 dB |
+| Signal Guardian | 48.00 dB | −0.01 dB | 0.00 dB |
+| Quiet Spectrum | 7.17 dB | −0.18 dB | −0.01 dB |
+| Breakline | 1.98 dB | 0.00 dB | 0.00 dB |
+
+No render hit full scale. The noise test's choice of input level matters. With the earlier, louder noise fixture, the peak in the pause opened Silent Core and Velvet Gate at their factory thresholds. For live use, use the detector reading to set the threshold for the actual room or interface. Human listening for clicks, musical-noise artifacts and differences across pickups remains open. [Comparison script](tools/audio-analysis/compare_noise_controls.py) · [Reference guitar DI](tests/fixtures/audio/reference-di.wav)

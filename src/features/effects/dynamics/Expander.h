@@ -15,7 +15,7 @@ public:
 private:
     StereoPeakEnvelope detector;
     OnePole reduction;
-    Smoother threshold, ratio, attack, release, range;
+    Smoother threshold, ratio, attack, release, range, knee;
     double rate = 48000.0;
 };
 } // namespace cyfrin

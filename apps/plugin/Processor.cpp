@@ -77,7 +77,8 @@ constexpr int phaseInverterVersion = 104;
 constexpr int branchMixerVersion = 105;
 constexpr int abyVersion = 106;
 constexpr int stereoBalanceVersion = 107;
-constexpr int stateVersion = stereoBalanceVersion;
+constexpr int noiseControlVersion = 108;
+constexpr int stateVersion = noiseControlVersion;
 
 constexpr std::array recentRackAdditions {
     std::pair { Effect::transparentOverdrive, transparentOverdriveVersion },
@@ -119,7 +120,14 @@ constexpr std::array recentRackAdditions {
     std::pair { Effect::guitarSynth, guitarSynthVersion },
     std::pair { Effect::stereoWidth, stereoWidthVersion },
     std::pair { Effect::phaseInverter, phaseInverterVersion },
-    std::pair { Effect::stereoBalance, stereoBalanceVersion }
+    std::pair { Effect::stereoBalance, stereoBalanceVersion },
+    std::pair { Effect::standardGate, noiseControlVersion },
+    std::pair { Effect::hardGate, noiseControlVersion },
+    std::pair { Effect::softGate, noiseControlVersion },
+    std::pair { Effect::adaptiveGate, noiseControlVersion },
+    std::pair { Effect::studioGate, noiseControlVersion },
+    std::pair { Effect::keyedGate, noiseControlVersion },
+    std::pair { Effect::spectralSuppressor, noiseControlVersion }
 };
 
 bool requiresExpandedCabinetMicrophones(CabinetModel model, CabinetMicrophone mic) noexcept
@@ -465,6 +473,7 @@ StateLayout layoutForVersion(int version) noexcept
         case phaseInverterVersion: return { phaseInverterSlotCount, index(Param::branchALevel) };
         case branchMixerVersion: return { phaseInverterSlotCount, index(Param::abyMode) };
         case abyVersion: return { phaseInverterSlotCount, index(Param::stereoBalanceOn) };
+        case stereoBalanceVersion: return { stereoBalanceSlotCount, index(Param::standardGateOn) };
         default: return { slotCount, parameterCount };
     }
 }
@@ -527,6 +536,7 @@ std::optional<RackChain> readRouting(const juce::XmlElement& document, int versi
 
 Processor::Processor(std::optional<RecentPresets> recentPresets)
     : AudioProcessor(BusesProperties().withInput("Input", juce::AudioChannelSet::mono(), true)
+                                      .withInput("Gate Key", juce::AudioChannelSet::stereo(), false)
                                       .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       state(*this, nullptr, "CyfrinAutomation", createParameters()),
       presetHistory(std::move(recentPresets))
@@ -549,8 +559,7 @@ Processor::Processor(std::optional<RecentPresets> recentPresets)
     for (const auto& asset : assetKeys)
         assetFor(asset.slot).message = factoryAssetTitle(asset.slot);
     setLatencySamples(static_cast<int>(Engine::latency));
-    if (midiSwitches)
-        startTimerHz(120);
+    startTimerHz(midiSwitches ? 120 : 30);
 }
 
 Processor::~Processor()
@@ -562,6 +571,16 @@ Processor::~Processor()
 
 void Processor::timerCallback()
 {
+    const auto key = index(Param::studioGateLookahead);
+    const std::array lookahead { rawParameters[key]->load(std::memory_order_relaxed) >= 0.5f,
+                                duplicateParameters[key]->load(std::memory_order_relaxed) >= 0.5f };
+    if (lookahead != lastStudioLookahead)
+    {
+        lastStudioLookahead = lookahead;
+        reportLatency();
+    }
+    if (midiSwitches == nullptr)
+        return;
     const auto program = pendingMidiProgram.exchange(-1, std::memory_order_relaxed);
     if (program >= 0)
         recallMidiPreset(program);
@@ -599,7 +618,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameters(
     {
         const auto& info = parameters[index(param)];
         if (info.toggle)
-            layout.add(std::make_unique<juce::AudioParameterBool>(id, name, info.initial > 0.5f));
+            layout.add(std::make_unique<juce::AudioParameterBool>(id, name, info.initial > 0.5f,
+                juce::AudioParameterBoolAttributes().withAutomatable(param != Param::studioGateLookahead)));
         else if (param == Param::abyMode)
         {
             juce::StringArray choices;
@@ -696,6 +716,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameters(
                 juce::StringArray { juce::String(ButterworthResponse::slopeDbPerOctave(false)) + " dB/oct",
                                     juce::String(ButterworthResponse::slopeDbPerOctave(true)) + " dB/oct" },
                 static_cast<int>(info.initial)));
+        else if (const auto choices = noiseParameterChoices(param); !choices.empty())
+        {
+            juce::StringArray names;
+            for (const auto* choice : choices)
+                names.add(choice);
+            layout.add(std::make_unique<juce::AudioParameterChoice>(id, name, names, static_cast<int>(info.initial)));
+        }
         else if (param == Param::cabPan || param == Param::branchAPan || param == Param::branchBPan
                  || param == Param::stereoBalancePosition)
         {
@@ -722,8 +749,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameters(
         else
         {
             juce::NormalisableRange<float> range { info.minimum, info.maximum, info.step };
-            if (juce::String(info.unit) == "Hz")
-                range.setSkewForCentre(std::sqrt(info.minimum * info.maximum));
+            const auto unit = std::string_view(info.unit);
+            const auto newTime = param >= Param::standardGateOn && unit == "ms";
+            if (unit == "Hz" || newTime)
+                range.setSkewForCentre(std::sqrt(std::max(info.minimum, info.step) * info.maximum));
             layout.add(std::make_unique<juce::AudioParameterFloat>(id, name, range, info.initial,
                 juce::AudioParameterFloatAttributes().withLabel(info.unit)));
         }
@@ -755,10 +784,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameters(
         const auto prefix = juce::String(effectNames[position]) + " ";
         forEachEffectParameter(effect, [&](Param param)
         {
+            if (param == Param::expanderKnee)
+                return;
             const auto& info = parameters[index(param)];
             add(param, juce::ParameterID(info.id, version), prefix + (param == effectSwitches[position] ? "Enabled" : info.name));
         });
-        forEachEffectParameter(effect, [&](Param param) { addCopy(effect, param, version); });
+        forEachEffectParameter(effect, [&](Param param)
+        {
+            if (param != Param::expanderKnee)
+                addCopy(effect, param, version);
+        });
     };
     addEffect(Effect::chorus, 5);
     addEffect(Effect::flanger, 6);
@@ -832,6 +867,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameters(
     for (const auto& [effect, version] : recentRackAdditions)
         if (version > abyVersion)
             addEffect(effect, version);
+    const auto& knee = parameters[index(Param::expanderKnee)];
+    add(Param::expanderKnee, juce::ParameterID(knee.id, noiseControlVersion), "Expander Knee");
+    addCopy(Effect::expander, Param::expanderKnee, noiseControlVersion);
     return layout;
 }
 
@@ -910,6 +948,12 @@ bool Processor::isBusesLayoutSupported(const BusesLayout& layout) const
     const auto output = layout.getMainOutputChannelSet();
     const auto mono = juce::AudioChannelSet::mono();
     const auto stereo = juce::AudioChannelSet::stereo();
+    if (layout.inputBuses.size() > 1)
+    {
+        const auto key = layout.inputBuses[1];
+        if (!key.isDisabled() && (wrapperType == wrapperType_Standalone || (key != mono && key != stereo)))
+            return false;
+    }
     return (input == mono && (output == mono || output == stereo)) || (input == stereo && output == stereo);
 }
 
@@ -947,8 +991,12 @@ void Processor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
     bpm = std::clamp(bpm, minimumTempo, maximumTempo);
     effectiveTempo.store(static_cast<float>(bpm), std::memory_order_relaxed);
 
-    const auto inputs = getTotalNumInputChannels();
-    const auto stereo = buffer.getNumChannels() > 1;
+    const auto inputs = getMainBusNumInputChannels();
+    const auto stereo = getMainBusNumOutputChannels() > 1 && buffer.getNumChannels() > 1;
+    auto keyView = getBusBuffer(buffer, true, 1);
+    const auto keyChannels = keyView.getNumChannels();
+    const ExternalGateKey key { keyChannels > 0 ? keyView.getReadPointer(0) : nullptr,
+                                keyChannels > 1 ? keyView.getReadPointer(1) : nullptr };
     if (inputs > 0)
         signals.push(SignalCapture::Source::input, buffer.getReadPointer(0),
                       stereo && inputs > 1 ? buffer.getReadPointer(1) : nullptr, buffer.getNumSamples());
@@ -962,7 +1010,9 @@ void Processor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
         microphoneMonitor.copyFrom(0, 0, buffer, 1, 0, buffer.getNumSamples());
         micSamples = microphoneMonitor.getReadPointer(0);
     }
-    if (stereo && (inputs == 1 || micEnabled))
+    // A mono input with an active aux bus can share channel 2 with the stereo output.
+    // The engine reads each key sample before writing that output sample.
+    if (stereo && ((inputs == 1 && keyChannels == 0) || micEnabled))
         buffer.copyFrom(1, 0, buffer, 0, 0, buffer.getNumSamples());
     const auto playback = routing.audioPlayback();
     const auto sceneBefore = sceneRevision.load(std::memory_order_acquire);
@@ -978,7 +1028,7 @@ void Processor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
     const auto stereoGuitarInput = inputs > 1 && !micEnabled;
     engine.processRack(buffer.getWritePointer(0), stereo ? buffer.getWritePointer(1) : nullptr,
                        static_cast<std::size_t>(buffer.getNumSamples()), primary, duplicates,
-                       playback, bpm, bypassRig, recorder ? recorder->inputGainTap() : RigInputTap {}, stereoGuitarInput);
+                       playback, bpm, bypassRig, recorder ? recorder->inputGainTap() : RigInputTap {}, stereoGuitarInput, key);
     bool monitorChanged = false;
     if (recorder)
     {
@@ -1036,7 +1086,10 @@ void Processor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
     }
 
     if (!bypassed && !isNonRealtime())
-        monitorChanged = comparisonPlayback.render(buffer) || monitorChanged;
+    {
+        auto mainOutput = getBusBuffer(buffer, false, 0);
+        monitorChanged = comparisonPlayback.render(mainOutput) || monitorChanged;
+    }
 
     const auto frames = buffer.getNumSamples();
     if (recorder)
@@ -1631,6 +1684,8 @@ void Processor::getStateInformation(juce::MemoryBlock& destination)
                 version = std::max(version, introduced);
         });
     }
+    if (hasEditedValue(Param::expanderKnee))
+        version = std::max(version, noiseControlVersion);
     root.setAttribute("version", version);
     root.setAttribute("parallel", static_cast<int>(chain.parallel.encode(parallelFieldBits(version))));
     const auto [encodedSlots, parameterLimit] = layoutForVersion(version);
@@ -2079,7 +2134,10 @@ void Processor::reportLatency()
         mode = cabinetMode.active;
         sampleRate = rate;
     }
-    const auto samples = static_cast<int>(Engine::latencyFor(mode, routing.state().chain.included, sampleRate));
+    const auto key = index(Param::studioGateLookahead);
+    const auto samples = static_cast<int>(Engine::latencyFor(mode, routing.state().chain.included, sampleRate,
+        rawParameters[key]->load(std::memory_order_relaxed) >= 0.5f,
+        duplicateParameters[key]->load(std::memory_order_relaxed) >= 0.5f));
     displayedLatency.store(samples, std::memory_order_relaxed);
     setLatencySamples(samples);
 }

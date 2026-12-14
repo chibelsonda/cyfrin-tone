@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 #include <string_view>
 
 namespace cyfrin::ui
@@ -181,8 +182,9 @@ private:
 class NumericField final : public juce::Component
 {
 public:
-    NumericField(const Parameter& definition, juce::RangedAudioParameter& control, const char* captionText = nullptr)
-        : parameter(control)
+    NumericField(const Parameter& definition, juce::RangedAudioParameter& control, const char* captionText = nullptr,
+                 std::optional<float> maximum = {})
+        : parameter(control), editableMaximum(maximum)
     {
         caption.setText(captionText != nullptr ? captionText : definition.name, juce::dontSendNotification);
         caption.setJustificationType(juce::Justification::centred);
@@ -212,7 +214,7 @@ public:
                 if (std::isfinite(parsed))
                 {
                     parameter.beginChangeGesture();
-                    const auto bounded = parameter.getNormalisableRange().snapToLegalValue(parsed);
+                    const auto bounded = parameter.getNormalisableRange().snapToLegalValue(editableValue(parsed));
                     parameter.setValueNotifyingHost(parameter.convertTo0to1(bounded));
                     parameter.endChangeGesture();
                 }
@@ -225,8 +227,12 @@ public:
 
     void refresh()
     {
-        if (!value.isBeingEdited())
-            value.setText(parameter.getCurrentValueAsText(), juce::dontSendNotification);
+        if (value.isBeingEdited())
+            return;
+        const auto text = editableMaximum
+            ? parameter.getText(parameter.convertTo0to1(editableValue(parameter.convertFrom0to1(parameter.getValue()))), 0)
+            : parameter.getCurrentValueAsText();
+        value.setText(text, juce::dontSendNotification);
     }
 
     void resized() override
@@ -238,7 +244,10 @@ public:
     }
 
 private:
+    float editableValue(float realValue) const noexcept { return std::min(realValue, editableMaximum.value_or(realValue)); }
+
     juce::RangedAudioParameter& parameter;
+    std::optional<float> editableMaximum;
     juce::Label caption, value;
 };
 
@@ -497,7 +506,8 @@ public:
         {
             const auto i = index(param);
             auto field = std::make_unique<NumericField>(parameters[i],
-                *processor.automation().getParameter(Processor::parameterId(slot, param)));
+                *processor.automation().getParameter(Processor::parameterId(slot, param)), nullptr,
+                param == Param::adaptiveGateMode ? std::optional { 1.0f } : std::nullopt);
             addChildComponent(*field);
             numeric[i] = std::move(field);
         };
@@ -539,12 +549,19 @@ public:
             addNumeric(param);
         };
         for (auto i = index(controls.first); i <= index(controls.last); ++i)
-            if (i != index(Param::harmonyKey))
+            if (i != index(Param::harmonyKey) && i != index(Param::spectralSuppressorLearn))
+            {
                 addControl(static_cast<Param>(i));
+                ++controlCount;
+            }
         if (isAmp)
             for (const auto& [param, model] : ampModelControls)
                 addControl(param);
-        controlCount = static_cast<int>(index(controls.last) - index(controls.first) + 1) - (harmonyKeyLink ? 1 : 0);
+        if (effectOf(slot) == Effect::expander)
+        {
+            addControl(Param::expanderKnee);
+            ++controlCount;
+        }
         refresh();
     }
 
@@ -729,7 +746,15 @@ public:
             assetStatus.setBounds(statusBounds);
         }
         const auto precision = parametersButton.getToggleState();
-        auto shelf = (precision || !physical()) ? area.removeFromBottom(isCompact() ? 58 : 65) : Rectangle<int>();
+        const auto module = effectOf(deviceSlot);
+        const auto wrappedControls = module >= Effect::standardGate && module <= Effect::spectralSuppressor
+                                  && (precision || !physical());
+        const auto rowCapacity = std::max(2, area.getWidth() / 78);
+        const auto rowCount = wrappedControls ? (controlCount + rowCapacity - 1) / rowCapacity : 1;
+        const auto controlsPerRow = (controlCount + rowCount - 1) / rowCount;
+        const auto shelfRowHeight = isCompact() ? 58 : 65;
+        auto shelf = (precision || !physical()) ? area.removeFromBottom(rowCount * shelfRowHeight) : Rectangle<int>();
+        const auto numericShelf = shelf;
         stage = area;
         auto hardwareBounds = stage;
         if (response != nullptr)
@@ -790,6 +815,7 @@ public:
                                                                             std::min(panelArea.getHeight(), calibrationHeight)));
             }
         }
+        auto numericPosition = 0;
         for (std::size_t i = 0; i < mountedControls.size(); ++i)
         {
             auto& control = mountedControls[i];
@@ -813,7 +839,20 @@ public:
             const auto showField = relevant && !usingCapture && (precision || !mounted);
             numeric[i]->setVisible(showField);
             if (showField)
-                numeric[i]->setBounds(shelf.removeFromLeft(width));
+            {
+                if (wrappedControls)
+                {
+                    const auto row = numericPosition / controlsPerRow;
+                    const auto column = numericPosition % controlsPerRow;
+                    const auto columns = std::min(controlsPerRow, controlCount - row * controlsPerRow);
+                    const auto fieldWidth = std::min(104, numericShelf.getWidth() / columns);
+                    const auto x = numericShelf.getCentreX() - (columns * fieldWidth) / 2 + column * fieldWidth;
+                    numeric[i]->setBounds(x, numericShelf.getY() + row * shelfRowHeight, fieldWidth, shelfRowHeight);
+                    ++numericPosition;
+                }
+                else
+                    numeric[i]->setBounds(shelf.removeFromLeft(width));
+            }
         }
     }
 
@@ -850,7 +889,7 @@ private:
     bool holdingFreeze = false;
     PhysicalSwitch footswitch { "Effect footswitch", "Enable or bypass this effect" };
     PhysicalSwitch ampPower { "Amp Power", "Switch this amplifier on or off", true };
-    std::array<MountedToggle, 14> mountedToggles {{
+    std::array<MountedToggle, 18> mountedToggles {{
         { Param::ampBright, "Bright", "Switch the Sterling Bright circuit on or off" },
         { Param::ampTight, "Tight", "Reduce low frequencies before the Ironwake gain stages" },
         { Param::ampChime, "Chime", "Lift high frequencies before the Crownline gain stage" },
@@ -864,7 +903,11 @@ private:
         { Param::ampNotch, "Notch", "Enable the Alder sweepable notch filter" },
         { Param::ampDeep, "Deep", "Boost the Trestle low end around 47 Hz" },
         { Param::phaseInvertLeft, "Invert left polarity", "Reverse the polarity of the left channel" },
-        { Param::phaseInvertRight, "Invert right polarity", "Reverse the polarity of the right channel" }
+        { Param::phaseInvertRight, "Invert right polarity", "Reverse the polarity of the right channel" },
+        { Param::studioGateLookahead, "3 ms Lookahead", "Delay audio by 3 ms so the gate can react before it arrives" },
+        { Param::adaptiveGateFreeze, "Freeze floor", "Keep the current noise floor estimate" },
+        { Param::adaptiveGateMode, "Adaptive mode", "Switch between the manual threshold and automatic noise tracking" },
+        { Param::spectralSuppressorFreeze, "Freeze noise profile", "Keep the current four-band noise estimate" }
     }};
     std::unique_ptr<DelayTimingControls> timing;
     juce::ComboBox harmonyKey;

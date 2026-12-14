@@ -164,6 +164,11 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
         monitor.onTunerToggle = [this] { toggleTuner(); };
         monitor.onToneMatchToggle = [this] { toggleWorkspace(toneMatchView, processor); };
         monitor.onUiScaleMenu = [this](juce::Component& target) { showUiScaleMenu(target); };
+        monitor.onAudioSettings = [this]
+        {
+            if (auto* controls = dynamic_cast<WindowControls*>(standaloneWindow.getComponent()))
+                controls->showAudioSettings();
+        };
         toolbar.onRecorderToggle = [this]
         {
             hideOtherWorkspaces(recorderView.get());
@@ -268,6 +273,8 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
     }
 
     bool toggleWindowMaximized() { return setWindowMaximized(!isWindowMaximized()); }
+
+    void setInputStatus(bool available, bool muted) { monitor.setInputStatus(available, muted); }
 
     void layoutEditor()
     {
@@ -1036,6 +1043,7 @@ Editor::Editor(Processor& processor) : AudioProcessorEditor(processor), studio(s
     setSize(defaultEditorWidth, defaultEditorHeight);
 }
 Editor::~Editor() = default;
+void Editor::setStandaloneInputStatus(bool available, bool muted) { studio->setInputStatus(available, muted); }
 void Editor::paint(juce::Graphics& graphics) { graphics.fillAll(background); }
 void Editor::resized()
 {

@@ -1,5 +1,7 @@
 #include "ui/components/SignalChain.h"
 
+#include "features/presets/NoiseControlPresets.h"
+
 #include "features/presets/EffectPreset.h"
 #include "apps/plugin/Processor.h"
 #include "ui/components/BranchMixerView.h"
@@ -281,6 +283,7 @@ void SignalChain::setCabinetModel(Slot slot, CabinetModel model, bool custom)
 juce::PopupMenu SignalChain::effectMenu(CatalogAction action, Slot anchor)
 {
     juce::PopupMenu menu;
+    juce::PopupMenu noiseControls;
     std::array<juce::PopupMenu, deviceCategoryNames.size()> categories;
     const juce::Component::SafePointer<SignalChain> safe(this);
     for (const auto& device : studioDevices)
@@ -290,7 +293,8 @@ juce::PopupMenu SignalChain::effectMenu(CatalogAction action, Slot anchor)
             continue;
         const auto& displayed = studioDevice(effect, device.effect == Effect::amp ? processor.ampModel(effect) : AmpModel::vesper);
         const auto text = String(displayed.title) + juce::String::fromUTF8(" · ") + displayed.gearDescription;
-        categories[index(device.category)].addItem(text, [safe, action, anchor, effect]
+        auto& category = isNoiseControl(device.effect) ? noiseControls : categories[index(device.category)];
+        category.addItem(text, [safe, action, anchor, effect]
         {
             if (safe == nullptr)
                 return;
@@ -304,6 +308,8 @@ juce::PopupMenu SignalChain::effectMenu(CatalogAction action, Slot anchor)
                 safe->onSelect(effect);
         });
     }
+    if (noiseControls.getNumItems() != 0)
+        categories[index(DeviceCategory::dynamics)].addSubMenu("Gates and Noise Control", noiseControls);
     for (std::size_t i = 0; i < categories.size(); ++i)
         if (categories[i].getNumItems() > 0)
             menu.addSubMenu(deviceCategoryNames[i], categories[i]);
@@ -314,6 +320,25 @@ juce::PopupMenu SignalChain::settingsMenu(Slot effect)
 {
     juce::PopupMenu menu;
     const juce::Component::SafePointer<SignalChain> safe(this);
+    juce::PopupMenu factory;
+    const auto device = effectOf(effect);
+    for (const auto& preset : noiseControlPresets())
+    {
+        if (!isNoiseControl(device) || std::ranges::find(preset.chain, device) == preset.chain.end())
+            continue;
+        factory.addItem(preset.name, [safe, effect, device, rig = &preset]
+        {
+            if (safe == nullptr)
+                return;
+            EffectPreset settings { device };
+            const auto parameters = effectPresetParameters(settings.effect);
+            for (std::size_t i = 0; i < parameters.size(); ++i)
+                settings.settings[i] = param(rig->values, parameters[i]);
+            safe->processor.importEffectPreset(effect, encodeEffectPreset(settings));
+        });
+    }
+    if (factory.getNumItems() != 0)
+        menu.addSubMenu("Factory effect presets", factory);
     menu.addItem("Copy settings", [safe, effect]
     {
         if (safe == nullptr)

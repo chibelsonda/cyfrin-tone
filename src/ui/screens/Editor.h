@@ -13,10 +13,12 @@ public:
         virtual ~WindowControls() = default;
         virtual bool isWindowMaximized() const = 0;
         virtual void setWindowMaximized(bool enabled) = 0;
+        virtual void showAudioSettings() = 0;
     };
 
     explicit Editor(Processor&);
     ~Editor() override;
+    void setStandaloneInputStatus(bool available, bool muted);
     void paint(juce::Graphics&) override;
     void resized() override;
 private:

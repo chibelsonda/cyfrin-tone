@@ -89,6 +89,11 @@ add_library(cyfrin_core STATIC
     src/features/effects/dynamics/Limiter.cpp
     src/features/effects/dynamics/CleanBoost.cpp
     src/features/effects/dynamics/NoiseGate.cpp
+    src/features/effects/dynamics/GateDynamics.cpp
+    src/features/effects/dynamics/DetectorGate.cpp
+    src/features/effects/dynamics/SoftGate.cpp
+    src/features/effects/dynamics/AdaptiveGate.cpp
+    src/features/effects/dynamics/QuietSpectrum.cpp
     src/features/effects/dynamics/Swell.cpp
     src/features/effects/filters/Equalizer.cpp
     src/features/effects/filters/GraphicEqualizer.cpp
@@ -157,6 +162,7 @@ add_library(cyfrin_core STATIC
     src/core/parameters/Preset.cpp
     src/features/presets/ArtistLeadPresets.cpp
     src/features/presets/MelodicLeadPreset.cpp
+    src/features/presets/NoiseControlPresets.cpp
     src/core/graph/SignalRouting.cpp
     src/core/serialization/Wave.cpp)
 target_include_directories(cyfrin_core PUBLIC src)
@@ -263,6 +269,7 @@ if(BUILD_TESTING)
         tests/dsp/effects/DriveAliasingTests.cpp
         tests/dsp/effects/FuzzAndSaturationTests.cpp
         tests/dsp/effects/DynamicsTests.cpp
+        tests/dsp/effects/NoiseControlTests.cpp
         tests/dsp/effects/TailTests.cpp
         tests/dsp/effects/ChorusAndFlangerTests.cpp
         tests/dsp/effects/PhaserTests.cpp
@@ -402,7 +409,14 @@ if(CYFRIN_BUILD_DESKTOP)
         assets/hardware/pedal_chassis_narrow.png
         assets/hardware/pedal_chassis_standard.png
         assets/hardware/pedal_chassis_wide.png
-        assets/hardware/limiter.png assets/hardware/limiter_panel.png)
+        assets/hardware/limiter.png assets/hardware/limiter_panel.png
+        assets/hardware/standard_gate_panel.png
+        assets/hardware/hard_gate_panel.png
+        assets/hardware/soft_gate_panel.png
+        assets/hardware/adaptive_gate_panel.png
+        assets/hardware/studio_gate_panel.png
+        assets/hardware/keyed_gate_panel.png
+        assets/hardware/spectral_suppressor_panel.png)
     set_target_properties(CyfrinHardware PROPERTIES POSITION_INDEPENDENT_CODE ON)
     target_sources(CyfrinTone PRIVATE
         apps/plugin/Processor.cpp
@@ -528,6 +542,7 @@ if(CYFRIN_BUILD_DESKTOP)
             tests/presets/LiveScenesTests.cpp
             tests/presets/MelodicLeadTests.cpp
             tests/presets/ArtistLeadPresetTests.cpp
+            tests/presets/NoiseControlRecallTests.cpp
             tests/ui/GearBrowserTests.cpp
             tests/presets/DetuneRecallTests.cpp
             tests/presets/HarmonizerRecallTests.cpp
@@ -584,8 +599,10 @@ if(CYFRIN_BUILD_DESKTOP)
         add_test(NAME live-scenes COMMAND cyfrin-recorder-tests --live-scenes)
         add_test(NAME melodic-lead COMMAND cyfrin-recorder-tests --melodic-lead
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio/reference-di.wav")
+        add_test(NAME noise-control-recall COMMAND cyfrin-recorder-tests --noise-control-recall)
         add_test(NAME artist-lead-presets COMMAND cyfrin-recorder-tests --artist-lead-presets
-            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio/reference-di.wav")
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio/reference-di.wav"
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/presets/Sweet Child Lead.ct")
     endif()
     if(CMAKE_SYSTEM_NAME MATCHES "^(Linux|Windows|Darwin)$")
         target_sources(CyfrinTone_Standalone PRIVATE

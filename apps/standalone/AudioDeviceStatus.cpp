@@ -300,6 +300,10 @@ void AudioDeviceStatus::refreshLoopback(bool hasChannels)
 void AudioDeviceStatus::timerCallback()
 {
     setupControls.refreshMonitoring();
+    const auto hasInput = muteUnavailableInput(devices, muteInput);
+    if (onInputAvailability)
+        onInputAvailability(hasInput);
+
     auto* device = devices.getCurrentAudioDevice();
     if (device == nullptr || !device->isPlaying())
     {
@@ -313,7 +317,6 @@ void AudioDeviceStatus::timerCallback()
         return;
     }
 
-    const bool hasInput = !device->getActiveInputChannels().isZero();
     const bool hasOutput = !device->getActiveOutputChannels().isZero();
     const auto detected = inputLevel->getCurrentLevel() >= 0.001;
     juce::String signal = hasInput ? (detected ? "Input signal detected" : "Waiting for input signal")

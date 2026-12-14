@@ -70,6 +70,7 @@ GearBrowser::GearBrowser()
     };
     pedalTypes.setTitle("Filter pedals by type");
     pedalTypes.addItem("All pedal types", 1);
+    pedalTypes.addItem("Gates and Noise Control", static_cast<int>(deviceCategoryNames.size()) + 2);
     for (std::size_t i = 0; i < deviceCategoryNames.size(); ++i)
     {
         auto& label = sectionLabels[i];
@@ -172,7 +173,9 @@ void GearBrowser::refreshCards()
     {
         const auto slot = tile->slot();
         const auto category = studioDevice(slot).category;
-        const auto matchesType = chosenType == 1 || chosenType == static_cast<int>(index(category)) + 2;
+        const auto noiseGroup = chosenType == static_cast<int>(deviceCategoryNames.size()) + 2;
+        const auto matchesType = chosenType == 1 || chosenType == static_cast<int>(index(category)) + 2
+                              || (noiseGroup && isNoiseControl(effectOf(slot)));
         const auto installed = included.test(index(slot));
         const auto pedal = isPedalCategory(category);
         // Keep direct access to imported assets and both slots in a dual amp or cabinet rig.

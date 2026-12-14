@@ -1,3 +1,4 @@
+#include "apps/standalone/AudioDeviceRecovery.h"
 #include "apps/standalone/AudioSettingsView.h"
 
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -204,7 +205,7 @@ public:
     }
 };
 
-class StandaloneWindow final : public juce::StandaloneFilterWindow, public Editor::WindowControls
+class StandaloneWindow final : public juce::StandaloneFilterWindow, public Editor::WindowControls, private juce::Timer
 {
 public:
     StandaloneWindow(const juce::String& title, std::unique_ptr<juce::StandalonePluginHolder> holder)
@@ -223,11 +224,18 @@ public:
         if (auto* peer = getPeer())
             peer->setIcon(ui::appIcon());
 #endif
+        timerCallback();
+        startTimerHz(8);
     }
 
-    ~StandaloneWindow() override { setLookAndFeel(nullptr); }
+    ~StandaloneWindow() override
+    {
+        stopTimer();
+        setLookAndFeel(nullptr);
+    }
 
     void maximiseButtonPressed() override { setWindowMaximized(!isWindowMaximized()); }
+    void showAudioSettings() override { pluginHolder->showAudioSettingsDialog(); }
 
     bool isWindowMaximized() const override
     {
@@ -274,6 +282,14 @@ public:
     }
 
 private:
+    void timerCallback() override
+    {
+        auto& muted = pluginHolder->getMuteInputValue();
+        const auto available = muteUnavailableInput(getDeviceManager(), muted);
+        if (auto* editor = dynamic_cast<Editor*>(getAudioProcessor()->getActiveEditor()))
+            editor->setStandaloneInputStatus(available, static_cast<bool>(muted.getValue()));
+    }
+
 #if JUCE_LINUX
     Window x11Window() const
     {
@@ -331,7 +347,7 @@ public:
             juce::MessageManager::callAsync([owner = StandaloneWindow::SafePointer<StandaloneWindow>(window.get())]
             {
                 if (owner != nullptr)
-                    owner->pluginHolder->showAudioSettingsDialog();
+                    owner->showAudioSettings();
             });
         }
     }

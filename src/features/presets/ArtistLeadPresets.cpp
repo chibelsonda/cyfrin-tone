@@ -83,14 +83,14 @@ Preset loveThingPreset() noexcept
     static constexpr std::array chain { Effect::transparentOverdrive, Effect::amp, Effect::cabinet,
                                          Effect::digitalDelay, Effect::plateReverb };
     const auto values = rigValues(AmpModel::northwick, chain, {
-        { Param::input, 3.5f },
-        { Param::output, -6.6f },
+        { Param::input, 2 },
+        { Param::output, -4.2f },
         { Param::transparentGain, 18 }, { Param::transparentTone, -0.5f },
-        { Param::transparentBlend, 95 }, { Param::transparentLevel, 4 },
-        { Param::ampGain, 55 }, { Param::ampBass, -0.5f }, { Param::ampMiddle, 4 },
+        { Param::transparentBlend, 83 }, { Param::transparentLevel, 1 },
+        { Param::ampGain, 54 }, { Param::ampBass, -0.5f }, { Param::ampMiddle, 4 },
         { Param::ampTreble, -2.7f }, { Param::ampPresence, 0 }, { Param::ampSag, 24 },
         { Param::ampDamping, 48 }, { Param::ampMaster, -4 },
-        { Param::cabLowCut, 78 }, { Param::cabHighCut, 7850 },
+        { Param::cabLowCut, 78 }, { Param::cabHighCut, 7250 },
         { Param::digitalDelayTime, 352 }, { Param::digitalDelayFeedback, 21 },
         { Param::digitalDelayDamping, 5600 }, { Param::digitalDelayMix, 14 },
         { Param::platePreDelay, 22 }, { Param::plateDecay, 2.2f },
@@ -176,13 +176,13 @@ Preset sweetChildPreset() noexcept
     static constexpr std::array chain { Effect::wah, Effect::britishDistortion, Effect::amp, Effect::cabinet,
                                          Effect::plateReverb };
     const auto values = rigValues(AmpModel::loxley, chain, {
-        { Param::output, -5.7f },
+        { Param::input, -3 }, { Param::output, -2.7f },
         { Param::wahOn, 0 }, { Param::wahPosition, 48 },
-        { Param::britishDrive, 42 }, { Param::britishTight, 19 }, { Param::britishTone, 56 }, { Param::britishLevel, -15 },
-        { Param::ampGain, 64 }, { Param::ampBass, -1 }, { Param::ampMiddle, 4 }, { Param::ampTreble, 0.5f },
+        { Param::britishDrive, 21 }, { Param::britishTight, 19 }, { Param::britishTone, 51 }, { Param::britishLevel, -15 },
+        { Param::ampGain, 59 }, { Param::ampBass, -1 }, { Param::ampMiddle, 4 }, { Param::ampTreble, 0.5f },
         { Param::ampPresence, 1 }, { Param::ampSag, 26 }, { Param::ampMaster, -7 },
-        { Param::ampFocus, 53 }, { Param::ampCascade, 0 },
-        { Param::cabLowCut, 82 }, { Param::cabHighCut, 6800 },
+        { Param::ampFocus, 47 }, { Param::ampCascade, 0 },
+        { Param::cabLowCut, 82 }, { Param::cabHighCut, 6250 },
         { Param::platePreDelay, 26 }, { Param::plateDecay, 1.92f }, { Param::plateDamping, 5000 },
         { Param::plateLowCut, 165 }, { Param::plateHighCut, 5400 }, { Param::plateWidth, 85 }, { Param::plateMix, 24 },
     });
@@ -193,12 +193,12 @@ Preset novemberRainPreset() noexcept
 {
     static constexpr std::array chain { Effect::britishDistortion, Effect::amp, Effect::cabinet, Effect::plateReverb };
     const auto values = rigValues(AmpModel::loxley, chain, {
-        { Param::britishDrive, 43 }, { Param::britishTight, 20 },
-        { Param::britishTone, 49 }, { Param::britishLevel, -5 },
-        { Param::output, -7.8f },
-        { Param::ampGain, 68 }, { Param::ampBass, 0.4f }, { Param::ampMiddle, 4.5f },
+        { Param::britishDrive, 37 }, { Param::britishTight, 20 },
+        { Param::britishTone, 49 }, { Param::britishLevel, -13 },
+        { Param::input, -1 }, { Param::output, -5.2f },
+        { Param::ampGain, 63 }, { Param::ampBass, 0.4f }, { Param::ampMiddle, 4.5f },
         { Param::ampTreble, -1.6f }, { Param::ampPresence, 0.3f }, { Param::ampSag, 28 },
-        { Param::ampFocus, 33 }, { Param::ampCascade, 1 }, { Param::ampMaster, -8 },
+        { Param::ampFocus, 33 }, { Param::ampCascade, 0 }, { Param::ampMaster, -8 },
         { Param::cabLowCut, 75 }, { Param::cabHighCut, 6100 },
         { Param::platePreDelay, 19 }, { Param::plateDecay, 2.25f }, { Param::plateDamping, 4400 }, { Param::plateMix, 14 },
     });

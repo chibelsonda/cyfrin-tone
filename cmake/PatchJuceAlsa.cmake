@@ -138,6 +138,17 @@ function(cyfrin_enable_discrete_standalone_channels target)
             getProcessorHasPotentialFeedbackLoop());]=])
         cyfrin_replace_juce_code(code "${original_settings}" "${tabbed_settings}" "standalone audio settings tabs")
 
+        # Cyfrin shows input status beside the Studio input meter instead of the window banner.
+        set(mute_banner_listener [=[
+            if (owner.pluginHolder->getProcessorHasPotentialFeedbackLoop())
+            {
+                inputMutedValue.addListener (this);
+                shouldShowNotification = inputMutedValue.getValue();
+            }
+
+]=])
+        cyfrin_replace_juce_code(code "${mute_banner_listener}" "" "standalone input mute banner")
+
         set(measurement_members [=[
     AudioDeviceManager deviceManager;
     cyfrin::InputNoiseMeasurement inputNoise;

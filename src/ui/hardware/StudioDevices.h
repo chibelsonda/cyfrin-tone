@@ -151,7 +151,21 @@ inline constexpr std::array<StudioDevice, effectCount> studioDevices {{
     { Effect::phaseInverter, DeviceCategory::utility, "phase_inverter", "Counterphase",
       "Reverse the polarity of the left or right channel", "Phase inverter" },
     { Effect::stereoBalance, DeviceCategory::utility, "stereo_balance", "Centerline",
-      "Trim either stereo channel without crossfeed", "Stereo balance" }
+      "Trim either stereo channel without crossfeed", "Stereo balance" },
+    { Effect::standardGate, DeviceCategory::dynamics, "standard_gate", "Silent Core",
+      "General cleanup with a separate closing threshold", "Standard Noise Gate" },
+    { Effect::hardGate, DeviceCategory::dynamics, "hard_gate", "Iron Gate",
+      "Fast palm-muted rhythm and high-gain stops", "Hard Noise Gate" },
+    { Effect::softGate, DeviceCategory::dynamics, "soft_gate", "Velvet Gate",
+      "Gradual downward dynamics for quiet guitar decays", "Soft Noise Gate" },
+    { Effect::adaptiveGate, DeviceCategory::dynamics, "adaptive_gate", "Adaptive Silence",
+      "Follows a bounded estimate of room or rig noise", "Adaptive Noise Gate" },
+    { Effect::studioGate, DeviceCategory::dynamics, "studio_gate", "Precision Gate",
+      "Peak or RMS detection with stereo linking and an independent key", "Studio Noise Gate" },
+    { Effect::keyedGate, DeviceCategory::dynamics, "keyed_gate", "Signal Guardian",
+      "Use a clean guitar key to gate the rig after a noisy amp", "Keyed Noise Gate" },
+    { Effect::spectralSuppressor, DeviceCategory::dynamics, "spectral_suppressor", "Quiet Spectrum",
+      "Continuous four-band noise reduction with learned noise floors", "Continuous Noise Suppressor" }
 }};
 
 inline constexpr std::array ampDevices {

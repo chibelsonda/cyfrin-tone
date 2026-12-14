@@ -22,6 +22,7 @@ public:
 
     juce::Component& diagnosticsPage() noexcept { return diagnostics; }
     void resized() override;
+    std::function<void(bool)> onInputAvailability;
 
 private:
     class DiagnosticsPage final : public juce::Component

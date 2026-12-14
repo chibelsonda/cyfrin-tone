@@ -8,7 +8,6 @@
 #include <numbers>
 #include <stdexcept>
 #include <string>
-#include <utility>
 
 namespace
 {
@@ -18,7 +17,7 @@ void expect(bool condition, std::string_view id, const char* message)
         throw std::runtime_error(std::string(id) + " - " + message);
 }
 
-void verifyQuietDrive(const cyfrin::Wave& input, cyfrin::Preset preset)
+double harmonicPower(const cyfrin::Wave& input, cyfrin::Preset preset)
 {
     using namespace cyfrin;
     for (const auto control : { Param::chorusOn, Param::detuneOn, Param::delayOn, Param::digitalDelayOn,
@@ -26,27 +25,50 @@ void verifyQuietDrive(const cyfrin::Wave& input, cyfrin::Preset preset)
         preset.values[index(control)] = 0.0f;
     const auto audio = renderOfflinePreset(input, preset);
     const auto levels = analyzeToneReferenceRange(audio, 1.0, 2.0).harmonics.levels();
-    expect(levels && std::pow(10.0, 0.1 * levels->evenDb) + std::pow(10.0, 0.1 * levels->oddDb) > 0.004,
-           preset.id, "The quiet lead probe lost its harmonic drive");
+    expect(levels.has_value(), preset.id, "The lead probe lost its fundamental");
+    return std::pow(10.0, 0.1 * levels->evenDb) + std::pow(10.0, 0.1 * levels->oddDb);
 }
 
-void verifySweetChildDynamics(const cyfrin::Wave& input, const cyfrin::Preset& preset)
+cyfrin::Wave withInputGain(cyfrin::Wave audio, float gain)
+{
+    for (auto* channel : { &audio.left, &audio.right })
+        for (auto& sample : *channel)
+            sample *= gain;
+    return audio;
+}
+
+void verifySweetChildDynamics(const cyfrin::Wave& input, const cyfrin::Wave& probe, const cyfrin::Preset& preset)
 {
     const auto renderedLevel = [&](float inputDb)
     {
-        auto scaled = input;
         const auto gain = std::pow(10.0f, inputDb / 20.0f);
-        for (auto* channel : { &scaled.left, &scaled.right })
-            for (auto& sample : *channel)
-                sample *= gain;
-        return cyfrin::analyzeToneReference(cyfrin::renderOfflinePreset(std::move(scaled), preset)).rmsDbfs;
+        return cyfrin::analyzeToneReference(cyfrin::renderOfflinePreset(withInputGain(input, gain), preset)).rmsDbfs;
     };
-    expect(renderedLevel(8.0f) - renderedLevel(-8.0f) > 1.5, preset.id,
+    expect(renderedLevel(8.0f) - renderedLevel(-8.0f) > 4.0, preset.id,
            "Soft and strong playing rendered at nearly the same level");
+    expect(harmonicPower(withInputGain(probe, 0.163f / 0.065f), preset) > 0.0025, preset.id,
+           "The moderate lead lost its drive at normal input");
+    expect(harmonicPower(withInputGain(probe, 0.410f / 0.065f), preset) < 0.024, preset.id,
+           "The moderate lead produced too much distortion at hot input");
+}
+
+void verifyBundledSweetChild(cyfrin::Processor& processor, const juce::File& file, const cyfrin::Preset& factory)
+{
+    using namespace cyfrin;
+    expect(processor.importPresetFile(file), factory.id, "Could not import the bundled Sweet Child Lead file");
+    const auto cabinet = processor.assetStatus(Slot::cabinet);
+    expect(cabinet.cabinet == CabinetModel::foundry && cabinet.microphone == CabinetMicrophone::coilD1
+           && processor.ampModel(Slot::amp) == AmpModel::loxley && processor.effectEnabled(Slot::britishDistortion)
+           && processor.effectEnabled(Slot::plateReverb) && !processor.effectEnabled(Slot::wah),
+           factory.id, "The bundled lead lost its cabinet microphone or song effects");
+    const auto controls = processor.values();
+    for (const auto id : { Param::input, Param::britishDrive, Param::britishLevel, Param::ampGain, Param::ampCascade })
+        expect(std::abs(param(controls, id) - param(factory.values, id)) < 0.01f, factory.id,
+               "The bundled lead has different drive settings from the Factory version");
 }
 } // namespace
 
-void runArtistLeadPresetTests(const cyfrin::Wave& dry)
+void runArtistLeadPresetTests(const cyfrin::Wave& dry, const juce::File& bundledSweetChild)
 {
     using namespace cyfrin;
     struct Song
@@ -109,8 +131,12 @@ void runArtistLeadPresetTests(const cyfrin::Wave& dry)
                 peak = std::max(peak, std::abs(sample));
             }
         expect(peak > 0.05f && peak < 0.85f, id, "Expected audible output with headroom on the reference DI");
-        verifyQuietDrive(probe, *preset);
+        const auto minimumQuietDrive = id == "slash-sweet-child-lead" ? 0.0003 : 0.004;
+        expect(harmonicPower(probe, *preset) > minimumQuietDrive, id, "The quiet lead probe lost its harmonic drive");
         if (id == "slash-sweet-child-lead")
-            verifySweetChildDynamics(dry, *preset);
+        {
+            verifySweetChildDynamics(dry, probe, *preset);
+            verifyBundledSweetChild(*processor, bundledSweetChild, *preset);
+        }
     }
 }

@@ -33,7 +33,9 @@ enum class Slot : unsigned
     toneStackEq, toneStackEq2, octaver, octaver2, pitchShifter, pitchShifter2, detune, detune2,
     harmonizer, harmonizer2, expressionPitch, expressionPitch2, polyphonicPitch, polyphonicPitch2, freeze, freeze2,
     swell, swell2, feedbackSimulator, feedbackSimulator2, guitarSynth, guitarSynth2, stereoWidth, stereoWidth2,
-    phaseInverter, phaseInverter2, stereoBalance, stereoBalance2, count
+    phaseInverter, phaseInverter2, stereoBalance, stereoBalance2,
+    standardGate, standardGate2, hardGate, hardGate2, softGate, softGate2, adaptiveGate, adaptiveGate2,
+    studioGate, studioGate2, keyedGate, keyedGate2, spectralSuppressor, spectralSuppressor2, count
 };
 
 constexpr auto slotCount = static_cast<std::size_t>(Slot::count);
@@ -113,6 +115,7 @@ constexpr auto feedbackSimulatorSlotCount = static_cast<std::size_t>(Slot::guita
 constexpr auto guitarSynthSlotCount = static_cast<std::size_t>(Slot::stereoWidth);
 constexpr auto stereoWidthSlotCount = static_cast<std::size_t>(Slot::phaseInverter);
 constexpr auto phaseInverterSlotCount = static_cast<std::size_t>(Slot::phaseInverter2) + 1;
+constexpr auto stereoBalanceSlotCount = static_cast<std::size_t>(Slot::standardGate);
 constexpr std::size_t bankCount = 2;
 using RackOrder = std::array<Slot, slotCount>;
 
@@ -256,7 +259,14 @@ inline constexpr std::array slotsByEffect {
     EffectSlots { Slot::guitarSynth, Slot::guitarSynth2 },
     EffectSlots { Slot::stereoWidth, Slot::stereoWidth2 },
     EffectSlots { Slot::phaseInverter, Slot::phaseInverter2 },
-    EffectSlots { Slot::stereoBalance, Slot::stereoBalance2 }
+    EffectSlots { Slot::stereoBalance, Slot::stereoBalance2 },
+    EffectSlots { Slot::standardGate, Slot::standardGate2 },
+    EffectSlots { Slot::hardGate, Slot::hardGate2 },
+    EffectSlots { Slot::softGate, Slot::softGate2 },
+    EffectSlots { Slot::adaptiveGate, Slot::adaptiveGate2 },
+    EffectSlots { Slot::studioGate, Slot::studioGate2 },
+    EffectSlots { Slot::keyedGate, Slot::keyedGate2 },
+    EffectSlots { Slot::spectralSuppressor, Slot::spectralSuppressor2 }
 };
 static_assert(slotsByEffect.size() == effectCount && slotCount == bankCount * effectCount);
 

@@ -657,3 +657,17 @@ Use case: precise-object-edit. Image 1 is the exact production PNG of the origin
 ```
 
 </details>
+
+## Noise control enclosures
+
+The built-in imagegen edit used the existing front-on standard or wide pedal chassis as the geometry reference. The prompt retained the canvas, faceplate boundaries, screw centers, footswitch, top jack, right-angle plugs, vertical cables and transparent background. It asked for a blank face and removed the fixed pilot lamp so JUCE could draw the operating state and display.
+
+| Stage asset | Requested finish |
+| --- | --- |
+| [Silent Core](../assets/hardware/standard_gate_panel.png) | Dark charcoal powder coat and satin-black faceplate |
+| [Iron Gate](../assets/hardware/hard_gate_panel.png) | Oxblood hammered coating and black anodized faceplate |
+| [Velvet Gate](../assets/hardware/soft_gate_panel.png) | Brushed champagne bronze and flush brass trim |
+| [Adaptive Silence](../assets/hardware/adaptive_gate_panel.png) | Dark teal satin edging and graphite faceplate |
+| [Precision Gate](../assets/hardware/studio_gate_panel.png) | Studio rack styling with silver aluminum end guards |
+| [Signal Guardian](../assets/hardware/keyed_gate_panel.png) | Honey-gold powder coat with nickel fittings |
+| [Quiet Spectrum](../assets/hardware/spectral_suppressor_panel.png) | Satin indigo edging and slate faceplate |

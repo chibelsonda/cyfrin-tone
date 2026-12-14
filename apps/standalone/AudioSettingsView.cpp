@@ -18,6 +18,8 @@ AudioSettingsView::AudioSettingsView(juce::AudioDeviceManager& manager, juce::Va
     muteInput.getToggleStateValue().referTo(muted);
     addAndMakeVisible(muteInput);
     muteInput.setVisible(showMuteInput);
+    muteInput.setEnabled(muteUnavailableInput(manager, muted));
+    status.onInputAvailability = [this](bool available) { muteInput.setEnabled(available); };
 
     devices.setViewedComponent(&selector, false);
     devices.setScrollBarsShown(true, false);

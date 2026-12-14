@@ -29,6 +29,7 @@ void runDriveTests();
 void runDriveAliasingTests();
 void runFuzzAndSaturationTests();
 void runDynamicsTests();
+void runNoiseControlTests();
 void runTailTests();
 void runChorusAndFlangerTests();
 void runPhaserTests();

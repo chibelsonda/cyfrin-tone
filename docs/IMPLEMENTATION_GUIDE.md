@@ -428,6 +428,8 @@ Use proper envelope detection, gain computation, smoothing, and gain-reduction m
 
 Avoid aggressive gating that unnaturally cuts sustained notes.
 
+The [Professional Noise Gate and Noise Suppression System specification](NOISE_CONTROL_IMPLEMENTATION_GUIDE.md) expands these requirements for standard, hard, soft, adaptive, studio, keyed and continuous noise control.
+
 ### Drive and distortion
 
 1. Classic tube-style overdrive
