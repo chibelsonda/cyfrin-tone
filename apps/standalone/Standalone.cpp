@@ -88,6 +88,46 @@ private:
     Atom state = None, horizontal = None, vertical = None;
     bool available = false;
 };
+
+class WindowResizeBorder final : public juce::ResizableBorderComponent
+{
+public:
+    explicit WindowResizeBorder(juce::ResizableWindow& window)
+        : ResizableBorderComponent(&window, window.getConstrainer()), target(window) {}
+
+    void mouseDown(const juce::MouseEvent& event) override
+    {
+        // JUCE's X11 resize handoff sends the move/resize request without a mouse
+        // button. GNOME can then reapply the resize on the next click.
+        originalBounds = target.getBounds();
+        dragStart = event.getScreenPosition();
+        zone = Zone::fromPositionOnBorder(getLocalBounds(), getBorderThickness(), event.getPosition());
+        if (auto* constrainer = target.getConstrainer())
+            constrainer->resizeStart();
+    }
+
+    void mouseDrag(const juce::MouseEvent& event) override
+    {
+        const auto bounds = zone.resizeRectangleBy(originalBounds, event.getScreenPosition() - dragStart);
+        if (auto* constrainer = target.getConstrainer())
+            constrainer->setBoundsForComponent(&target, bounds, zone.isDraggingTopEdge(), zone.isDraggingLeftEdge(),
+                                              zone.isDraggingBottomEdge(), zone.isDraggingRightEdge());
+        else
+            target.setBounds(bounds);
+    }
+
+    void mouseUp(const juce::MouseEvent&) override
+    {
+        if (auto* constrainer = target.getConstrainer())
+            constrainer->resizeEnd();
+    }
+
+private:
+    juce::ResizableWindow& target;
+    juce::Rectangle<int> originalBounds;
+    juce::Point<int> dragStart;
+    Zone zone;
+};
 #endif
 
 class WindowTitleButton final : public juce::Button
@@ -174,6 +214,12 @@ public:
         setTitleBarButtonsRequired(minimiseButton | maximiseButton | closeButton, false);
         setIcon(ui::appIcon());
 #if JUCE_LINUX
+        if (resizableBorder != nullptr)
+        {
+            resizableBorder = std::make_unique<WindowResizeBorder>(*this);
+            Component::addChildComponent(resizableBorder.get());
+            resized();
+        }
         if (auto* peer = getPeer())
             peer->setIcon(ui::appIcon());
 #endif

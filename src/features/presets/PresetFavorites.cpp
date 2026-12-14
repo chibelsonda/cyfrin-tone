@@ -67,7 +67,7 @@ juce::Result PresetFavorites::setFavorite(const PresetReference& entry, bool fav
     const auto* file = std::get_if<juce::File>(&entry);
     const auto valid = file != nullptr ? isRigPresetPath(file->getFullPathName()) : isFactoryPresetId(std::get<juce::String>(entry));
     if (!valid)
-        return juce::Result::fail("Choose a factory preset or saved .cyfrin preset.");
+        return juce::Result::fail("Choose a factory preset or a saved Cyfrin Tone rig.");
 
     // Serialize read-modify-write across editors in the same host and in separate processes.
     static std::mutex edits;

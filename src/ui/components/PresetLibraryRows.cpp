@@ -42,7 +42,7 @@ void PresetLibrary::addFactoryRow(std::size_t presetIndex, Tab target)
     if (target != Tab::factory)
         category = String::fromUTF8("Factory · ") + category;
     auto row = std::make_unique<PresetRow>(String::fromUTF8(preset.name), category);
-    if (target == Tab::factory && midiPrograms.isVisible() && presetIndex < MidiPresetPrograms::firstUserProgram)
+    if (target == Tab::factory && createMidiProgramsMenu && presetIndex < MidiPresetPrograms::firstUserProgram)
         row->setTooltip("MIDI Program Change " + String(static_cast<int>(presetIndex)) + " (zero-based)");
     if (target == Tab::favorites)
         setFavoriteAction(*row, String::fromUTF8(preset.id), true);

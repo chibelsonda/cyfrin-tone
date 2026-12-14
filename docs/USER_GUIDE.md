@@ -20,9 +20,13 @@ Click **Measure loopback** after finishing any active recording. The app briefly
 
 On Linux with a UMC204HD, choose **ALSA**, then select **UMC204HD 192k, USB Audio; Front output / input** for both Input and Output. Under **Active input channels**, select **channel 1** or **channel 2** to match the guitar jack you use. Select output channels **1** and **2** for the main output pair. Clear **Mute audio input** when you are ready to monitor through the rig. Duplex playback was verified at 44.1 kHz and a 512-sample buffer.
 
+For a guitar plugged directly into the UMC204HD, set its channel to **INST** and start with **PAD** released. Watch the channel's **CLIP** light while playing your hardest notes and adjust the interface gain accordingly. Turn **MIX** fully toward **PB** to hear the processed rig on the main outputs. On headphones, select **MONITOR A** to hear playback channels 1 and 2. [Behringer UMC204HD quick start guide](https://cdn-media.empowertribe.com/80bb893501d44486b369f95e435a1548/QSG_BE_0805-AAR_U-PHORIA-Series_WW.pdf#page=17)
+
 If your interface disconnects, plug it back in and click **Reconnect audio** in **Diagnostics**. The app refreshes the device list and retries the configured input and output with their saved channels, sample rate, and buffer size. If the interface is still missing, the dialog identifies the unavailable endpoint. If you changed drivers, select the intended driver and interface in **Devices** first. Reopening the interface ends an active take. Check **Input signal detected** in **Levels** before resuming.
 
 Click the current preset name in the toolbar to open the factory preset menu. Use the arrows on either side to step through factory presets. Use the preset library search to filter by name or category.
+
+When a Factory preset is revised in a new build, select it again in **Presets → Factory** to load the revised controls. The standalone app restores the rig snapshot it saved at the end of the previous session, including edits.
 
 Watch the meters in the footer and adjust input and output gain there. Each meter has separate **L** and **R** LED rows, with the louder channel's peak in dBFS below. A mono guitar input lights **L**. The output rows follow what you hear, including standalone playback and monitor mute. If you hear dry and processed guitar together, disable hardware direct monitoring on that interface channel. In a DAW, use its audio device and monitoring settings.
 
@@ -34,23 +38,25 @@ From **Recorder**, **Practice**, **Looper**, **Live**, **Spectrum Analyzer**, or
 
 ## Save and browse user presets
 
-Use the panel icon beside the Cyfrin Tone name in the Studio toolbar to hide or show **Presets**. Hiding it gives the rig and signal chain more room. The app remembers your choice.
+**Presets** hides automatically in narrow windows to give the rig and signal chain more room. Use the panel icon beside the Cyfrin Tone name to open Presets temporarily. Widen the window to restore your saved visibility choice. The panel icon saves your choice when there is room for the sidebar.
+
+Open **⋯** in the **Presets** header to import or export a preset. In the standalone app, the same menu opens **MIDI preset assignments**.
 
 Open **Presets → User** and choose **Save rig…**. Enter a name to save the current settings and signal chain in the managed preset folder. Reusing a name creates a numbered copy. Use **Search presets** to filter the User list and click a result to recall it.
 
-Click **Folder** to open the managed directory. To bring an existing `.cyfrin` file into the library, copy it there and click **User** again to refresh the list. Standalone and plug-in editors in the same local profile share the folder. **Export preset** still saves a copy to a location you choose.
+Click **Folder** to open the managed directory. To bring an existing `.ct` or `.cyfrin` file into the library, copy it there and click **User** again to refresh the list. Standalone and plug-in editors in the same local profile share the folder. **Export preset** still saves a copy to a location you choose.
 
 Use the **…** button beside a User preset for **Rename** and **Duplicate**. Rename saves the new display name in the existing file, so favorites and MIDI assignments keep opening that rig. Duplicate creates a separate file from the selected saved rig. Give it a name to distinguish it in the library.
 
 Choose **… → Category and tags…** to organize a saved rig. Enter one optional category, such as Rock, and separate multiple tags with commas, such as Wide, Live. Leave a field empty to clear it. Use the category and tag dropdowns together with **Search presets**. Choose **Without a category** to find unclassified presets, or **All categories** and **All tags** to clear the filters.
 
-The labels travel with the saved `.cyfrin` file and its duplicates. After editing labels on the current rig, click its library entry to recall the saved version before exporting.
+The labels travel with the saved preset file and its duplicates. After editing labels on the current rig, click its library entry to recall the saved version before exporting.
 
 ## Favorite a preset
 
 In **Presets → Factory**, click the outline star beside a preset. The filled star marks it as a favorite. Click the filled star in **Factory** or **Favorites** to remove it.
 
-To favorite a saved rig, open **Favorites**, click **Add preset…**, and choose a `.cyfrin` file. Use **Save rig…** or **Export preset** first if you are still editing the rig. Use **Search presets** to filter the combined list, and click a favorite's name to recall it.
+To favorite a saved rig, open **Favorites**, click **Add preset…**, and choose a `.ct` or `.cyfrin` file. Use **Save rig…** or **Export preset** first if you are still editing the rig. Use **Search presets** to filter the combined list, and click a favorite's name to recall it.
 
 Favorites are shared between standalone and plug-in editors in the same local profile. Saved favorites link to the original files. If a preset moves, use its star to remove the old entry and add the file from its new location. Removing a favorite keeps the rig file on disk.
 
@@ -136,7 +142,7 @@ Choose **Video → Play saved video in Recorder** to review the take alongside i
 
 Set up the amp, cabinet, and effects in the rig, then open **Recorder** and select the take. Click **Reamp…** and choose **Render through current rig** when that option appears. Recorder snapshots the current rig and tempo when you start the reamp, then runs the saved Dry DI through that snapshot in the background. The render contains only the guitar through the rig.
 
-New takes save **Rig.cyfrin** with the rig settings at the time you press **Record**. Choose **Reamp… → Restore rig saved with take** to bring those settings back into the studio. Keep any custom amp captures and impulse responses available at their original paths.
+New takes save **Rig.ct** with the rig settings at the time you press **Record**. Choose **Reamp… → Restore rig saved with take** to bring those settings back into the studio. This also opens **Rig.cyfrin** snapshots from older takes. Keep any custom amp captures and impulse responses available at their original paths.
 
 Control, routing, tempo, and external asset changes made during a take are saved in **Rig Automation.json**. Choose **Render with recorded rig changes** to replay them. Restore the starting rig first to use the original chain and its assets. Keep referenced model and impulse-response files available. If recorded routing changes DSP latency, the reamp keeps its starting latency as the alignment reference and reports the change.
 
@@ -231,7 +237,7 @@ If your controller displays programs starting at 1, select 1 for Vesper Lead and
 
 ### Assign saved presets to MIDI programs
 
-In the **Presets** panel, open **MIDI presets → Assign preset file**. Choose a program from 24–127, then select a saved `.cyfrin` file. For example, assign [Sweet Child Lead](../assets/presets/Sweet%20Child%20Lead.cyfrin) to program 24 and send 24 from the controller, or 25 if the controller starts its numbering at 1. Assigning a file leaves the current rig active. Send the program or choose **Recall assigned preset** to load it.
+In the **Presets** header, open **⋯ → MIDI preset assignments → Assign preset file**. Choose a program from 24–127, then select a saved `.ct` or `.cyfrin` file. For example, assign Sweet Child Lead to program 24 and send 24 from the controller, or 25 if the controller starts its numbering at 1. Assigning a file leaves the current rig active. Send the program or choose **Recall assigned preset** to load it. [Sweet Child Lead preset file](../assets/presets/Sweet%20Child%20Lead.ct)
 
 Choose the same program to replace its assignment, or use **Clear assignment** to remove it. The standalone app saves the file paths on exit and reads the current version of each file at recall. If an assigned file moves or becomes unreadable, the current rig keeps playing and the menu shows the failed program. Assign its new path to restore recall.
 
@@ -245,7 +251,7 @@ Use **Tap tempo** to update the rig BPM. Open **Tuner** to tune from the dry inp
 
 ### Arrange Live setlists
 
-In **Live**, choose **Manage → New setlist…** and enter a name. Open **Manage** again to add factory presets or saved `.cyfrin` files. Use **…** on a row to move or remove that entry. You can repeat a rig at different points in the set. **Manage** also lets you rename or delete a list.
+In **Live**, choose **Manage → New setlist…** and enter a name. Open **Manage** again to add factory presets or saved `.ct` or `.cyfrin` files. Use **…** on a row to move or remove that entry. You can repeat a rig at different points in the set. **Manage** also lets you rename or delete a list.
 
 Use **… → Edit song and section…** to label a row, for example **Night Drive** and **Chorus**. Either field can be blank. The labels appear on the row and above the rig name when that cue is active. Editing labels keeps the current rig and your place in the setlist.
 
@@ -271,7 +277,7 @@ Use **Save rig…** or **Export preset** in Studio to keep the scene bank with t
 
 In the standalone app, click the tuning fork icon in the footer. Hover over it to see **Chromatic tuner**. The panel opens above the footer and stays available as you switch workspaces. Click the icon again to close it. **Practice** and **Live** also have their own tuner buttons.
 
-Play one string at a time. The display shows the nearest chromatic note, its frequency, and how many cents flat or sharp it is. The center turns green within three cents of the note. The reference is A4 at 440 Hz.
+Play one open string at a time and let the reading settle. The display shows the nearest chromatic note, its frequency, and how many cents flat or sharp it is. The center turns green within three cents of the note. The panel shows the A4 = 440 Hz reference. Standard guitar tuning from the lowest string to the highest is E2, A2, D3, G3, B3, E4.
 
 The tuner reads the first active input before the rig. You can keep hearing your rig and any backing track while you tune, or mute the monitor from Live. Analysis stops when the last tuner panel closes.
 
@@ -279,9 +285,9 @@ The tuner reads the first active input before the rig. You can keep hearing your
 
 Browse **Gear** by category. Choose **Pedals** and open **All pedal types** to filter by Dynamics, Distortion, EQ, Delay, Reverb, or Modulation. Select a card marked **+ Add to chain** to append that device and open its hardware controls. Select an installed card or a signal-chain tile to open its controls. **Ember** changes the amount, color and level of distortion. Click its metal footswitch or **Enabled** to bypass it. The circuit amps provide Gain, Bass, Mid, Treble, Presence, Sag, and Master controls. The **Cabinet** panel beneath the device displays the active impulse response and offers low cut, high cut and cabinet bypass.
 
-Drag or scroll a knob. Double-click a knob to reset it. Choose **Parameters** for labeled controls with keyboard adjustment and numeric entry. **Bypass** routes around the whole rig while retaining the same processing latency. **Protection** applies a soft ceiling at the processed output.
+Drag or scroll a knob. Double-click a knob to reset it. Choose **Parameters** in the selected amp or pedal header for labeled controls with keyboard adjustment and numeric entry. The toggle stays on as you switch devices. **Bypass** routes around the whole rig while retaining the same processing latency. **Protection** applies a soft ceiling at the processed output.
 
-Use **Export preset** and **Import preset** at the top of the preset library to save or open a `.cyfrin` preset. A DAW also saves the rig in its session.
+Open **⋯ → Export preset…** in the **Presets** header to save a `.ct` file. **Import preset…** in the same menu opens both `.ct` and older `.cyfrin` files. Keep existing files at their saved paths so favorites, setlists, and MIDI assignments can continue to recall them. A DAW also saves the rig in its session.
 
 ### Artist song presets
 
@@ -289,17 +295,22 @@ Open **Presets → Factory** and choose **Joe Satriani**, **Slash**, or **Steve 
 
 | Artist | Preset | Part and starting sound |
 | --- | --- | --- |
-| Joe Satriani | **Surfing with the Alien** | Lead with Filament tube saturation, Northwick 80, and Twinrail detune. Cinder is available for wah phrasing. [Guitar World tone breakdown](https://www.guitarworld.com/artists/the-secrets-behind-joe-satrianis-tone-on-surfing-with-the-alien) |
-| Joe Satriani | **Always with Me, Always with You** | Singing melody with Vesper 50, light chorus, and a 352 ms stereo delay. |
-| Joe Satriani | **Satch Boogie** | Main riff with cranked Northwick 80, an Anvil 2×12, and a short room. [Satriani's track-by-track interview](https://www.musicradar.com/news/joe-satriani-talks-surfing-with-the-alien-track-by-track) |
-| Steve Vai | **For the Love of God** | Sustained lead with Orison 55, wide detune, a 420 ms stereo delay, and hall reverb. [Vai's album notes](https://vai.com/solo/passion-warfare-25th-anniversary-edition2016/) |
-| Steve Vai | **Tender Surrender** | Driven lead with Juniper 35, Lucent overdrive, and plate reverb. Roll back the guitar volume for quieter phrases. [Vai's album notes](https://www.vai.com/solo/alien-guitar-secrets1995/) |
+| Joe Satriani | **Surfing with the Alien** | Lead with Filament tube saturation, Northwick 80, Anvil 2×12, and Twinrail detune. Cinder is available for wah phrasing. [Guitar World tone breakdown](https://www.guitarworld.com/artists/the-secrets-behind-joe-satrianis-tone-on-surfing-with-the-alien) |
+| Joe Satriani | **Always with Me, Always with You** | Singing lead with Briar overdrive, Vesper 50, Anvil 2×12, light chorus, and a 352 ms stereo delay. |
+| Joe Satriani | **Satch Boogie** | Main riff with Filament tube saturation, Northwick 80, Anvil 2×12, and a short room. [Satriani's track-by-track interview](https://www.musicradar.com/news/joe-satriani-talks-surfing-with-the-alien-track-by-track) |
+| Joe Satriani | **Satch Boogie (Solo)** | Northwick 80 with Filament tube saturation, Bramble 1×12, and a short echo. |
+| Joe Satriani | **Love Thing** | Melody lead with Lucent overdrive, Northwick 80, a fuller midrange, a 352 ms echo, and a light plate. [Album recording](https://www.youtube.com/watch?v=6d5hvC3YGCg) |
+| Joe Satriani | **Cryin'** | Warm sustained lead with Redcrest distortion, Relay compression, Ironwake 100, Bramble 1×12, a 397 ms stereo echo, and plate reverb. [Album recording](https://www.youtube.com/watch?v=GG9m0jA8tdc) |
+| Steve Vai | **For the Love of God** | Sustained lead with Redcrest distortion, Orison 55, Anvil 2×12, wide detune, a 420 ms stereo delay, and hall reverb. [Vai's album notes](https://vai.com/solo/passion-warfare-25th-anniversary-edition2016/) |
+| Steve Vai | **Tender Surrender** | Driven lead with Briar overdrive, Juniper 35, Foundry 4×12, and plate reverb. Roll back the guitar volume for quieter phrases. [Vai's album notes](https://www.vai.com/solo/alien-guitar-secrets1995/) |
 | Steve Vai | **The Audience Is Listening** | Main riff with Loxley 90, Rivet hard clipping, and a short room. [Vai's Guitar World interview](https://www.guitarworld.com/artists/steve-vai-talks-passion-and-warfare-and-its-sophisticated-antecedent-modern) |
-| Slash | **Sweet Child O' Mine** | Solo with Loxley 90, Redcrest distortion, and Silverline plate. Start on the neck pickup. For the faster section, use the bridge pickup and turn on Cinder. [Slash's Guitar World interview](https://www.guitarworld.com/features/slash-izzy-stradlin-guns-n-roses-appetite-destruction) |
-| Slash | **November Rain** | First solo with Loxley 90 and a light plate. Try the neck pickup with the guitar's tone rolled back. [Slash's zZounds interview](https://www.zzounds.com/lp/slash-interview) |
-| Slash | **Welcome to the Jungle** | Intro with Loxley 90 and Daymark set to 318 ms. Try the bridge pickup and let the repeats ring between phrases. [Guitar World tone breakdown](https://www.guitarworld.com/artists/tone-secrets-behind-welcome-jungle-guns-roses-slash-gnr-appetite-destruction) |
+| Steve Vai | **The Audience Is Listening (Solo)** | Loxley 90, Rivet distortion, Anvil 2×12, short echo, and plate reverb. |
+| Slash | **Sweet Child O' Mine** | Solo with Redcrest set for moderate drive into Loxley 90, Anvil 2×12, and Silverline plate. Start on the neck pickup. For the faster section, use the bridge pickup and turn on Cinder. [Slash's Guitar World interview](https://www.guitarworld.com/features/slash-izzy-stradlin-guns-n-roses-appetite-destruction) |
+| Slash | **November Rain** | First solo with Redcrest distortion, Loxley 90, Anvil 2×12, and a light plate. Try the neck pickup with the guitar's tone rolled back. [Slash's zZounds interview](https://www.zzounds.com/lp/slash-interview) |
+| Slash | **Welcome to the Jungle** | Intro with Redcrest distortion, Loxley 90, and Daymark set to 318 ms. Try the bridge pickup and let the repeats ring between phrases. [Guitar World tone breakdown](https://www.guitarworld.com/artists/tone-secrets-behind-welcome-jungle-guns-roses-slash-gnr-appetite-destruction) |
+| Slash | **Welcome to the Jungle (Solo)** | Redcrest distortion, Loxley 90, and Anvil 2×12 with a quieter 248 ms echo and a short plate. |
 
-The separate **Sweet Child Lead** file pairs Loxley 90 and Foundry 4×12 with the angled Coil D1 mic. Use **Import preset** to load it, or choose **Sweet Child O' Mine** in Factory for the song collection version. [Sweet Child Lead preset file](../assets/presets/Sweet%20Child%20Lead.cyfrin)
+The separate **Sweet Child Lead** file pairs Loxley 90 and Foundry 4×12 with the angled Coil D1 mic. Use **Import preset** to load it, or choose **Sweet Child O' Mine** in Factory for the song collection version. [Sweet Child Lead preset file](../assets/presets/Sweet%20Child%20Lead.ct)
 
 ### Control volume with Headland
 
@@ -467,9 +478,9 @@ For footswitch control, add both presets to the same Live setlist and step betwe
 
 ## Analyze a reference passage
 
-Click **Tone Match** in the Studio footer. Use **Import WAV** under **Reference** for an isolated guitar recording and under **Dry DI** for an unprocessed recording. Each file opens with a waveform and an analysis of its first 60 seconds, or the whole file if it is shorter. Enter **Start (s)** and **End (s)**, then click **Analyze** to inspect a different passage up to 60 seconds long. The reports show levels, band energy, overtones when available, and stereo readings for stereo files. **Back to Studio** keeps the files and ranges available while the editor is open.
+Click **Tone Match** in the Studio footer. Use **Import audio** under **Reference** for an isolated guitar recording and under **Dry DI** for an unprocessed recording. Both panels accept mono or stereo WAV and MP3 at 22.05 kHz or higher, up to 192 kHz for WAV. Each file opens with a waveform and an analysis of its first 60 seconds, or the whole file if it is shorter. Enter **Start (s)** and **End (s)**, then click **Analyze** to inspect a different passage up to 60 seconds long. The reports show levels, band energy, overtones when available, and stereo readings for stereo files. **Back to Studio** keeps the files and ranges available while the editor is open.
 
-The same analyzer is available offline from the command line. The range is given in seconds and can cover up to 60 seconds. Omit the range to analyze a shorter file from start to end.
+The same analyzer is available offline from the command line with WAV files. The range is given in seconds and can cover up to 60 seconds. Omit the range to analyze a shorter file from start to end.
 
 ```sh
 cmake --preset core
@@ -488,6 +499,8 @@ Analyze the same phrase in both Tone Match panels and click **Calibrate rig**. S
 Review the current and suggested values alongside the spectral error and rendered RMS. **Apply changes** updates the listed controls in the active rig. The search can adjust Bass, Middle, and Treble on an enabled primary circuit amp and Output for the full rig. With a NAM capture on the primary amp, or when that amp is absent or bypassed, the search covers Output. Run calibration again if you change the rig before applying the suggestions.
 
 Use **Play A** to hear the current rig and **Play B** to hear the suggested settings on the same dry passage. The first click prepares both clips at equal loudness and includes four seconds for delay and reverb to decay. Switching while a clip is playing keeps your place in the phrase. **Stop** returns to live monitoring and the next play starts from the beginning. Playback also stops when you leave Tone Match. In a plug-in host, the track must be processing audio for you to hear the preview.
+
+After applying the changes, use **Back to Studio → Presets → User → Save rig…** to keep the result as a `.ct` preset.
 
 ### Rank amp and cabinet pairs in Studio
 
@@ -675,7 +688,7 @@ Choose **Starfall** under **Gear → Pedals → Delay**. **Shimmer** blends the 
 
 Choose **Stillroom** under **Gear → Pedals → Reverb**. **Pre-delay** adds up to 80 ms before the room response, **Size** changes the spacing of the reflections, and **Decay** sets how long the tail lasts. **Diffusion** makes the tail denser, **Damping** controls how quickly its high frequencies fade, and **Mod** adds subtle movement to the tail.
 
-Use **Low cut** and **High cut** to shape the wet signal, **Width** to move the reflections from mono to stereo, and **Mix** to balance them with the dry guitar. Click **Parameters** in the toolbar to enter exact values.
+Use **Low cut** and **High cut** to shape the wet signal, **Width** to move the reflections from mono to stereo, and **Mix** to balance them with the dry guitar. Click **Parameters** in the pedal header to enter exact values.
 
 ### Use Silverline plate reverb
 
@@ -906,4 +919,4 @@ Open **Capture** on an amp to load a supported mono LSTM `.nam` capture at the c
 
 Right-click an effect tile or focus it and press **Shift+F10**, then open **Settings**. Use **Copy settings** and **Paste settings** to transfer controls between effects of the same type, including across rigs. Use **Save effect preset** and **Load effect preset** to keep those settings in a `.cyfrinfx` file.
 
-The target effect keeps its place in the chain, its bypass state and any loaded amp capture or IR. Full rig presets use the separate `.cyfrin` format.
+The target effect keeps its place in the chain, its bypass state and any loaded amp capture or IR. Full rig presets use the `.ct` extension.

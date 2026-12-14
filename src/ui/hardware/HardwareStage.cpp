@@ -360,6 +360,10 @@ public:
           panelArt(panelArtwork(studioDevice(slot), layout))
     {
         setTitle(name + " " + description);
+        parametersButton.setTitle("Show precise numeric parameter controls");
+        parametersButton.setClickingTogglesState(true);
+        parametersButton.onClick = [&parent, this] { parent.setPrecision(parametersButton.getToggleState()); };
+        addAndMakeVisible(parametersButton);
         addAndMakeVisible(enable);
         enable.setTitle("Enable or bypass " + name);
         enable.setTooltip("Enable or bypass " + name);
@@ -546,7 +550,7 @@ public:
 
     void setPrecision(bool showValues)
     {
-        precision = showValues;
+        parametersButton.setToggleState(showValues, juce::dontSendNotification);
         resized();
         repaint();
     }
@@ -648,27 +652,15 @@ public:
     void paint(Graphics& graphics) override
     {
         drawPanel(graphics, getLocalBounds());
-        auto title = contentBounds().removeFromTop(headerHeight());
-        title.removeFromLeft(5);
-        title.removeFromRight(101);
-        if (timing != nullptr)
-            title.removeFromRight(timing->preferredWidth() + 6);
-        if (harmonyKeyLink)
-            title.removeFromRight(harmonyKeyWidth + 6);
         if (dynamicsReading.isVisible())
         {
-            title.removeFromRight(108);
             const auto track = dynamicsTrack.toFloat();
             graphics.setColour(inactive);
             graphics.fillRoundedRectangle(track, 1.5f);
             graphics.setColour(accent);
             graphics.fillRoundedRectangle(track.withWidth(track.getWidth() * std::min(dynamicsDb / 24.0f, 1.0f)), 1.5f);
         }
-        if (freezeStatus.isVisible())
-            title.removeFromRight(freezeStateWidth + 6);
-        if (assetButton.isVisible())
-            title = title.removeFromLeft(128);
-        drawText(graphics, name, title, 19.0f, foreground, juce::Justification::centredLeft, true);
+        drawText(graphics, name, titleBounds, 19.0f, foreground, juce::Justification::centredLeft, true);
 
         const auto stageBounds = stage.toFloat();
         drawHardwareBackdrop(graphics, stageBounds);
@@ -695,10 +687,22 @@ public:
         auto area = contentBounds();
         auto toolbar = area.removeFromTop(headerHeight());
         enable.setBounds(toolbar.removeFromRight(92).withSizeKeepingCentre(92, 30));
-        if (timing != nullptr)
+        if (assetButton.isVisible())
         {
             toolbar.removeFromRight(6);
-            timing->setBounds(toolbar.removeFromRight(timing->preferredWidth()));
+            const auto buttonWidth = effectOf(deviceSlot) == Effect::amp ? 72 : 42;
+            assetButton.setBounds(toolbar.removeFromRight(buttonWidth).withSizeKeepingCentre(buttonWidth, 30));
+        }
+        toolbar.removeFromRight(6);
+        parametersButton.setBounds(toolbar.removeFromRight(88).withSizeKeepingCentre(88, 30));
+        if (timing != nullptr)
+        {
+            const auto timingWidth = timing->preferredWidth();
+            constexpr int minimumTitleWidth = 112;
+            constexpr int timingGap = 6;
+            auto timingRow = toolbar.getWidth() < timingWidth + minimumTitleWidth + timingGap
+                ? area.removeFromTop(headerHeight()) : toolbar.removeFromRight(timingWidth + timingGap);
+            timing->setBounds(timingRow.removeFromRight(timingWidth));
         }
         if (harmonyKeyLink)
         {
@@ -717,14 +721,14 @@ public:
             dynamicsReading.setBounds(meter.removeFromTop(18));
             dynamicsTrack = meter.removeFromTop(3).reduced(16, 0);
         }
-        if (assetButton.isVisible())
+        titleBounds = toolbar.withTrimmedLeft(5).withTrimmedRight(9);
+        if (assetStatus.isVisible())
         {
-            toolbar.removeFromRight(6);
-            const auto buttonWidth = effectOf(deviceSlot) == Effect::amp ? 72 : 42;
-            assetButton.setBounds(toolbar.removeFromRight(buttonWidth).withSizeKeepingCentre(buttonWidth, 30));
-            toolbar.removeFromLeft(132);
-            assetStatus.setBounds(toolbar.reduced(3, 0));
+            auto statusBounds = titleBounds;
+            titleBounds = statusBounds.removeFromLeft(128);
+            assetStatus.setBounds(statusBounds);
         }
+        const auto precision = parametersButton.getToggleState();
         auto shelf = (precision || !physical()) ? area.removeFromBottom(isCompact() ? 58 : 65) : Rectangle<int>();
         stage = area;
         auto hardwareBounds = stage;
@@ -838,6 +842,7 @@ private:
     PanelLayout layout;
     juce::Image assembled, panelArt;
     juce::TextButton enable { "Enabled" };
+    juce::TextButton parametersButton { "Parameters" };
     juce::TextButton assetButton;
     juce::TextButton calibrationButton { "Calibration" };
     std::unique_ptr<CaptureCalibrationPanel> calibrationPanel;
@@ -868,12 +873,12 @@ private:
     std::array<std::unique_ptr<StudioControl>, parameterCount> mountedControls;
     std::array<std::unique_ptr<NumericField>, parameterCount> numeric;
     std::unique_ptr<ButtonAttachment> enableLink, powerLink;
-    Rectangle<int> stage, dynamicsTrack;
+    Rectangle<int> titleBounds, stage, dynamicsTrack;
     Rectangle<float> imageBounds;
     const char* dynamicsUnit = " dB GR";
     float dynamicsDb = 0.0f;
     int controlCount = 0;
-    bool precision = false, active = true, usingCapture = false;
+    bool active = true, usingCapture = false;
 };
 
 HardwareStage::HardwareStage(Processor& owner) : processor(owner)

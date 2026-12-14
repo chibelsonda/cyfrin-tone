@@ -20,11 +20,21 @@ bool isFactoryPresetId(const juce::String& id)
     return id.isNotEmpty() && id.length() <= 100 && id.containsOnly("abcdefghijklmnopqrstuvwxyz0123456789-");
 }
 
+bool hasRigPresetExtension(const juce::String& filename)
+{
+    return filename.endsWithIgnoreCase(rigPresetExtension) || filename.endsWithIgnoreCase(legacyRigPresetExtension);
+}
+
+juce::String rigPresetFileFilter()
+{
+    return juce::String("*") + rigPresetExtension + ";*" + legacyRigPresetExtension;
+}
+
 bool isRigPresetPath(const juce::String& path)
 {
     constexpr int maximumPathBytes = 4096;
     return path.getNumBytesAsUTF8() <= maximumPathBytes && juce::File::isAbsolutePath(path)
-        && path.endsWithIgnoreCase(".cyfrin");
+        && hasRigPresetExtension(path);
 }
 
 bool writePresetFile(const juce::File& file, const void* data, std::size_t size)

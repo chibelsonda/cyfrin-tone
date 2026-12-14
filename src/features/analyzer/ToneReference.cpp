@@ -191,7 +191,7 @@ ToneReferenceProfile analyzeToneReferenceRange(const Wave& audio, double startSe
     const auto duration = static_cast<double>(audio.left.size()) / audio.rate;
     if (!std::isfinite(startSeconds) || !std::isfinite(endSeconds) || startSeconds < 0.0
         || endSeconds <= startSeconds || endSeconds > duration)
-        throw std::runtime_error("Select a reference range within the WAV duration");
+        throw std::runtime_error("Select a reference range within the audio duration");
 
     const auto first = static_cast<std::size_t>(std::llround(startSeconds * audio.rate));
     const auto last = static_cast<std::size_t>(std::llround(endSeconds * audio.rate));

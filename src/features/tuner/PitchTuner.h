@@ -11,6 +11,8 @@ namespace cyfrin
 class PitchTuner final : private juce::Thread
 {
 public:
+    static constexpr double referenceAHz = 440.0;
+
     struct Note
     {
         int midiNote;

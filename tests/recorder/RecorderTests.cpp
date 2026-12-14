@@ -175,7 +175,8 @@ void processorCapture(const juce::File& folder)
     const auto take = recorder->latestTake();
     expect(take && take->frames == 2 * blockSize, "The saved take included paused frames");
     juce::MemoryBlock savedRig;
-    expect(rig.getSize() > 0 && take->rigFile().loadFileAsData(savedRig) && savedRig == rig,
+    expect(rig.getSize() > 0 && take->rigFile().getFileName() == "Rig.ct"
+           && take->rigFile().loadFileAsData(savedRig) && savedRig == rig,
            "The take did not preserve its starting rig snapshot");
     std::vector<TakeAutomationEvent> moves;
     std::vector<TakeRoutingEvent> routes;
@@ -456,13 +457,23 @@ void captureBitDepths(const juce::File& folder)
         "Processed-only recording could not reopen");
     const auto interrupted = folder.getChildFile("Interrupted take");
     const auto partial = interrupted.getChildFile("Processed.partial.wav");
-    expect(interrupted.createDirectory().wasOk() && take.wetFile().copyFileTo(partial), "Could not stage an interrupted take");
+    const auto legacyRig = interrupted.getChildFile("Rig.cyfrin");
+    juce::MemoryBlock rig;
+    juce::AudioProcessor::copyXmlToBinary(juce::XmlElement("CyfrinTone"), rig);
+    expect(interrupted.createDirectory().wasOk() && take.wetFile().copyFileTo(partial)
+           && legacyRig.replaceWithData(rig.getData(), rig.getSize()) && Recorder::Take { interrupted }.rigFile() == legacyRig,
+           "Could not stage an interrupted take with a legacy rig");
     const auto recovered = recoverTakeAudio(interrupted, folder);
     const auto restored = scanSavedTakes(folder);
     expect(recovered.status.wasOk() && partial.existsAsFile()
         && std::any_of(restored.begin(), restored.end(), [&](const Recorder::Take& saved)
             { return saved.folder == recovered.folder && saved.frames == take.frames && !saved.hasDry && saved.hasProcessed; }),
         "Recovery did not publish a readable take while preserving the original partial WAV");
+    const auto recoveredRig = Recorder::Take { recovered.folder }.rigFile();
+    juce::MemoryBlock recoveredState;
+    expect(legacyRig.existsAsFile() && recoveredRig.getFileName() == "Rig.ct"
+           && recoveredRig.loadFileAsData(recoveredState) && recoveredState == rig,
+           "Recovery did not preserve the legacy rig in a new .ct snapshot");
 }
 
 void captureIndependentMicrophone(const juce::File& folder)

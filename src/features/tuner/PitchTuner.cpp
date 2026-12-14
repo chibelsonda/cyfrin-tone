@@ -12,7 +12,6 @@ namespace
 constexpr double minimumFrequency = 28.0, maximumFrequency = 1500.0;
 constexpr double maximumAnalysisRate = 12000.0;
 constexpr auto largestLag = static_cast<int>(maximumAnalysisRate / minimumFrequency) + 3;
-constexpr double referenceA = 440.0;
 
 float detectPitch(std::span<const float> samples, double rate) noexcept
 {
@@ -52,12 +51,14 @@ float detectPitch(std::span<const float> samples, double rate) noexcept
         difference[index] = total > 0.0 ? error * lag / total : 1.0;
     }
 
-    const auto interpolate = [&errors](std::size_t lag)
+    struct PeriodFit { double samples, mismatch; };
+    const auto interpolate = [&errors, &difference](std::size_t lag) -> PeriodFit
     {
         const auto before = errors[lag - 1], centre = errors[lag], after = errors[lag + 1];
         const auto curvature = before - 2.0 * centre + after;
         const auto correction = curvature > 0.0 ? std::clamp(0.5 * (before - after) / curvature, -0.5, 0.5) : 0.0;
-        return static_cast<double>(lag) + correction;
+        const auto residual = std::max(0.0, centre + 0.5 * correction * (after - before + correction * curvature));
+        return { static_cast<double>(lag) + correction, centre > 0.0 ? difference[lag] * residual / centre : 0.0 };
     };
     constexpr double maximumMismatch = 0.15;
     for (auto lag = static_cast<std::size_t>(firstLag); lag < static_cast<std::size_t>(lastLag); ++lag)
@@ -68,14 +69,27 @@ float detectPitch(std::span<const float> samples, double rate) noexcept
         if (centre >= maximumMismatch || centre > before || centre >= after)
             continue;
 
-        auto period = interpolate(lag);
-        if (lag < 32)
+        auto fit = interpolate(lag);
+        const auto twice = std::lround(2.0 * fit.samples);
+        // A strong second harmonic can match half a period. Compare fitted errors
+        // only where the shorter period has enough samples for a reliable fit.
+        constexpr std::size_t minimumOctaveLag = 12;
+        if (lag >= minimumOctaveLag && twice + 2 < lastLag)
+        {
+            const auto nearby = std::min_element(errors.begin() + twice - 2, errors.begin() + twice + 3);
+            const auto longer = interpolate(static_cast<std::size_t>(nearby - errors.begin()));
+            if (fit.mismatch - longer.mismatch > 0.02 && longer.mismatch < 0.5 * fit.mismatch)
+                fit = longer;
+        }
+
+        auto period = fit.samples;
+        if (period < 32.0)
         {
             // Compare four periods to reduce interpolation error on high notes.
             constexpr int periods = 4;
             const auto target = std::lround(period * periods);
             const auto nearby = std::min_element(errors.begin() + target - 2, errors.begin() + target + 3);
-            period = interpolate(static_cast<std::size_t>(nearby - errors.begin())) / periods;
+            period = interpolate(static_cast<std::size_t>(nearby - errors.begin())).samples / periods;
         }
         const auto frequency = rate / period;
         if (frequency >= minimumFrequency && frequency <= maximumFrequency)
@@ -137,7 +151,7 @@ std::optional<PitchTuner::Note> PitchTuner::note() const noexcept
     if (!isPrepared() || (current & 1u) == 0 || reading.session != current || reading.hertz <= 0.0f)
         return {};
 
-    const auto pitch = 69.0 + 12.0 * std::log2(reading.hertz / referenceA);
+    const auto pitch = 69.0 + 12.0 * std::log2(reading.hertz / referenceAHz);
     const auto midiNote = static_cast<int>(std::lround(pitch));
     return Note { midiNote, reading.hertz, static_cast<float>((pitch - midiNote) * 100.0) };
 }

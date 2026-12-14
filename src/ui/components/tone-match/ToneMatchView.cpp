@@ -11,8 +11,8 @@ constexpr auto selectionHint = "Analyze the same guitar phrase in both recording
 }
 
 ToneMatchView::ToneMatchView(Processor& owner)
-    : processor(owner), reference(worker, chooserOpen, "Reference", "Import an isolated guitar WAV", accent),
-      dry(worker, chooserOpen, "Dry DI", "Import a dry guitar WAV", green), review(processor, worker), ranking(processor, worker)
+    : processor(owner), reference(worker, chooserOpen, "Reference", "Import an isolated guitar WAV or MP3", accent),
+      dry(worker, chooserOpen, "Dry DI", "Import a dry guitar WAV or MP3", green), review(processor, worker), ranking(processor, worker)
 {
     setOpaque(true);
     setTitle("Tone Match");

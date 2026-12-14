@@ -1,5 +1,6 @@
 #include "features/recorder/Recorder.h"
 #include "core/audio/Engine.h"
+#include "features/presets/PresetFiles.h"
 #include "features/recorder/ReampLibrary.h"
 #include "features/recorder/TakeAudioFiles.h"
 #include "features/recorder/TakeLibrary.h"
@@ -55,6 +56,18 @@ Recorder::~Recorder()
     stop();
     if (writer.joinable())
         writer.join();
+}
+
+juce::File Recorder::Take::rigFile() const
+{
+    const auto current = rigFileForSave();
+    const auto legacy = folder.getChildFile(juce::String("Rig") + legacyRigPresetExtension);
+    return !current.existsAsFile() && legacy.existsAsFile() ? legacy : current;
+}
+
+juce::File Recorder::Take::rigFileForSave() const
+{
+    return folder.getChildFile(juce::String("Rig") + rigPresetExtension);
 }
 
 bool Recorder::accepting(State state) noexcept
@@ -839,7 +852,7 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
         message += take.hasMicrophone ? ". Microphone saved." : ". Microphone could not be saved.";
     if (recordInputGainDI)
         message += take.hasInputGainDI ? ". Input Gain DI saved." : ". Input Gain DI could not be saved.";
-    if (rigState.getSize() > 0 && !take.rigFile().replaceWithData(rigState.getData(), rigState.getSize()))
+    if (rigState.getSize() > 0 && !take.rigFileForSave().replaceWithData(rigState.getData(), rigState.getSize()))
         message += " The rig snapshot could not be saved.";
     if (mixerState.isNotEmpty() && !take.mixerFile().replaceWithText(mixerState))
         message += " The mixer snapshot could not be saved.";

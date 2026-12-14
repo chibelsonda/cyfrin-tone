@@ -18,7 +18,6 @@ public:
     ~HardwareStage() override;
 
     void show(Slot slot);
-    void setPrecision(bool showValues);
     void refresh();
     void paint(juce::Graphics& graphics) override;
     void resized() override;
@@ -27,6 +26,7 @@ public:
 
 private:
     class DeviceView;
+    void setPrecision(bool showValues);
     Processor& processor;
     std::array<std::unique_ptr<DeviceView>, slotCount> devices;
     DeviceView* selected = nullptr;

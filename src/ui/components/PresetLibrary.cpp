@@ -5,23 +5,18 @@
 #include "ui/theme/StudioTheme.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace cyfrin::ui
 {
-PresetLibrary::PresetLibrary(bool showMidiPrograms, const RecentPresets* history) : recentPresets(history)
+PresetLibrary::PresetLibrary(const RecentPresets* history, std::function<juce::PopupMenu()> midiProgramsMenu)
+    : recentPresets(history), createMidiProgramsMenu(std::move(midiProgramsMenu))
 {
-    load.setTitle("Import a saved preset");
-    load.onClick = [this] { if (onLoad) onLoad(); };
-    addAndMakeVisible(load);
-    save.setTitle("Export the current preset");
-    save.onClick = [this] { if (onSave) onSave(); };
-    addAndMakeVisible(save);
-    if (showMidiPrograms)
-    {
-        setMidiProgramError({});
-        midiPrograms.onClick = [this] { if (onMidiPrograms) onMidiPrograms(midiPrograms); };
-        addAndMakeVisible(midiPrograms);
-    }
+    presetActions.setTitle("Preset actions");
+    presetActions.setColour(juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
+    setMidiProgramError({});
+    presetActions.onClick = [this] { showPresetActions(); };
+    addAndMakeVisible(presetActions);
 
     search.setTitle("Search presets");
     search.setTextToShowWhenEmpty("Search presets", muted);
@@ -158,11 +153,11 @@ void PresetLibrary::revealUserPreset(const juce::File& file)
 
 void PresetLibrary::setMidiProgramError(const String& error)
 {
-    const auto tooltip = error.isEmpty() ? String("Manage MIDI Program Change assignments for saved presets") : error;
-    if (midiPrograms.getTooltip() == tooltip)
+    const auto tooltip = error.isEmpty() ? String("Preset actions") : "Preset actions\n" + error;
+    if (presetActions.getTooltip() == tooltip)
         return;
-    midiPrograms.setButtonText(error.isEmpty() ? "MIDI presets" : "MIDI recall failed");
-    midiPrograms.setTooltip(tooltip);
+    presetActions.setTooltip(tooltip);
+    presetActions.setColour(juce::TextButton::textColourOffId, error.isEmpty() ? foreground : accent);
 }
 
 void PresetLibrary::setCurrent(const String& name)
@@ -200,10 +195,10 @@ void PresetLibrary::revealRow(const PresetRow& row)
 void PresetLibrary::paint(Graphics& graphics)
 {
     drawPanel(graphics, getLocalBounds());
-    auto body = getLocalBounds().reduced(12, 8);
-    drawText(graphics, "Presets", body.removeFromTop(30), 19, foreground,
-             juce::Justification::centredLeft, true);
-    drawDivider(graphics, 9.0f, static_cast<float>(getWidth()) - 9.0f, static_cast<float>(search.getY()) - 7.0f);
+    auto header = getLocalBounds().reduced(9, 8).removeFromTop(desktopButtonHeight);
+    header.removeFromRight(compactButtonHeight + 6);
+    header.removeFromLeft(3);
+    drawText(graphics, "Presets", header, 19, foreground, juce::Justification::centredLeft, true);
     if (emptyResult)
     {
         const auto index = indexOf(activeTab);
@@ -221,16 +216,10 @@ void PresetLibrary::paint(Graphics& graphics)
 void PresetLibrary::resized()
 {
     auto body = getLocalBounds().reduced(9, 8);
-    body.removeFromTop(35);
-    load.setBounds(body.removeFromTop(28));
-    body.removeFromTop(4);
-    save.setBounds(body.removeFromTop(28));
-    if (midiPrograms.isVisible())
-    {
-        body.removeFromTop(4);
-        midiPrograms.setBounds(body.removeFromTop(28));
-    }
-    body.removeFromTop(15);
+    auto header = body.removeFromTop(desktopButtonHeight);
+    presetActions.setBounds(header.removeFromRight(compactButtonHeight)
+                                  .withSizeKeepingCentre(compactButtonHeight, compactButtonHeight));
+    body.removeFromTop(6);
     search.setBounds(body.removeFromTop(30));
     body.removeFromTop(6);
     constexpr int tabHeight = 22;

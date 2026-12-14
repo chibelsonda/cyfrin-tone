@@ -71,7 +71,8 @@ public:
         juce::File microphoneFile() const { return folder.getChildFile("Microphone.wav"); }
         juce::File cameraMicrophoneFile() const { return folder.getChildFile("Camera Microphone.wav"); }
         juce::File inputGainFile() const { return folder.getChildFile("Input Gain DI.wav"); }
-        juce::File rigFile() const { return folder.getChildFile("Rig.cyfrin"); }
+        juce::File rigFile() const;
+        juce::File rigFileForSave() const;
         juce::File mixerFile() const { return folder.getChildFile("Mixer.json"); }
         juce::File automationFile() const { return folder.getChildFile("Rig Automation.json"); }
         juce::File videoFile() const { return folder.getChildFile("Performance.mp4"); }

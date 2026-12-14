@@ -1,8 +1,11 @@
 #include "ui/components/tone-match/ToneMatchSourceView.h"
 
+#include "infrastructure/devices/AudioFilePlayer.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <stdexcept>
 
 namespace cyfrin::ui
 {
@@ -42,6 +45,49 @@ bool jobCancelled()
     const auto* job = juce::ThreadPoolJob::getCurrentThreadPoolJob();
     return job != nullptr && job->shouldExit();
 }
+
+Wave readSourceAudio(const juce::File& file)
+{
+    if (file.hasFileExtension("wav"))
+        return readToneReferenceWave(nativePath(file));
+    if (!file.hasFileExtension("mp3"))
+        throw std::runtime_error("Choose a WAV or MP3 file");
+
+    constexpr auto maximumBytes = 128 * 1024 * 1024;
+    if (file.getSize() > maximumBytes)
+        throw std::runtime_error("MP3 exceeds the 128 MiB file size limit");
+    const auto reader = AudioFilePlayer::openReader(file);
+    if (!reader || reader->lengthInSamples <= 0)
+        throw std::runtime_error("Could not read MP3 audio");
+
+    const auto channelCount = static_cast<int>(reader->numChannels);
+    const auto rate = reader->sampleRate;
+    if (channelCount < 1 || channelCount > 2 || !(rate >= 22050 && rate <= 192000))
+        throw std::runtime_error("Expected mono or stereo audio from 22.05 to 192 kHz");
+
+    auto sampleCount = reader->lengthInSamples;
+    // JUCE's MP3 reader counts 1152 samples per frame, including 576-sample MPEG-2 frames.
+    if (rate < 32000 && reader->getFormatName() == juce::MP3AudioFormat().getFormatName())
+        sampleCount /= 2;
+    if (sampleCount > maximumBytes / static_cast<int>(sizeof(float)) / channelCount)
+        throw std::runtime_error("Decoded MP3 exceeds 128 MiB. Choose a shorter file");
+
+    const auto frames = static_cast<int>(sampleCount);
+    Wave audio { static_cast<unsigned>(rate), std::vector<float>(static_cast<std::size_t>(frames)), {} };
+    if (channelCount == 2)
+        audio.right.resize(audio.left.size());
+
+    constexpr int blockSize = 65536;
+    for (int offset = 0; offset < frames; offset += blockSize)
+    {
+        if (jobCancelled())
+            return {};
+        float* channels[] { audio.left.data() + offset, audio.right.empty() ? nullptr : audio.right.data() + offset };
+        if (!reader->read(channels, channelCount, offset, std::min(blockSize, frames - offset)))
+            throw std::runtime_error("Could not decode MP3 audio");
+    }
+    return audio;
+}
 } // namespace
 
 void ToneMatchSourceView::chooseFile()
@@ -50,7 +96,7 @@ void ToneMatchSourceView::chooseFile()
         return;
     const auto directory = file == juce::File {} ? juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
                                                   : file.getParentDirectory();
-    chooser = std::make_unique<juce::FileChooser>("Import " + name + " WAV", directory, "*.wav", true, false, this);
+    chooser = std::make_unique<juce::FileChooser>("Import " + name + " audio", directory, "*.wav;*.mp3", true, false, this);
     chooserOpen = true;
     activity = Activity::choosing;
     updateControls();
@@ -81,7 +127,7 @@ void ToneMatchSourceView::importFile(const juce::File& path)
         juce::String error;
         try
         {
-            auto audio = readToneReferenceWave(nativePath(path));
+            auto audio = readSourceAudio(path);
             if (jobCancelled())
                 return;
             auto peaks = waveformPeaks(audio);

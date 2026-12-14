@@ -422,14 +422,16 @@ TakeFileResult recoverTakeAudio(const juce::File& sourceFolder, const juce::File
     auto created = createTakeOutputFolder(destination, "Recovered - " + sourceFolder.getFileName());
     if (created.status.failed())
         return created;
+    const Recorder::Take sourceTake { sourceFolder }, recoveredTake { created.folder };
     const auto cleanup = juce::ScopeGuard { [&]
     {
         if (created.folder != juce::File {})
         {
             for (const auto& stem : stems)
                 created.folder.getChildFile(stem.name + ".wav").deleteFile();
-            for (const auto* name : { "Take.json", "Rig.cyfrin", "Mixer.json" })
-                created.folder.getChildFile(name).deleteFile();
+            created.folder.getChildFile("Take.json").deleteFile();
+            recoveredTake.rigFileForSave().deleteFile();
+            recoveredTake.mixerFile().deleteFile();
             created.folder.deleteFile();
         }
     } };
@@ -459,12 +461,10 @@ TakeFileResult recoverTakeAudio(const juce::File& sourceFolder, const juce::File
         && !created.folder.getChildFile("Take.json").replaceWithText(stems[0].reader ? "{\"version\":1,\"guitar\":\"dry\"}"
                                                                                    : "{\"version\":1,\"guitar\":\"processed\"}"))
         return { juce::Result::fail("Could not save the recovered take's metadata."), {} };
-    for (const auto* name : { "Rig.cyfrin", "Mixer.json" })
-    {
-        const auto file = sourceFolder.getChildFile(name);
-        if (file.existsAsFile())
-            omitted = !file.copyFileTo(created.folder.getChildFile(name)) || omitted;
-    }
+    if (const auto rig = sourceTake.rigFile(); rig.existsAsFile() && !rig.copyFileTo(recoveredTake.rigFileForSave()))
+        omitted = true;
+    if (const auto mixer = sourceTake.mixerFile(); mixer.existsAsFile() && !mixer.copyFileTo(recoveredTake.mixerFile()))
+        omitted = true;
     return { juce::Result::ok(), std::exchange(created.folder, {}), omitted ? "Some source files could not be recovered." : "" };
 }
 } // namespace cyfrin

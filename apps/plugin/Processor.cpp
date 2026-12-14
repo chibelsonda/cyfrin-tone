@@ -1675,7 +1675,7 @@ bool Processor::validatePresetFile(const juce::File& file)
 
 bool Processor::readPresetFile(const juce::File& file, StateUse use)
 {
-    if (!file.hasFileExtension("cyfrin"))
+    if (!hasRigPresetExtension(file.getFileName()))
         return false;
     juce::FileInputStream input(file);
     if (!input.openedOk())

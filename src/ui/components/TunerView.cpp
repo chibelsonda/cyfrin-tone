@@ -17,7 +17,7 @@ constexpr std::array noteNames { "C", "C♯", "D", "D♯", "E", "F", "F♯", "G"
 TunerView::TunerView(PitchTuner& source) : tuner(source)
 {
     setTitle("Chromatic tuner");
-    for (auto* label : { &note, &frequency, &cents, &status })
+    for (auto* label : { &note, &frequency, &reference, &cents, &status })
     {
         addAndMakeVisible(*label);
         label->setColour(juce::Label::textColourId, foreground);
@@ -28,6 +28,10 @@ TunerView::TunerView(PitchTuner& source) : tuner(source)
     frequency.setTitle("Detected frequency");
     frequency.setFont(font(13.0f));
     frequency.setColour(juce::Label::textColourId, secondary);
+    reference.setTitle("Tuning reference");
+    reference.setFont(font(11.0f));
+    reference.setColour(juce::Label::textColourId, secondary);
+    reference.setText("A4 = " + String(PitchTuner::referenceAHz, 0) + " Hz", juce::dontSendNotification);
     cents.setTitle("Pitch deviation");
     cents.setFont(font(19.0f));
     status.setTitle("Tuning status");
@@ -125,7 +129,8 @@ void TunerView::resized()
 {
     auto body = getLocalBounds().reduced(10, 8);
     auto pitch = body.removeFromLeft(102);
-    note.setBounds(pitch.removeFromTop(38));
+    reference.setBounds(pitch.removeFromBottom(16));
+    note.setBounds(pitch.removeFromTop(32));
     frequency.setBounds(pitch);
     auto summary = body.removeFromRight(150);
     cents.setBounds(summary.removeFromTop(36));

@@ -96,11 +96,11 @@ juce::Result saveCopy(const UserPresets& library, const juce::String& requestedN
         return result;
 
     auto name = requestedName;
-    auto file = library.directory().getChildFile(name + ".cyfrin");
+    auto file = library.directory().getChildFile(name + rigPresetExtension);
     for (int suffix = 2; file.exists() || file.isSymbolicLink() || hasName(entries, name); ++suffix)
     {
         name = requestedName + " (" + juce::String(suffix) + ")";
-        file = library.directory().getChildFile(name + ".cyfrin");
+        file = library.directory().getChildFile(name + rigPresetExtension);
     }
     xml.setAttribute("name", name);
     xml.setAttribute("presetId", juce::Uuid().toDashedString());
@@ -141,7 +141,7 @@ juce::Result UserPresets::list(std::vector<Entry>& entries) const
 
     std::vector<Entry> found;
     for (const auto& entry : juce::RangedDirectoryIterator(folder, false, "*", juce::File::findFiles | juce::File::ignoreHiddenFiles))
-        if (entry.getFile().hasFileExtension("cyfrin"))
+        if (hasRigPresetExtension(entry.getFile().getFileName()))
             found.push_back(readEntry(entry.getFile()));
     std::ranges::sort(found, [](const auto& a, const auto& b)
     {
@@ -176,7 +176,7 @@ juce::Result UserPresets::rename(const juce::File& file, const juce::String& req
     const LibraryWriteLock lock(folder);
     if (!lock.locked())
         return busy();
-    if (file.getParentDirectory() != folder || !file.hasFileExtension("cyfrin") || file.isSymbolicLink())
+    if (file.getParentDirectory() != folder || !hasRigPresetExtension(file.getFileName()) || file.isSymbolicLink())
         return unreadable();
     const auto xml = readRig(file);
     if (!xml)
@@ -203,7 +203,7 @@ juce::Result UserPresets::duplicate(const juce::File& file, const juce::String& 
     const LibraryWriteLock lock(folder);
     if (!lock.locked())
         return busy();
-    if (file.getParentDirectory() != folder || !file.hasFileExtension("cyfrin"))
+    if (file.getParentDirectory() != folder || !hasRigPresetExtension(file.getFileName()))
         return unreadable();
     const auto xml = readRig(file);
     return xml ? saveCopy(*this, name, *xml, savedFile) : unreadable();
@@ -217,7 +217,7 @@ juce::Result UserPresets::classify(const juce::File& file, const juce::String& c
     const LibraryWriteLock lock(folder);
     if (!lock.locked())
         return busy();
-    if (file.getParentDirectory() != folder || !file.hasFileExtension("cyfrin") || file.isSymbolicLink())
+    if (file.getParentDirectory() != folder || !hasRigPresetExtension(file.getFileName()) || file.isSymbolicLink())
         return unreadable();
     const auto xml = readRig(file);
     if (!xml)

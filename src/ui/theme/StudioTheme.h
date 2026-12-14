@@ -49,6 +49,8 @@ public:
     void positionComboBoxText(juce::ComboBox& box, juce::Label& label) override;
     void drawTextEditorOutline(Graphics& graphics, int width, int height, juce::TextEditor& editor) override;
     void drawPopupMenuBackground(Graphics& graphics, int width, int height) override;
+    Rectangle<int> getTooltipBounds(const String& text, juce::Point<int> cursor, Rectangle<int> parentArea) override;
+    void drawTooltip(Graphics& graphics, const String& text, int width, int height) override;
     void drawCallOutBoxBackground(juce::CallOutBox&, Graphics& graphics, const juce::Path& outline, juce::Image&) override;
     juce::Font getTextButtonFont(juce::TextButton&, int) override;
     juce::Font getComboBoxFont(juce::ComboBox&) override;

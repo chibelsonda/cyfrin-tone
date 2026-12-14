@@ -17,7 +17,7 @@ public:
 
 private:
     PitchTuner& tuner;
-    juce::Label note, frequency, cents, status;
+    juce::Label note, frequency, reference, cents, status;
     juce::Rectangle<int> scale;
     std::optional<float> deviation;
     bool analysing = false;

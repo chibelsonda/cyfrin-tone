@@ -2,6 +2,7 @@
 
 #include "apps/plugin/Processor.h"
 #include "core/parameters/Preset.h"
+#include "features/presets/PresetFiles.h"
 #include "features/presets/UserPresets.h"
 #include "ui/theme/StudioTheme.h"
 
@@ -176,7 +177,7 @@ void LiveSetlistControls::chooseSavedPreset(const Setlist& list)
     auto folder = UserPresets().directory();
     if (!folder.isDirectory())
         folder = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory);
-    chooser = std::make_unique<juce::FileChooser>("Add a saved preset", folder, "*.cyfrin", true, false, this);
+    chooser = std::make_unique<juce::FileChooser>("Add a saved preset", folder, rigPresetFileFilter(), true, false, this);
     chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
         [safe = SafePointer<LiveSetlistControls>(this), expected = list](const juce::FileChooser& dialog)
         {

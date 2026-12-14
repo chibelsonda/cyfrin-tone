@@ -20,7 +20,7 @@ class PresetRow;
 class PresetLibrary final : public juce::Component
 {
 public:
-    PresetLibrary(bool showMidiPrograms, const RecentPresets* history);
+    PresetLibrary(const RecentPresets* history, std::function<juce::PopupMenu()> midiProgramsMenu);
     ~PresetLibrary() override;
     void setCurrent(const juce::String& name);
     void setMidiProgramError(const juce::String& error);
@@ -34,7 +34,6 @@ public:
     std::function<void(int)> onSelect;
     std::function<void()> onSave;
     std::function<void()> onLoad;
-    std::function<void(juce::Component&)> onMidiPrograms;
     std::function<void()> onChooseFavorite;
     std::function<juce::MemoryBlock()> captureRig;
     std::function<void(const juce::File&)> onRecallFile;
@@ -54,6 +53,7 @@ private:
     void refreshFactoryFavorites();
     void setFavoriteAction(PresetRow& row, const PresetReference& entry, bool favorite);
     void changeFavorite(const PresetReference& entry, bool favorite);
+    void showPresetActions();
     void showUserActions(const UserPresets::Entry& entry, juce::Component& target);
     void editMetadata(const UserPresets::Entry& entry);
     void requestName(const juce::String& title, const juce::String& name, const juce::String& action,
@@ -66,8 +66,7 @@ private:
     PresetFilters filters;
     juce::ComboBox artistFilter;
     juce::Label artistLabel;
-    juce::TextButton save { "Export preset" }, load { "Import preset" };
-    juce::TextButton midiPrograms { "MIDI presets" };
+    juce::TextButton presetActions { juce::String::fromUTF8("⋯") };
     std::array<juce::TextButton, tabCount> tabs { juce::TextButton { "Factory" }, juce::TextButton { "User" },
                                                 juce::TextButton { "Favorites" }, juce::TextButton { "Recent" } };
     juce::TextButton addPreset { juce::String::fromUTF8("Add preset…") };
@@ -79,6 +78,7 @@ private:
     PresetFavorites favorites;
     UserPresets userPresets;
     const RecentPresets* recentPresets;
+    const std::function<juce::PopupMenu()> createMidiProgramsMenu;
     unsigned recentRevision = 0;
     juce::String currentPreset;
     Tab activeTab = Tab::factory;

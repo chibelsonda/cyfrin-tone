@@ -46,6 +46,7 @@ constexpr int maximumEditorWidth = 1850;
 constexpr int maximumEditorHeight = 1150;
 constexpr int maximumStandaloneEditorSize = 16384;
 constexpr int minimumCabinetHeight = 146;
+constexpr int minimumWidthForPresetsPanel = 1040;
 constexpr std::array uiScaleChoices { 0, 100, 125, 150, 175, 200 };
 constexpr auto uiScaleKey = "editorScalePercent";
 constexpr auto presetsPanelKey = "showPresetsPanel";
@@ -92,11 +93,11 @@ void saveUiPreference(const char* key, int value)
     }
 }
 
-class FooterTooltips final : public juce::TooltipWindow
+class StudioTooltips final : public juce::TooltipWindow
 {
 public:
-    FooterTooltips(juce::Component& parent, const ui::MonitorView& monitor)
-        : TooltipWindow(&parent, 500), footer(monitor)
+    StudioTooltips(juce::Component& parent, const ui::MonitorView& monitor, const ui::PresetLibrary& library)
+        : TooltipWindow(&parent, 500), footer(monitor), presets(library)
     {
         setColour(backgroundColourId, ui::raised);
         setColour(textColourId, ui::foreground);
@@ -106,10 +107,12 @@ public:
 private:
     String getTipFor(juce::Component& component) override
     {
-        return footer.isParentOf(&component) ? TooltipWindow::getTipFor(component) : String {};
+        return footer.isParentOf(&component) || presets.isParentOf(&component)
+            ? TooltipWindow::getTipFor(component) : String {};
     }
 
     const ui::MonitorView& footer;
+    const ui::PresetLibrary& presets;
 };
 
 } // namespace
@@ -120,7 +123,9 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
 
     Studio(Editor& hostEditor, Processor& owner)
         : editor(hostEditor), processor(owner),
-          hardware(owner), cabinet(owner), library(owner.standaloneMidiSwitches() != nullptr, owner.recentPresets()),
+          hardware(owner), cabinet(owner),
+          library(owner.recentPresets(), owner.standaloneMidiPresets()
+                      ? std::function<juce::PopupMenu()> { [this] { return createMidiPresetMenu(); } } : nullptr),
           chain(owner), monitor(owner), toolbar(owner)
     {
         setLookAndFeel(&look);
@@ -133,20 +138,19 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
         {
             saveUiPreference(gearTilesKey, view == ui::GearBrowser::View::tiles);
         };
-        library.setVisible(uiPreferences.presetsPanelVisible);
-        toolbar.setPresetsPanelVisible(uiPreferences.presetsPanelVisible);
         toolbar.onPresetsPanelToggle = [this]
         {
-            const auto visible = !uiPreferences.presetsPanelVisible;
-            uiPreferences.presetsPanelVisible = visible;
-            library.setVisible(visible);
-            toolbar.setPresetsPanelVisible(visible);
-            saveUiPreference(presetsPanelKey, visible);
+            if (getWidth() < minimumWidthForPresetsPanel)
+                showPresetsInCompactWindow = !showPresetsInCompactWindow;
+            else
+            {
+                uiPreferences.presetsPanelVisible = !uiPreferences.presetsPanelVisible;
+                saveUiPreference(presetsPanelKey, uiPreferences.presetsPanelVisible);
+            }
             resized();
         };
         toolbar.onPresetSelect = [this](int id) { applyPreset(id); };
         toolbar.onPresetStep = [this](int delta) { movePreset(delta); };
-        toolbar.onPrecisionChange = [this](bool enabled) { hardware.setPrecision(enabled); };
         toolbar.onMaximizeToggle = [this] { toggleWindowMaximized(); };
         toolbar.onReturnToStudio = [this]
         {
@@ -224,7 +228,6 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
         library.onSelect = [this](int id) { applyPreset(id); };
         library.onSave = [this] { chooseFile(PresetFileAction::save); };
         library.onLoad = [this] { chooseFile(PresetFileAction::load); };
-        library.onMidiPrograms = [this](juce::Component& target) { showMidiPresetMenu(target); };
         library.onChooseFavorite = [this] { chooseFile(PresetFileAction::favorite); };
         library.captureRig = [this]
         {
@@ -325,7 +328,14 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
             tunerView->toFront(false);
         }
         const auto width = area.getWidth();
-        if (library.isVisible())
+        const auto narrow = getWidth() < minimumWidthForPresetsPanel;
+        if (!narrow)
+            showPresetsInCompactWindow = false;
+        const auto showPresets = (!liveView || !liveView->isVisible())
+                              && (narrow ? showPresetsInCompactWindow : uiPreferences.presetsPanelVisible);
+        library.setVisible(showPresets);
+        toolbar.setPresetsPanelVisible(showPresets);
+        if (showPresets)
         {
             library.setBounds(area.removeFromLeft(std::clamp(width * 16 / 100, 123, 280)));
             area.removeFromLeft(gap);
@@ -445,7 +455,6 @@ private:
 
     void setStudioPanelsVisible(bool visible)
     {
-        library.setVisible(visible && uiPreferences.presetsPanelVisible);
         for (auto* panel : std::array<juce::Component*, 3> { &hardware, &gear, &chain })
             panel->setVisible(visible);
         if (visible)
@@ -831,7 +840,7 @@ private:
         chain.refresh();
     }
 
-    void showMidiPresetMenu(juce::Component& target)
+    juce::PopupMenu createMidiPresetMenu()
     {
         const auto& assignments = *processor.standaloneMidiPresets();
         const juce::Component::SafePointer<Studio> safe(this);
@@ -854,16 +863,16 @@ private:
                 }
                 range.addItem(label, [safe, program] { if (safe) safe->chooseFile(PresetFileAction::load, Slot::count, program); });
             }
-            assign.addSubMenu(String(first) + "–" + String(end - 1), range);
+            assign.addSubMenu(String(first) + String::fromUTF8("–") + String(end - 1), range);
         }
         juce::PopupMenu menu;
-        menu.addSectionHeader("MIDI programs (0–127)");
+        menu.addSectionHeader(String::fromUTF8("MIDI programs (0–127)"));
         if (processor.midiPresetError().isNotEmpty())
             menu.addSectionHeader(processor.midiPresetError());
         menu.addSubMenu("Assign preset file", assign);
         menu.addSubMenu("Recall assigned preset", recall, recall.getNumItems() > 0);
         menu.addSubMenu("Clear assignment", clear, clear.getNumItems() > 0);
-        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&target).withDeletionCheck(*this));
+        return menu;
     }
 
     void chooseFile(PresetFileAction action, Slot effect = Slot::count, std::optional<int> program = std::nullopt)
@@ -872,7 +881,7 @@ private:
             return;
         const auto effectPreset = effect != Slot::count;
         const auto forSave = action == PresetFileAction::save;
-        const auto extension = effectPreset ? ".cyfrinfx" : ".cyfrin";
+        const auto extension = effectPreset ? ".cyfrinfx" : rigPresetExtension;
         const String title = program ? "Assign preset to MIDI program " + String(*program)
                            : action == PresetFileAction::favorite ? "Add preset to favorites"
                            : effectPreset ? (forSave ? "Save effect preset" : "Load effect preset")
@@ -889,7 +898,8 @@ private:
                                            : processor.presetName();
             suggestedFile = suggestedFile.getChildFile(juce::File::createLegalFileName(name) + extension);
         }
-        chooser = std::make_unique<juce::FileChooser>(title, suggestedFile, String("*") + extension, true, false, this);
+        const auto filter = forSave || effectPreset ? String("*") + extension : rigPresetFileFilter();
+        chooser = std::make_unique<juce::FileChooser>(title, suggestedFile, filter, true, false, this);
         chooserOpen = true;
         juce::Component::SafePointer<Studio> safe(this);
         chooser->launchAsync((forSave ? juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting
@@ -928,10 +938,17 @@ private:
         juce::MemoryBlock data;
         if (forSave)
         {
-            processor.getStateInformation(data);
-            if (!writePresetFile(file.withFileExtension("cyfrin"), data.getData(), data.getSize()))
+            const auto destination = file.hasFileExtension(rigPresetExtension) ? file : file.withFileExtension(rigPresetExtension);
+            if (destination != file && (destination.exists() || destination.isSymbolicLink()))
+            {
                 juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,
-                    "Unable to export preset", file.getFullPathName());
+                    "Unable to export preset", "Choose a new preset filename. " + destination.getFileName() + " already exists.");
+                return;
+            }
+            processor.getStateInformation(data);
+            if (!writePresetFile(destination, data.getData(), data.getSize()))
+                juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,
+                    "Unable to export preset", destination.getFullPathName());
         }
         else if (!processor.importPresetFile(file))
         {
@@ -984,7 +1001,7 @@ private:
     ui::GearBrowser gear;
     ui::SignalChain chain;
     ui::MonitorView monitor;
-    FooterTooltips footerTooltips { *this, monitor };
+    StudioTooltips tooltips { *this, monitor, library };
     ui::StudioToolbar toolbar;
     juce::Value waveformColour { 1 };
     std::unique_ptr<ui::RecorderView> recorderView;
@@ -1004,6 +1021,7 @@ private:
     Slot selectedEffect = Slot::count, selectedHardware = Slot::count;
     bool chooserOpen = false;
     UiPreferences uiPreferences = readUiPreferences();
+    bool showPresetsInCompactWindow = false;
     float appliedUiScale = 1.0f;
 };
 

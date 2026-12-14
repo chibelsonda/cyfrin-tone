@@ -40,7 +40,6 @@ public:
     void resized() override;
 
     std::function<void(int)> onPresetSelect, onPresetStep;
-    std::function<void(bool)> onPrecisionChange;
     std::function<void()> onReturnToStudio;
     std::function<void()> onPresetsPanelToggle;
     std::function<void()> onMaximizeToggle, onRecorderToggle, onPracticeToggle, onLooperToggle, onLiveToggle;
@@ -52,7 +51,7 @@ private:
     juce::Rectangle<int> presetFrame;
     juce::TextButton returnToStudio { "Back to Studio" };
     IconButton presetsPanel { "Presets panel", IconButton::Icon::panelLeft };
-    juce::TextButton precision { "Parameters" }, recorder { "Recorder" }, practice { "Practice" };
+    juce::TextButton recorder { "Recorder" }, practice { "Practice" };
     MidiMenuButton bypass { "Bypass" };
     juce::TextButton looper { "Looper" }, live { "Live" };
     std::unique_ptr<MaximizeButton> maximize;

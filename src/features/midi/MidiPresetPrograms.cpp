@@ -1,16 +1,13 @@
 #include "features/midi/MidiPresetPrograms.h"
 
+#include "features/presets/PresetFiles.h"
+
 namespace cyfrin
 {
 namespace
 {
 constexpr auto rootTag = "MidiPresetPrograms";
 constexpr auto assignmentTag = "Assignment";
-
-bool validPresetPath(const juce::String& path)
-{
-    return path.length() <= 4096 && juce::File::isAbsolutePath(path) && path.endsWithIgnoreCase(".cyfrin");
-}
 } // namespace
 
 bool MidiPresetPrograms::isAssigned(int program) const noexcept
@@ -25,7 +22,7 @@ juce::File MidiPresetPrograms::file(int program) const
 
 bool MidiPresetPrograms::assign(int program, const juce::File& file)
 {
-    if (!isUserProgram(program) || !validPresetPath(file.getFullPathName()))
+    if (!isUserProgram(program) || !isRigPresetPath(file.getFullPathName()))
         return false;
     auto& entry = entries[program - firstUserProgram];
     entry.file = file;
@@ -67,7 +64,7 @@ bool MidiPresetPrograms::restoreAssignments(const juce::XmlElement& xml)
         const auto path = child->getStringAttribute("file");
         if (!child->hasTagName(assignmentTag) || child->getNumChildElements() != 0
             || number.isEmpty() || number.length() > 3 || !number.containsOnly("0123456789")
-            || !isUserProgram(program) || !validPresetPath(path) || saved[program - firstUserProgram] != juce::File {})
+            || !isUserProgram(program) || !isRigPresetPath(path) || saved[program - firstUserProgram] != juce::File {})
             return false;
         saved[program - firstUserProgram] = juce::File(path);
     }

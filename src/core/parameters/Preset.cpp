@@ -852,7 +852,12 @@ std::span<const Preset> studioPresets()
             theAudienceIsListeningPreset(),
             sweetChildPreset(),
             novemberRainPreset(),
-            welcomeToTheJunglePreset()
+            welcomeToTheJunglePreset(),
+            loveThingPreset(),
+            cryinPreset(),
+            satchBoogieSoloPreset(),
+            theAudienceIsListeningSoloPreset(),
+            welcomeToTheJungleSoloPreset()
         };
     }();
     return presets;

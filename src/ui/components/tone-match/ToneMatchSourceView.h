@@ -53,7 +53,7 @@ private:
     const juce::String name, emptyHint;
     const juce::Colour waveformColour;
     juce::Label heading, fileName, metadata, startLabel, endLabel, status;
-    juce::TextButton open { "Import WAV" }, clear { "Clear" }, analyze { "Analyze" };
+    juce::TextButton open { "Import audio" }, clear { "Clear" }, analyze { "Analyze" };
     juce::TextEditor start, end;
     juce::Rectangle<int> waveArea, reportArea;
     juce::File file;

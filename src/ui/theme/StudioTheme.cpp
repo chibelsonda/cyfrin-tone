@@ -34,6 +34,20 @@ void fillStudioSurface(Graphics& graphics, Rectangle<float> bounds, float radius
                                                  base, bounds.getBottomLeft(), false));
     graphics.fillRoundedRectangle(bounds, radius);
 }
+
+constexpr int tooltipPaddingX = 7;
+constexpr int tooltipPaddingY = 3;
+
+juce::TextLayout layoutTooltip(const String& text, Colour colour, int maxWidth)
+{
+    juce::AttributedString content;
+    content.setWordWrap(juce::AttributedString::WordWrap::byChar);
+    content.setJustification(juce::Justification::centred);
+    content.append(text, font(13.0f), colour);
+    juce::TextLayout layout;
+    layout.createLayout(content, static_cast<float>(std::max(1, maxWidth)));
+    return layout;
+}
 } // namespace
 
 juce::Font font(float height, bool emphasized)
@@ -261,6 +275,25 @@ void StudioLook::drawPopupMenuBackground(Graphics& graphics, int width, int heig
 {
     graphics.fillAll(findColour(juce::PopupMenu::backgroundColourId));
     drawOutline(graphics, { 0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height) }, 0.0f, border);
+}
+
+Rectangle<int> StudioLook::getTooltipBounds(const String& text, juce::Point<int> cursor, Rectangle<int> parentArea)
+{
+    const auto layout = layoutTooltip(text, foreground, std::min(400, parentArea.getWidth() - 2 * tooltipPaddingX));
+    const auto width = static_cast<int>(std::ceil(layout.getWidth())) + 2 * tooltipPaddingX;
+    const auto height = static_cast<int>(std::ceil(layout.getHeight())) + 2 * tooltipPaddingY;
+    const auto x = cursor.x > parentArea.getCentreX() ? cursor.x - width - 12 : cursor.x + 24;
+    const auto y = cursor.y > parentArea.getCentreY() ? cursor.y - height - 6 : cursor.y + 6;
+    return Rectangle<int> { x, y, width, height }.constrainedWithin(parentArea);
+}
+
+void StudioLook::drawTooltip(Graphics& graphics, const String& text, int width, int height)
+{
+    const auto bounds = Rectangle<int> { width, height }.toFloat();
+    graphics.setColour(findColour(juce::TooltipWindow::backgroundColourId));
+    graphics.fillRoundedRectangle(bounds, panelRadius);
+    drawOutline(graphics, bounds, panelRadius, findColour(juce::TooltipWindow::outlineColourId), 1.0f);
+    layoutTooltip(text, findColour(juce::TooltipWindow::textColourId), width - 2 * tooltipPaddingX).draw(graphics, bounds);
 }
 
 void StudioLook::drawCallOutBoxBackground(juce::CallOutBox&, Graphics& graphics, const juce::Path& outline, juce::Image&)

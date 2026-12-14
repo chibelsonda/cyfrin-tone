@@ -6,6 +6,29 @@
 
 namespace cyfrin::ui
 {
+void PresetLibrary::showPresetActions()
+{
+    juce::PopupMenu menu;
+    menu.setLookAndFeel(&getLookAndFeel());
+    const SafePointer<PresetLibrary> safe(this);
+    menu.addItem(String::fromUTF8("Import preset…"), [safe]
+    {
+        if (safe && safe->onLoad)
+            safe->onLoad();
+    });
+    menu.addItem(String::fromUTF8("Export preset…"), [safe]
+    {
+        if (safe && safe->onSave)
+            safe->onSave();
+    });
+    if (createMidiProgramsMenu)
+    {
+        menu.addSeparator();
+        menu.addSubMenu("MIDI preset assignments", createMidiProgramsMenu());
+    }
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&presetActions).withDeletionCheck(*this));
+}
+
 void PresetLibrary::showUserActions(const UserPresets::Entry& entry, juce::Component& target)
 {
     juce::PopupMenu menu;

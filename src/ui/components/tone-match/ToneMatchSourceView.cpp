@@ -52,7 +52,7 @@ ToneMatchSourceView::ToneMatchSourceView(juce::ThreadPool& jobs, bool& choosing,
     }
     start.setTitle(name + " start in seconds");
     end.setTitle(name + " end in seconds");
-    open.setTitle("Import " + name + " WAV");
+    open.setTitle("Import " + name + " audio (WAV or MP3)");
     analyze.setTitle("Analyze " + name + " range");
     clear.setTitle("Clear " + name);
     open.setColour(juce::TextButton::buttonColourId, amberDark);

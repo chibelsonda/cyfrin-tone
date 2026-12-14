@@ -85,13 +85,6 @@ StudioToolbar::StudioToolbar(Processor& processor) : midiSwitches(processor.stan
     previous.onClick = [this] { if (onPresetStep) onPresetStep(-1); };
     next.onClick = [this] { if (onPresetStep) onPresetStep(1); };
 
-    precision.setClickingTogglesState(true);
-    precision.setTitle("Show precise numeric parameter controls");
-    precision.onClick = [this]
-    {
-        if (onPrecisionChange)
-            onPrecisionChange(precision.getToggleState());
-    };
     bypass.setTitle("Global bypass");
     bypass.setClickingTogglesState(true);
     bypassLink = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
@@ -108,7 +101,7 @@ StudioToolbar::StudioToolbar(Processor& processor) : midiSwitches(processor.stan
         };
     }
 
-    for (auto* control : std::array<juce::Component*, 5> { &previous, &preset, &next, &precision, &bypass })
+    for (auto* control : std::array<juce::Component*, 4> { &previous, &preset, &next, &bypass })
         addAndMakeVisible(*control);
 
     returnToStudio.onClick = [this] { if (onReturnToStudio) onReturnToStudio(); };
@@ -265,8 +258,6 @@ void StudioToolbar::resized()
         area.removeFromRight(10);
     }
     bypass.setBounds(area.removeFromRight(compact ? 79 : 88));
-    area.removeFromRight(6);
-    precision.setBounds(area.removeFromRight(compact ? 91 : 96));
     if (recorder.isVisible())
     {
         area.removeFromRight(6);

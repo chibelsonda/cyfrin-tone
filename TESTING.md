@@ -59,6 +59,8 @@ The engine tests measure separate peak and RMS readings with unequal left and ri
 
 On a 3840 × 2160 Linux display under GNOME, the standalone app maximized to the desktop work area with all three title-bar buttons visible. The window manager reported both maximize axes. The test minimized and reactivated the app in windowed and maximized states, restored the original size and position, and verified the title-bar buttons, Studio toolbar control, F11, and Esc. Closing from the maximized title bar exited the test app cleanly. Native Windows and macOS window-control checks remain open.
 
+In an isolated GNOME X11 session, the earlier standalone window grew from 1160 × 750 to 1300 × 850 during a corner drag, then snapped to 908 × 674 on the next click. The rebuilt window applied the new size during the drag and kept it through release and the next click. Right-edge dragging stopped at the minimum width, a left-edge drag kept the right edge anchored, and the editor corner grip kept its final size. The title-bar button maximized and restored on the first click. [Linux resize border](apps/standalone/Standalone.cpp)
+
 ## App logo and desktop icon
 
 A staged Linux install launched from its desktop entry and advertised a 128 × 128 window icon. The Studio and compact Recorder headers showed the gold waveform on the toolbar surface. The JUCE icon generator preserved the transparent background in Windows ICO sizes from 16 to 256 pixels and a macOS ICNS up to 1024 pixels. Native Windows and macOS icon display remains unverified.
@@ -66,6 +68,12 @@ A staged Linux install launched from its desktop entry and advertised a 128 × 1
 ## Studio workspace layout
 
 In the Linux standalone, the grouped toolbar preset selector fit at 1380 × 850 with 125% UI scale and at 905 × 665 with automatic fit. The right chevron advanced from Vesper Lead to Vesper Clean, the left chevron restored Vesper Lead, and opening the preset name and navigating with the keyboard selected Ember Crunch. Native Windows and macOS selector layout checks remain open.
+
+In the Linux standalone at 125% UI scale, resizing from a 1380 × 845 window to 1240 × 845 hid Presets and let the rig editor use the space. The toolbar button reopened Presets in the narrow window. Resizing back to 1380 × 845 restored the saved choice for both a visible and a hidden panel. The next resize to 1240 × 845 hid the panel again. Native Windows and macOS resize checks remain open.
+
+At both sizes, the compact Presets header menu opened above the list with search directly below the header. The ellipsis showed a highlight on hover and keyboard focus. The **Preset actions** tooltip appeared on hover in regular-weight text at 125% scale. Keyboard selection opened the import and export file choosers and reached the chooser for MIDI program 24 through **MIDI preset assignments**. Native Windows and macOS menu checks remain open.
+
+At 1380 × 845 and 125% UI scale, the Linux standalone showed **Parameters** beside **Capture** and **Enabled** on Vesper 50 and beside **Enabled** on Ember. Opening the numeric controls on the amp kept them open when switching to the pedal. Closing them on the pedal kept them closed when switching back. At 910 × 685, the toggle still opened the controls, and Afterimage moved its timing controls to a second row when Presets was open. Native Windows and macOS device header checks remain open.
 
 On Linux at 2560 × 1440 and 125% UI scale, a seven-module rig showed its pedal, amp, and cabinet previews in the taller signal chain with the Presets panel open and closed. The split layout showed the branch tiles and dry path. At a compact editor size, the signal chain could scroll sideways with Presets open. The cabinet cut controls remained readable with the taller split chain. Hiding Presets reclaimed its width, kept the active search when reopened, and survived a switch to Live and back. Relaunch restored the hidden panel and preserved the existing UI scale preference. Native Windows and macOS layout verification remains open.
 
@@ -352,6 +360,8 @@ The Recorder test verifies that a four-beat count ending 112 samples into a call
 
 Run the tuner regression with `ctest --preset desktop -R '^tuner$'`. Harmonic probes spanning low B0 to E6 at input rates from 8 to 192 kHz resolve within three cents. Additional cases reject noise and silence, clear old readings across activation and device changes, and verify that the dry input is detected while the metronome and a looping MP3 play. The Linux smoke test displayed a synthetic low E at −17.5 cents with a looping WAV at normal size and at 905×665, then closed and reopened the tuner.
 
+Synthetic open E2, A2, D3, G3, B3, and E4 with a dominant second harmonic resolve to the intended octave within one cent at 44.1 and 48 kHz. The earlier detector failed this regression by choosing the shorter period. A synthetic 110 Hz input in the Linux standalone displayed **A2**, **0.0 cents**, and **A4 = 440 Hz** at 1380 × 845 and 905 × 665. Physical guitar and audio-interface comparisons remain open.
+
 The shared tuner regression checks that a second display preserves the current note and that closing one display keeps the remaining display active. In the Linux standalone, the footer tuner displayed an in-tune A2 at 110 Hz in Studio, Practice, Recorder, and Live. The panel and footer controls fit after resizing to 905 × 665. The Linux footer icon check verified the Spectrum analyzer, Oscilloscope, and Chromatic tuner tooltips and panel toggles at 1380 × 850, and confirmed the icons and adjacent controls fit at 905 × 720. Native Windows and macOS footer layout checks remain open.
 
 Backing-track speed tests verify source-time advancement at 50% and 150%, a live stereo speed change after a seek, loop wraps at 150%, and preservation of speed when a device or file changes. The MP3 pitch fixture checks that 50% and 150% shift the 440 Hz channel to 220 Hz and 660 Hz within 2 Hz. The linked count-in test uses 75% speed and verifies that the backing and guitar take still start on the same sample. The Linux standalone smoke test changed a running loop to 75% in Practice, opened Recorder at the same speed, and verified the saved guitar WAV pair and the control at 905×665.
@@ -626,11 +636,13 @@ The Linux standalone check starred a factory preset while a different rig was ac
 
 ## Managed user preset verification
 
-The `user-presets` suite verifies that browsing an empty folder leaves it empty, duplicate names create separate UUIDs and files, the first file survives a second save, and recalling the saved rig preserves its routing and name. It also covers Unicode names, copied `.cyfrin` files, rejection of invalid names and malformed snapshots, and exclusion of temporary and effect files from the browser. [Test cases](tests/presets/UserPresetsTests.cpp)
+The `user-presets` suite verifies that browsing an empty folder leaves it empty, duplicate names create separate UUIDs and files, the first file survives a second save, and recalling the saved rig preserves its routing and name. It also covers Unicode names, rejection of invalid names and malformed snapshots, and exclusion of temporary and effect files from the browser. New saves and duplicates use `.ct`. The suite opens, classifies, renames, favorites, duplicates, and recalls an older `.cyfrin` preset via a saved MIDI assignment. The recorder test checks that a new take writes **Rig.ct** and that partial audio recovery reads an older **Rig.cyfrin** and copies its bytes into the recovered take’s **Rig.ct**. [Recorder tests](tests/recorder/RecorderTests.cpp) [Test cases](tests/presets/UserPresetsTests.cpp)
 
 The Linux standalone check saved two different rigs under the same requested name, canceled a third save, and verified both files after restarting. It copied an existing rig into the folder, refreshed the User tab, searched and recalled the copied rig, and checked the compact layout. REAPER's VST3 editor found the same managed folder. Both editors recalled and exported the same numbered preset with its expected routing and controls. All eleven desktop suites passed. Native macOS and Windows UI checks remain pending.
 
 Rename tests verify title collisions, stable paths and UUIDs, renaming older files, and recalling the result through a saved standalone MIDI assignment. The Linux standalone smoke test renamed a bookmarked preset, duplicated it, and compared the stored rig fields and UUIDs. The favorite recalled the renamed rig, the duplicate reopened after restart, and REAPER's VST3 editor found and recalled the renamed original. [Test cases](tests/presets/UserPresetsTests.cpp)
+
+The Linux standalone import dialog displayed both `.ct` and `.cyfrin` presets and recalled each one. The export dialog wrote a `.ct` file when the entered name had no extension. Its rig fields and parameters matched the imported preset. All 36 desktop tests passed. Native Windows and macOS dialog checks remain open.
 
 ## User preset classification verification
 
@@ -698,6 +710,8 @@ The reverb unit tests also passed with AddressSanitizer and UndefinedBehaviorSan
 
 On an isolated Linux standalone display, Tone Match loaded an 11.60-second stereo Melodic Lead render and a 7.60-second mono DI. Selecting 1–2.5 seconds on the reference produced a 1.50-second analysis and moved the waveform range markers. An out-of-bounds range produced a validation message. Replacing the reference with an invalid WAV preserved the loaded file and its analysis. Back to Studio returned to the rig, and reopening Tone Match restored both recordings and their ranges. Both source panels and report bars fit at 904 × 704. [Tone Match view](src/ui/components/tone-match/ToneMatchView.cpp) · [WAV import and analysis](src/ui/components/tone-match/ToneMatchSourceJobs.cpp)
 
+The Linux standalone accepted a stereo VBR MP3 reference with a mono WAV DI, then a stereo WAV reference with a 22.05 kHz mono CBR MP3 DI. Both pairings showed waveforms and analysis. The 22.05 kHz import reported a duration of 1.855 seconds, matching the encoded file. An unreadable MP3 preserved the previous reference and its analysis. Applying each calibration and choosing **Save rig…** created `.ct` presets with the approved Output values of −9.1 and −6.4 dB. Native Windows and macOS MP3 import checks remain open. [Tone Match audio import](src/ui/components/tone-match/ToneMatchSourceJobs.cpp)
+
 With a 1.80-second DI and a reference rendered from it, canceling calibration kept both source analyses available. The Vesper Lead review showed spectral error decreasing from 0.18 to 0.10 dB and rendered RMS moving from −22.3 to −27.6 dBFS. Switching to Vesper Clean before applying caused the review to reject the old suggestions. After recalibrating Vesper Lead, Apply changed the rig Output from −3.0 to the suggested −7.3 dB. The desktop regression covers cancellation, stale settings, applying only the approved controls, and preservation of duplicate controls and routing. Native macOS, Windows, and plug-in host UI checks remain open. [Calibration review](src/ui/components/tone-match/ToneMatchReview.cpp) · [Studio regression](tests/analyzer/StudioToneCalibrationTests.cpp)
 
 The A/B regression renders a 48 kHz DI for 44.1 kHz playback and checks that both clips retain the phrase duration and four-second tail, with less than 0.05 LU between them. It checks synchronized switching and both stereo channels at the processor output, Stop, replay from the start, automatic end, and exclusion from offline host renders. The isolated Linux standalone review showed playback on the output meters, stopped when returning to Studio, and still applied the reviewed settings. Listening on physical outputs and playback in a plug-in host remain open. [A/B transport](src/features/analyzer/ToneComparisonPlayback.cpp) · [Studio regression](tests/analyzer/StudioToneCalibrationTests.cpp)
@@ -705,6 +719,27 @@ The A/B regression renders a 48 kHz DI for 44.1 kHz playback and checks that bot
 ### Studio amp and cabinet ranking
 
 On an isolated Linux standalone display, ranking the selected 1.80-second DI against its Crownline 30 and Bramble 1×12 reference put that pair first out of the five shown. The Vesper 50 and Foundry 4×12 starting rig measured 1.19 dB spectral error and the known reference pair measured 0.00 dB at display precision. Cancel preserved both sources. Selecting Orison 55 and Bramble let A and B play through the output meters. Switching presets blocked Apply until ranking was run again. Applying Crownline and Bramble updated both hardware panels while keeping the other blocks in place. The desktop regression also covers cancellation, custom cabinet rejection, loudness matching, and preserving the other controls and routing. Physical listening and plug-in host UI verification remain open. [Studio test](tests/analyzer/StudioToneRankingTests.cpp) · [Ranking review](src/ui/components/tone-match/ToneMatchRanking.cpp) · [User guide](docs/USER_GUIDE.md#rank-amp-and-cabinet-pairs-in-studio)
+
+### Sanctuary Lead reference preset
+
+The first **Sanctuary Lead - 2m00** preset used the instrumental mix around 2:00. That comparison tracked the sustained lead's harmonics near 493 Hz and rendered a pitch-adjusted note from the original bridge-pickup DI. The weighted difference across harmonics two through nine went from 14.09 dB for Melodic Lead to 11.61 dB for the selected Vesper 50 and Anvil 2×12 settings in the test with delay and reverb bypassed. The backing mix still contributes to that measurement. The 325 ms echo follows the mix's approximate 92 BPM pulse. Echo feedback, echo mix, and the 2.4 s plate decay were set by judgment. [YouTube reference at 2:00](https://www.youtube.com/watch?v=L5pZl5NGdj4&t=120s) · [Importable preset](assets/presets/Sanctuary%20Lead%20-%202m00.ct)
+
+The desktop processor imported the exported preset and restored its eight active stages, controls, modeled cabinet, and 92 BPM tempo. The original guitar DI and a +6 dB version peaked at −12.08 and −9.56 dBFS, respectively, with no full-scale frames. The local stereo previews render both presets on the same original guitar phrase and measure −23 LUFS over the phrase. Live pickup and listening comparisons remain open.
+
+The first **Sanctuary Lead - 6m20** preset used the same amp and cabinet as the first 2:00 preset, with more preamp gain and treble, less mid boost, and a shorter, quieter plate. The 6:20 comparison followed sustained lead harmonics near 495 and 559 Hz. With the time effects bypassed, mean weighted harmonic error across the two notes was 11.51 dB for factory Melodic Lead, 8.41 dB for Sanctuary Lead - 2m00, and 8.33 dB for the selected 6:20 settings. The 345 ms echo is a quarter-note triplet at the estimated 116 BPM. Its feedback and mix and the 2.1 s plate are estimates from the full mix. [YouTube reference at 6:20](https://www.youtube.com/watch?v=L5pZl5NGdj4&t=380s) · [Importable preset](assets/presets/Sanctuary%20Lead%20-%206m20.ct)
+
+Desktop export and import restored all eight active stages, the selected controls and cabinet, and the 116 BPM tempo. The original guitar DI and its +6 dB version peaked at −11.70 and −9.20 dBFS with no full-scale frames. The 2:00 and 6:20 previews each measure −23 LUFS over the same dry guitar phrase.
+
+### Sanctuary Lead retune
+
+The second pass tried alternate drive stages, amp models, cabinets, virtual microphones, and EQ. It compared pitch-tracked energy from the first eight harmonics over five tuning windows and three reserved check windows per passage. The reference is the full instrumental mix, so the measurement can include accompaniment. Stereo harmonic width guided the reverb and delay mix estimates. [2:00 reference](https://www.youtube.com/watch?v=L5pZl5NGdj4&t=120s) · [6:20 reference](https://www.youtube.com/watch?v=L5pZl5NGdj4&t=380s)
+
+| Preset | Updated lead chain | Tuning window error | Reserved window error |
+| --- | --- | ---: | ---: |
+| 2m00 | Redcrest, Ironwake 100, Anvil 2×12, Ridgeline EQ | 7.89 to 5.56 dB | 6.91 to 6.09 dB |
+| 6m20 | Lucent, Crownline 30, Anvil 2×12, Ridgeline EQ | 6.61 to 6.09 dB | 8.27 to 8.25 dB |
+
+The 2:00 rig retains its 325 ms echo and uses a 16% plate mix. The 6:20 rig retains its 345 ms echo and uses a 16% delay mix. Both `.ct` files kept their names, categories, and tempos and passed desktop recall with their revised signal chains. Across eight renders at 44.1 and 48 kHz with 0 and +6 dB additional DI level, the highest peak was −7.67 dBFS. The before and after clips measure −23 LUFS over the same original guitar phrase. Live pickup comparisons remain open. [Updated 2m00 preset](assets/presets/Sanctuary%20Lead%20-%202m00.ct) · [Updated 6m20 preset](assets/presets/Sanctuary%20Lead%20-%206m20.ct)
 
 ## Melodic Lead reference verification
 
@@ -775,11 +810,56 @@ The `melodic-lead` desktop test recalls **Melodic Lead** and **Melodic Lead Sust
 
 On an isolated Linux standalone display, the Factory **Artist** menu showed three songs per artist. Down and Up switched between artist categories. Searching for November Rain within Slash returned the first-solo preset and loaded its Loxley 90 rig. A switch to User left its category and tag controls available, and returning to Factory restored the Slash selection. **All presets** made Vesper Lead available again. The filter and search also fit at 904 × 704. [Artist filter](src/ui/components/PresetLibraryRows.cpp) · [Preset browser](src/ui/components/PresetLibrary.cpp)
 
-The `artist-lead-presets` desktop suite recalls all nine songs from Factory and checks their rack order, amp, cabinet, song-specific effects, and state round trip. The presets leave the established MIDI program range available for the original factory and user entries. On an isolated Linux standalone display, each artist search returned three songs. Searching for November Rain by name returned its first-solo preset. The offline renderer produced stereo output from the original 48 kHz DI at its recorded level and with 8 dB of added input. Across the 18 renders, the highest peak was −3.91 dBFS and none reached full scale. The nine stock renders measured −24.61 to −23.47 dBFS RMS over the complete clip. Listening with different pickups and comparing the sounds with the records remain open. [Preset definitions](src/features/presets/ArtistLeadPresets.cpp) · [Desktop test](tests/presets/ArtistLeadPresetTests.cpp) · [Song list](docs/USER_GUIDE.md#artist-song-presets)
+The `artist-lead-presets` desktop suite recalls all fourteen Factory presets across eleven songs and checks their rack order, amp, cabinet, song-specific effects, and state round trip. The presets leave the established MIDI program range available for the original factory and user entries. On the first nine presets, 18 stereo renders of the original 48 kHz DI at its recorded level and with 8 dB of added input stayed below full scale, with a highest peak of −3.91 dBFS. The stock renders measured −24.61 to −23.47 dBFS RMS over the complete clip. Listening with different pickups remains open. [Preset definitions](src/features/presets/ArtistLeadPresets.cpp) · [Desktop test](tests/presets/ArtistLeadPresetTests.cpp) · [Song list](docs/USER_GUIDE.md#artist-song-presets)
+
+The Linux standalone Factory filter for Joe Satriani recalled **Love Thing** and **Cryin'** and saved both stars in Favorites. The voicing comparison used two lead-note windows per album mix and renders of pitch-adjusted notes from the original DI. The echoes use eighth notes from the observed pulses of approximately 85 and 76 BPM. Echo mix and plate decay are voicing choices. Satriani describes recording **Cryin'** through a handheld Zoom. The Cyfrin rig is an approximation using its built-in amp and effects. [Love Thing recording](https://www.youtube.com/watch?v=6d5hvC3YGCg) · [Cryin' recording](https://www.youtube.com/watch?v=GG9m0jA8tdc) · [Satriani on the Zoom recording](https://www.musicradar.com/news/joe-satrianis-career-in-gear-dont-worry-about-peavey-vs-marshall-worry-about-what-sets-you-free)
+
+Each of the two presets was rendered at 44.1 and 48 kHz with 0 and +8 dB of input trim. The eight renders had no full-scale frames. The highest peak was −9.67 dBFS. The local 48 kHz previews use the same original guitar phrase at −23 LUFS. Physical listening and pickup comparisons remain open.
+
+### Artist lead reference comparison
+
+The second pass compared three pitched passages per recording against original DI notes adjusted to the same pitches. It measured the weighted difference across the second through seventh harmonics with delay, reverb, chorus and detune bypassed. The cabinet changes and amp voicing reduced the mean difference below in the selected excerpts. These are full mixes and the accompaniment can contribute to the measurement. Delay and reverb levels were chosen for the playable presets.
+
+| Preset | Reference around | Earlier and updated difference |
+| --- | --- | ---: |
+| Surfing with the Alien | [0:18](https://www.youtube.com/watch?v=U5t2kDqvoYY&t=18s) | 8.75 to 7.14 dB |
+| Always with Me, Always with You | [0:24](https://www.youtube.com/watch?v=SpMCGXWzCS0&t=24s) | 7.26 to 6.40 dB |
+| Satch Boogie (Solo) | [1:01](https://www.youtube.com/watch?v=sFhWicKmGz8&t=61s) | 9.56 to 8.91 dB |
+| Love Thing | [0:18](https://www.youtube.com/watch?v=6d5hvC3YGCg&t=18s) | 7.78 to 7.57 dB |
+| Cryin' | [0:24](https://www.youtube.com/watch?v=GG9m0jA8tdc&t=24s) | 7.73 to 6.88 dB |
+| For the Love of God | [0:28](https://www.youtube.com/watch?v=23NVNWvdQXE&t=28s) | 12.19 to 11.24 dB |
+| Tender Surrender | [2:25](https://www.youtube.com/watch?v=W9-KSIYmik8&t=145s) | 9.08 to 8.41 dB |
+| The Audience Is Listening (Solo) | [2:44](https://www.youtube.com/watch?v=0ra5jwhKLtA&t=164s) | 9.13 to 7.01 dB |
+| Sweet Child O' Mine | [3:42](https://www.youtube.com/watch?v=oMfMUfgjiLg&t=222s) | 11.30 to 10.91 dB |
+| November Rain | [3:55](https://www.youtube.com/watch?v=y6lfK3bH4z8&t=235s) | 6.43 to 5.66 dB |
+| Welcome to the Jungle (Solo) | [2:42](https://www.youtube.com/watch?v=xFe2vxVZWkY&t=162s) | 9.27 to 6.21 dB |
+
+The three new solos used their initial solo voicings as the comparison baseline. In that pass, the previous intro and riff presets produced byte-identical 48 kHz renders. The Linux standalone app found all three new entries by title, recalled them, and added them to Favorites. Across 44 renders of the eleven leads at 44.1 and 48 kHz with 0 and +8 dB of input trim, the highest peak was −6.11 dBFS, with zero full-scale frames. The level-matched previews measure −23 LUFS over the original test phrase. Live pickup comparisons and time-effect checks against isolated tracks remain open.
+
+### Artist preset drive verification
+
+All fourteen artist presets load with their named overdrive, distortion, or tube saturation stage active. The desktop preset test renders a 220 Hz probe at −23.7 dBFS peak with the time effects bypassed. It checks for overtone power at low input as well as the named drive stage and state recall. [Preset definitions](src/features/presets/ArtistLeadPresets.cpp) · [Desktop test](tests/presets/ArtistLeadPresetTests.cpp)
+
+In the initial drive pass, the artist presets produced more overtone power on the quiet probe. The ratio of harmonics two through nine to the fundamental rose from −47.8 to −18.7 dBr on **Always with Me, Always with You**, from −26.4 to −16.3 dBr on **For the Love of God**, and from −13.3 to −12.7 dBr on **Sweet Child O' Mine**. The stock DI phrase matched the earlier loudness to 0.1 LUFS across the catalog. The 42 quiet, nominal, and hot DI renders used −8, 0, and +8 dB input offsets. The hottest peak was −8.87 dBFS, with no full-scale frames. The comparison clips are matched to −23 LUFS. Live listening with different pickups remains open.
+
+The rebuilt desktop processor recalled an earlier standalone **Love Thing** snapshot at 13 dB Lucent Drive and 0 dB Input. Selecting the Factory preset switched to 18 dB Drive and +3.5 dB Input. Both paths kept the rig mix at 100% with bypass off. Guitar input troubleshooting now covers the UMC204HD's physical PAD, INST, MIX, and headphone monitor selection. The switch positions and the sound heard through the physical monitoring path still need checking on the interface. [Setup guide](docs/USER_GUIDE.md#connect-and-play)
+
+### Artist preset gain balance
+
+The gain review used the same recorded DI at −8, 0, and +8 dB across all fourteen artist presets. It also rendered 220 Hz probes from −23.7 to −7.7 dBFS peak with time effects bypassed. **Sweet Child O' Mine** was retuned after the previous preset rendered the soft and strong DI at nearly the same loudness. Redcrest stays active at lower drive and level, Loxley runs with less preamp gain and Cascade off, and output trim recovers the nominal listening level. The other thirteen presets produced sample-identical nominal renders before and after the change. [Artist preset definitions](src/features/presets/ArtistLeadPresets.cpp)
+
+| Sweet Child O' Mine measurement | Previous | Updated |
+| --- | ---: | ---: |
+| Nominal phrase loudness | −20.6 LUFS | −20.6 LUFS |
+| Soft-to-strong phrase loudness change | 0.1 LU | 2.3 LU |
+| Quiet probe harmonics relative to fundamental | −12.7 dBr | −20.5 dBr |
+| Hot probe harmonics relative to fundamental | −12.4 dBr | −15.0 dBr |
+
+The artist preset regression test checks that soft and strong DI renders differ by more than 1.5 dB RMS on Sweet Child. The quiet probe still checks for drive on every preset. The updated Sweet Child preset produced zero full-scale frames at 44.1 and 48 kHz across all three DI levels. The highest peak was −14.09 dBFS. The level-matched Sweet Child previews use the same test phrase at −23 LUFS. Live listening with different pickups remains open. [Artist preset tests](tests/presets/ArtistLeadPresetTests.cpp) · [Reference DI](tests/fixtures/audio/reference-di.wav)
 
 ## Sweet Child Lead preset
 
-The [preset](assets/presets/Sweet%20Child%20Lead.cyfrin) opened through **Import preset** in the Linux standalone app and round-tripped through the processor with its amp, cabinet mic, effect order, and bypass settings. At 44.1 and 48 kHz, renders at two input levels verified that Redcrest changes the signal after level matching and that Silverline adds a stereo decay that disappears when bypassed. Cinder Wah changed the rendered signal when engaged.
+The [preset](assets/presets/Sweet%20Child%20Lead.ct) opened through **Import preset** in the Linux standalone app and round-tripped through the processor with its amp, cabinet mic, effect order, and bypass settings. At 44.1 and 48 kHz, renders at two input levels verified that Redcrest changes the signal after level matching and that Silverline adds a stereo decay that disappears when bypassed. Cinder Wah changed the rendered signal when engaged.
 
 ## Standalone audio setup diagnostics
 

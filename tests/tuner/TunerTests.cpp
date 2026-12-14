@@ -106,6 +106,36 @@ void testChromaticPitch()
     tuner.removeReader();
 }
 
+void testStandardTuning()
+{
+    constexpr std::array standardStrings { 40, 45, 50, 55, 59, 64 };
+    PitchTuner tuner;
+    tuner.addReader();
+    std::array<float, 509> input {};
+    for (const auto rate : { 44100.0, 48000.0 })
+    {
+        for (const auto note : standardStrings)
+        {
+            tuner.prepare(rate);
+            const auto frequency = frequencyOf(note, 0.0);
+            int cursor = 0;
+            waitUntil([&]
+            {
+                for (auto& sample : input)
+                {
+                    const auto phase = 2.0 * std::numbers::pi * frequency * cursor++ / rate;
+                    sample = static_cast<float>(0.065 * std::sin(phase) + 0.36 * std::sin(2.0 * phase)
+                        + 0.047 * std::sin(3.0 * phase) + 0.1 * std::sin(4.0 * phase));
+                }
+                tuner.push(input.data(), static_cast<int>(input.size()));
+                const auto measured = tuner.note();
+                return measured && measured->midiNote == note && std::abs(measured->cents) < 1.0;
+            }, "A strong second harmonic pulled the tuner away from the standard open-string pitch");
+        }
+    }
+    tuner.removeReader();
+}
+
 void testStandaloneInput(const juce::File& backing)
 {
     juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Standalone);
@@ -155,5 +185,6 @@ void testStandaloneInput(const juce::File& backing)
 void runTunerTests(const juce::File& backing)
 {
     testChromaticPitch();
+    testStandardTuning();
     testStandaloneInput(backing);
 }

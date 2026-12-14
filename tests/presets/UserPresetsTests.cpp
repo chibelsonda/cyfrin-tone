@@ -58,12 +58,12 @@ void runUserPresetsTests(const juce::File& folder)
     const auto title = juce::String::fromUTF8("Café & Lead");
     juce::File first;
     expect(library.save(title, rig, first).wasOk() && first.getParentDirectory() == directory
-           && first.getFileName() == title + ".cyfrin" && processor->presetName() == originalName,
+           && first.getFileName() == title + ".ct" && processor->presetName() == originalName,
            "Saving a named rig failed, wrote outside the library, or changed the active rig name");
 
     const auto original = readFile(first);
     juce::File second;
-    expect(otherEditor.save(title, rig, second).wasOk() && second.getFileName() == title + " (2).cyfrin"
+    expect(otherEditor.save(title, rig, second).wasOk() && second.getFileName() == title + " (2).ct"
            && readFile(first) == original, "Saving a duplicate replaced the original file");
     const auto firstId = presetId(original);
     const auto secondId = presetId(readFile(second));
@@ -77,7 +77,8 @@ void runUserPresetsTests(const juce::File& folder)
     const auto partial = directory.getChildFile("Incomplete.tmp");
     const auto effect = directory.getChildFile("Copy.cyfrinfx");
     expect(cyfrin::writePresetFile(copied, rig.getData(), rig.getSize()) && partial.replaceWithText("partial")
-           && effect.replaceWithText("effect") && processor->validatePresetFile(copied), "Could not prepare copied preset fixtures");
+           && copied.copyFileTo(effect) && processor->validatePresetFile(copied) && !processor->validatePresetFile(effect),
+           "A legacy rig or the exclusion of effect preset files failed");
     expect(listedFiles(library) == std::vector { first, second, copied },
            "The library did not list manually copied rigs or included non-rig files");
 
@@ -113,4 +114,16 @@ void runUserPresetsTests(const juce::File& folder)
            && processor->routingState().chain == originalChain, "Duplicate shared an ID or used the wrong rig");
     expect(library.rename(copied, "Legacy Rename").wasOk() && library.displayName(copied) == "Legacy Rename"
            && !juce::Uuid(presetId(readFile(copied))).isNull(), "A legacy rig could not be renamed in place");
+    expect(library.classify(copied, "Lead", "Legacy").wasOk()
+           && favorites.setFavorite(copied, true).wasOk() && processor->assignMidiPreset(program + 1, copied),
+           "Legacy rigs could not be classified, favorited, or assigned to MIDI");
+    const auto bothExtensions = processor->standaloneMidiPresets()->saveAssignments();
+    expect(processor->standaloneMidiPresets()->restoreAssignments(*bothExtensions)
+           && processor->recallMidiPreset(program + 1) && processor->presetName() == "Legacy Rename",
+           "A saved legacy MIDI assignment could not be restored");
+    juce::File legacyCopy;
+    expect(library.duplicate(copied, "Legacy Rename", legacyCopy).wasOk()
+           && legacyCopy.getFileName() == "Legacy Rename (2).ct"
+           && processor->importPresetFile(legacyCopy) && processor->routingState().chain == originalChain,
+           "Duplicating a legacy rig did not create a working .ct preset");
 }
