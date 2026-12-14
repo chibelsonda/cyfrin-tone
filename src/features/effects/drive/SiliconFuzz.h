@@ -18,7 +18,7 @@ private:
     };
 
     std::array<Channel, 2> channels {};
-    CausalOversampler oversampler;
+    CausalOversamplerAt<8> oversampler;
     Smoother fuzz, bias, tone, level;
     double sampleRate = 48000.0;
     float inputCoefficient = 0.0f, baseCoefficient = 0.0f, outputCoefficient = 0.0f;

@@ -170,6 +170,7 @@ endif()
 
 add_executable(cyfrin-render
     tools/audio-analysis/Render.cpp
+    tools/audio-analysis/GainStageAudit.cpp
     tools/audio-analysis/ToneCalibrationReport.cpp
     tools/audio-analysis/ToneReferenceCommand.cpp
     tools/audio-analysis/ToneComparisonExport.cpp)
@@ -259,6 +260,7 @@ if(BUILD_TESTING)
         tests/dsp/core/AbyRouterTests.cpp
         tests/dsp/core/CleanBlendTests.cpp
         tests/dsp/effects/DriveTests.cpp
+        tests/dsp/effects/DriveAliasingTests.cpp
         tests/dsp/effects/FuzzAndSaturationTests.cpp
         tests/dsp/effects/DynamicsTests.cpp
         tests/dsp/effects/TailTests.cpp

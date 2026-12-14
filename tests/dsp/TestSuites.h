@@ -26,6 +26,7 @@ void runBranchMixerTests();
 void runAbyRouterTests();
 void runCleanBlendTests();
 void runDriveTests();
+void runDriveAliasingTests();
 void runFuzzAndSaturationTests();
 void runDynamicsTests();
 void runTailTests();

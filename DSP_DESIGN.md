@@ -13,11 +13,11 @@ The stereo processor uses single-precision samples and limits imported data befo
 | Lucent | Level-compensated asymmetric soft clipping in parallel with the input, followed by a treble shelf and output trim |
 | Briar | AC-coupled input with a pre-clipping bass shelf, envelope-dependent gain, and antialiased biased soft clipping |
 | Keystone | Sweepable state-variable mid band, antialiased soft clipping of the boosted band, and a parallel full-band signal |
-| Redcrest | Biased soft-clipping preamp followed by frequency shaping and a symmetric diode knee, both processed at 4× |
+| Redcrest | Biased soft-clipping preamp followed by frequency shaping and a symmetric diode knee, both processed at 8× |
 | Rivet | Hard diode-style clamp with adjustable threshold asymmetry, antiderivative antialiasing, and 2× processing |
-| Gravemark | Variable two-pole crossover, limited bass branch, cascaded upper-band saturation at 4×, and post-clipping Contour and Presence |
-| Slagline | Variable input high-pass, cascaded clipping with a slew-limited output stage at 4×, and a sweepable midrange cut |
-| Quill | Two inverting transistor-inspired stages at 4× with AC coupling, a hard conduction cutoff, and signal-dependent bias recovery |
+| Gravemark | Variable two-pole crossover, limited bass branch, cascaded upper-band saturation at 8×, and post-clipping Contour and Presence |
+| Slagline | Variable input high-pass, cascaded clipping with a slew-limited output stage at 8×, and a sweepable midrange cut |
+| Quill | Two inverting transistor-inspired stages at 8× with AC coupling, a hard conduction cutoff, and signal-dependent bias recovery |
 | Patina | Smooth asymmetric clipping at 4× with a temperature-dependent operating point and gradual thermal recovery |
 | Halation | Symmetric fuzz mixed with a band-limited full-wave rectifier at 4×, followed by Tone and Level |
 | Filament | Loaded triode-inspired transfer at 4× with a variable operating point and signal-dependent supply sag |
@@ -99,15 +99,15 @@ Briar shapes the low end before clipping so Body can change how readily the lowe
 
 Keystone adds a soft-clipped mid band to the original signal. Focus moves a fixed-Q state-variable band pass from 450 to 1,600 Hz, and Mids sets the small-signal boost up to 16 dB. Drive changes how early the boosted band compresses. First-order antiderivative antialiasing and a DC blocker operate on the added band. The full-band signal retains the rack's existing timing.
 
-Redcrest applies a variable input high-pass before its biased preamp and removes low frequencies between the preamp and diode stage. The diode knee rounds into a bounded plateau as Drive rises. Tone adjusts the low-pass after both stages. The clipping path uses 4× linear interpolation and causal four-pole Butterworth decimation. Output coupling removes DC at the host rate, and the rack retains its existing declared latency.
+Redcrest applies a variable input high-pass before its biased preamp and removes low frequencies between the preamp and diode stage. The diode knee rounds into a bounded plateau as Drive rises. Tone adjusts the low-pass after both stages. The clipping path uses 8× linear interpolation and causal four-pole Butterworth decimation. Output coupling removes DC at the host rate, and the rack retains its existing declared latency.
 
 Rivet uses a single hard clamp with an AC-coupled input. Drive sets the level into the clamp. Asymmetry lowers the negative clipping threshold and adds even harmonics. The clamp is integrated over two intervals per sample before a four-pole Butterworth low-pass handles Filter and decimation. Output coupling removes DC from the asymmetric setting. Rivet retains the existing declared rack latency.
 
-Gravemark moves the crossover from 125 to 510 Hz as Tight rises and reduces the separately limited bass branch. Drive feeds the upper branch into asymmetric exponential limiting, interstage shaping, and a second saturation stage. Gravemark and Redcrest share 4× linear interpolation and causal four-pole Butterworth decimation. Contour boosts or cuts around 820 Hz after clipping. Presence adjusts the upper frequencies around 2.9 kHz. Gravemark retains the existing declared rack latency.
+Gravemark moves the crossover from 125 to 510 Hz as Tight rises and reduces the separately limited bass branch. Drive feeds the upper branch into asymmetric exponential limiting, interstage shaping, and a second saturation stage. Gravemark and Redcrest share 8× linear interpolation and causal four-pole Butterworth decimation. Contour boosts or cuts around 820 Hz after clipping. Presence adjusts the upper frequencies around 2.9 kHz. Gravemark retains the existing declared rack latency.
 
-Slagline puts a 65–420 Hz high-pass ahead of the gain stages. A high-frequency emphasis feeds the soft-clipping preamp, then an AC-coupled stage clips at fixed amplitude limits with a finite slew rate. Both stages run at 4×. Mid Frequency moves the centre of the post-clipping cut from 300 to 1,800 Hz, Scoop sets its depth from 0 to 18 dB, and Edge controls the final low-pass. Slagline retains the existing declared rack latency.
+Slagline puts a 65–420 Hz high-pass ahead of the gain stages. A high-frequency emphasis feeds the soft-clipping preamp, then an AC-coupled stage clips at fixed amplitude limits with a finite slew rate. Both stages run at 8×. Mid Frequency moves the centre of the post-clipping cut from 300 to 1,800 Hz, Scoop sets its depth from 0 to 18 dB, and Edge controls the final low-pass. Slagline retains the existing declared rack latency.
 
-Quill uses an inverting first stage and an AC-coupled second stage with a hard conduction cutoff and bounded collector current. Forward excursions charge the bias state with a 2.1 ms attack and 32 ms recovery constant. Bias moves the resting operating point and sets how much that charge pushes the stage toward cutoff. Both stages run at 4×, and Tone and output coupling follow decimation. Quill retains the existing declared rack latency.
+Quill uses an inverting first stage and an AC-coupled second stage with a hard conduction cutoff and bounded collector current. Forward excursions charge the bias state with a 2.1 ms attack and 32 ms recovery constant. Bias moves the resting operating point and sets how much that charge pushes the stage toward cutoff. Both stages run at 8×, and Tone and output coupling follow decimation. Quill retains the existing declared rack latency.
 
 Patina uses an AC-coupled input and a biased arctangent transfer. The small-signal region passes fading notes, while stronger input drives the rounded shoulders. Temperature shifts the modeled operating point with an exponential leakage approximation, and signal power adds a slow bias change with a 520 ms time constant. The 9 °C scale for leakage comes from published transistor measurements. [McPhun's comparison of germanium and silicon transistors](https://wrap.warwick.ac.uk/id/eprint/73862/1/WRAP_Thesis_McPhun_1974.pdf#page=32)
 

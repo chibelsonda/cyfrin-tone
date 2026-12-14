@@ -9,7 +9,7 @@ void MetalDistortion::prepare(double sampleRate) noexcept
 {
     channels = {};
     rate = sampleRate;
-    const auto internalRate = rate * CausalOversampler::factor;
+    const auto internalRate = rate * decltype(oversampler)::factor;
     emphasisCoefficient = lowpassCoefficient(720.0f, internalRate);
     interstageCoefficient = lowpassCoefficient(185.0f, internalRate);
     outputCoefficient = lowpassCoefficient(17.0f, rate);
@@ -25,7 +25,7 @@ void MetalDistortion::configure(const Values& values, bool immediate) noexcept
 {
     update(drive, dbToGain(13.0f + 0.31f * param(values, Param::metalDrive)), immediate);
     const auto inputCut = std::lerp(65.0f, 420.0f, param(values, Param::metalTight) * 0.01f);
-    update(tight, static_cast<float>(prewarpFrequency(rate * CausalOversampler::factor, inputCut)), immediate);
+    update(tight, static_cast<float>(prewarpFrequency(rate * decltype(oversampler)::factor, inputCut)), immediate);
     scoop.configure(PeakingFilter::design(rate, param(values, Param::metalScoopFrequency), 1.25f,
                                         -param(values, Param::metalScoop)), immediate);
     update(edge, lowpassCoefficient(std::lerp(1700.0f, 10800.0f, param(values, Param::metalEdge) * 0.01f), rate), immediate);

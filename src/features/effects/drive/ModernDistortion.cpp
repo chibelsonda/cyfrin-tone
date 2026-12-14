@@ -18,7 +18,7 @@ float clipUpperBand(float input) noexcept
 void ModernDistortion::prepare(double rate) noexcept
 {
     channels = {};
-    internalRate = rate * CausalOversampler::factor;
+    internalRate = rate * decltype(oversampler)::factor;
     interstageCoefficient = lowpassCoefficient(1100.0f, internalRate);
     presenceCoefficient = lowpassCoefficient(2900.0f, rate);
     outputCoefficient = lowpassCoefficient(17.0f, rate);

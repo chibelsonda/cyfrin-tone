@@ -31,6 +31,7 @@ int main()
         cyfrin::test::runAbyRouterTests();
         cyfrin::test::runCleanBlendTests();
         cyfrin::test::runDriveTests();
+        cyfrin::test::runDriveAliasingTests();
         cyfrin::test::runFuzzAndSaturationTests();
         cyfrin::test::runDynamicsTests();
         cyfrin::test::runTailTests();

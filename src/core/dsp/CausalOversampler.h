@@ -6,10 +6,11 @@
 
 namespace cyfrin
 {
-class CausalOversampler
+template<unsigned Factor>
+class CausalOversamplerAt
 {
 public:
-    static constexpr unsigned factor = 4;
+    static constexpr unsigned factor = Factor;
 
     void prepare(double rate) noexcept
     {
@@ -36,4 +37,5 @@ private:
     Stereo previous {};
     ButterworthFilter<PassBand::low> decimation;
 };
+using CausalOversampler = CausalOversamplerAt<4>;
 } // namespace cyfrin

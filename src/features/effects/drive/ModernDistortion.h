@@ -20,7 +20,7 @@ private:
     };
 
     std::array<Channel, 2> channels {};
-    CausalOversampler oversampler;
+    CausalOversamplerAt<8> oversampler;
     PeakingStage contour;
     Smoother drive, crossover, bassLevel, presence, level;
     double internalRate = 192000.0;

@@ -14,6 +14,31 @@ python3 tools/blender/validate_assets.py
 
 Debug NAM builds enable Eigen's per-call allocation check during inference. The AddressSanitizer/UndefinedBehaviorSanitizer preset tests the portable build. On restricted environments where LeakSanitizer cannot inspect the process, run `ASAN_OPTIONS=detect_leaks=0 ctest --preset sanitized` and report that limitation.
 
+## Gain stage quality verification
+
+Use the renderer to audit all 15 circuit amps and 14 drive pedals. The command runs each stage on its own with unity Output and the output protection bypassed. It probes amps at 85% Gain and drive pedals at maximum Drive, then applies −6, 0, and +6 dB Input trims to the same dry phrase. Peaks and RMS are sample measurements. The 7,001 Hz stress probe runs at 44.1, 48, and 96 kHz. Its last second reports energy outside DC and the in-band harmonics, relative to the total. That measurement includes folded harmonics and any other non-harmonic energy. The report also lists the engine's declared latency and the 99th-percentile render time of stereo 128-frame blocks. [Audit implementation](tools/audio-analysis/GainStageAudit.cpp)
+
+```sh
+cmake --build --preset core --target cyfrin-render
+mkdir -p out/reports/gain-stage-audit
+build/core/cyfrin-render --audit-gain tests/fixtures/audio/reference-di.wav > out/reports/gain-stage-audit/response.csv
+```
+
+The first sweep identified Slagline, Redcrest, Gravemark, and Quill as the largest contributors to non-harmonic energy under this probe at 48 kHz. Their nonlinear stages now run at 8×. The four-pole decimation cutoff remains tied to the device rate. The declared latency remained 280 samples for the Standard cabinet mode in this audit, about 5.83 ms at 48 kHz. The RMS change on the FreePats DI was at most 0.013 dB. The new regression covers all four pedals and checks their high-drive alias residue. [Oversampler](src/core/dsp/CausalOversampler.h) · [Aliasing regression](tests/dsp/effects/DriveAliasingTests.cpp) · [FreePats recording source](https://github.com/freepats/electric-guitar-FSBS-direct)
+
+| Stage | 4× residue | 8× residue | Reduction | 128-frame p99 before and after |
+| --- | ---: | ---: | ---: | ---: |
+| Slagline | −18.51 dBr | −29.84 dBr | 11.33 dB | 208 to 220 μs |
+| Redcrest | −24.12 dBr | −32.74 dBr | 8.62 dB | 200 to 220 μs |
+| Gravemark | −24.26 dBr | −30.63 dBr | 6.36 dB | 202 to 231 μs |
+| Quill | −22.74 dBr | −28.64 dBr | 5.89 dB | 202 to 245 μs |
+
+The timing readings are from a single pinned core on an AMD Ryzen 9 9900X at 48 kHz. The four updated stages took at most 9.3% of a 128-frame deadline in these isolated renders. The machine, host setup, and rest of the rig affect live callback time.
+
+Two Guitar-TECHS direct-input excerpts exercised the same 29 stages at all three input trims. The Wolfgang neck humbucker used channel 1 of Player 2's single notes, trimmed to five seconds and raised by 20.2 dB. The Sire T7 combined single coils used channel 1 of Player 3's excerpt 06, trimmed to four seconds and lowered by 1.7 dB. Each source peaked near −8.4 dBFS before the audit's trim sweep. Across 174 guitar renders on those two inputs, the highest peak was −1.61 dBFS and no sample reached full scale. The hot FreePats run crossed full scale on three samples of the unprotected Alder DI output. In a separate Alder Direct stress render at 85% Gain, +6 dB Input and unity Output, the built-in output protection limited the peak to −0.47 dBFS with zero full-scale frames. [Guitar-TECHS recording setup and attribution](https://guitar-techs.github.io/) · [CC BY 4.0 dataset](https://zenodo.org/records/14963133) · [Sire T7 pickup specifications](https://www.sire-usa.com/products/t7)
+
+The audition files pair each earlier 4× render with the current 8× render, using the same FreePats phrase, Vesper 50 and Foundry 4×12. Both clips in each pair measure −23 LUFS. Listening comparisons and physical reference measurements remain open.
+
 ## Desktop control sizing verification
 
 At 100% UI scale on Ubuntu, the Recorder button measured 28 pixels high at 900 × 640 and 1850 × 1050 in windowed mode and at 2560 × 1440 and 3840 × 2160 in fullscreen. The 1440p run checked the Studio, Practice, Looper, and Live layouts. The 4K run started and stopped a guitar take with virtual ALSA.

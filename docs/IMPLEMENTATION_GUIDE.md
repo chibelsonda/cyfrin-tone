@@ -802,9 +802,10 @@ Provide Eco, Standard, High, and Ultra quality modes where useful.
 
 Quality modes must make measurable tradeoffs rather than simply being cosmetic labels.
 
-The current nonlinear quality control implements Eco/native processing, Standard 2x processing, and Ultra 4x processing with
-preallocated anti-alias decimation for the overdrive and amplifier stages. Standard remains a separate milestone until
-its CPU, alias-rejection, and listening-validation targets are defined.
+All 15 built-in circuit amplifiers currently use fixed 4× oversampling with preallocated anti-alias decimation.
+Drive pedals use stage-specific techniques, including fixed 4× or 8× oversampling and antiderivative anti-aliasing.
+Selectable nonlinear quality modes remain planned. Establish CPU, latency, alias-rejection, and listening
+targets before exposing additional modes. Cabinet convolution modes already provide independent IR quality and latency choices.
 
 High-quality mode should be suitable for studio recording.
 

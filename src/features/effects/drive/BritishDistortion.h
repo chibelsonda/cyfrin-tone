@@ -18,7 +18,7 @@ private:
     };
 
     std::array<Channel, 2> channels {};
-    CausalOversampler oversampler;
+    CausalOversamplerAt<8> oversampler;
     Smoother preampGain, diodeGain, tight, tone, level;
     double internalRate = 192000.0;
     float bandwidthCoefficient = 0.0f;

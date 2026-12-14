@@ -21,7 +21,7 @@ private:
     };
 
     std::array<Channel, 2> channels {};
-    CausalOversampler oversampler;
+    CausalOversamplerAt<8> oversampler;
     PeakingFilter scoop;
     Smoother drive, tight, edge, level;
     double rate = 48000.0;

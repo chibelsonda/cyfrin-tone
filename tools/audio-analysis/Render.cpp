@@ -1,4 +1,5 @@
 #include "ToneReferenceCommand.h"
+#include "GainStageAudit.h"
 
 #include "core/audio/Engine.h"
 #include "core/audio/OfflinePresetRender.h"
@@ -191,6 +192,8 @@ int main(int argc, char** argv)
             analyze(cyfrin::readWave(argv[2], 64u * 1024u * 1024u, 128u * 1024u * 1024u));
         else if (command == "--analyze-reference")
             analyzeReferenceCommand({ argv + 2, static_cast<std::size_t>(argc - 2) });
+        else if (command == "--audit-gain" && argc == 3)
+            writeGainStageAudit(argv[2], std::cout);
         else if (command == "--calibrate" && argc >= 5)
             calibrateToneCommand(preset(argv[4]), argv[2], argv[3], { argv + 5, static_cast<std::size_t>(argc - 5) });
         else if (command == "--bench" && (argc == 3 || argc == 4))
@@ -199,6 +202,7 @@ int main(int argc, char** argv)
         {
             std::cerr << "cyfrin-render --presets | --render INPUT.wav OUTPUT.wav PRESET [CAB.wav | --cabinet MODEL] [--set PARAM=VALUE]...\n"
                       << "              --analyze FILE.wav | --analyze-reference FILE.wav [--range START END]\n"
+                      << "              --audit-gain DI.wav\n"
                       << "              --calibrate REFERENCE.wav DRY.wav PRESET [--range START END] [--di-range START END] [--rank-rigs] [--ab-dir DIRECTORY]\n"
                       << "              --bench PRESET [BLOCK_SIZE] | --cabinet-ir OUTPUT.wav [MODEL [MIC]]\n";
             return EXIT_FAILURE;

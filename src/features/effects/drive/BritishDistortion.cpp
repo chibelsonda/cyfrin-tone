@@ -21,7 +21,7 @@ float clipDiodes(float value) noexcept
 void BritishDistortion::prepare(double rate) noexcept
 {
     channels = {};
-    internalRate = rate * CausalOversampler::factor;
+    internalRate = rate * decltype(oversampler)::factor;
     bandwidthCoefficient = lowpassCoefficient(10500.0f, internalRate);
     interstageCoefficient = lowpassCoefficient(280.0f, internalRate);
     outputCouplingCoefficient = lowpassCoefficient(16.0f, rate);

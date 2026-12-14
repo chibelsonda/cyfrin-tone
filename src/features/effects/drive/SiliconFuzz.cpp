@@ -18,7 +18,7 @@ void SiliconFuzz::prepare(double rate) noexcept
 {
     sampleRate = rate;
     channels = {};
-    const auto internalRate = rate * CausalOversampler::factor;
+    const auto internalRate = rate * decltype(oversampler)::factor;
     inputCoefficient = lowpassCoefficient(48.0f, internalRate);
     baseCoefficient = lowpassCoefficient(27.0f, internalRate);
     outputCoefficient = lowpassCoefficient(16.0f, rate);
