@@ -11,12 +11,16 @@
 - **New project** opens an editable session in the recording library without a save dialog. **New project in folder** lets you choose the location.
 - Added playback pre-roll for single-pass punch recording, with sample-accurate capture boundaries.
 - Recorder playback now waits for read-ahead to recover from a temporary disk stall and resumes at the same sample.
+- Arrangement playback isolates the saved mix from the live guitar and other armed inputs so you can hear the recorded tone clearly.
 - Added editable project meter, click subdivisions, four-bar count-in, time selections, group clip editing, and crossfades.
 - Added recent projects, Save As, project duplication, editable track rigs, and take renaming and duplication.
 - Added configurable mixdown with MP3, mono, sample-rate conversion, peak normalization, dither, and optional tail.
 - Added a stereo input lane, numbered project takes, track colors, stereo mix groups, group stems, and master cut filters.
 - Expanded the standalone Recorder to 16 enabled inputs with independent mono and stereo capture, configurable rig input, synchronized stem placement, and checkpoint recovery.
 - Added direct editing of a saved track rig in Studio and independent reamping with the current, saved track, or original take rig.
+- Rebalanced gain on eleven artist presets so harder picking can come through with less saturation. Their nominal playback levels stay close to the previous versions.
+- Added gentle Velvet Gate input cleanup to fourteen Factory rigs with higher idle noise in the reference test.
+- Retuned the Factory and bundled Sweet Child solo rigs with more amp saturation and a longer, more audible stereo plate.
 
 - Added Silent Core, Iron Gate, Velvet Gate, Adaptive Silence, Precision Gate, Signal Guardian, and Quiet Spectrum with native hardware controls, meters, and starter rigs. Breakline now exposes its Knee control.
 

@@ -898,20 +898,30 @@ std::span<const Preset> studioPresets()
         auto juniperFourTen = juniper;
         juniperFourTen[index(Param::cabLowCut)] = 68;
         juniperFourTen[index(Param::cabHighCut)] = 6800;
+
+        static constexpr std::array gatedAmpChain { Effect::softGate, Effect::drive, Effect::amp, Effect::cabinet };
+        /// Extend the stock amp layout with input cleanup while retaining its custom cabinet recall policy.
+        const auto gatedAmp = [](const char* id, const char* name, const char* category, Values values)
+        {
+            enablePresetInputGate(values);
+            Preset preset { id, name, category, values, CabinetModel::foundry, gatedAmpChain };
+            preset.preserveCustomCabinet = true;
+            return preset;
+        };
         const std::array current {
             Preset { "vesper-lead", "Vesper Lead", "Lead", lead },
             Preset { "vesper-clean", "Vesper Clean", "Clean", clean },
-            Preset { "ember-crunch", "Ember Crunch", "Distortion", crunch },
+            gatedAmp("ember-crunch", "Ember Crunch", "Distortion", crunch),
             Preset { "harbor-clean", "Harbor Clean", "Vintage clean", harbor },
             Preset { "sterling-clean", "Sterling Clean", "Black panel clean", sterling },
-            Preset { "fieldnote-breakup", "Fieldnote Breakup", "Tweed", fieldnote },
-            Preset { "ironwake-rhythm", "Ironwake Rhythm", "High gain", ironwake },
+            gatedAmp("fieldnote-breakup", "Fieldnote Breakup", "Tweed", fieldnote),
+            gatedAmp("ironwake-rhythm", "Ironwake Rhythm", "High gain", ironwake),
             Preset { "crownline-chime", "Crownline Chime", "British class A", crownline },
             Preset { "rookwell-crunch", "Rookwell Crunch", "British vintage crunch", rookwell },
             Preset { "northwick-rock", "Northwick Rock", "British classic rock", northwick },
-            Preset { "loxley-lead", "Loxley Lead", "British hot-rodded lead", loxley },
+            gatedAmp("loxley-lead", "Loxley Lead", "British hot-rodded lead", loxley),
             Preset { "juniper-blues", "Juniper Blues", "Boutique blues", juniper },
-            Preset { "orison-lead", "Orison Lead", "Boutique melodic lead", orison },
+            gatedAmp("orison-lead", "Orison Lead", "Boutique melodic lead", orison),
             Preset { "strata-rhythm", "Strata Rhythm", "Modern progressive metal", strata },
             Preset { "marlow-clean", "Marlow Clean", "Jazz clean", marlow },
             Preset { "alder-direct", "Alder Direct", "Acoustic preamplifier", alder },

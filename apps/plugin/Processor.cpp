@@ -975,6 +975,7 @@ void Processor::process(juce::AudioBuffer<float>& channels, juce::MidiBuffer& mi
                                 keyChannels > 1 ? keyView.getReadPointer(1) : nullptr };
     const auto recording = recorder ? recorder->beginBlock(channels) : Recorder::Block {};
     const auto projectMode = projectPlayback ? projectPlayback->mode() : ProjectPlayback::Mode::stopped;
+    const auto auditioningProject = projectMode == ProjectPlayback::Mode::audition;
     const auto capturesMonitor = recording.capturesPracticeMix || recording.capturesBackingTrack;
     const auto projectInput = projectPlayback ? projectPlayback->stageInputMonitor(channels, inputs, capturesMonitor)
                                              : ProjectPlayback::InputMonitorBlock {};
@@ -1101,7 +1102,8 @@ void Processor::process(juce::AudioBuffer<float>& channels, juce::MidiBuffer& mi
         // Apply the monitor mute after the recorder and looper have consumed the rig audio.
         if (fading)
             monitorGain.applyGain(buffer, frames);
-        else if (muted)
+        // Project playback starts with an empty output bus so the armed input cannot colour the saved mix.
+        if (auditioningProject || (muted && !fading))
             buffer.clear();
 
         // The input mute controls live monitoring. Arrangement playback remains audible with the input muted.
@@ -1126,7 +1128,7 @@ void Processor::process(juce::AudioBuffer<float>& channels, juce::MidiBuffer& mi
         }
         if (projectSpan > 0)
             recorder->endProjectBlock(renderedOverdub);
-        monitorChanged = monitorChanged || muted || fading;
+        monitorChanged = monitorChanged || auditioningProject || muted || fading;
     }
     if (monitorChanged)
     {
@@ -1605,7 +1607,7 @@ bool Processor::selectFactoryPreset(std::size_t index)
     if (ampModelFor(param(selected.values, Param::ampModel)) != AmpModel::vesper)
         requestAsset(Slot::amp, {});
     const auto currentCabinet = assetStatus(Slot::cabinet);
-    if (!selected.chain.empty() || selected.cabinet != CabinetModel::foundry
+    if ((!selected.chain.empty() && !selected.preserveCustomCabinet) || selected.cabinet != CabinetModel::foundry
         || (param(selected.values, Param::cabOn) >= 0.5f && !currentCabinet.custom))
         selectCabinetModel(Slot::cabinet, selected.cabinet, true);
     rememberPreset(id);

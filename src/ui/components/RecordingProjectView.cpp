@@ -69,7 +69,7 @@ public:
                 addAndMakeVisible(*button);
             row->arm.setTooltip("Arm this track for recording");
             row->monitor.setClickingTogglesState(true);
-            row->monitor.setTooltip("Software monitor this input when armed");
+            row->monitor.setTooltip("Hear this armed input while stopped or overdubbing");
             row->monitor.setTitle("Software monitoring for track " + juce::String(index + 1));
             row->monitor.onClick = [this, index] { owner.toggleInputMonitor(index); };
             row->mute.setTooltip("Mute track");
@@ -577,7 +577,7 @@ private:
             solo.onClick = write;
             arm.onClick = [this] { owner.toggleArm(index); };
             monitor.onClick = [this] { owner.toggleInputMonitor(index); };
-            monitor.setTooltip("Software monitor this input when armed");
+            monitor.setTooltip("Hear this armed input while stopped or overdubbing");
             protect.setTitle("Project master limiter");
             protect.onClick = [this] { owner.toggleMasterProtection(); };
             masterEffects.setTooltip("Adjust master filters, limiter and gain");

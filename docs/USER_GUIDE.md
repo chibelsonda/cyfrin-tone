@@ -321,6 +321,10 @@ Open **⋯ → Export preset…** in the **Presets** header to save a `.ct` file
 
 Open **Presets → Factory** and choose **Joe Satriani**, **Slash**, or **Steve Vai** from the **Artist** menu. Use **Search presets** to narrow that artist's songs by title or part. Choose **All presets** to browse the full Factory list again. Each song preset uses Cyfrin Tone's built-in gear to approximate the sound of the named part.
 
+Reselect a song from **Factory** to load its current gain settings. A saved User preset or restored session recalls the settings it saved.
+
+Selected artist and amp presets start with **Velvet Gate**. It softly reduces idle input noise before the drive stages. If a quiet note closes the gate early with your guitar, lower **Threshold** or bypass the pedal.
+
 | Artist | Preset | Part and starting sound |
 | --- | --- | --- |
 | Joe Satriani | **Surfing with the Alien** | Lead with Filament tube saturation, Northwick 80, Anvil 2×12, and Twinrail detune. Cinder is available for wah phrasing. [Guitar World tone breakdown](https://www.guitarworld.com/artists/the-secrets-behind-joe-satrianis-tone-on-surfing-with-the-alien) |
@@ -333,12 +337,12 @@ Open **Presets → Factory** and choose **Joe Satriani**, **Slash**, or **Steve 
 | Steve Vai | **Tender Surrender** | Driven lead with Briar overdrive, Juniper 35, Foundry 4×12, and plate reverb. Roll back the guitar volume for quieter phrases. [Vai's album notes](https://www.vai.com/solo/alien-guitar-secrets1995/) |
 | Steve Vai | **The Audience Is Listening** | Main riff with Loxley 90, Rivet hard clipping, and a short room. [Vai's Guitar World interview](https://www.guitarworld.com/artists/steve-vai-talks-passion-and-warfare-and-its-sophisticated-antecedent-modern) |
 | Steve Vai | **The Audience Is Listening (Solo)** | Loxley 90, Rivet distortion, Anvil 2×12, short echo, and plate reverb. |
-| Slash | **Sweet Child O' Mine** | Solo with light Redcrest drive into Loxley 90, Anvil 2×12, and Silverline plate. Start on the neck pickup. For the faster section, use the bridge pickup and turn on Cinder. [Slash's Guitar World interview](https://www.guitarworld.com/features/slash-izzy-stradlin-guns-n-roses-appetite-destruction) |
+| Slash | **Sweet Child O' Mine** | Solo with Redcrest into Loxley 90 with Cascade on, Anvil 2×12, and a 2.6-second Silverline plate at 33% Mix. Start on the neck pickup. For the faster section, use the bridge pickup and turn on Cinder. [Slash interview](https://www.musicradar.com/news/guns-n-roses-sweet-child-o-mine-song-story-slash-interview) · [Solo breakdown](https://www.guitarworld.com/features/slash-best-solos) |
 | Slash | **November Rain** | First solo with Redcrest drive into Loxley 90 with Cascade off, Anvil 2×12, and a light plate. Try the neck pickup with the guitar's tone rolled back. [Slash's zZounds interview](https://www.zzounds.com/lp/slash-interview) |
 | Slash | **Welcome to the Jungle** | Intro with Redcrest distortion, Loxley 90, and Daymark set to 318 ms. Try the bridge pickup and let the repeats ring between phrases. [Guitar World tone breakdown](https://www.guitarworld.com/artists/tone-secrets-behind-welcome-jungle-guns-roses-slash-gnr-appetite-destruction) |
 | Slash | **Welcome to the Jungle (Solo)** | Redcrest distortion, Loxley 90, and Anvil 2×12 with a quieter 248 ms echo and a short plate. |
 
-The separate **Sweet Child Lead** file shares the lighter drive settings and pairs Loxley 90 with Foundry 4×12 and the angled Coil D1 mic. Use **Import preset** to load the updated file, or reselect **Sweet Child O' Mine** in Factory for the song collection version. [Sweet Child Lead preset file](../assets/presets/Sweet%20Child%20Lead.ct)
+The separate **Sweet Child Lead** file shares the drive and plate settings and pairs Loxley 90 with Foundry 4×12 and the angled Coil D1 mic. Use **Import preset** to load the updated file, or reselect **Sweet Child O' Mine** in Factory for the song collection version. [Sweet Child Lead preset file](../assets/presets/Sweet%20Child%20Lead.ct)
 
 ### Control volume with Headland
 

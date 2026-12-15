@@ -1000,7 +1000,7 @@ void quickSession(const juce::File& folder)
            "New project did not save a distinct, editable arrangement");
 }
 
-/// Feed distinct hardware inputs through their monitor faders and verify that captured WAVs retain raw levels.
+/// Verify that monitor faders affect live inputs, while saved takes play without those inputs.
 void inputMonitoring(const RecordingProject& fixture)
 {
     auto project = fixture;
@@ -1073,6 +1073,25 @@ void inputMonitoring(const RecordingProject& fixture)
     second.solo = false;
     playback.setInputMonitor(project.inputMonitorMix(std::array { 0, 1 }));
     assertSamples(render(512), 511, left, inputTwo);
+
+    auto audition = project;
+    audition.masterMute = false;
+    constexpr int auditionStart = 417, auditionFrames = 512;
+    auto expectedMix = mix(audition);
+    juce::AudioBuffer<float> savedMix(2, auditionFrames);
+    expect(expectedMix->read(&savedMix, 0, auditionFrames, auditionStart, true, true)
+               && savedMix.getMagnitude(0, auditionFrames) > 0.01f,
+           "Could not read non-silent stereo audio for the playback comparison");
+    cueTracks(playback, audition, auditionStart);
+    expect(playback.start(ProjectPlayback::Mode::audition), "Could not play the recorded arrangement");
+    const auto played = render(auditionFrames);
+    for (int frame = 0; frame < auditionFrames; ++frame)
+        expect(std::abs(played.getSample(0, frame) - savedMix.getSample(0, frame)) < 0.00001f
+               && std::abs(played.getSample(1, frame) - savedMix.getSample(1, frame)) < 0.00001f,
+               "Arrangement playback mixed a live input into the saved audio");
+    playback.stop();
+    assertSamples(render(512), 511, left, inputTwo);
+
     cueTracks(playback, project, 0);
     expect(playback.start(ProjectPlayback::Mode::overdub), "Could not start the monitor overdub");
     Recorder::StartOptions options;

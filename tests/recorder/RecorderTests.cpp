@@ -1541,7 +1541,7 @@ void runLiveNavigationMidiTests();
 void runLiveScenesTests(const juce::File& folder);
 void runMelodicLeadTests(const juce::File& folder, const juce::File& reference);
 void runArtistLeadPresetTests(const cyfrin::Wave& dry, const juce::File& bundledSweetChild);
-void runNoiseControlRecallTests();
+void runNoiseControlRecallTests(const juce::File& folder);
 void runNamA2SizeRecallTests(const juce::File& folder, const juce::File& capture);
 void runStudioToneCalibrationTests(const cyfrin::Wave& dry);
 void runStudioToneRankingTests(const cyfrin::Wave& dry);
@@ -1662,7 +1662,7 @@ int main(int argc, char** argv)
             std::cout << "Melodic Lead tests passed.\n";
         }
         else if (mode == "--noise-control-recall")
-            runNoiseControlRecallTests();
+            runNoiseControlRecallTests(folder.path);
         else if (mode == "--nam-a2-size" && argc == 3)
             runNamA2SizeRecallTests(folder.path, juce::File(juce::String::fromUTF8(argv[2])));
         else if (mode == "--artist-lead-presets")

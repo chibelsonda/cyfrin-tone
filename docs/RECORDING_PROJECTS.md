@@ -16,11 +16,11 @@ To bring in a performance, select a saved take and choose its audio source, then
 
 ## Monitor an armed input
 
-**Mon** in the track header or mixer turns software monitoring on or off for that track while armed. Guitar and bass tracks use their assigned mono input through the current Studio rig. Dry and mono tracks monitor their assigned input directly. Guitar and bass monitoring starts on. Dry and mono monitoring starts off. The project remembers your choices. Use headphones when monitoring a microphone.
+**Mon** in the track header or mixer controls software monitoring for an armed track while stopped or overdubbing. Guitar and bass tracks use their assigned mono input through the current Studio rig. Dry and mono tracks monitor their assigned input directly. Guitar and bass monitoring starts on. Dry and mono monitoring starts off. The project remembers your choices. Use headphones when monitoring a microphone.
 
 The track fader, pan, mute, and solo apply to the live monitor signal. Monitor changes use a 10 ms ramp. The project master fader affects arrangement playback. The app’s global input mute controls the live monitor. You can turn off **Mon** and use your interface’s direct monitor to hear its dry input without hearing the app's processed signal at the same time.
 
-The Recorder captures the incoming audio and the rig output before the monitor faders, so changing **Mon** or a monitor level leaves the recorded stems unchanged. Opening the performance-take timeline restores regular Studio monitoring. An active project recording retains its monitor settings if you leave the Recorder view.
+The Recorder captures the incoming audio and rig output before the monitor faders. Arrangement **Play** auditions the saved mix so you can judge the take through its current track and master settings. Opening the performance-take timeline restores regular Studio monitoring. An active project recording retains its monitor settings if you leave the Recorder view.
 
 ## Reamp a project take
 

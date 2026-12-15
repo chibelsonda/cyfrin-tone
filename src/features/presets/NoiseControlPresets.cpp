@@ -24,6 +24,20 @@ Preset noiseRig(const char* id, const char* name, AmpModel amp, CabinetModel cab
 }
 } // namespace
 
+void enablePresetInputGate(Values& settings) noexcept
+{
+    // The 100 ms hold and 400 ms release keep the default gate gentle on a decaying lead.
+    settings[index(Param::softGateOn)] = 1.0f;
+    settings[index(Param::softGateThreshold)] = -60.0f;
+    settings[index(Param::softGateSoftness)] = 40.0f;
+    settings[index(Param::softGateRange)] = 15.0f;
+    settings[index(Param::softGateAttack)] = 2.0f;
+    settings[index(Param::softGateHold)] = 100.0f;
+    settings[index(Param::softGateRelease)] = 400.0f;
+    settings[index(Param::softGateKnee)] = 8.0f;
+    settings[index(Param::softGateHysteresis)] = 3.0f;
+}
+
 std::span<const Preset> noiseControlPresets()
 {
     static constexpr std::array general { Effect::standardGate, Effect::amp, Effect::cabinet };

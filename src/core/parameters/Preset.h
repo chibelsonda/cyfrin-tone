@@ -355,6 +355,8 @@ struct Preset
     CabinetModel cabinet = CabinetModel::foundry;
     std::span<const Effect> chain {};
     const char* artist = "";
+    /// Let a stock amp preset with explicit routing carry an already loaded custom cabinet IR.
+    bool preserveCustomCabinet = false;
 };
 
 /// Return the default engineering-unit values for a complete bank.

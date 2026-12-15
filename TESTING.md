@@ -970,9 +970,41 @@ The updated Sweet Child uses lower input trim and Redcrest drive, softer Loxley 
 
 The 42 bridge DI renders at 48 kHz and the 56 additional renders at 44.1 kHz stayed below full scale. The latter used the normalized Wolfgang neck humbucker and Sire T7 combined single-coil recordings at 0 and +8 dB. The strongest peak in that set was −10.35 dBFS. The before and after previews match to −23 LUFS. These are recorded DI checks. Live listening and calibration with the physical guitars and interface remain open. [Guitar-TECHS recording setup](https://guitar-techs.github.io/) · [CC BY 4.0 dataset](https://zenodo.org/records/14963133)
 
+### Artist preset picking dynamics
+
+The latest review tested all fourteen Factory artist rigs against the same 48 kHz bridge-pickup DI at −8, 0, and +8 dB input offsets. Eleven received lower drive or less gain between the pedal and preamp. Output trim matched the previous nominal loudness to 0.1 LUFS across the catalog. The recorded sweep measures how much the same phrase changes in output RMS across the 16 dB input swing. A separate equal-amplitude 173 and 257 Hz probe at 0.32 combined peak measures six sum, difference, and third-order intermodulation products relative to both fundamentals, with modulation and time effects bypassed. [Reference DI](tests/fixtures/audio/reference-di.wav) · [Artist settings](src/features/presets/ArtistLeadPresets.cpp)
+
+| Retuned preset | Soft-to-hot DI output change (dB) | Two-tone intermodulation (dBr) |
+| --- | ---: | ---: |
+| Surfing with the Alien | 3.0 → 5.3 | −9.0 → −12.6 |
+| Love Thing | 7.1 → 10.3 | −7.3 → −13.4 |
+| Cryin' | 1.7 → 3.7 | −8.2 → −15.7 |
+| Satch Boogie (Solo) | 3.1 → 6.7 | −5.4 → −10.4 |
+| For the Love of God | 1.3 → 3.6 | −8.7 → −12.5 |
+| Tender Surrender | 3.7 → 6.9 | −9.1 → −14.4 |
+| The Audience Is Listening | 1.3 → 10.4 | −6.4 → −21.9 |
+| The Audience Is Listening (Solo) | 0.6 → 9.2 | −7.7 → −21.0 |
+| November Rain | 2.7 → 5.2 | −9.6 → −13.8 |
+| Welcome to the Jungle | 0.6 → 4.6 | −9.2 → −13.5 |
+| Welcome to the Jungle (Solo) | 0.2 → 4.9 | −8.2 → −13.3 |
+
+The nominal **Always with Me, Always with You**, **Satch Boogie** riff, and **Sweet Child O' Mine** WAVs were sample-identical across the comparison. The hottest render peaked at −5.8 dBFS at 48 kHz. Replaying the hot sweep at 44.1 kHz gave the same maximum to 0.1 dB, with no full-scale frames. The desktop regression now requires measurable harmonics from a nominal 220 Hz probe, more than 3 dB of soft-to-hot response, and more than 5 dB of headroom on the hot DI for every artist preset. Sweet Child has a stricter dynamics floor and retains its hot harmonic ceiling and bundled-file recall check. The tests use recorded or generated input. Listening with a guitar through a physical interface remains open. [Desktop regression](tests/presets/ArtistLeadPresetTests.cpp)
+
 ## Sweet Child Lead preset
 
 The [preset](assets/presets/Sweet%20Child%20Lead.ct) opened through **Import preset** in the Linux standalone app and round-tripped through the processor with its amp, cabinet mic, effect order, and bypass settings. At 44.1 and 48 kHz, renders at two input levels verified that Redcrest changes the signal after level matching and that Silverline adds a stereo decay that disappears when bypassed. Cinder Wah changed the rendered signal when engaged.
+
+### Sweet Child solo retune
+
+Slash described using a Marshall for the recorded solo. Guitar World's breakdown distinguishes the warmer neck-pickup opening from the later bridge-pickup wah section. The revised rig uses Loxley's Cascade for added sustain, with a low Redcrest output level to keep picking dynamics. Cinder is available for the later section. Silverline uses 30 ms pre-delay, 2.6 s decay, and 33% mix as settings for this rig. [Slash interview](https://www.musicradar.com/news/guns-n-roses-sweet-child-o-mine-song-story-slash-interview) · [Guitar World solo breakdown](https://www.guitarworld.com/features/slash-best-solos)
+
+| Factory measurement | Earlier | Revised |
+| --- | ---: | ---: |
+| Harmonics relative to the fundamental on a nominal 220 Hz probe | −21.0 dBr | −18.0 dBr |
+| Soft-to-hot output RMS change across a 16 dB DI sweep | 6.4 dB | 4.8 dB |
+| Two-second stereo tail RMS relative to the phrase | −46.9 dBr | −36.7 dBr |
+
+The bundled Foundry 4×12 and angled Coil D1 render gained 2.8 dB of nominal harmonic power relative to the fundamental and 10.1 dB of relative tail level. Thirty-two renders across 44.1 and 48 kHz exercised both rigs, recorded bridge and neck pickup DI, nominal and +8 dB input levels, and Cinder engaged or bypassed. The highest output peak was −11.2 dBFS. The desktop regression checks nominal drive, hot-input distortion, the Factory stereo decay, and matching controls in the bundled file. The comparison used recorded DI and generated probes. The original isolated solo and live guitar listening remain open. [Factory settings](src/features/presets/ArtistLeadPresets.cpp) · [Desktop regression](tests/presets/ArtistLeadPresetTests.cpp)
 
 ## Standalone audio setup diagnostics
 
@@ -1049,6 +1081,17 @@ For each mode, the comparison renders the same fixture with seeded noise and 60 
 
 No render hit full scale. The noise test's choice of input level matters. With the earlier, louder noise fixture, the peak in the pause opened Silent Core and Velvet Gate at their factory thresholds. For live use, use the detector reading to set the threshold for the actual room or interface. Human listening for clicks, musical-noise artifacts and differences across pickups remains open. [Comparison script](tools/audio-analysis/compare_noise_controls.py) · [Reference guitar DI](tests/fixtures/audio/reference-di.wav)
 
+### Factory preset input cleanup
+
+The 48 kHz Factory catalog sweep used a −72 dBFS RMS fixture with seeded noise and 60 Hz hum, a softly played DI excerpt at −12 dB trim, and a decaying 220 Hz note. Fourteen Factory presets without input cleanup produced at least −70 dBFS RMS during the idle window. Those presets use Velvet Gate first in the rack, with a −60 dBFS threshold, 15 dB maximum reduction, 2 ms attack, 100 ms hold, and 400 ms release.
+
+- **Artist presets** — Surfing with the Alien, Always with Me, Always with You, Satch Boogie, Cryin', For the Love of God, Tender Surrender, November Rain, Welcome to the Jungle, and Welcome to the Jungle (Solo).
+- **Amp presets** — Ember Crunch, Fieldnote Breakup, Ironwake Rhythm, Loxley Lead, and Orison Lead.
+
+In the gated rigs, idle output fell by 4.7–8.7 dB. The quiet phrase and the last 280 ms of the decaying note changed by less than 0.01 dB. The processor regression checks a clean rig's recall, preservation of an imported cabinet IR in a gated amp preset, and the attack, sustain, and delay tail of the gated Welcome to the Jungle rig. Interface-specific threshold and live pickup checks remain open. [Factory gate voicing](src/features/presets/NoiseControlPresets.cpp) · [Processor regression](tests/presets/NoiseControlRecallTests.cpp)
+
+Both bundled Sanctuary Lead files already contain an active Hush. The bundled Sweet Child Lead measured −72.1 dBFS RMS in the idle window with its Foundry 4×12 and angled Coil D1 mic, below the cutoff for adding Velvet Gate in this pass.
+
 ## Multitrack project verification
 
 ```sh
@@ -1083,6 +1126,8 @@ The project test compares every sample of a float WAV region against the same ra
 On the isolated Linux standalone display, the native export picker wrote a 2,990-frame region WAV at 48 kHz from the example project's loop points. Selecting quarter notes changed the ruler and saved the setting in `project.json`. Linux standalone, VST3, and LV2 built successfully. All 46 desktop tests passed, with the performance-video test run separately. [Project tests](tests/recorder/RecordingProjectTests.cpp)
 
 ### Per-track input monitoring
+
+The project playback regression feeds two active hardware inputs while auditioning a saved stereo arrangement. Both channels match the project mix sample for sample within floating-point tolerance. Stopping restores the input monitors, and an overdub still hears the armed inputs while the raw stems retain their original levels. [Monitor test](tests/recorder/RecordingProjectTests.cpp)
 
 The standalone processor test drives two distinct simulated hardware inputs. It checks the default rig and raw-input monitoring choices, per-track pan and gain, a 10 ms switch ramp, solo, and global input mute. An overdub with the monitor faders active retains the original samples and alignment in both recorded input files. Saving and reopening the project preserves the monitor choices.
 
