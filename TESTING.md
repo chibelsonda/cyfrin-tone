@@ -14,6 +14,17 @@ python3 tools/blender/validate_assets.py
 
 Debug NAM builds enable Eigen's per-call allocation check during inference. The AddressSanitizer/UndefinedBehaviorSanitizer preset tests the portable build. On restricted environments where LeakSanitizer cannot inspect the process, run `ASAN_OPTIONS=detect_leaks=0 ctest --preset sanitized` and report that limitation.
 
+## macOS standalone launch
+
+On December 15, 2026, the NAM-enabled Release standalone built with AppleClang 21 and Eigen 3.4.1 on Intel macOS 26.7.3. Launch Services opened the app bundle, and the bundled executable was still running after launch. The `tone-rig-ranking` test passed on the same build. [Standalone entry point](apps/standalone/Standalone.cpp) · [Rig ranking test](tests/analyzer/ToneRigRankingTests.cpp)
+
+```sh
+cmake --preset desktop -B build/mac-standalone
+cmake --build build/mac-standalone --target CyfrinTone_Standalone cyfrin-tone-rig-ranking-tests
+ctest --test-dir build/mac-standalone -R '^tone-rig-ranking$' --output-on-failure
+open "build/mac-standalone/CyfrinTone_artefacts/Release/Standalone/Cyfrin Tone.app"
+```
+
 ## Gain stage quality verification
 
 Use the renderer to audit all 15 circuit amps and 14 drive pedals. The command runs each stage on its own with unity Output and the output protection bypassed. It probes amps at 85% Gain and drive pedals at maximum Drive, then applies −6, 0, and +6 dB Input trims to the same dry phrase. Peaks and RMS are sample measurements. The 7,001 Hz stress probe runs at 44.1, 48, and 96 kHz. Its last second reports energy outside DC and the in-band harmonics, relative to the total. That measurement includes folded harmonics and any other non-harmonic energy. The report also lists the engine's declared latency and the 99th-percentile render time of stereo 128-frame blocks. [Audit implementation](tools/audio-analysis/GainStageAudit.cpp)

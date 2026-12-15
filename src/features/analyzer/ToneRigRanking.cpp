@@ -13,6 +13,7 @@ namespace cyfrin
 {
 namespace
 {
+/// Refine spectral near ties using harmonic error only when the whole group has that measurement.
 void refineNearTies(std::span<ToneRigCandidate> candidates)
 {
     constexpr auto closeSpectralErrorDb = 0.15;
@@ -21,9 +22,8 @@ void refineNearTies(std::span<ToneRigCandidate> candidates)
         const auto end = std::ranges::upper_bound(candidates, candidates.front().spectralErrorDb + closeSpectralErrorDb,
                                                  {}, &ToneRigCandidate::spectralErrorDb);
         const auto close = candidates.first(static_cast<std::size_t>(end - candidates.begin()));
-        // Score overtones only when the same kind of comparison is available for the whole group.
-        if (close.size() > 1 && std::ranges::all_of(close, &std::optional<double>::has_value,
-                                                    &ToneRigCandidate::harmonicErrorDb))
+        if (close.size() > 1 && std::ranges::all_of(close, [](const ToneRigCandidate& candidate)
+            { return candidate.harmonicErrorDb.has_value(); }))
             std::ranges::stable_sort(close, {}, [closeSpectralErrorDb](const auto& candidate)
             {
                 return candidate.spectralErrorDb + std::min(closeSpectralErrorDb, 0.02 * *candidate.harmonicErrorDb);

@@ -6,6 +6,9 @@
 #include <juce_audio_plugin_client/detail/juce_PluginUtilities.h>
 #include <juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h>
 
+// JUCE's plug-in client defines Point on macOS. Keep it from rewriting project types.
+#undef Point
+
 #include "apps/plugin/Processor.h"
 #include "features/midi/MidiPresetPrograms.h"
 #include "features/midi/MidiSwitches.h"
