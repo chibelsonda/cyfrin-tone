@@ -1,7 +1,7 @@
 #pragma once
 
 #include "features/analyzer/ToneCalibration.h"
-#include "ui/components/tone-match/ToneMatchAudition.h"
+#include "ui/components/ComparisonAudition.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -13,7 +13,7 @@ class ToneMatchReview final : public juce::Component
 public:
     ToneMatchReview(Processor& processor, juce::ThreadPool& worker);
     void showResult(const juce::String& rigName, const Values& startingValues, const ToneCalibration& result,
-                    ToneMatchAudition::Render render);
+                    ComparisonAudition::Render render);
     void showStale(const juce::String& text);
     void dismiss() { audition.clear(); }
     void stopPlayback() { audition.stop(); }
@@ -29,7 +29,7 @@ private:
     };
     juce::TextButton apply { "Apply changes" }, back { "Back to files" };
     juce::Label message;
-    ToneMatchAudition audition;
+    ComparisonAudition audition;
     juce::Rectangle<int> panelBounds;
     juce::String rig, spectral, level;
     std::vector<Change> changes;

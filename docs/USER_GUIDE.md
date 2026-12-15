@@ -12,6 +12,8 @@ In **Levels**, play a note and check for **Input signal detected**. The indicato
 
 Use **Rig input trim** and **Rig output level** to adjust the same gain values shown in the Studio footer. The values belong to the current rig and follow preset recall. Enable **Mute app playback** when monitoring directly on your interface. The checkbox shares Live's monitor mute and silences all app playback, including backing audio. Leave **Mute audio input** cleared when you want the guitar signal to reach the rig or Recorder.
 
+To set a starting trim, keep your guitar at its usual pickup and volume settings. In **Levels**, click **Measure input** and play your loudest notes and chords for four seconds. The app measures the first enabled input before rig gain and suggests a trim that brings the peak near −12 dBFS. **Mute audio input** can stay on. Click **Apply trim** to use the suggestion in the current rig. If the signal is near clipping or too quiet for a useful trim, adjust the interface gain and measure again. Remeasure after switching pickups or changing interface gain.
+
 In **Diagnostics**, keep your guitar connected at its normal playing settings, keep the strings quiet, and click **Measure noise**. The dialog measures two seconds from the first active input channel, which feeds the guitar rig. It shows the result in dBFS RMS before the rig's input gain or effects. **Mute audio input** can stay on. Measure again after changing the input channel or interface gain.
 
 The settings display estimates monitoring latency from the driver-reported input and output delays plus the rig's DSP latency. On supported backends the dialog also shows the driver's overrun and underrun count. Try a larger buffer if the count rises during playing and you hear interruptions.
@@ -454,13 +456,25 @@ Select the amp slot you want to use, then open **Capture → Browse NAM library*
 
 Search by capture name, filename, author, or gear. Use the category menu to narrow the results by capture type. Select a capture and choose **Add favorite** to find it under **Favorites**. Favorites persist across sessions.
 
-Choose **Load capture**, or double-click a row, to load the selected file into the amp named at the top of the library. The library shows the sample rate each model requires and displays your current audio rate when they differ. A capture with a different sample rate can stay in the library until your audio device or DAW uses the matching rate.
+Choose **Load capture**, or double-click a row, to load the selected file into the amp named at the top of the library. Cyfrin supports mono LSTM and classic mono WaveNet captures through NAM file version 0.5.4. Classic WaveNet supports single-channel conditioning, regular convolutions with up to 16 channels, and gated layers. Cyfrin also supports A2 Standard and Nano WaveNet files in versions 0.6.0 and 0.7.0.
+
+When a version 0.7.0 A2 container includes both models, use **A2 size** beside the capture trims to switch between **Standard** and **Nano**. Newly loaded containers start at Standard. The currently playing model stays active while Cyfrin prepares the other size. Each amp slot saves its choice in rig presets and DAW projects. Recorder includes size changes in the rig timeline for reamping.
+
+Cyfrin plays the capture at its recorded rate and converts the signal when your interface or DAW runs at a different rate. The library shows both rates when conversion is needed. Capture and playback rates from 22.05 to 192 kHz are supported. Conversion adds a small delay that Cyfrin includes in the reported DSP latency.
 
 ### Calibrate a NAM capture
 
 Open **Calibration** beside the **Capture input** and **Capture output** trims. The panel shows the full-scale analog levels recorded in the capture’s metadata. Enter the dBu reference that corresponds to 0 dBFS for the signal feeding the capture or for the output scale you want. Enable **Calibrate input** or **Calibrate output** to apply that correction. The panel shows the correction in dB. [NAM calibration metadata](https://neural-amp-modeler.readthedocs.io/en/stable/tutorials/calibration.html)
 
 The manual input and output trims still apply. Each calibration is off by default and saves independently for both amp slots. A capture can provide one or both reference levels. A missing level leaves that side on its manual trim.
+
+### Prepare and train a NAM capture
+
+Open **Capture → Prepare NAM capture**. In **Check WAV files**, select the original NAM v3 signal with **Choose training WAV** and the matching recording with **Choose response WAV**. Export the return from your DAW as a mono 48 kHz WAV with the same start and length as the training signal. **Check WAV pair** reports the return peak, the estimated delay in samples, and any format or sync findings.
+
+In the standalone app, **Record hardware** can capture the return directly on a running 48 kHz device. Choose the send output and return input for your reamp setup, follow the routing instructions shown in the panel, and enable **Mute audio input** and **Mute app playback** in Audio/MIDI Settings. After **Start capture**, the progress display shows the elapsed time and return peak. **Save response WAV** writes the completed return and selects it for checking and training.
+
+In **Training**, use **Choose Python** to select a local environment with `neural-amp-modeler==0.13.0` and Tk support. Set the epoch count and click **Train model**. Cyfrin trains on the CPU and checks the exported capture against the held-out passage. Once evaluation succeeds, **Play A** auditions the recorded return and **Play B** auditions the model over the same passage at matched levels. Unmute app playback to listen. Use **Save .nam model** to export the evaluated capture, then **Capture → Load NAM capture** to load it into an amp slot. [Training setup and verification](../TESTING.md#local-nam-training)
 
 ## Play the Melodic Lead reference rig
 
@@ -915,7 +929,7 @@ The same **ABY** controls appear above the footswitches in **Live**. In the stan
 
 Split at **Vesper 50**, then use **Duplicate** on the amp and cabinet tiles. Use **Move to** on each tile to put an amp followed by a cabinet in each branch. Select a tile in the chain or **Gear** to edit that instance. For a stereo pair, set the cabinet in branch A to **L 100** and the cabinet in branch B to **R 100**. Leave **Blend** at **50% B** for equal branch weights, then adjust each cabinet's **Level** to balance the two sounds.
 
-Open **Capture** on an amp to load a supported mono LSTM `.nam` capture at the current audio sample rate or switch back to the circuit model. When a capture is active, use **Capture input** and **Capture output** to adjust its levels. Full rig presets and DAW projects remember each capture's file path.
+Open **Capture** on an amp to load a supported mono LSTM, WaveNet, or A2 `.nam` capture or switch back to the circuit model. When a capture is active, use **Capture input** and **Capture output** to adjust its levels. Full rig presets and DAW projects remember each capture's file path.
 
 ## Reuse an effect's settings
 

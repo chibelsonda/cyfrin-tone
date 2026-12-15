@@ -39,11 +39,10 @@ void neuralCapture()
     auto model = cyfrin::NamModel::load(path, 48000);
     auto copy = cyfrin::NamModel::load(path, 48000);
     expect(model->loaded(), "Valid NAM model did not load");
-    bool mismatchRejected = false;
-    try { (void) cyfrin::NamModel::load(path, 44100); }
-    catch (const std::runtime_error&) { mismatchRejected = true; }
-    expect(mismatchRejected, "NAM rate mismatch was accepted");
-    std::filesystem::remove(path);
+    bool unsupportedRateRejected = false;
+    try { (void) cyfrin::NamModel::load(path, 16000); }
+    catch (const std::runtime_error&) { unsupportedRateRejected = true; }
+    expect(unsupportedRateRejected, "NAM playback accepted a rate outside the engine's range");
 
     auto values = cyfrin::defaults();
     for (const auto effect : cyfrin::effectSwitches)
@@ -75,6 +74,31 @@ void neuralCapture()
     expect(std::abs(left[cyfrin::Engine::latency] - original * std::pow(10.0f, -0.3f)) < 0.0001f
            && right[cyfrin::Engine::latency] == 0,
            "The second amp's NAM capture or output trim was not applied to its branch");
+
+    for (const auto rate : { 44100, 96000 })
+    {
+        auto converted = NamModel::load(path, rate);
+        const auto expected = Engine::latency + converted->conversionLatency();
+        expect(expected > Engine::latency, "A mismatched capture did not reserve conversion delay");
+        engine.prepare(rate);
+        engine.replaceModel(std::move(converted), Slot::amp2);
+        expect(engine.configuredLatency(chain.included) == expected, "Live model replacement did not report the new delay");
+
+        left.fill(0);
+        right.fill(0);
+        engine.processRack(left.data(), right.data(), left.size(), values, duplicate,
+                           RackPlayback { chain }, 120.0, false);
+        left[200] = 0.25f;
+        engine.processRack(left.data(), right.data(), left.size(), values, duplicate,
+                           RackPlayback { chain }, 120.0, false);
+        expect(std::max_element(left.begin(), left.end()) - left.begin() == static_cast<std::ptrdiff_t>(200 + expected)
+                   && left[200 + expected] > 0.08f && right[200 + expected] == 0,
+               "Resampled NAM was out of time on the second parallel branch or leaked across channels");
+
+        engine.replaceModel(std::make_unique<NamModel>(), Slot::amp2);
+        expect(engine.configuredLatency(chain.included) == Engine::latency, "Clearing NAM kept the conversion delay");
+    }
+    std::filesystem::remove(path);
 }
 
 void neuralLibraryMetadata()
@@ -97,7 +121,7 @@ void neuralLibraryMetadata()
            && !tagged.matchesRate(44100), "The library failed to read the capture's metadata or compatibility");
 
     bool rejected = false;
-    try { (void) NamFile::parse("{\"architecture\":\"WaveNet\"}"); }
+    try { (void) NamFile::parse("{\"architecture\":\"Linear\"}"); }
     catch (const std::exception&) { rejected = true; }
     expect(rejected, "The library admitted a capture that the playback backend cannot load");
 }
@@ -281,7 +305,7 @@ void neuralCabinetBypass()
            "The common upstream capture did not reach both branches after a routing edit");
     render(sharedAfter, values, values, 0.0f);
     expect(engine.cabinetAutoBypassed(Slot::cabinet), "A shared cabinet double-filtered two combined branches");
-    engine.publishModel(capture("amp"), Slot::amp);
+    engine.replaceModel(capture("amp"), Slot::amp);
     render(sharedAfter, values, values, 0.0f);
     expect(!engine.cabinetAutoBypassed(Slot::cabinet),
            "A shared cabinet stayed bypassed after one branch changed to a head-only model");

@@ -13,23 +13,34 @@ namespace cyfrin
 /// Select the original or adjusted comparison clip.
 enum class ToneComparisonSide { before, after };
 
-/// Owns audition clips and publishes prepared playback requests to the audio callback.
+/**
+ * @brief Shares one post-rig audition transport among Studio workspaces.
+ * The control side owns clip replacement and disposal. The callback attempts
+ * the control lock once per block and leaves live output in place if it is busy.
+ */
 class ToneComparisonPlayback final
 {
 public:
-    /// Set the engine playback rate in Hz for future audition preparation.
+    /// Set the monitor rate in Hz, or zero when stopped, and reset playback and fades.
     void setSampleRate(unsigned rate);
+    /// Read the current monitor rate in Hz on the control side.
     unsigned sampleRate() const;
-    /// Install the before and after comparison audio on the control side.
-    void setClips(std::shared_ptr<const ToneComparison> comparison);
-    /// Queue playback of the specified side when a prepared clip is available.
-    bool play(ToneComparisonSide side);
-    /// Request that the callback stop audition playback.
-    void stop();
-    std::optional<ToneComparisonSide> playing() const;
+    /**
+     * @brief Start a prepared pair or crossfade to its other side at the current playhead.
+     * @param comparison Immutable A/B clips at the monitor rate with equal, nonzero frame counts.
+     * @param side Clip to audition.
+     * @return False when the monitor or clips are unavailable or incompatible.
+     * @note Call on the control side, which can take the lock and release replaced clip storage.
+     */
+    bool play(std::shared_ptr<const ToneComparison> comparison, ToneComparisonSide side);
+    /// Fade back to the live output if the caller's pair still owns playback.
+    void stop(const ToneComparison* comparison);
+    /// Remove the caller's pair when its result is discarded, releasing audio outside the callback.
+    void clear(const ToneComparison* comparison);
+    /// Report the active side only for the caller's pair.
+    std::optional<ToneComparisonSide> playing(const ToneComparison* comparison) const;
 
-    // Audition at the final output, after live processing and recording taps.
-    /// Render audition audio into the monitor buffer and report whether the comparison transport supplied audio.
+    /// Blend prepared audio into the monitor after the recording taps. Return true if the block enters the audition path.
     bool render(juce::AudioBuffer<float>& output) noexcept;
 
 private:

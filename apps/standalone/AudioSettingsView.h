@@ -9,7 +9,7 @@ class AudioSettingsView final : public juce::Component
 {
 public:
     AudioSettingsView(juce::AudioDeviceManager& manager, juce::Value& muted, InputNoiseMeasurement& noise,
-                      AudioPeakHold& peaks, AudioLoopbackMeasurement& loopback,
+                      InputGainCalibration& calibration, AudioPeakHold& peaks, AudioLoopbackMeasurement& loopback,
                       std::function<juce::AudioProcessor*()> processor,
                       int maxInputs, int maxOutputs, bool showMuteInput);
     void paint(juce::Graphics& graphics) override;
@@ -19,6 +19,7 @@ private:
     juce::AudioDeviceSelectorComponent selector;
     juce::Viewport devices;
     AudioDeviceStatus status;
+    juce::Viewport levels;
     juce::ToggleButton muteInput { "Mute audio input" };
     juce::TabbedComponent tabs { juce::TabbedButtonBar::TabsAtTop };
 };

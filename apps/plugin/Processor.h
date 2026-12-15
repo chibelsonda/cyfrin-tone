@@ -189,9 +189,13 @@ public:
         std::optional<CabinetMicrophone> blendMicrophone;
         bool loading = false;
         NamCalibration calibration;
+        NamA2Size a2Size = NamA2Size::standard;
+        bool canSelectA2Size = false;
     };
     /// Queue an external asset load for the selected effect slot.
     void requestAsset(Slot slot, juce::File chosen);
+    /// Queue size selection for the loaded A2 capture in one amp slot. Keep the current voice until preparation succeeds.
+    void selectA2Size(Slot slot, NamA2Size size);
     /// Queue a factory cabinet change and optionally restore its factory microphone.
     void selectCabinetModel(Slot slot, CabinetModel model, bool resetMicrophone = false);
     /// Select the primary microphone and prepare the updated response.
@@ -261,14 +265,20 @@ private:
         unsigned request = 0;
         bool active = false;
         bool loading = false;
+        NamA2Size a2Size = NamA2Size::standard;
+        bool canSelectA2Size = false;
     };
     AssetState& assetFor(Slot slot) noexcept;
     const AssetState& assetFor(Slot slot) const noexcept;
-    void loadAsset(Slot slot, juce::File file, bool restoring, CabinetVoicing cabinet = {});
-    /// Start the new slot request while the caller holds the asset mutex.
-    void loadAssetLocked(Slot slot, juce::File file, bool restoring, CabinetVoicing cabinet);
-    /// Prepare the asset on the worker and publish only if the request is still current.
-    void updateAsset(Slot slot, const juce::File& source, unsigned request, bool restoring, CabinetVoicing cabinet);
+    /// Start an asset request with its voicing and A2 preference under the control-side asset mutex.
+    void loadAsset(Slot slot, juce::File file, bool restoring, CabinetVoicing cabinet = {},
+                   NamA2Size size = NamA2Size::standard);
+    /// Start a new slot request while the caller holds the asset mutex.
+    void loadAssetLocked(Slot slot, juce::File file, bool restoring, CabinetVoicing cabinet,
+                         NamA2Size size = NamA2Size::standard);
+    /// Prepare the chosen asset on the worker and publish only if its request is still current.
+    void updateAsset(Slot slot, const juce::File& source, unsigned request, bool restoring, CabinetVoicing cabinet,
+                     NamA2Size size);
     /// Record the pending mode under the asset mutex before scheduling preparation.
     void selectCabinetConvolutionLocked(CabinetConvolution mode);
     /// Prepare replacement cabinets and commit them together with compensation state.

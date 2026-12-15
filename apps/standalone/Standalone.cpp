@@ -1,5 +1,6 @@
 #include "apps/standalone/AudioDeviceRecovery.h"
 #include "apps/standalone/AudioSettingsView.h"
+#include "features/neural-modeling/NamReampDevice.h"
 
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_audio_plugin_client/detail/juce_PluginUtilities.h>
@@ -8,6 +9,7 @@
 #include "apps/plugin/Processor.h"
 #include "features/midi/MidiPresetPrograms.h"
 #include "features/midi/MidiSwitches.h"
+#include "features/recorder/Recorder.h"
 #include "ui/screens/Editor.h"
 #include "ui/theme/StudioTheme.h"
 
@@ -208,8 +210,10 @@ public:
 class StandaloneWindow final : public juce::StandaloneFilterWindow, public Editor::WindowControls, private juce::Timer
 {
 public:
+    /// Initialize the NAM bridge against the same device manager as the standalone DSP callback.
     StandaloneWindow(const juce::String& title, std::unique_ptr<juce::StandalonePluginHolder> holder)
-        : StandaloneFilterWindow(title, ui::background, std::move(holder))
+        : StandaloneFilterWindow(title, ui::background, std::move(holder)),
+          reamp(getDeviceManager(), pluginHolder->namReamp, [this] { return reampStartError(); })
     {
         setLookAndFeel(&look);
         setTitleBarButtonsRequired(minimiseButton | maximiseButton | closeButton, false);
@@ -228,14 +232,18 @@ public:
         startTimerHz(8);
     }
 
+    /// Release editor clients before destroying their window-owned device bridge.
     ~StandaloneWindow() override
     {
         stopTimer();
+        reamp.cancel();
+        clearContentComponent();
         setLookAndFeel(nullptr);
     }
 
     void maximiseButtonPressed() override { setWindowMaximized(!isWindowMaximized()); }
     void showAudioSettings() override { pluginHolder->showAudioSettingsDialog(); }
+    NamReampDevice* namReampDevice() noexcept override { return &reamp; }
 
     bool isWindowMaximized() const override
     {
@@ -282,6 +290,19 @@ public:
     }
 
 private:
+    /// Reject competing audio tasks and require both user-controlled mute switches before a raw send.
+    juce::String reampStartError() const
+    {
+        auto* processor = dynamic_cast<Processor*>(pluginHolder->processor.get());
+        if (processor == nullptr || !processor->monitorMuted() || !static_cast<bool>(pluginHolder->getMuteInputValue().getValue()))
+            return "Enable Mute audio input and Mute app playback in Audio settings before capture.";
+        if (pluginHolder->audioLoopback.active())
+            return "Finish the audio loopback measurement first.";
+        if (auto* recorder = processor->standaloneRecorder(); recorder != nullptr && Recorder::busy(recorder->state()))
+            return "Finish the Recorder take first.";
+        return {};
+    }
+
     void timerCallback() override
     {
         auto& muted = pluginHolder->getMuteInputValue();
@@ -302,6 +323,7 @@ private:
     std::optional<juce::Rectangle<int>> normalWindowBounds;
 #endif
 
+    NamReampDevice reamp;
     WindowLook look;
 };
 } // namespace

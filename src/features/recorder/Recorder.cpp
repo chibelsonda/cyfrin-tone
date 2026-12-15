@@ -589,7 +589,7 @@ void Recorder::captureRigAutomation(const Values& primary, const Values& duplica
         compare(duplicates, lastDuplicates, true);
 }
 
-void Recorder::noteRigAsset(Slot slot, const juce::File& source, CabinetVoicing cabinet)
+void Recorder::noteRigAsset(Slot slot, const juce::File& source, CabinetVoicing cabinet, NamA2Size size)
 {
     const auto position = std::find(takeAssetSlots.begin(), takeAssetSlots.end(), slot);
     if (position == takeAssetSlots.end() || !accepting(state()))
@@ -604,7 +604,7 @@ void Recorder::noteRigAsset(Slot slot, const juce::File& source, CabinetVoicing 
     }
     const auto bytes = source == juce::File {} ? 0 : source.getSize();
     const auto modified = source == juce::File {} ? juce::Time {} : source.getLastModificationTime();
-    assetDescriptors.push_back({ 0, slot, source, cabinet, bytes, modified });
+    assetDescriptors.push_back({ 0, slot, source, cabinet, bytes, modified, size });
     publishedAssets[static_cast<std::size_t>(position - takeAssetSlots.begin())].store(
         static_cast<unsigned>(assetDescriptors.size()), std::memory_order_release);
 }

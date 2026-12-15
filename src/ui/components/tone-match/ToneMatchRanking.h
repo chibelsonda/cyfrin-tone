@@ -1,7 +1,7 @@
 #pragma once
 
 #include "features/analyzer/ToneRigRanking.h"
-#include "ui/components/tone-match/ToneMatchAudition.h"
+#include "ui/components/ComparisonAudition.h"
 
 namespace cyfrin::ui
 {
@@ -9,7 +9,7 @@ namespace cyfrin::ui
 class ToneMatchRanking final : public juce::Component
 {
 public:
-    using Preview = std::function<ToneMatchAudition::Render(ToneRigCandidate)>;
+    using Preview = std::function<ComparisonAudition::Render(ToneRigCandidate)>;
 
     ToneMatchRanking(Processor& processor, juce::ThreadPool& worker);
     /// Present available candidates and initialize their selection.
@@ -30,7 +30,7 @@ private:
     std::array<juce::TextButton, 5> rows;
     juce::TextButton apply { "Apply amp and cab" }, back { "Back to files" };
     juce::Label message;
-    ToneMatchAudition audition;
+    ComparisonAudition audition;
     juce::Rectangle<int> panelBounds;
     juce::String baseline;
     ToneRigRanking result;

@@ -133,6 +133,11 @@ std::size_t Engine::latencyFor(CabinetConvolution mode, SlotMask members, double
                                           supportedRate(sampleRate));
 }
 
+std::size_t Engine::configuredLatency(SlotMask members, bool studioLookahead, bool duplicateStudioLookahead) const noexcept
+{
+    return baseRigLatency + pedalLatency(activeLatencyPedals(members, studioLookahead, duplicateStudioLookahead), sampleRate);
+}
+
 template<class Resource, std::size_t Latency>
 void Engine::AssetVoice<Resource, Latency>::reset(std::unique_ptr<Resource> initial) noexcept
 {
@@ -199,10 +204,28 @@ void Engine::publishCabinet(std::unique_ptr<Cabinet> replacement, Slot slot) noe
         banks[bankOf(slot)].cabinet.resource.publish(std::move(replacement));
 }
 
-void Engine::publishModel(std::unique_ptr<NamModel> replacement, Slot slot) noexcept
+void Engine::replaceModel(std::unique_ptr<NamModel> replacement, Slot slot) noexcept
 {
-    if (effectOf(slot) == Effect::amp)
-        banks[bankOf(slot)].model.resource.publish(std::move(replacement));
+    if (effectOf(slot) != Effect::amp || replacement == nullptr)
+        return;
+    auto& bank = banks[bankOf(slot)];
+    const auto delay = replacement->conversionLatency();
+    if (bank.conversionLatency == delay)
+    {
+        bank.model.resource.publish(std::move(replacement));
+        return;
+    }
+
+    // Only aligned voices can crossfade. Commit a different delay with its routing in one swap.
+    baseRigLatency = baseRigLatency - bank.conversionLatency + delay;
+    bank.conversionLatency = delay;
+    bank.model.reset(std::move(replacement));
+    bank.configureModelImmediately = true;
+    resetRoutingAlignment();
+    applyRoute(activeRoute);
+    // Fill the new alignment taps before fading the processed rig back in.
+    routeWarmup = rigLatency;
+    orderFade = orderFadeLength;
 }
 
 void Engine::keepCabinetWithCapture(Slot slot, bool keep) noexcept
@@ -247,7 +270,7 @@ void Engine::prepareRig(double rate, RigAssets assets, CabinetConvolution mode)
     cabinetPartition = cabinetConvolutionInfo(mode).partitionSize;
     baseRigLatency = rigLatency = previousRigLatency = latencyFor(mode);
     dryLatencyFade = 0;
-    const auto maximumLatency = latency + pedalLatency(latencyPedalMask, sampleRate);
+    const auto maximumLatency = latency + bankCount * NamRateConverter::maximumLatency + pedalLatency(latencyPedalMask, sampleRate);
     dryAlignment.prepare(maximumLatency);
     gateKeyHistory.prepare(maximumLatency);
     splitKeyHistory.prepare(maximumLatency);
@@ -266,7 +289,10 @@ void Engine::prepareRig(double rate, RigAssets assets, CabinetConvolution mode)
         auto& reverb = assets.reverbs[i];
         bank.cabinet.reset(impulse != nullptr ? std::move(impulse) : prepareCabinet(sampleRate, {}, {}, mode));
         bank.cabinetGuard.coefficient = timeCoefficient(8, sampleRate);
+        bank.conversionLatency = capture != nullptr ? capture->conversionLatency() : 0;
+        baseRigLatency += bank.conversionLatency;
         bank.model.reset(capture != nullptr ? std::move(capture) : std::make_unique<NamModel>());
+        bank.configureModelImmediately = false;
         if (reverb == nullptr)
             reverb = prepareReverb(sampleRate, factoryRoom);
         reverb->staggerPartitions(i, banks.size());
@@ -364,6 +390,7 @@ void Engine::prepareRig(double rate, RigAssets assets, CabinetConvolution mode)
     started.fill(false);
     for (auto* control : { &inputGain, &outputGain, &wet, &protection, &branchBlend })
         control->coefficient = timeCoefficient(7, sampleRate);
+    rigLatency = previousRigLatency = baseRigLatency;
     branchMixer.prepare(sampleRate);
     abyRouter.prepare(sampleRate);
     for (auto& smoother : enabled)
@@ -504,7 +531,8 @@ void Engine::setTargets(const std::array<Values, bankCount>& settings, double bp
         const auto configureModel = [this, &controls](NamModel& model, bool reset) { model.configure(controls, sampleRate, reset); };
         const auto configureReverb = [&controls](ConvolutionReverb& reverb, bool reset) { reverb.configure(controls, reset); };
         configureCabinet(bank.cabinet.resource.current(), immediate);
-        configureModel(bank.model.resource.current(), immediate);
+        configureModel(bank.model.resource.current(), bank.configureModelImmediately || immediate);
+        bank.configureModelImmediately = false;
         configureReverb(bank.convolution.resource.current(), immediate);
         if (bank.cabinet.begin(configureCabinet))
             started[index(i == 0 ? Slot::cabinet : Slot::cabinet2)] = true;
@@ -577,6 +605,8 @@ void Engine::applyRoute(const Route& route) noexcept
             else if (effectOf(slot) == Effect::keyedGate)
                 keyedKey[bankOf(slot)] = position;
             latency += stageLatency(slot, cabinetPartition, route.latencyMembers, sampleRate);
+            if (effectOf(slot) == Effect::amp)
+                latency += banks[bankOf(slot)].conversionLatency;
         }
         return latency;
     };
@@ -641,8 +671,19 @@ void Engine::replaceCabinets(RigAssets::Cabinets cabinets, CabinetConvolution mo
         return;
     }
 
+    baseRigLatency = baseRigLatency - cabinetPartition * bankCount + partition * bankCount;
     cabinetPartition = partition;
-    baseRigLatency = latencyFor(mode);
+    resetRoutingAlignment();
+    for (std::size_t i = 0; i < cabinets.size(); ++i)
+    {
+        cabinets[i]->configure(controls[i], true);
+        banks[i].cabinet.reset(std::move(cabinets[i]));
+    }
+    applyRoute(activeRoute);
+}
+
+void Engine::resetRoutingAlignment() noexcept
+{
     dryLatencyFade = 0;
     dryAlignment.reset();
     gateKeyHistory.reset();
@@ -650,12 +691,6 @@ void Engine::replaceCabinets(RigAssets::Cabinets cabinets, CabinetConvolution mo
     externalKeyHistory.reset();
     for (auto& alignment : splitAlignment)
         alignment.reset();
-    for (std::size_t i = 0; i < cabinets.size(); ++i)
-    {
-        cabinets[i]->configure(controls[i], true);
-        banks[i].cabinet.reset(std::move(cabinets[i]));
-    }
-    applyRoute(activeRoute);
 }
 
 void Engine::resetTail(Slot slot) noexcept
@@ -774,7 +809,7 @@ Stereo Engine::processEffect(Slot slot, Stereo input, bool stereoOutput) noexcep
     switch (effect)
     {
         case Effect::drive: dry = bank.driveAlignment.tick(input); break;
-        case Effect::amp: dry = bank.model.dry.tick(input); break;
+        case Effect::amp: dry = bank.model.dry.tick(input, OversampledWaveshaper::latency + bank.conversionLatency); break;
         case Effect::studioGate:
             if (activeRoute.latencyMembers.test(stage))
                 dry = studioLookahead[bankOf(slot)].tick(input, studioLookaheadSamples(sampleRate));
@@ -842,7 +877,7 @@ Stereo Engine::processEffect(Slot slot, Stereo input, bool stereoOutput) noexcep
             processed = bank.model.process([input, analog](NamModel& model)
             {
                 return model.loaded() ? model.process(input) : analog;
-            });
+            }, OversampledWaveshaper::latency + bank.conversionLatency);
             if (incoming != nullptr && bank.model.resource.replacement() == nullptr)
                 updateCabinetBypass();
             break;

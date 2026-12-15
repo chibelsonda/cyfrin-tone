@@ -278,7 +278,7 @@ void NamLibraryView::paintListBoxItem(int row, Graphics& graphics, int width, in
 void NamLibraryView::updateControls()
 {
     const auto* entry = entryAt(list.getSelectedRow());
-    const auto compatible = entry != nullptr && entry->metadata.matchesRate(sampleRate);
+    const auto compatible = entry != nullptr && NamMetadata::supportsRate(sampleRate);
     load.setEnabled(!working && compatible);
     favorite.setEnabled(!working && entry != nullptr);
     favorite.setButtonText(entry != nullptr && entry->favorite ? "Remove favorite" : "Add favorite");
@@ -288,7 +288,9 @@ void NamLibraryView::updateControls()
     if (entry != nullptr)
     {
         if (!compatible)
-            description = "Requires " + rateText(entry->metadata.sampleRate) + separator + "Current " + rateText(sampleRate);
+            description = "NAM playback requires an audio rate from 22.05 to 192 kHz";
+        else if (!entry->metadata.matchesRate(sampleRate))
+            description = "Converts " + rateText(entry->metadata.sampleRate) + " to " + rateText(sampleRate);
         else if (!entry->metadata.author.empty())
             description = "Captured by " + String(entry->metadata.author);
         else
@@ -303,7 +305,7 @@ void NamLibraryView::updateControls()
 void NamLibraryView::loadSelected(int row)
 {
     const auto* entry = entryAt(row);
-    if (!working && entry != nullptr && entry->metadata.matchesRate(sampleRate) && onLoad)
+    if (!working && entry != nullptr && NamMetadata::supportsRate(sampleRate) && onLoad)
     {
         const auto file = entry->file;
         setVisible(false);

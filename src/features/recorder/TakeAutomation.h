@@ -3,6 +3,7 @@
 #include "core/audio/Tempo.h"
 #include "core/graph/SignalRouting.h"
 #include "features/cabinets/CabinetModel.h"
+#include "features/neural-modeling/NamA2Size.h"
 
 #include <juce_core/juce_core.h>
 
@@ -41,6 +42,7 @@ struct TakeAssetEvent
     CabinetVoicing cabinet;
     juce::int64 sourceBytes = 0;
     juce::Time sourceModified;
+    NamA2Size a2Size = NamA2Size::standard;
     bool sourceMatches() const;
 };
 

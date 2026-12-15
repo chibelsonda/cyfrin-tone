@@ -528,6 +528,20 @@ public:
                 }
             };
             addChildComponent(calibrationButton);
+            a2SizeLabel.setText("A2 size", juce::dontSendNotification);
+            a2SizeLabel.setFont(font(12.0f));
+            a2SizeLabel.setJustificationType(juce::Justification::centred);
+            a2SizeLabel.setColour(juce::Label::textColourId, secondary);
+            addChildComponent(a2SizeLabel);
+            a2Size.setTitle("A2 capture size");
+            a2Size.setTooltip("Choose the model used by this amp slot.");
+            a2Size.addItem("Standard", 1);
+            a2Size.addItem("Nano", 2);
+            a2Size.onChange = [this]
+            {
+                processor.selectA2Size(deviceSlot, a2Size.getSelectedId() == 2 ? NamA2Size::nano : NamA2Size::standard);
+            };
+            addChildComponent(a2Size);
         }
         const auto addControl = [&](Param param)
         {
@@ -604,9 +618,17 @@ public:
                 assetStatus.setTooltip(message);
             }
             const auto showCaptureTrims = asset.custom && effectOf(deviceSlot) == Effect::amp;
-            if (usingCapture != showCaptureTrims)
+            const auto showA2Size = showCaptureTrims && asset.canSelectA2Size;
+            if (showA2Size)
+            {
+                // Show the active model while the worker prepares the selection.
+                a2Size.setSelectedId(asset.a2Size == NamA2Size::nano ? 2 : 1, juce::dontSendNotification);
+                a2Size.setEnabled(!asset.loading);
+            }
+            if (usingCapture != showCaptureTrims || showingA2Size != showA2Size)
             {
                 usingCapture = showCaptureTrims;
+                showingA2Size = showA2Size;
                 if (!usingCapture && calibrationPanel != nullptr)
                     calibrationPanel->setVisible(false);
                 resized();
@@ -791,7 +813,7 @@ public:
         const auto isAmp = effectOf(deviceSlot) == Effect::amp;
         const auto extraCount = isAmp ? std::ranges::count_if(ampModelControls,
             [this](const auto& binding) { return binding.second == shownAmp; }) : 0;
-        const auto visibleControls = usingCapture ? 3 : controlCount + static_cast<int>(extraCount);
+        const auto visibleControls = usingCapture ? 3 + static_cast<int>(showingA2Size) : controlCount + static_cast<int>(extraCount);
         const auto width = std::min(104, shelf.getWidth() / visibleControls);
         shelf = shelf.withSizeKeepingCentre(width * visibleControls, shelf.getHeight());
         for (const auto param : { Param::namInput, Param::namOutput })
@@ -801,6 +823,15 @@ public:
                 if (usingCapture)
                     field->setBounds(shelf.removeFromLeft(width));
             }
+        a2Size.setVisible(showingA2Size);
+        a2SizeLabel.setVisible(showingA2Size);
+        if (showingA2Size)
+        {
+            auto sizeRow = shelf.removeFromLeft(width).reduced(4, 4);
+            a2SizeLabel.setBounds(sizeRow.removeFromTop(20));
+            sizeRow.removeFromTop(4);
+            a2Size.setBounds(sizeRow.removeFromTop(25));
+        }
         if (calibrationPanel != nullptr)
         {
             calibrationButton.setVisible(usingCapture);
@@ -884,6 +915,8 @@ private:
     juce::TextButton parametersButton { "Parameters" };
     juce::TextButton assetButton;
     juce::TextButton calibrationButton { "Calibration" };
+    juce::ComboBox a2Size;
+    juce::Label a2SizeLabel;
     std::unique_ptr<CaptureCalibrationPanel> calibrationPanel;
     juce::Label assetStatus, dynamicsReading, freezeStatus;
     bool holdingFreeze = false;
@@ -921,7 +954,7 @@ private:
     const char* dynamicsUnit = " dB GR";
     float dynamicsDb = 0.0f;
     int controlCount = 0;
-    bool active = true, usingCapture = false;
+    bool active = true, usingCapture = false, showingA2Size = false;
 };
 
 HardwareStage::HardwareStage(Processor& owner) : processor(owner)

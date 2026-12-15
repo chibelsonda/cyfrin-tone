@@ -17,10 +17,12 @@ class AudioDeviceStatus final : public juce::Component, private juce::Timer
 {
 public:
     AudioDeviceStatus(juce::AudioDeviceManager& devices, juce::Value& muteInput,
-                      InputNoiseMeasurement& noise, AudioPeakHold& peaks, AudioLoopbackMeasurement& loopback,
+                      InputNoiseMeasurement& noise, InputGainCalibration& calibration,
+                      AudioPeakHold& peaks, AudioLoopbackMeasurement& loopback,
                       std::function<juce::AudioProcessor*()> processor);
     ~AudioDeviceStatus() override;
 
+    static constexpr int levelsHeight = 140 + AudioSetupControls::panelHeight;
     juce::Component& diagnosticsPage() noexcept { return diagnostics; }
     void resized() override;
     std::function<void(bool)> onInputAvailability;
@@ -40,6 +42,12 @@ private:
     void reconnect();
     void measureNoise();
     void refreshNoise(bool hasInput);
+    /// Arm the raw guitar measurement unless a competing diagnostic owns the input.
+    void measureInput();
+    /// Snapshot the reading under the callback lock, then notify the host outside the lock.
+    void applyInputTrim();
+    /// Interrupt a stale measurement and update the Levels controls from a copied reading.
+    void refreshCalibration(bool hasInput);
     void refreshPeaks(bool hasInput, bool hasOutput);
     void measureLoopback();
     void refreshLoopback(bool hasChannels);
@@ -48,6 +56,7 @@ private:
     AudioDeviceRecovery recovery;
     juce::Value& muteInput;
     InputNoiseMeasurement& noise;
+    InputGainCalibration& calibration;
     AudioPeakHold& peaks;
     AudioLoopbackMeasurement& loopback;
     const std::function<juce::AudioProcessor*()> processor;
@@ -61,7 +70,7 @@ private:
     juce::Label loopbackGuide, loopbackStatus;
     juce::TextButton loopbackButton { "Measure loopback" };
     AudioLoopbackMeasurement::Result measuredLoopback;
-    double noiseDeadline = 0.0, loopbackDeadline = 0.0;
+    double noiseDeadline = 0.0, calibrationDeadline = 0.0, loopbackDeadline = 0.0;
     DiagnosticsPage diagnostics { *this };
 };
 } // namespace cyfrin

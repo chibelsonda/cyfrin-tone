@@ -7,6 +7,8 @@
 
 #if CYFRIN_ENABLE_NAM
  #include <NAM/lstm.h>
+ #include <NAM/wavenet/a2_fast.h>
+ #include <NAM/wavenet/model.h>
 #endif
 
 namespace cyfrin
@@ -14,7 +16,7 @@ namespace cyfrin
 struct NamModel::Inference
 {
    #if CYFRIN_ENABLE_NAM
-    std::array<std::unique_ptr<nam::lstm::LSTM>, 2> channels;
+    std::array<std::unique_ptr<nam::DSP>, 2> channels;
    #endif
 };
 
@@ -22,27 +24,47 @@ NamModel::NamModel() noexcept = default;
 NamModel::~NamModel() = default;
 bool NamModel::available() noexcept { return CYFRIN_ENABLE_NAM != 0; }
 
-std::unique_ptr<NamModel> NamModel::load(const std::filesystem::path& path, double playbackRate)
+std::unique_ptr<NamModel> NamModel::load(const std::filesystem::path& path, double playbackRate, NamA2Size size)
 {
     auto result = std::make_unique<NamModel>();
     if (path.empty())
         return result;
    #if CYFRIN_ENABLE_NAM
-    auto file = NamFile::parse(NamFile::read(path));
+    auto file = NamFile::parse(NamFile::read(path), size);
     const auto rate = file.metadata.sampleRate;
+    if (!NamMetadata::supportsRate(playbackRate))
+        throw std::runtime_error("NAM playback requires an audio rate from 22.05 to 192 kHz");
     if (!file.metadata.matchesRate(playbackRate))
-        throw std::runtime_error("Set the audio device or DAW to the capture sample rate (" + std::to_string(static_cast<unsigned>(std::lround(rate))) + " Hz)");
+        result->conversion = std::make_unique<NamRateConverter>(playbackRate, rate);
     result->metadata = std::move(file.metadata);
     result->model = std::make_unique<Inference>();
-    for (auto& channel : result->model->channels)
+    const auto* lstm = std::get_if<NamFile::Lstm>(&file.architecture);
+    if (lstm != nullptr)
     {
-        channel = std::make_unique<nam::lstm::LSTM>(1, 1, static_cast<int>(file.layers), 1,
-                                                          static_cast<int>(file.hiddenSize), file.weights, rate);
-        channel->Reset(rate, 128);
+        for (auto& channel : result->model->channels)
+            channel = std::make_unique<nam::lstm::LSTM>(1, 1, static_cast<int>(lstm->layers), 1,
+                                                       static_cast<int>(lstm->hiddenSize), file.weights, rate);
     }
+    else if (const auto* a2 = std::get_if<NamFile::A2>(&file.architecture))
+    {
+        result->hasA2SizeChoice = a2->canSelectSize;
+        const auto config = nam::wavenet::a2_fast::create_a2_fast_config(nlohmann::json::parse(a2->config), rate);
+        for (auto& channel : result->model->channels)
+            channel = config->create(file.weights, rate);
+    }
+    else
+    {
+        const auto config = nlohmann::json::parse(std::get<NamFile::WaveNet>(file.architecture).config);
+        for (auto& channel : result->model->channels)
+            channel = nam::wavenet::parse_config_json(config, rate).create(file.weights, rate);
+    }
+    // Size convolution buffers for the single frame the rack renders. Reset also prewarms model history here.
+    for (auto& channel : result->model->channels)
+        channel->Reset(rate, lstm != nullptr ? 128 : 1);
     return result;
    #else
     (void) playbackRate;
+    (void) size;
     throw std::runtime_error("This build has no Neural Amp Modeler backend");
    #endif
 }
@@ -65,29 +87,47 @@ void NamModel::configure(const Values& values, double rate, bool immediate) noex
     }
 }
 
-Stereo NamModel::process(Stereo input) noexcept
+Stereo NamModel::infer(Stereo input) noexcept
 {
    #if CYFRIN_ENABLE_NAM
    #if defined(EIGEN_RUNTIME_NO_MALLOC) && !defined(NDEBUG)
     const auto previousAllocationPolicy = Eigen::internal::is_malloc_allowed();
     Eigen::internal::set_is_malloc_allowed(false);
    #endif
-    const auto inputTrim = inputGain.next();
-    const auto outputTrim = outputGain.next();
-    for (std::size_t channel = 0; channel < alignment.front().size(); ++channel)
+    for (std::size_t channel = 0; channel < input.size(); ++channel)
     {
-        auto source = input[channel] * inputTrim;
+        auto source = input[channel];
         float destination = 0;
         auto* sourcePointer = &source;
         auto* destinationPointer = &destination;
         model->channels[channel]->process(&sourcePointer, &destinationPointer, 1);
-        const auto safe = std::isfinite(destination) ? std::clamp(destination, -8.0f, 8.0f) : 0.0f;
-        input[channel] = outputTrim * (safe - dc[channel].process(safe, dcCoefficient));
+        input[channel] = std::isfinite(destination) ? std::clamp(destination, -8.0f, 8.0f) : 0.0f;
     }
    #if defined(EIGEN_RUNTIME_NO_MALLOC) && !defined(NDEBUG)
     Eigen::internal::set_is_malloc_allowed(previousAllocationPolicy);
    #endif
    #endif
+    return input;
+}
+
+Stereo NamModel::process(Stereo input) noexcept
+{
+    const auto inputTrim = inputGain.next();
+    const auto outputTrim = outputGain.next();
+    for (auto& sample : input)
+        sample *= inputTrim;
+    if (conversion != nullptr)
+    {
+        conversion->pushInput(input);
+        while (auto captureInput = conversion->nextCaptureFrame())
+            conversion->pushCaptureOutput(infer(*captureInput));
+        input = conversion->output();
+    }
+    else
+        input = infer(input);
+    for (std::size_t channel = 0; channel < input.size(); ++channel)
+        input[channel] = outputTrim * (input[channel] - dc[channel].process(input[channel], dcCoefficient));
+
     const auto output = alignment[position];
     alignment[position] = input;
     if (++position == alignment.size())

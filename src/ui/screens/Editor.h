@@ -5,6 +5,7 @@
 namespace cyfrin
 {
 class Processor;
+class NamReampDevice;
 /**
  * @brief Owns the shared JUCE studio UI for plug-in and standalone hosts.
  *
@@ -22,6 +23,7 @@ public:
         virtual bool isWindowMaximized() const = 0;
         virtual void setWindowMaximized(bool enabled) = 0;
         virtual void showAudioSettings() = 0;
+        virtual NamReampDevice* namReampDevice() noexcept = 0;
     };
 
     explicit Editor(Processor&);

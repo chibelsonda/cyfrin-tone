@@ -14,6 +14,7 @@
 #include "ui/components/RecorderView.h"
 #include "ui/components/PracticeView.h"
 #include "features/practice/PracticeSession.h"
+#include "ui/components/NamCaptureSetup.h"
 #include "ui/components/NamLibraryView.h"
 #include "ui/components/PresetLibrary.h"
 #include "ui/components/SignalChain.h"
@@ -414,10 +415,11 @@ private:
         menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&target).withDeletionCheck(*this));
     }
 
-    std::array<juce::Component*, 7> workspaces() const noexcept
+    /// Enumerate overlays that share the Studio return action and workspace bounds.
+    std::array<juce::Component*, 8> workspaces() const noexcept
     {
         return { recorderView.get(), practiceView.get(), looperView.get(), liveView.get(),
-                 spectrumView.get(), oscilloscopeView.get(), toneMatchView.get() };
+                 spectrumView.get(), oscilloscopeView.get(), toneMatchView.get(), namCaptureSetup.get() };
     }
 
     void toggleTuner()
@@ -660,7 +662,7 @@ private:
         resized();
     }
 
-    /// Open the selected slot's asset actions.
+    /// Open the selected slot's asset actions. Offline NAM capture checks are independent of the inference backend.
     void showAssetMenu(Slot slot, juce::Component& target)
     {
         const auto effect = effectOf(slot);
@@ -707,11 +709,18 @@ private:
         else
         {
             if (effect == Effect::amp)
+            {
                 menu.addItem("Browse NAM library", NamModel::available(), false, [safe, slot]
                 {
                     if (safe != nullptr)
                         safe->openNamLibrary(slot);
                 });
+                menu.addItem("Prepare NAM capture", [safe]
+                {
+                    if (safe != nullptr)
+                        safe->openNamCaptureSetup();
+                });
+            }
             menu.addItem(effect == Effect::amp ? "Use circuit model" : "Use factory IR", [safe, slot]
             {
                 if (safe != nullptr)
@@ -719,6 +728,18 @@ private:
             });
         }
         menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&target).withDeletionCheck(*this));
+    }
+
+    /// Open the capture workspace with processor monitoring and standalone device recording when available.
+    void openNamCaptureSetup()
+    {
+        auto* controls = dynamic_cast<WindowControls*>(standaloneWindow.getComponent());
+        const auto safeWindow = standaloneWindow;
+        toggleWorkspace(namCaptureSetup, processor, controls == nullptr ? nullptr : controls->namReampDevice(), [safeWindow]
+        {
+            if (auto* owner = dynamic_cast<WindowControls*>(safeWindow.getComponent()))
+                owner->showAudioSettings();
+        });
     }
 
     void openNamLibrary(Slot slot)
@@ -1024,6 +1045,7 @@ private:
     std::unique_ptr<ui::OscilloscopeView> oscilloscopeView;
     std::unique_ptr<ui::TunerView> tunerView;
     std::unique_ptr<ui::ToneMatchView> toneMatchView;
+    std::unique_ptr<ui::NamCaptureSetup> namCaptureSetup;
     std::unique_ptr<ui::NamLibraryView> namLibrary;
     juce::Component::SafePointer<juce::DocumentWindow> standaloneWindow;
     std::unique_ptr<juce::FileChooser> chooser;

@@ -16,6 +16,7 @@
 #include <iostream>
 #include <numbers>
 #include <stdexcept>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -875,13 +876,17 @@ set -eu
 args=()
 while (($#)); do
     if [[ "$1" == -f && "${2-}" == v4l2 ]]; then
-        args+=(-f lavfi -use_wallclock_as_timestamps 1)
+        args+=(-f lavfi)
         shift 2
         colour=blue
         duration=
+        clock=
         if [[ "${1-}" == -timestamps ]]; then
             shift 2
             colour=red
+            # Match the capture clock origin while preserving the 30 FPS timestamps.
+            # Arrival-time stamping can duplicate timestamps when FFmpeg catches up.
+            clock=',setpts=PTS+RTCSTART/(TB*1000000)'
             if [[ "${2-}" == */'Disconnected webcam' ]]; then
                 duration=:d=2
             fi
@@ -890,7 +895,7 @@ while (($#)); do
         shift 2
         exec 9>"$CYFRIN_TEST_PREVIEW_LOCK"
         flock -n 9
-        args+=(-i "color=c=$colour:s=160x90:r=30$duration,realtime")
+        args+=(-i "color=c=$colour:s=160x90:r=30$duration,realtime$clock")
     else
         args+=("$1")
         shift
@@ -929,9 +934,10 @@ exec "$CYFRIN_TEST_PREVIEW_FFMPEG" "${args[@]}"
         }
         throw std::runtime_error(juce::String(message).toStdString() + " " + preview->snapshot().message.toStdString());
     };
-    const auto expectSmoothPreview = [&preview](const char* message)
+    const auto expectSmoothPreview = [&preview](const char* phase)
     {
-        const auto deadline = std::chrono::steady_clock::now() + 1s;
+        // Measure sustained delivery separately from the first-frame check.
+        const auto deadline = std::chrono::steady_clock::now() + 2s;
         auto previous = preview->snapshot().frame;
         int frames = 0;
         while (std::chrono::steady_clock::now() < deadline)
@@ -944,18 +950,20 @@ exec "$CYFRIN_TEST_PREVIEW_FFMPEG" "${args[@]}"
             }
             std::this_thread::sleep_for(5ms);
         }
-        expect(frames >= 20, message);
+        if (frames < 40)
+            throw std::runtime_error(std::string("The ") + phase + " preview delivered " + std::to_string(frames)
+                                     + " updates in two seconds from a 30 FPS feed. Expected at least 40.");
     };
 
     preview->show(camera);
     waitForColour(false, "No live image before recording.");
-    expectSmoothPreview("The idle preview delivered fewer than 20 updates from a 30 FPS feed.");
+    expectSmoothPreview("idle");
     PerformanceVideo capture(captureFolder);
     const auto started = capture.start({ camera, VideoAudio::processed, preview }, [] { return true; });
     if (started.failed())
         throw std::runtime_error(started.getErrorMessage().toStdString());
     waitForColour(true, "No live image from the recording stream.");
-    expectSmoothPreview("The recording preview delivered fewer than 20 updates from a 30 FPS feed.");
+    expectSmoothPreview("recording");
     const auto stopped = capture.stop(true);
     if (stopped.failed())
         throw std::runtime_error(stopped.getErrorMessage().toStdString());
@@ -1513,6 +1521,7 @@ void runLiveScenesTests(const juce::File& folder);
 void runMelodicLeadTests(const juce::File& folder, const juce::File& reference);
 void runArtistLeadPresetTests(const cyfrin::Wave& dry, const juce::File& bundledSweetChild);
 void runNoiseControlRecallTests();
+void runNamA2SizeRecallTests(const juce::File& folder, const juce::File& capture);
 void runStudioToneCalibrationTests(const cyfrin::Wave& dry);
 void runStudioToneRankingTests(const cyfrin::Wave& dry);
 
@@ -1626,6 +1635,8 @@ int main(int argc, char** argv)
         }
         else if (mode == "--noise-control-recall")
             runNoiseControlRecallTests();
+        else if (mode == "--nam-a2-size" && argc == 3)
+            runNamA2SizeRecallTests(folder.path, juce::File(juce::String::fromUTF8(argv[2])));
         else if (mode == "--artist-lead-presets")
         {
             expect(argc == 4, "Provide the dry guitar WAV and bundled Sweet Child preset");

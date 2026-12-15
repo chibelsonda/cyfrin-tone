@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.22)
 project(CyfrinTone VERSION 0.1.0 LANGUAGES C CXX)
 
 option(CYFRIN_BUILD_DESKTOP "Build native JUCE standalone and plug-in formats" ON)
-option(CYFRIN_ENABLE_NAM "Enable bounded LSTM support through Neural Amp Modeler Core" ${CYFRIN_BUILD_DESKTOP})
+option(CYFRIN_ENABLE_NAM "Enable bounded LSTM, WaveNet, and A2 support through Neural Amp Modeler Core" ${CYFRIN_BUILD_DESKTOP})
 set(CYFRIN_NAM_SOURCE "" CACHE PATH "Local checkout of Neural Amp Modeler Core v0.5.4")
 option(CYFRIN_ENABLE_JACK "Enable the optional JACK backend on Linux when headers are available" ON)
 option(CYFRIN_SANITIZE "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
@@ -150,6 +150,13 @@ add_library(cyfrin_core STATIC
     src/core/audio/OfflinePresetRender.cpp
     src/features/neural-modeling/NamFile.cpp
     src/features/neural-modeling/NamModel.cpp
+    src/features/neural-modeling/NamRateConverter.cpp
+    src/features/neural-modeling/NamA2File.cpp
+    src/features/neural-modeling/NamCaptureCheck.cpp
+    src/features/neural-modeling/NamCaptureAlignment.cpp
+    src/features/neural-modeling/NamTrainingEvaluation.cpp
+    src/features/neural-modeling/NamReampTransport.cpp
+    src/features/neural-modeling/NamWaveNetFile.cpp
     src/features/analyzer/ToneReference.cpp
     src/features/analyzer/ToneHarmonics.cpp
     src/features/analyzer/ToneDelayAnalysis.cpp
@@ -184,6 +191,14 @@ target_link_libraries(cyfrin-render PRIVATE cyfrin_core)
 include(CTest)
 if(BUILD_TESTING)
     find_package(Threads REQUIRED)
+    add_executable(cyfrin-nam-capture-check-tests tests/neural-modeling/NamCaptureCheckTests.cpp)
+    target_include_directories(cyfrin-nam-capture-check-tests PRIVATE tests/dsp)
+    target_link_libraries(cyfrin-nam-capture-check-tests PRIVATE cyfrin_core)
+    add_test(NAME nam-capture-check COMMAND cyfrin-nam-capture-check-tests)
+    add_executable(cyfrin-nam-reamp-transport-tests tests/neural-modeling/NamReampTransportTests.cpp)
+    target_include_directories(cyfrin-nam-reamp-transport-tests PRIVATE tests/dsp)
+    target_link_libraries(cyfrin-nam-reamp-transport-tests PRIVATE cyfrin_core)
+    add_test(NAME nam-reamp-transport COMMAND cyfrin-nam-reamp-transport-tests)
     add_executable(cyfrin-tone-reference-tests tests/analyzer/ToneReferenceTests.cpp)
     target_link_libraries(cyfrin-tone-reference-tests PRIVATE cyfrin_core)
     add_test(NAME tone-reference COMMAND cyfrin-tone-reference-tests)
@@ -277,6 +292,7 @@ if(BUILD_TESTING)
         tests/dsp/cabinets/CabinetTests.cpp
         tests/dsp/cabinets/MicrophoneTests.cpp
         tests/dsp/core/NeuralModelTests.cpp
+        tests/dsp/core/NamRateConversionTests.cpp
         tests/dsp/core/SignalRoutingTests.cpp
         tests/dsp/amplifiers/AmplifierTests.cpp
         tests/dsp/core/EffectPresetTests.cpp)
@@ -308,13 +324,37 @@ if(CYFRIN_ENABLE_NAM)
     cyfrin_prepare_nam("${CYFRIN_NAM_SOURCE}" nam_realtime)
     add_library(cyfrin_nam STATIC
         "${nam_realtime}/NAM/activations.cpp"
+        "${nam_realtime}/NAM/conv1d.cpp"
         "${nam_realtime}/NAM/dsp.cpp"
-        "${nam_realtime}/NAM/lstm.cpp")
+        "${nam_realtime}/NAM/get_dsp.cpp"
+        "${nam_realtime}/NAM/lstm.cpp"
+        "${nam_realtime}/NAM/ring_buffer.cpp"
+        "${nam_realtime}/NAM/wavenet/a2_fast.cpp"
+        "${nam_realtime}/NAM/wavenet/model.cpp"
+        "${nam_realtime}/NAM/wavenet/slimmable.cpp")
     set_target_properties(cyfrin_nam PROPERTIES POSITION_INDEPENDENT_CODE ON)
     target_include_directories(cyfrin_nam SYSTEM PUBLIC "${nam_realtime}" "${CYFRIN_NAM_JSON_INCLUDE}")
-    target_compile_definitions(cyfrin_nam PUBLIC NAM_SAMPLE_FLOAT $<$<CONFIG:Debug>:EIGEN_RUNTIME_NO_MALLOC>)
+    target_compile_definitions(cyfrin_nam PUBLIC NAM_SAMPLE_FLOAT NAM_ENABLE_A2_FAST $<$<CONFIG:Debug>:EIGEN_RUNTIME_NO_MALLOC>)
     target_link_libraries(cyfrin_nam PUBLIC Eigen3::Eigen nlohmann_json::nlohmann_json)
     target_link_libraries(cyfrin_core PRIVATE cyfrin_nam)
+    if(BUILD_TESTING)
+        add_executable(cyfrin-nam-training-evaluation-tests tests/neural-modeling/NamTrainingEvaluationTests.cpp)
+        target_include_directories(cyfrin-nam-training-evaluation-tests PRIVATE tests/dsp)
+        target_link_libraries(cyfrin-nam-training-evaluation-tests PRIVATE cyfrin_core)
+        add_test(NAME nam-training-evaluation COMMAND cyfrin-nam-training-evaluation-tests)
+        add_executable(cyfrin-nam-wavenet-tests tests/dsp/core/NamWaveNetTests.cpp)
+        target_include_directories(cyfrin-nam-wavenet-tests PRIVATE tests/dsp)
+        target_link_libraries(cyfrin-nam-wavenet-tests PRIVATE cyfrin_core)
+        add_test(NAME nam-wavenet COMMAND cyfrin-nam-wavenet-tests)
+        add_executable(cyfrin-nam-a2-tests tests/dsp/core/NamA2Tests.cpp)
+        target_include_directories(cyfrin-nam-a2-tests PRIVATE tests/dsp)
+        target_link_libraries(cyfrin-nam-a2-tests PRIVATE cyfrin_core cyfrin_nam)
+        if(EXISTS "${CYFRIN_NAM_SOURCE}/example_models/A2.nam")
+            add_test(NAME nam-a2 COMMAND cyfrin-nam-a2-tests "${CYFRIN_NAM_SOURCE}/example_models/A2.nam")
+        else()
+            add_test(NAME nam-a2 COMMAND cyfrin-nam-a2-tests)
+        endif()
+    endif()
 endif()
 
 if(CYFRIN_BUILD_DESKTOP)
@@ -360,6 +400,8 @@ if(CYFRIN_BUILD_DESKTOP)
         CAMERA_PERMISSION_TEXT "Cyfrin Tone uses the camera to preview and record guitar performances."
         LV2URI "urn:cyfrin:tone"
         FORMATS ${formats})
+    juce_add_binary_data(CyfrinNamTrainer HEADER_NAME CyfrinNamTrainerData.h NAMESPACE CyfrinNamTrainerData SOURCES
+        tools/model-training/run_nam_training.py)
     juce_add_binary_data(CyfrinIcons HEADER_NAME CyfrinIconData.h NAMESPACE CyfrinIconData SOURCES
         "${cyfrin_app_icon}"
         third-party/lucide/settings.svg third-party/lucide/video.svg
@@ -424,6 +466,7 @@ if(CYFRIN_BUILD_DESKTOP)
         apps/plugin/ProcessorToneCalibration.cpp
         src/features/analyzer/StudioToneCalibration.cpp
         src/features/analyzer/ToneComparisonPlayback.cpp
+        src/features/analyzer/ToneComparisonResampling.cpp
         src/features/analyzer/Oscilloscope.cpp
         src/features/analyzer/SpectrumAnalysis.cpp
         src/features/analyzer/SignalCapture.cpp
@@ -439,6 +482,9 @@ if(CYFRIN_BUILD_DESKTOP)
         src/features/presets/SetlistLibrary.cpp
         src/features/presets/UserPresets.cpp
         src/features/neural-modeling/NamLibrary.cpp
+        src/features/neural-modeling/NamReampDevice.cpp
+        src/features/neural-modeling/NamReampFiles.cpp
+        src/features/neural-modeling/NamTraining.cpp
         src/features/recorder/ReampLibrary.cpp
         src/features/recorder/PerformanceVideo.cpp
         src/features/recorder/Recorder.cpp
@@ -456,6 +502,11 @@ if(CYFRIN_BUILD_DESKTOP)
         src/infrastructure/devices/LoopingFileSource.cpp
         src/infrastructure/devices/PitchPreservingSource.cpp
         src/ui/screens/Editor.cpp
+        src/ui/components/NamCaptureSetup.cpp
+        src/ui/components/NamCaptureReport.cpp
+        src/ui/components/NamReampPanel.cpp
+        src/ui/components/NamReampJobs.cpp
+        src/ui/components/NamTrainingPanel.cpp
         src/ui/components/NamLibraryView.cpp
         src/ui/hardware/CabinetPanel.cpp
         src/ui/components/GearBrowser.cpp
@@ -479,7 +530,7 @@ if(CYFRIN_BUILD_DESKTOP)
         src/ui/components/tone-match/ToneMatchJobs.cpp
         src/ui/components/tone-match/ToneMatchReview.cpp
         src/ui/components/tone-match/ToneMatchRanking.cpp
-        src/ui/components/tone-match/ToneMatchAudition.cpp
+        src/ui/components/ComparisonAudition.cpp
         src/ui/components/tone-match/ToneMatchSourceView.cpp
         src/ui/components/tone-match/ToneMatchSourceJobs.cpp
         src/ui/components/tone-match/ToneMatchPlots.cpp
@@ -511,7 +562,7 @@ if(CYFRIN_BUILD_DESKTOP)
         endif()
     endif()
     target_link_libraries(CyfrinTone PRIVATE
-        cyfrin_core CyfrinHardware CyfrinIcons juce::juce_audio_utils juce::juce_dsp juce::juce_cryptography
+        cyfrin_core CyfrinHardware CyfrinIcons CyfrinNamTrainer juce::juce_audio_utils juce::juce_dsp juce::juce_cryptography
         PUBLIC juce::juce_recommended_config_flags)
     if(BUILD_TESTING)
         add_executable(cyfrin-audio-peak-hold-tests
@@ -519,6 +570,12 @@ if(CYFRIN_BUILD_DESKTOP)
             tests/standalone/AudioPeakHoldTests.cpp)
         target_include_directories(cyfrin-audio-peak-hold-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
         add_test(NAME audio-peak-hold COMMAND cyfrin-audio-peak-hold-tests)
+
+        add_executable(cyfrin-input-gain-calibration-tests
+            apps/standalone/InputGainCalibration.cpp
+            tests/standalone/InputGainCalibrationTests.cpp)
+        target_include_directories(cyfrin-input-gain-calibration-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+        add_test(NAME input-gain-calibration COMMAND cyfrin-input-gain-calibration-tests)
 
         add_executable(cyfrin-audio-loopback-tests
             apps/standalone/AudioLoopbackMeasurement.cpp
@@ -543,6 +600,7 @@ if(CYFRIN_BUILD_DESKTOP)
             tests/presets/MelodicLeadTests.cpp
             tests/presets/ArtistLeadPresetTests.cpp
             tests/presets/NoiseControlRecallTests.cpp
+            tests/presets/NamA2SizeRecallTests.cpp
             tests/ui/GearBrowserTests.cpp
             tests/presets/DetuneRecallTests.cpp
             tests/presets/HarmonizerRecallTests.cpp
@@ -600,6 +658,9 @@ if(CYFRIN_BUILD_DESKTOP)
         add_test(NAME melodic-lead COMMAND cyfrin-recorder-tests --melodic-lead
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio/reference-di.wav")
         add_test(NAME noise-control-recall COMMAND cyfrin-recorder-tests --noise-control-recall)
+        if(CYFRIN_ENABLE_NAM AND EXISTS "${CYFRIN_NAM_SOURCE}/example_models/A2.nam")
+            add_test(NAME nam-a2-size COMMAND cyfrin-recorder-tests --nam-a2-size "${CYFRIN_NAM_SOURCE}/example_models/A2.nam")
+        endif()
         add_test(NAME artist-lead-presets COMMAND cyfrin-recorder-tests --artist-lead-presets
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio/reference-di.wav"
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/presets/Sweet Child Lead.ct")
@@ -613,6 +674,7 @@ if(CYFRIN_BUILD_DESKTOP)
             apps/standalone/AudioLoopbackMeasurement.cpp
             apps/standalone/AudioPeakHold.cpp
             apps/standalone/AudioSetupControls.cpp
+            apps/standalone/InputGainCalibration.cpp
             apps/standalone/InputNoiseMeasurement.cpp)
         target_include_directories(CyfrinTone_Standalone PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" src)
         target_include_directories(CyfrinTone_Standalone SYSTEM PRIVATE third-party/signalsmith-linear/include)

@@ -37,6 +37,7 @@ void runOtherModulationTests();
 void runCabinetTests();
 void runMicrophoneTests();
 void runNeuralModelTests();
+void runNamRateConversionTests();
 void runSignalRoutingTests();
 void runAmplifierTests();
 void runEffectPresetTests();

@@ -134,7 +134,7 @@ function(cyfrin_enable_discrete_standalone_channels target)
         content->setToRecommendedSize();]=])
         set(tabbed_settings [=[
         auto content = std::make_unique<cyfrin::AudioSettingsView> (deviceManager, getMuteInputValue(), inputNoise,
-            audioPeaks, audioLoopback, [this] { return processor.get(); }, maxNumInputs, maxNumOutputs,
+            inputCalibration, audioPeaks, audioLoopback, [this] { return processor.get(); }, maxNumInputs, maxNumOutputs,
             getProcessorHasPotentialFeedbackLoop());]=])
         cyfrin_replace_juce_code(code "${original_settings}" "${tabbed_settings}" "standalone audio settings tabs")
 
@@ -152,15 +152,29 @@ function(cyfrin_enable_discrete_standalone_channels target)
         set(measurement_members [=[
     AudioDeviceManager deviceManager;
     cyfrin::InputNoiseMeasurement inputNoise;
+    cyfrin::InputGainCalibration inputCalibration;
     cyfrin::AudioPeakHold audioPeaks;
-    cyfrin::AudioLoopbackMeasurement audioLoopback;]=])
+    cyfrin::AudioLoopbackMeasurement audioLoopback;
+    cyfrin::NamReampTransport namReamp;]=])
         cyfrin_replace_juce_code(code "    AudioDeviceManager deviceManager;" "${measurement_members}"
             "standalone audio measurements")
         set(pre_mute_measurements [=[
-        inputNoise.process (numInputChannels > 0 ? inputChannelData[0] : nullptr, numSamples);
+        // The first enabled input is the guitar channel. Measure it before the app mutes or adjusts it.
+        const auto* guitarInput = numInputChannels > 0 ? inputChannelData[0] : nullptr;
+        inputNoise.process (guitarInput, numSamples);
+        inputCalibration.process (guitarInput, numSamples);
         audioPeaks.processInput (inputChannelData, numInputChannels, numSamples);
 
         const auto inputMuted = muteInput.load();
+        if (! inputMuted)
+            namReamp.interrupt();
+
+        if (namReamp.process (inputChannelData, numInputChannels, outputChannelData, numOutputChannels, numSamples))
+        {
+            audioPeaks.processOutput (outputChannelData, numOutputChannels, numSamples);
+            return;
+        }
+
         if (! inputMuted && audioLoopback.active())
             audioLoopback.interrupt();
 
@@ -179,11 +193,24 @@ function(cyfrin_enable_discrete_standalone_channels target)
             "                                                 context);\n        audioPeaks.processOutput (outputChannelData, numOutputChannels, numSamples);\n    }"
             "standalone app output measurements")
         cyfrin_replace_juce_code(code "        player.audioDeviceAboutToStart (device);"
-            "        inputNoise.setSampleRate (device->getCurrentSampleRate());\n        audioPeaks.setSampleRate (device->getCurrentSampleRate());\n        audioLoopback.interrupt();\n        player.audioDeviceAboutToStart (device);"
+            "        const auto sampleRate = device->getCurrentSampleRate();\n        inputNoise.setSampleRate (sampleRate);\n        inputCalibration.setSampleRate (sampleRate);\n        audioPeaks.setSampleRate (sampleRate);\n        audioLoopback.interrupt();\n        namReamp.deviceChanged();\n        player.audioDeviceAboutToStart (device);"
             "standalone measurement reset on start")
         cyfrin_replace_juce_code(code "        player.audioDeviceStopped();"
-            "        inputNoise.setSampleRate (0.0);\n        audioPeaks.setSampleRate (0.0);\n        audioLoopback.interrupt();\n        player.audioDeviceStopped();"
+            "        inputNoise.setSampleRate (0.0);\n        inputCalibration.setSampleRate (0.0);\n        audioPeaks.setSampleRate (0.0);\n        audioLoopback.interrupt();\n        namReamp.deviceChanged();\n        player.audioDeviceStopped();"
             "standalone measurement reset on stop")
+
+        set(settings_entry [=[
+    void showAudioSettingsDialog()
+    {]=])
+        set(settings_entry_cancel_reamp [=[
+    void showAudioSettingsDialog()
+    {
+        // Diagnostics and device test sounds must be separate from a capture send.
+        {
+            const ScopedLock lock (deviceManager.getAudioCallbackLock());
+            namReamp.deviceChanged();
+        }]=])
+        cyfrin_replace_juce_code(code "${settings_entry}" "${settings_entry_cancel_reamp}" "reamp stop before audio settings")
 
         set(scrollable_settings [=[
         auto viewport = std::make_unique<Viewport>();

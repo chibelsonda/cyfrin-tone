@@ -21,7 +21,7 @@ ToneMatchReview::ToneMatchReview(Processor& processor, juce::ThreadPool& worker)
 }
 
 void ToneMatchReview::showResult(const String& rigName, const Values& startingValues, const ToneCalibration& result,
-                                 ToneMatchAudition::Render render)
+                                 ComparisonAudition::Render render)
 {
     changes.clear();
     for (const auto control : toneCalibrationControls)
@@ -37,7 +37,7 @@ void ToneMatchReview::showResult(const String& rigName, const Values& startingVa
     message.setColour(juce::Label::textColourId, secondary);
     message.setText(changes.empty() ? "The current settings gave the closest accepted match." : String {}, juce::dontSendNotification);
     apply.setEnabled(!changes.empty());
-    audition.setSource(changes.empty() ? ToneMatchAudition::Render {} : std::move(render));
+    audition.setSource(changes.empty() ? ComparisonAudition::Render {} : std::move(render));
     repaint();
 }
 

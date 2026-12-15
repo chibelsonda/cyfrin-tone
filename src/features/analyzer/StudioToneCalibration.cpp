@@ -1,6 +1,7 @@
 #include "features/analyzer/StudioToneCalibration.h"
 
 #include "core/audio/OfflinePresetRender.h"
+#include "features/analyzer/ToneComparisonResampling.h"
 #include "features/recorder/TakeReamp.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -32,41 +33,15 @@ Wave renderStudioRig(const Wave& audio, Values controls, const ReampRig& rig,
     auto engine = std::make_unique<Engine>();
     engine->prepareRig(audio.rate, std::move(assets), rig.convolution);
     engine->setCabinetOverrides(rig.cabinetOverrides);
-    const auto latency = Engine::latencyFor(rig.convolution, rig.playback.chain.included, audio.rate);
+    const auto latency = engine->configuredLatency(rig.playback.chain.included,
+        param(controls, Param::studioGateLookahead) >= 0.5f,
+        param(rig.duplicates, Param::studioGateLookahead) >= 0.5f);
     const juce::ScopedNoDenormals noDenormals;
     return renderOfflineAudio(audio, latency, tailFrames, [&](float* left, float* right, std::size_t frames)
     {
         checkStop(stop);
         engine->processRack(left, right, frames, controls, rig.duplicates, rig.playback, rig.tempo, rig.midiBypass);
     });
-}
-
-Wave resampleComparison(Wave audio, unsigned rate, std::stop_token stop)
-{
-    if (audio.rate == rate)
-        return audio;
-
-    const auto ratio = static_cast<double>(audio.rate) / rate;
-    const auto inputFrames = static_cast<int>(audio.left.size());
-    const auto frames = static_cast<int>(std::lround(inputFrames / ratio));
-    float* input[] { audio.left.data(), audio.right.data() };
-    juce::AudioBuffer<float> inputView(input, 2, inputFrames);
-    juce::MemoryAudioSource source(inputView, false);
-    juce::ResamplingAudioSource resampler(&source, false, 2);
-    constexpr int blockSize = 4096;
-    resampler.setResamplingRatio(ratio);
-    resampler.prepareToPlay(blockSize, rate);
-
-    Wave result { rate, std::vector<float>(static_cast<std::size_t>(frames)), std::vector<float>(static_cast<std::size_t>(frames)) };
-    float* output[] { result.left.data(), result.right.data() };
-    juce::AudioBuffer<float> outputView(output, 2, frames);
-    const juce::ScopedNoDenormals noDenormals;
-    for (int offset = 0; offset < frames; offset += blockSize)
-    {
-        checkStop(stop);
-        resampler.getNextAudioBlock({ &outputView, offset, std::min(blockSize, frames - offset) });
-    }
-    return result;
 }
 
 void validateStudioRig(const ReampRig& rig)
@@ -84,6 +59,7 @@ void validateRankingRig(const ReampRig& rig)
         throw std::runtime_error("Rig ranking needs an enabled primary circuit amp and modeled cabinet.");
 }
 
+/// Render both before and after rig snapshots and match the level of the phrase at the monitor rate.
 ToneComparison buildStudioComparison(const Wave& dry, DryPassage passage, const ReampRig& rig,
                                      const Values& after, const ToneRigCandidate* candidate,
                                      unsigned playbackRate, std::stop_token stop)

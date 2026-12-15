@@ -68,7 +68,7 @@ void ToneMatchRanking::select(std::size_t choice)
     const auto& candidate = result.candidates[selected];
     const auto changed = candidate.amp != current.amp || candidate.cabinet != current.cabinet;
     apply.setEnabled(!stale && changed);
-    audition.setSource(changed ? preview(candidate) : ToneMatchAudition::Render {}, "ranked rig");
+    audition.setSource(changed ? preview(candidate) : ComparisonAudition::Render {}, "ranked rig");
     if (!stale)
     {
         message.setColour(juce::Label::textColourId, secondary);

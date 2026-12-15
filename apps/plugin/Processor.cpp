@@ -78,7 +78,8 @@ constexpr int branchMixerVersion = 105;
 constexpr int abyVersion = 106;
 constexpr int stereoBalanceVersion = 107;
 constexpr int noiseControlVersion = 108;
-constexpr int stateVersion = noiseControlVersion;
+constexpr int a2SizeVersion = 109;
+constexpr int stateVersion = a2SizeVersion;
 
 constexpr std::array recentRackAdditions {
     std::pair { Effect::transparentOverdrive, transparentOverdriveVersion },
@@ -196,6 +197,11 @@ constexpr std::array assetKeys { AssetKey { Slot::cabinet, "cabinet" }, AssetKey
                                  AssetKey { Slot::convolutionReverb, "reverbIR", 31 },
                                  AssetKey { Slot::convolutionReverb2, "reverbIR2", 31 } };
 
+constexpr const char* a2SizeAttribute(Slot slot) noexcept
+{
+    return slot == Slot::amp2 ? "modelSize2" : "modelSize";
+}
+
 constexpr const char* cabinetModelAttribute(Slot slot) noexcept
 {
     return slot == Slot::cabinet2 ? "cabinetModel2" : "cabinetModel";
@@ -286,6 +292,7 @@ struct PreparedAsset
     juce::String title;
 
     NamCalibration calibration() const noexcept { return model != nullptr ? model->calibration() : NamCalibration {}; }
+    bool canSelectA2Size() const noexcept { return model != nullptr && model->canSelectA2Size(); }
 
     void storeIn(Engine::RigAssets& rig, Slot slot)
     {
@@ -305,13 +312,13 @@ struct PreparedAsset
         else if (reverb != nullptr)
             engine.publishReverb(std::move(reverb), slot);
         else
-            engine.publishModel(std::move(model), slot);
+            engine.replaceModel(std::move(model), slot);
     }
 };
 
 /// Prepare an asset at the rig's sample rate in Hz before publishing it to the audio engine.
 PreparedAsset prepareAsset(Slot slot, const juce::File& source, double rate, CabinetVoicing cabinet,
-                           CabinetConvolution mode)
+                           CabinetConvolution mode, NamA2Size size = NamA2Size::standard)
 {
     PreparedAsset result;
     result.title = source == juce::File() ? factoryAssetTitle(slot, cabinet.model) : source.getFileName();
@@ -328,7 +335,7 @@ PreparedAsset prepareAsset(Slot slot, const juce::File& source, double rate, Cab
         result.reverb = Engine::prepareReverb(rate, readReverbImpulse(source, rate));
     else
     {
-        result.model = NamModel::load(source == juce::File() ? std::filesystem::path() : localPath(source), rate);
+        result.model = NamModel::load(source == juce::File() ? std::filesystem::path() : localPath(source), rate, size);
         if (!result.model->displayName().empty())
             result.title = juce::String(result.model->displayName());
         if (result.model->includesCabinet())
@@ -894,13 +901,15 @@ void Processor::prepareToPlay(double sampleRate, int blockSize)
         auto& asset = assetFor(key.slot);
         asset.active = false;
         asset.calibration = {};
+        asset.canSelectA2Size = false;
         asset.message = factoryAssetTitle(key.slot, asset.cabinet.model);
         if (asset.file == juce::File() && asset.cabinet == CabinetVoicing{})
             continue;
         try
         {
-            auto loaded = prepareAsset(key.slot, asset.file, sampleRate, asset.cabinet, mode);
+            auto loaded = prepareAsset(key.slot, asset.file, sampleRate, asset.cabinet, mode, asset.a2Size);
             asset.calibration = loaded.calibration();
+            asset.canSelectA2Size = loaded.canSelectA2Size();
             loaded.storeIn(prepared, key.slot);
             asset.active = asset.file != juce::File();
             asset.message = std::move(loaded.title);
@@ -1275,13 +1284,15 @@ bool Processor::duplicateEffect(Slot source)
     {
         juce::File file;
         CabinetVoicing cabinet;
+        NamA2Size size;
         {
             const std::scoped_lock lock(assets);
             const auto& original = assetFor(source);
             file = original.file;
             cabinet = original.cabinet;
+            size = original.a2Size;
         }
-        loadAsset(destination, std::move(file), true, cabinet);
+        loadAsset(destination, std::move(file), true, cabinet, size);
     }
     routingChanged();
     return true;
@@ -1432,7 +1443,8 @@ ReampRig Processor::snapshotReampRig(bool includeInactiveAssets) const
                 rig.primaryCabinet = asset.cabinet;
                 rig.primaryCabinetCustom = asset.active;
             }
-            sources[i] = { 0, slot, asset.active ? asset.file : juce::File {}, asset.cabinet, 0, {} };
+            sources[i] = { 0, slot, asset.active ? asset.file : juce::File {}, asset.cabinet, 0, {},
+                           asset.active ? asset.a2Size : NamA2Size::standard };
         }
     }
     for (auto& source : sources)
@@ -1451,7 +1463,7 @@ ReampRig Processor::snapshotReampRig(bool includeInactiveAssets) const
                 continue;
             if (!source.sourceMatches())
                 throw std::runtime_error("A rig audio asset changed or is unavailable. Reload it and try again.");
-            prepareAsset(source.slot, source.source, sampleRate, source.cabinet, mode).storeIn(prepared, source.slot);
+            prepareAsset(source.slot, source.source, sampleRate, source.cabinet, mode, source.a2Size).storeIn(prepared, source.slot);
             if (!source.sourceMatches())
                 throw std::runtime_error("A rig audio asset changed while loading. Reload it and try again.");
         }
@@ -1459,7 +1471,7 @@ ReampRig Processor::snapshotReampRig(bool includeInactiveAssets) const
     };
     rig.applyAsset = [mode = rig.convolution](Engine& destination, const TakeAssetEvent& event, int sampleRate)
     {
-        prepareAsset(event.slot, event.source, sampleRate, event.cabinet, mode).publish(destination, event.slot);
+        prepareAsset(event.slot, event.source, sampleRate, event.cabinet, mode, event.a2Size).publish(destination, event.slot);
     };
     return rig;
 }
@@ -1624,6 +1636,11 @@ void Processor::getStateInformation(juce::MemoryBlock& destination)
         {
             const auto& asset = assetFor(key.slot);
             root.setAttribute(key.attribute, asset.file.getFullPathName());
+            if (effectOf(key.slot) == Effect::amp && asset.a2Size == NamA2Size::nano)
+            {
+                version = std::max(version, a2SizeVersion);
+                root.setAttribute(a2SizeAttribute(key.slot), "nano");
+            }
             if (effectOf(key.slot) != Effect::cabinet)
                 continue;
             if ((overrides & (1u << bankOf(key.slot))) != 0)
@@ -1670,7 +1687,7 @@ void Processor::getStateInformation(juce::MemoryBlock& destination)
             version = std::max(version, introduced);
     for (const auto control : namCalibrationParams)
         if (hasEditedValue(control))
-            version = captureCalibrationVersion;
+            version = std::max(version, captureCalibrationVersion);
     for (const auto& strip : branchMixerControls)
         if (std::ranges::any_of(strip, hasEditedValue))
             version = std::max(version, branchMixerVersion);
@@ -1805,6 +1822,7 @@ bool Processor::readState(const void* data, int bytes, StateUse use, std::option
     }
     std::array<juce::File, assetKeys.size()> assetFiles;
     std::array<CabinetVoicing, assetKeys.size()> assetCabinets {};
+    std::array<NamA2Size, assetKeys.size()> assetSizes {};
     unsigned cabinetOverrides = 0;
     for (std::size_t i = 0; i < assetKeys.size(); ++i)
     {
@@ -1814,6 +1832,12 @@ bool Processor::readState(const void* data, int bytes, StateUse use, std::option
             return false;
         if (path.isNotEmpty())
             assetFiles[i] = juce::File(path);
+        if (effectOf(key.slot) == Effect::amp && document->hasAttribute(a2SizeAttribute(key.slot)))
+        {
+            if (version < a2SizeVersion || path.isEmpty() || document->getStringAttribute(a2SizeAttribute(key.slot)) != "nano")
+                return false;
+            assetSizes[i] = NamA2Size::nano;
+        }
         if (effectOf(key.slot) != Effect::cabinet)
             continue;
         if (const auto attribute = cabinetOverrideAttribute(key.slot); document->hasAttribute(attribute))
@@ -1867,7 +1891,7 @@ bool Processor::readState(const void* data, int bytes, StateUse use, std::option
         const std::scoped_lock lock(assets);
         selectCabinetConvolutionLocked(convolution);
         for (std::size_t i = 0; i < assetKeys.size(); ++i)
-            loadAssetLocked(assetKeys[i].slot, std::move(assetFiles[i]), true, assetCabinets[i]);
+            loadAssetLocked(assetKeys[i].slot, std::move(assetFiles[i]), true, assetCabinets[i], assetSizes[i]);
     }
     routing.restore(*chain);
     reportLatency();
@@ -1890,6 +1914,16 @@ void Processor::requestAsset(Slot slot, juce::File chosen)
 {
     if (supportsAsset(effectOf(slot)))
         loadAsset(slot, std::move(chosen), false);
+}
+
+void Processor::selectA2Size(Slot slot, NamA2Size size)
+{
+    if (effectOf(slot) != Effect::amp)
+        return;
+    const std::scoped_lock lock(assets);
+    const auto& asset = assetFor(slot);
+    if (asset.active && asset.canSelectA2Size && !asset.loading && asset.a2Size != size)
+        loadAssetLocked(slot, asset.file, false, asset.cabinet, size);
 }
 
 void Processor::selectCabinetModel(Slot slot, CabinetModel model, bool resetMicrophone)
@@ -1935,16 +1969,16 @@ Processor::AssetStatus Processor::assetStatus(Slot slot) const
     const std::scoped_lock lock(assets);
     const auto& asset = assetFor(slot);
     return { asset.message, asset.active, asset.cabinet.model, asset.cabinet.microphone,
-             asset.cabinet.blendMicrophone, asset.loading, asset.calibration };
+             asset.cabinet.blendMicrophone, asset.loading, asset.calibration, asset.a2Size, asset.canSelectA2Size };
 }
 
-void Processor::loadAsset(Slot slot, juce::File file, bool restoring, CabinetVoicing cabinet)
+void Processor::loadAsset(Slot slot, juce::File file, bool restoring, CabinetVoicing cabinet, NamA2Size size)
 {
     const std::scoped_lock lock(assets);
-    loadAssetLocked(slot, std::move(file), restoring, cabinet);
+    loadAssetLocked(slot, std::move(file), restoring, cabinet, size);
 }
 
-void Processor::loadAssetLocked(Slot slot, juce::File file, bool restoring, CabinetVoicing cabinet)
+void Processor::loadAssetLocked(Slot slot, juce::File file, bool restoring, CabinetVoicing cabinet, NamA2Size size)
 {
     const auto factoryCabinet = effectOf(slot) == Effect::cabinet && file == juce::File();
     auto& asset = assetFor(slot);
@@ -1956,18 +1990,22 @@ void Processor::loadAssetLocked(Slot slot, juce::File file, bool restoring, Cabi
     {
         asset.file = file;
         asset.cabinet = cabinet;
+        asset.a2Size = size;
     }
     if (factoryCabinet)
         asset.active = false;
     asset.loading = true;
     asset.message = preparingAssetTitle(slot);
-    assetWorker.addJob(std::function<void()>([this, slot, file = std::move(file), request, restoring, cabinet]
+    assetWorker.addJob(std::function<void()>([this, slot, file = std::move(file), request, restoring, cabinet, size]
     {
-        updateAsset(slot, file, request, restoring, cabinet);
+        updateAsset(slot, file, request, restoring, cabinet, size);
     }));
 }
 
-void Processor::updateAsset(Slot slot, const juce::File& source, unsigned request, bool restoring, CabinetVoicing cabinet)
+// Prepare outside the asset mutex. Recheck the request generation and render
+// format before publishing so a slow import cannot overwrite a newer choice.
+void Processor::updateAsset(Slot slot, const juce::File& source, unsigned request, bool restoring, CabinetVoicing cabinet,
+                            NamA2Size size)
 {
     auto& asset = assetFor(slot);
     const auto fallback = factoryAssetTitle(slot);
@@ -1984,25 +2022,35 @@ void Processor::updateAsset(Slot slot, const juce::File& source, unsigned reques
                 currentRate = rate;
                 mode = cabinetMode.active;
             }
-            auto prepared = prepareAsset(slot, source, currentRate > 0 ? currentRate : 48000.0, cabinet, mode);
+            auto prepared = prepareAsset(slot, source, currentRate > 0 ? currentRate : 48000.0, cabinet, mode, size);
             {
-                const std::scoped_lock lock(assets);
-                if (request != asset.request)
-                    return;
-                if (rate != currentRate || (effectOf(slot) == Effect::cabinet && mode != cabinetMode.active))
-                    continue;
-                asset.calibration = prepared.calibration();
-                if (rate > 0)
+                // Lock in callback-then-assets order when an amp swap can change routing latency.
+                std::optional<juce::ScopedLock> callbackLock;
+                if (effectOf(slot) == Effect::amp)
+                    callbackLock.emplace(getCallbackLock());
                 {
-                    prepared.publish(engine, slot);
-                    if (recorder)
-                        recorder->noteRigAsset(slot, source, cabinet);
+                    const std::scoped_lock lock(assets);
+                    if (request != asset.request)
+                        return;
+                    if (rate != currentRate || (effectOf(slot) == Effect::cabinet && mode != cabinetMode.active))
+                        continue;
+                    asset.calibration = prepared.calibration();
+                    asset.canSelectA2Size = prepared.canSelectA2Size();
+                    if (rate > 0)
+                    {
+                        prepared.publish(engine, slot);
+                        if (recorder)
+                            recorder->noteRigAsset(slot, source, cabinet, size);
+                    }
+                    asset.file = source;
+                    asset.cabinet = cabinet;
+                    asset.a2Size = size;
+                    asset.active = source != juce::File();
+                    asset.loading = false;
+                    asset.message = std::move(prepared.title);
                 }
-                asset.file = source;
-                asset.cabinet = cabinet;
-                asset.active = source != juce::File();
-                asset.loading = false;
-                asset.message = std::move(prepared.title);
+                if (callbackLock && currentRate > 0)
+                    reportLatency();
             }
             if (!restoring)
                 triggerAsyncUpdate();
@@ -2011,26 +2059,34 @@ void Processor::updateAsset(Slot slot, const juce::File& source, unsigned reques
     }
     catch (const std::exception& error)
     {
-        const std::scoped_lock lock(assets);
-        if (request != asset.request)
-            return;
-        asset.loading = false;
         const auto useFallback = restoring || (effectOf(slot) == Effect::cabinet && source == juce::File());
-        if (useFallback)
+        std::optional<juce::ScopedLock> callbackLock;
+        if (useFallback && effectOf(slot) == Effect::amp)
+            callbackLock.emplace(getCallbackLock());
         {
-            asset.active = false;
-            asset.cabinet = {};
-            asset.calibration = {};
-            if (rate > 0)
+            const std::scoped_lock lock(assets);
+            if (request != asset.request)
+                return;
+            asset.loading = false;
+            if (useFallback)
             {
-                prepareAsset(slot, {}, rate, {}, cabinetMode.active).publish(engine, slot);
-                if (recorder)
-                    recorder->noteRigAsset(slot, {}, {});
+                asset.active = false;
+                asset.cabinet = {};
+                asset.calibration = {};
+                asset.canSelectA2Size = false;
+                if (rate > 0)
+                {
+                    prepareAsset(slot, {}, rate, {}, cabinetMode.active).publish(engine, slot);
+                    if (recorder)
+                        recorder->noteRigAsset(slot, {}, {});
+                }
             }
+            asset.message = (useFallback ? fallback + juce::String::fromUTF8(" · ")
+                                       : juce::String::fromUTF8("Import failed · "))
+                            + juce::String(error.what());
         }
-        asset.message = (useFallback ? fallback + juce::String::fromUTF8(" · ")
-                                   : juce::String::fromUTF8("Import failed · "))
-                        + juce::String(error.what());
+        if (callbackLock)
+            reportLatency();
     }
 }
 
@@ -2136,15 +2192,8 @@ void Processor::routingChanged()
 void Processor::reportLatency()
 {
     const juce::ScopedLock callbackLock(getCallbackLock());
-    auto mode = CabinetConvolution::standard;
-    double sampleRate = 0.0;
-    {
-        const std::scoped_lock lock(assets);
-        mode = cabinetMode.active;
-        sampleRate = rate;
-    }
     const auto key = index(Param::studioGateLookahead);
-    const auto samples = static_cast<int>(Engine::latencyFor(mode, routing.state().chain.included, sampleRate,
+    const auto samples = static_cast<int>(engine.configuredLatency(routing.state().chain.included,
         rawParameters[key]->load(std::memory_order_relaxed) >= 0.5f,
         duplicateParameters[key]->load(std::memory_order_relaxed) >= 0.5f));
     displayedLatency.store(samples, std::memory_order_relaxed);

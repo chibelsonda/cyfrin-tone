@@ -167,6 +167,9 @@ public:
     /// Calculate the base and inserted effect latency in samples for the given membership and sample rate.
     static std::size_t latencyFor(CabinetConvolution mode, SlotMask members, double sampleRate,
                                   bool studioLookahead = false, bool duplicateStudioLookahead = false) noexcept;
+    /// Compute current latency in samples with exclusive access or from this engine's processing thread.
+    std::size_t configuredLatency(SlotMask members, bool studioLookahead = false,
+                                  bool duplicateStudioLookahead = false) const noexcept;
     static constexpr double tailSeconds = 90.0;
     Engine() = default;
 
@@ -237,11 +240,17 @@ public:
                                                   CabinetConvolution mode = CabinetConvolution::standard);
     /// Construct a prepared convolution reverb from the supplied impulse or built-in response.
     static std::unique_ptr<ConvolutionReverb> prepareReverb(double rate, const Wave& impulse = {});
-    /// Transfer a prepared cabinet from the serialized publisher for adoption by the processing thread.
+    /** @brief Replace the prepared model and update rack latency for the slot.
+     * @warning The callback must be excluded while the model and compensation change together.
+     * @see configuredLatency
+     */
+    void replaceModel(std::unique_ptr<NamModel> model, Slot slot) noexcept;
+    /** @brief Publish an already-prepared cabinet for the callback to adopt.
+     * @pre Call from the serialized control publisher for this slot.
+     * @post Ownership of the cabinet has transferred to the engine.
+     */
     void publishCabinet(std::unique_ptr<Cabinet> cabinet, Slot slot = Slot::cabinet) noexcept;
-    /// Transfer a prepared capture from the serialized publisher for adoption by the processing thread.
-    void publishModel(std::unique_ptr<NamModel> model, Slot slot = Slot::amp) noexcept;
-    /// Transfer a prepared convolution reverb from the serialized publisher for adoption by the processing thread.
+    /// Transfer a prepared convolution reverb to the selected slot for adoption by the processing thread.
     void publishReverb(std::unique_ptr<ConvolutionReverb> reverb, Slot slot = Slot::convolutionReverb) noexcept;
 
 private:
@@ -304,7 +313,9 @@ private:
 
     /// Install the requested rack, refresh delay compensation, and clear tails whose removal revisions changed.
     void applyRoute(const Route& route) noexcept;
-    /// Update cabinet gain targets when an upstream capture includes a cabinet or its override changes.
+    /// Clear alignment history so the new route begins with a consistent reference.
+    void resetRoutingAlignment() noexcept;
+    /// Update the cabinet gain targets from paired model and override state.
     void updateCabinetBypass(bool immediate = false) noexcept;
     /// Clear the selected slot's retained tail after removing it from the route.
     void resetTail(Slot slot) noexcept;
@@ -435,7 +446,9 @@ private:
         CircuitAmplifier amp;
         AssetVoice<Cabinet, Convolver::partitionSize> cabinet;
         Smoother cabinetGuard;
-        AssetVoice<NamModel, OversampledWaveshaper::latency> model;
+        AssetVoice<NamModel, OversampledWaveshaper::latency + NamRateConverter::maximumLatency> model;
+        std::size_t conversionLatency = 0;
+        bool configureModelImmediately = false;
     };
     std::array<ProcessingBank, bankCount> banks;
     static constexpr unsigned assetFadeLength = 512;

@@ -1,10 +1,13 @@
 #pragma once
 
+#include "features/neural-modeling/NamA2Size.h"
+
 #include <array>
 #include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 namespace cyfrin
@@ -40,19 +43,31 @@ struct NamMetadata
 
     const char* categoryName() const noexcept { return namCategoryNames[static_cast<std::size_t>(category)]; }
     bool includesCabinet() const noexcept { return category == NamCategory::ampCab || category == NamCategory::pedalAmpCab; }
+    static bool supportsRate(double rate) noexcept;
     bool matchesRate(double rate) const noexcept;
 };
 
 /// Validated NAM architecture metadata and model weights before runtime construction.
 struct NamFile
 {
+    /// Layer count and hidden width for a supported recurrent capture.
+    struct Lstm { unsigned layers = 0, hiddenSize = 0; };
+    /// Validated serialized WaveNet architecture configuration.
+    struct WaveNet { std::string config; };
+    /// Validated fixed A2 topology. Three channels identify Nano and eight identify Standard.
+    struct A2 { std::string config; int channels = 0; bool canSelectSize = false; };
+
     NamMetadata metadata;
-    unsigned layers, hiddenSize;
+    std::variant<Lstm, WaveNet, A2> architecture { Lstm {} };
     std::vector<float> weights;
 
     /// Read a bounded capture file from disk on the control side.
     static std::string read(const std::filesystem::path& path);
-    /// Validate the capture schema and decode its recurrent weights before inference is constructed.
-    static NamFile parse(std::string_view contents);
+    /** Validate the document and decode the requested model's weights before constructing inference state.
+     *  @param contents Serialized NAM document.
+     *  @param size A2 preference. The default uses the full-size model in the file.
+     *  @throws std::exception If the capture is invalid or the requested variant is unavailable.
+     */
+    static NamFile parse(std::string_view contents, NamA2Size size = NamA2Size::standard);
 };
 } // namespace cyfrin

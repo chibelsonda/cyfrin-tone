@@ -43,9 +43,13 @@ juce::Result writeTakeAutomation(const juce::File& file, std::span<const TakeAut
         const auto source = event.source == juce::File {} ? juce::String {} : event.source.getRelativePathFrom(file.getParentDirectory());
         const auto blend = event.cabinet.blendMicrophone
             ? juce::String(cabinetMicrophones[index(*event.cabinet.blendMicrophone)].id) : juce::String {};
-        assetEntries.add(juce::Array<juce::var> { event.frame, static_cast<int>(found - takeAssetSlots.begin()), source,
+        juce::Array<juce::var> entry { event.frame, static_cast<int>(found - takeAssetSlots.begin()), source,
             event.sourceBytes, event.sourceModified.toMilliseconds(), cabinetModels[index(event.cabinet.model)].id,
-            cabinetMicrophones[index(event.cabinet.microphone)].id, blend });
+            cabinetMicrophones[index(event.cabinet.microphone)].id, blend };
+        // Keep the existing entry format for Standard and earlier takes, which omit the optional Nano field.
+        if (event.a2Size == NamA2Size::nano)
+            entry.add("nano");
+        assetEntries.add(std::move(entry));
     }
     root->setProperty("assets", assetEntries);
     return file.replaceWithText(juce::JSON::toString(juce::var(root.get()), true)) ? juce::Result::ok()
@@ -145,7 +149,7 @@ juce::Result readTakeAutomation(const juce::File& file, std::int64_t frames, std
         for (const auto& change : *changes)
         {
             const auto* items = change.getArray();
-            if (items == nullptr || items->size() != 8)
+            if (items == nullptr || (items->size() != 8 && items->size() != 9))
                 return invalid;
             const auto& values = *items;
             const auto numeric = [](const juce::var& value) { return value.isInt() || value.isInt64(); };
@@ -162,9 +166,15 @@ juce::Result readTakeAutomation(const juce::File& file, std::int64_t frames, std
             if (frame < lastFrame || frame < 0 || frame >= frames || slot < 0 || static_cast<std::size_t>(slot) >= takeAssetSlots.size()
                 || !model || !mic || (blendId.isNotEmpty() && !blend) || bytes < 0 || (path.isEmpty() && bytes != 0))
                 return invalid;
-            loadedAssets.push_back({ frame, takeAssetSlots[static_cast<std::size_t>(slot)],
+            const auto target = takeAssetSlots[static_cast<std::size_t>(slot)];
+            const auto hasSize = values.size() == 9;
+            if (hasSize && (effectOf(target) != Effect::amp || path.isEmpty() || !values[8].isString()
+                            || values[8].toString() != "nano"))
+                return invalid;
+            loadedAssets.push_back({ frame, target,
                 path.isEmpty() ? juce::File {} : file.getParentDirectory().getChildFile(path),
-                { *model, *mic, blend }, bytes, juce::Time(static_cast<juce::int64>(values[4])) });
+                { *model, *mic, blend }, bytes, juce::Time(static_cast<juce::int64>(values[4])),
+                hasSize ? NamA2Size::nano : NamA2Size::standard });
             lastFrame = frame;
         }
     }

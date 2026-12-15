@@ -57,11 +57,11 @@ TakeFileResult reampTake(const Recorder::Take& take, const juce::File& destinati
     juce::WavAudioFormat wav;
     const auto latencyFor = [&](SlotMask members)
     {
-        return static_cast<juce::int64>(Engine::latencyFor(rig.convolution, members, take.sampleRate,
+        return static_cast<juce::int64>(engine->configuredLatency(members,
             param(rig.primary, Param::studioGateLookahead) >= 0.5f, param(rig.duplicates, Param::studioGateLookahead) >= 0.5f));
     };
     const auto latency = latencyFor(rig.playback.chain.included);
-    const auto changesLatency = std::ranges::any_of(events, [](const auto& event)
+    auto changesLatency = std::ranges::any_of(events, [](const auto& event)
     {
         return event.parameter == static_cast<int>(Param::studioGateLookahead);
     }) || std::ranges::any_of(routingEvents, [&](const auto& event)
@@ -121,7 +121,12 @@ TakeFileResult reampTake(const Recorder::Take& take, const juce::File& destinati
                 {
                     if (!asset->sourceMatches())
                         return juce::Result::fail("Recorded rig asset changed during rendering: " + asset->source.getFullPathName());
-                    try { rig.applyAsset(*engine, *asset, take.sampleRate); }
+                    try
+                    {
+                        const auto previousLatency = latencyFor(playback.chain.included);
+                        rig.applyAsset(*engine, *asset, take.sampleRate);
+                        changesLatency = changesLatency || latencyFor(playback.chain.included) != previousLatency;
+                    }
                     catch (const std::exception& error)
                     {
                         return juce::Result::fail("Could not load recorded rig asset. " + juce::String::fromUTF8(error.what()));

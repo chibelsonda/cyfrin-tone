@@ -42,6 +42,7 @@ int main()
         cyfrin::test::runCabinetTests();
         cyfrin::test::runMicrophoneTests();
         cyfrin::test::runNeuralModelTests();
+        cyfrin::test::runNamRateConversionTests();
         cyfrin::test::runSignalRoutingTests();
         cyfrin::test::runAmplifierTests();
         cyfrin::test::runEffectPresetTests();

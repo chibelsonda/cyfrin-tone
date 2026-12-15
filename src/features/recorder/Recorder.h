@@ -145,8 +145,8 @@ public:
     /// Store a bounded automation snapshot at the audio block's capture position.
     void captureRigAutomation(const Values& primary, const Values& duplicates, const RackPlayback& playback,
                               double tempo, bool bypass) noexcept;
-    /// Queue a control-side asset change for the take timeline.
-    void noteRigAsset(Slot slot, const juce::File& source, CabinetVoicing cabinet);
+    /// Queue a control-side asset change and its A2 preference for the take timeline. May lock and inspect the file.
+    void noteRigAsset(Slot slot, const juce::File& source, CabinetVoicing cabinet, NamA2Size size = NamA2Size::standard);
     // Copy the rig output. Monitor taps extend the lifetime of the current FIFO reservation.
     /// Copy processed frames and commit the block when no monitor taps remain.
     void endBlock(const juce::AudioBuffer<float>& buffer) noexcept;

@@ -5,7 +5,7 @@
 | JUCE 8.0.12 | Dual-licensed under AGPLv3 and commercial terms. [Upstream project and license](https://github.com/juce-framework/JUCE/tree/8.0.12) |
 | Steinberg VST3 SDK bundled in JUCE | JUCE 8.0.12 includes the MIT-licensed VST3 SDK series introduced in JUCE 8.0.11. [JUCE change list](https://github.com/juce-framework/JUCE/blob/8.0.12/CHANGE_LIST.md) |
 | LV2 support and related libraries | Bundled via JUCE. Notice coverage follows the bundled source directories. [JUCE LV2 SDK directory](https://github.com/juce-framework/JUCE/tree/8.0.12/modules/juce_audio_processors_headless/format_types/LV2_SDK) |
-| Neural Amp Modeler Core v0.5.4 | MIT. Cyfrin Tone uses the LSTM engine with a local build-time real-time adaptation. [Pinned NAM source](https://github.com/sdatkinson/NeuralAmpModelerCore/tree/v0.5.4) |
+| Neural Amp Modeler Core v0.5.4 | MIT. Cyfrin Tone uses the classic WaveNet and A2 engines and the LSTM engine with a local build-time real-time adaptation. [Pinned NAM source](https://github.com/sdatkinson/NeuralAmpModelerCore/tree/v0.5.4) |
 | Eigen | MPL-2.0 for the headers used by the NAM build. [Eigen licensing](https://libeigen.gitlab.io/eigen/docs-nightly/TopicLicensing.html) |
 | nlohmann/json | MIT. [Upstream license](https://github.com/nlohmann/json/blob/v3.11.3/LICENSE.MIT) |
 | Signalsmith Linear 0.6.6 | MIT. Chordline uses the vendored FFT header. [Pinned upstream source](https://github.com/Signalsmith-Audio/linear/tree/0.6.6) · [Included license](third-party/signalsmith-linear/LICENSE.txt) |
