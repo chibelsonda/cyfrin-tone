@@ -29,7 +29,7 @@ NamReampPanel::NamReampPanel(NamReampDevice& device, std::function<void()> openA
     status.setIndents(10, 5);
     status.setColour(juce::TextEditor::backgroundColourId, recessed);
     status.setText("In Audio settings, mute audio input and app playback. Start with the hardware return gain low.\n"
-                   "A NAM v3 capture takes 3 minutes 10 seconds.", false);
+                   "Check return runs a four-second level check. A full NAM v3 capture takes 3 minutes 10 seconds.", false);
     settings.onClick = [open = std::move(openAudioSettings)] { if (open) open(); };
     const auto selectionChanged = [this]
     {
@@ -42,13 +42,20 @@ NamReampPanel::NamReampPanel(NamReampDevice& device, std::function<void()> openA
     record.onClick = [this]
     {
         if (phase == Phase::idle)
-            startRecording();
+            startRecording(Action::capture);
+        else
+            deactivate();
+    };
+    check.onClick = [this]
+    {
+        if (phase == Phase::idle)
+            startRecording(Action::checkReturn);
         else
             deactivate();
     };
     save.onClick = [this] { saveTake(); };
-    for (auto* component : std::array<juce::Component*, 10> { &send, &receive, &level, &levelLabel, &deviceStatus,
-                                                            &connected, &settings, &record, &save, &status })
+    for (auto* component : std::array<juce::Component*, 11> { &send, &receive, &level, &levelLabel, &deviceStatus,
+                                                            &connected, &settings, &record, &save, &check, &status })
         addAndMakeVisible(*component);
     refreshRoutes();
     updateControls();
@@ -82,6 +89,8 @@ void NamReampPanel::resized()
     record.setBounds(actions.removeFromLeft(145));
     actions.removeFromLeft(8);
     save.setBounds(actions.removeFromLeft(145));
+    actions.removeFromLeft(8);
+    check.setBounds(actions.removeFromLeft(145));
     area.removeFromTop(6);
     status.setBounds(area.withHeight(std::min(195, area.getHeight())));
 }
@@ -100,7 +109,8 @@ void NamReampPanel::deactivate()
     reamp.cancel();
     phase = Phase::idle;
     connected.setToggleState(false, juce::dontSendNotification);
-    status.setText("Capture stopped. The Studio mutes stay set in Audio settings.", false);
+    status.setText(action == Action::checkReturn ? "Return check stopped. The Studio mutes stay set in Audio settings."
+                                                 : "Capture stopped. The Studio mutes stay set in Audio settings.", false);
     updateControls();
 }
 
@@ -127,14 +137,17 @@ void NamReampPanel::timerCallback()
     {
         if (auto take = reamp.takeCompleted())
         {
-            checkTake(std::move(*take));
+            if (action == Action::checkReturn)
+                checkRehearsal(std::move(take->audio.response), take->driverXRuns);
+            else
+                checkTake(std::move(take->audio), take->driverXRuns);
             return;
         }
     }
     if (progress.state != State::recording)
     {
         deactivate();
-        status.setText("Capture interrupted by the audio device or settings. Start a new take after checking the route.", false);
+        status.setText("Audio device or settings interrupted the send. Check the route and try again.", false);
         return;
     }
 
@@ -154,7 +167,8 @@ void NamReampPanel::timerCallback()
     const auto seconds = static_cast<int>(progress.frames / namV3SampleRate);
     const auto total = static_cast<int>(progress.total / namV3SampleRate);
     const auto peak = juce::Decibels::gainToDecibels(progress.peak, -120.0f);
-    status.setText("Recording " + String(seconds) + " of " + String(total) + " seconds   |   Return peak "
+    status.setText(String(action == Action::checkReturn ? "Checking return " : "Recording ")
+                   + String(seconds) + " of " + String(total) + " seconds   |   Return peak "
                    + String(peak, 1) + " dBFS", false);
 }
 
@@ -186,9 +200,14 @@ void NamReampPanel::updateControls()
     settings.setEnabled(idle);
     save.setEnabled(idle && finished != nullptr);
     const auto active = phase == Phase::preparing || phase == Phase::recording;
-    record.setButtonText(active ? "Cancel capture" : "Start capture");
-    record.setEnabled(active || (idle && routes.rate == namV3SampleRate && source != juce::File()
-        && connected.getToggleState() && send.getSelectedId() > 0 && receive.getSelectedId() > 0));
+    const auto ready = idle && routes.rate == namV3SampleRate && source != juce::File()
+        && connected.getToggleState() && send.getSelectedId() > 0 && receive.getSelectedId() > 0;
+    const auto checkingReturn = active && action == Action::checkReturn;
+    const auto capturing = active && action == Action::capture;
+    record.setButtonText(capturing ? "Cancel capture" : "Start capture");
+    record.setEnabled(capturing || ready);
+    check.setButtonText(checkingReturn ? "Cancel check" : "Check return");
+    check.setEnabled(checkingReturn || ready);
     if (onBusyChange)
         onBusyChange();
 }

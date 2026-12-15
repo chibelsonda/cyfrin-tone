@@ -105,14 +105,7 @@ PracticeView::PracticeView(Processor& owner, const juce::Value& colour, Layout v
         selection.enabled = true;
         practice.setLoopSelection(selection);
     };
-    loop.onClick = [this]
-    {
-        if (!transportReady())
-            return;
-        auto selection = practice.importStatus().loop;
-        selection.enabled = !selection.enabled;
-        practice.setLoopSelection(selection);
-    };
+    loop.onClick = [this] { toggleBackingLoop(); };
     clearLoop.onClick = [this] { if (transportReady()) practice.setLoopSelection({}); };
     loopTimes.setFont(font(12.0f));
     loopTimes.setColour(juce::Label::textColourId, secondary);
@@ -336,6 +329,17 @@ void PracticeView::filesDropped(const juce::StringArray& files, int, int)
         practice.importBackingTrack(juce::File(files[0]));
 }
 
+void PracticeView::toggleBackingLoop()
+{
+    if (!transportReady() || chooserOpen)
+        return;
+    auto selection = practice.importStatus().loop;
+    if (!selection.a || !selection.b)
+        return;
+    selection.enabled = !selection.enabled;
+    practice.setLoopSelection(selection);
+}
+
 bool PracticeView::transportLocked() const noexcept
 {
     return recorder.isRecordingWithBacking();
@@ -348,6 +352,10 @@ bool PracticeView::transportReady() const noexcept
 
 void PracticeView::timerCallback()
 {
+    // Arrangement owns its own thumbnails. Defer Practice waveform work until its embedded player is visible.
+    if (layout == Layout::embedded && !isShowing())
+        return;
+
     refreshTuner();
     if (metronome && isShowing())
         metronome->refresh();

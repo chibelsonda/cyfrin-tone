@@ -147,6 +147,9 @@ add_library(cyfrin_core STATIC
     src/features/effects/reverb/ReverseReverb.cpp
     src/features/effects/reverb/ConvolutionReverb.cpp
     src/core/audio/Engine.cpp
+    src/core/audio/EngineConvolution.cpp
+    src/core/audio/EngineSpillover.cpp
+    src/core/audio/TimeEffects.cpp
     src/core/audio/OfflinePresetRender.cpp
     src/features/neural-modeling/NamFile.cpp
     src/features/neural-modeling/NamModel.cpp
@@ -156,6 +159,7 @@ add_library(cyfrin_core STATIC
     src/features/neural-modeling/NamCaptureAlignment.cpp
     src/features/neural-modeling/NamTrainingEvaluation.cpp
     src/features/neural-modeling/NamReampTransport.cpp
+    src/features/neural-modeling/NamReampCheck.cpp
     src/features/neural-modeling/NamWaveNetFile.cpp
     src/features/analyzer/ToneReference.cpp
     src/features/analyzer/ToneHarmonics.cpp
@@ -286,6 +290,8 @@ if(BUILD_TESTING)
         tests/dsp/effects/DynamicsTests.cpp
         tests/dsp/effects/NoiseControlTests.cpp
         tests/dsp/effects/TailTests.cpp
+        tests/dsp/effects/BranchTailTests.cpp
+        tests/dsp/effects/ConvolutionTailTests.cpp
         tests/dsp/effects/ChorusAndFlangerTests.cpp
         tests/dsp/effects/PhaserTests.cpp
         tests/dsp/effects/OtherModulationTests.cpp
@@ -463,6 +469,7 @@ if(CYFRIN_BUILD_DESKTOP)
     target_sources(CyfrinTone PRIVATE
         apps/plugin/Processor.cpp
         apps/plugin/ProcessorLiveScenes.cpp
+        apps/plugin/ProcessorLivePresets.cpp
         apps/plugin/ProcessorToneCalibration.cpp
         src/features/analyzer/StudioToneCalibration.cpp
         src/features/analyzer/ToneComparisonPlayback.cpp
@@ -476,6 +483,8 @@ if(CYFRIN_BUILD_DESKTOP)
         src/features/midi/MidiPresetPrograms.cpp
         src/features/presets/PresetFavorites.cpp
         src/features/presets/PresetFiles.cpp
+        src/features/presets/RigAssetPreparation.cpp
+        src/features/presets/LivePresetPreload.cpp
         src/features/presets/PresetMetadata.cpp
         src/features/presets/LiveScenes.cpp
         src/features/presets/RecentPresets.cpp
@@ -488,6 +497,12 @@ if(CYFRIN_BUILD_DESKTOP)
         src/features/recorder/ReampLibrary.cpp
         src/features/recorder/PerformanceVideo.cpp
         src/features/recorder/Recorder.cpp
+        src/features/recorder/RecordingProject.cpp
+        src/features/recorder/ProjectRecording.cpp
+        src/features/recorder/ProjectPlayback.cpp
+        src/features/recorder/ProjectMasterLimiter.cpp
+        src/features/recorder/PortableProject.cpp
+        src/features/recorder/PortableRigAssets.cpp
         src/features/recorder/RecordingWaveform.cpp
         src/features/recorder/TakeAudioFiles.cpp
         src/features/recorder/TakeExport.cpp
@@ -525,6 +540,7 @@ if(CYFRIN_BUILD_DESKTOP)
         src/ui/components/LivePerformanceButton.cpp
         src/ui/components/LiveScenesPanel.cpp
         src/ui/components/RecorderView.cpp
+        src/ui/components/RecordingProjectView.cpp
         src/ui/components/TunerView.cpp
         src/ui/components/tone-match/ToneMatchView.cpp
         src/ui/components/tone-match/ToneMatchJobs.cpp
@@ -619,12 +635,14 @@ if(CYFRIN_BUILD_DESKTOP)
             tests/presets/OctaverRecallTests.cpp
             tests/presets/PitchShifterRecallTests.cpp
             tests/presets/ToneStackEqualizerRecallTests.cpp
+            tests/recorder/LiveTailReampTests.cpp
             tests/recorder/RecorderTests.cpp
             tests/practice/PracticeTests.cpp
             tests/analyzer/OscilloscopeTests.cpp
             tests/analyzer/SpectrumTests.cpp
             tests/analyzer/StudioToneCalibrationTests.cpp
             tests/analyzer/StudioToneRankingTests.cpp
+            tests/neural-modeling/NamSavedComparisonTests.cpp
             tests/tuner/TunerTests.cpp)
         target_include_directories(cyfrin-recorder-tests PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}" src
@@ -632,6 +650,13 @@ if(CYFRIN_BUILD_DESKTOP)
         target_compile_definitions(cyfrin-recorder-tests PRIVATE JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1)
         target_link_libraries(cyfrin-recorder-tests PRIVATE CyfrinTone)
         add_test(NAME recorder COMMAND cyfrin-recorder-tests)
+        add_executable(cyfrin-recording-project-tests tests/recorder/RecordingProjectTests.cpp)
+        target_include_directories(cyfrin-recording-project-tests PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}" src
+            $<TARGET_PROPERTY:juce::juce_audio_utils,INTERFACE_INCLUDE_DIRECTORIES>)
+        target_compile_definitions(cyfrin-recording-project-tests PRIVATE JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1)
+        target_link_libraries(cyfrin-recording-project-tests PRIVATE CyfrinTone)
+        add_test(NAME recording-project COMMAND cyfrin-recording-project-tests)
         if(WIN32 OR APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
             add_test(NAME performance-video COMMAND cyfrin-recorder-tests --video)
             set_tests_properties(performance-video PROPERTIES SKIP_RETURN_CODE 77)
@@ -646,6 +671,9 @@ if(CYFRIN_BUILD_DESKTOP)
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio/reference-di.wav")
         add_test(NAME studio-tone-ranking COMMAND cyfrin-recorder-tests --studio-tone-ranking
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio/reference-di.wav")
+        if(CYFRIN_ENABLE_NAM)
+            add_test(NAME nam-saved-comparison COMMAND cyfrin-recorder-tests --nam-saved-comparison)
+        endif()
         add_test(NAME oscilloscope COMMAND cyfrin-recorder-tests --oscilloscope)
         add_test(NAME gear-browser COMMAND cyfrin-recorder-tests --gear-browser)
         add_test(NAME audio-device-recovery COMMAND cyfrin-recorder-tests --audio-device-recovery)

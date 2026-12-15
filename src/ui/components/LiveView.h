@@ -21,11 +21,14 @@ class LivePerformanceButton;
 class LiveView final : public juce::Component, private juce::Timer
 {
 public:
+    /// Bind standalone presets, scenes, and MIDI actions to the workspace controls.
     explicit LiveView(Processor& processor);
+    /// End the Live MIDI session before destroying the action consumer.
     ~LiveView() override;
 
     /// Reload the visible controls from the current routing and preset selection.
     void refresh(const RackChain& chain);
+    /// Start or stop Live action delivery as the user enters or leaves the workspace.
     void visibilityChanged() override;
     void paint(juce::Graphics& graphics) override;
     void resized() override;
@@ -56,9 +59,13 @@ private:
     void recallSetlistPreset(int position);
     /// Move through the active list in the requested direction.
     void stepPreset(int direction);
-    void refreshNavigationButtons(bool canGoBack, bool canGoForward);
-    /// Consume pending live navigation commands on the message thread.
-    void updateMidiNavigation();
+    /// Resolve the neighboring entry in the factory and MIDI list, which wraps at its ends.
+    std::optional<int> adjacentProgram(int direction) const;
+    /// Request one preset of lookahead and describe the navigation and MIDI controls.
+    void refreshNavigationButtons(bool canGoBack, bool canGoForward, std::optional<PresetReference> upcoming);
+    /// Enable and poll the Live MIDI session while the workspace is visible.
+    void updateMidiSession();
+    /// Apply queued MIDI actions in arrival order, limiting message-thread work per tick.
     void timerCallback() override;
     void layoutLists();
 
@@ -67,8 +74,9 @@ private:
     AbyControls aby;
     LiveSetlistControls setlists;
     LiveScenesPanel scenes;
-    juce::Label presetName, currentCue, tempo, notice;
+    juce::Label presetName, currentCue, tempo, notice, nextAssets;
     MidiMenuButton previous { "Previous" }, next { "Next" };
+    juce::ComboBox presetTails;
     juce::TextButton tap { "Tap tempo" };
     juce::TextButton tunerButton { "Tuner" }, mute { "Mute output" };
     juce::Component presetList, switchGrid;

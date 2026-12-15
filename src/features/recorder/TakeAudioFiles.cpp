@@ -1,5 +1,6 @@
 #include "features/recorder/TakeAudioFiles.h"
 #include "features/recorder/TakeLibrary.h"
+#include "features/recorder/PortableRigAssets.h"
 
 #include <array>
 #include <cmath>
@@ -11,15 +12,17 @@ namespace cyfrin
 {
 bool TakeAssetEvent::sourceMatches() const
 {
-    return source == juce::File {} || (source.existsAsFile() && source.getSize() == sourceBytes
-        && source.getLastModificationTime() == sourceModified);
+    if (source == juce::File {})
+        return !packaged;
+    return source.existsAsFile() && source.getSize() == sourceBytes
+        && (packaged ? matchesPackagedRigAsset(source) : source.getLastModificationTime() == sourceModified);
 }
 
 juce::Result writeTakeAutomation(const juce::File& file, std::span<const TakeAutomationEvent> events,
-                                std::span<const TakeRoutingEvent> routing, std::span<const TakeAssetEvent> assets)
+                                std::span<const TakeRoutingEvent> routing, std::span<const TakeAssetEvent> assets, bool packaged)
 {
     auto root = juce::DynamicObject::Ptr(new juce::DynamicObject);
-    root->setProperty("version", 1);
+    root->setProperty("version", packaged ? 2 : 1);
     juce::Array<juce::var> entries;
     entries.ensureStorageAllocated(static_cast<int>(events.size()));
     for (const auto& event : events)
@@ -29,10 +32,20 @@ juce::Result writeTakeAutomation(const juce::File& file, std::span<const TakeAut
     juce::Array<juce::var> routingEntries;
     routingEntries.ensureStorageAllocated(static_cast<int>(routing.size()));
     for (const auto& event : routing)
-        routingEntries.add(juce::Array<juce::var> { event.frame, static_cast<int>(slotCount),
+    {
+        juce::Array<juce::var> entry { event.frame, static_cast<int>(slotCount),
             juce::String(SignalRouting::encodeRack(event.chain.order)), juce::String(SignalRouting::encodeMembership(event.chain.included)),
             static_cast<int>(event.chain.parallel.encode()), juce::String(SignalRouting::encodeMembership(event.removals)),
-            event.tempo, event.bypass });
+            event.tempo, event.bypass };
+        // Retain the original eight fields when the event carries no additional recall or reset information.
+        if (event.presetRecall || event.spilloverRemovals != 0 || event.repeatedRemovals != 0)
+        {
+            entry.add(event.presetRecall);
+            entry.add(juce::String(SignalRouting::encodeMembership(event.spilloverRemovals)));
+            entry.add(juce::String(SignalRouting::encodeMembership(event.repeatedRemovals)));
+        }
+        routingEntries.add(std::move(entry));
+    }
     root->setProperty("routing", routingEntries);
     juce::Array<juce::var> assetEntries;
     for (const auto& event : assets)
@@ -40,7 +53,18 @@ juce::Result writeTakeAutomation(const juce::File& file, std::span<const TakeAut
         const auto found = std::find(takeAssetSlots.begin(), takeAssetSlots.end(), event.slot);
         if (found == takeAssetSlots.end())
             return juce::Result::fail("Invalid rig automation asset slot.");
-        const auto source = event.source == juce::File {} ? juce::String {} : event.source.getRelativePathFrom(file.getParentDirectory());
+        juce::String source;
+        if (event.source != juce::File {})
+        {
+            if (packaged)
+            {
+                source = "assets/" + event.source.getFileName();
+                if (resolvePackagedRigAsset(file.getParentDirectory(), event.slot, source) != event.source)
+                    return juce::Result::fail("Invalid portable automation asset.");
+            }
+            else
+                source = event.source.getRelativePathFrom(file.getParentDirectory());
+        }
         const auto blend = event.cabinet.blendMicrophone
             ? juce::String(cabinetMicrophones[index(*event.cabinet.blendMicrophone)].id) : juce::String {};
         juce::Array<juce::var> entry { event.frame, static_cast<int>(found - takeAssetSlots.begin()), source,
@@ -66,7 +90,10 @@ juce::Result readTakeAutomation(const juce::File& file, std::int64_t frames, std
     if (juce::JSON::parse(file.loadFileAsString(), data).failed())
         return invalid;
     const auto* root = data.getDynamicObject();
-    if (root == nullptr || !root->getProperty("version").isInt() || static_cast<int>(root->getProperty("version")) != 1)
+    if (root == nullptr || !root->getProperty("version").isInt())
+        return invalid;
+    const auto version = static_cast<int>(root->getProperty("version"));
+    if (version != 1 && version != 2)
         return invalid;
     const auto* entries = root->getProperty("events").getArray();
     if (entries == nullptr || static_cast<std::size_t>(entries->size()) > maximumTakeAutomationEvents)
@@ -112,7 +139,7 @@ juce::Result readTakeAutomation(const juce::File& file, std::int64_t frames, std
         for (const auto& change : *changes)
         {
             const auto* items = change.getArray();
-            if (items == nullptr || items->size() != 8)
+            if (items == nullptr || (items->size() != 8 && items->size() != 11))
                 return invalid;
             const auto& values = *items;
             if (!values[0].isInt() || !values[1].isInt() || !values[2].isString() || !values[3].isString()
@@ -131,10 +158,24 @@ juce::Result readTakeAutomation(const juce::File& file, std::int64_t frames, std
             const auto removals = SignalRouting::decodeMembership(values[5].toString().toStdString(), mask);
             if (!order || !included || !removals)
                 return invalid;
+            bool presetRecall = false;
+            SlotMask spillover, repeated;
+            if (items->size() == 11)
+            {
+                if (!values[8].isBool() || !values[9].isString() || !values[10].isString())
+                    return invalid;
+                const auto decoded = SignalRouting::decodeMembership(values[9].toString().toStdString(), mask);
+                const auto decodedRepeated = SignalRouting::decodeMembership(values[10].toString().toStdString(), mask);
+                if (!decoded || !decodedRepeated || (*decoded & *included) != 0 || (*decodedRepeated & ~*removals) != 0)
+                    return invalid;
+                presetRecall = static_cast<bool>(values[8]);
+                spillover = *decoded;
+                repeated = *decodedRepeated;
+            }
             const RackChain chain { *order, *included, ParallelSection::decode(static_cast<std::size_t>(split)) };
             if (!chain.valid())
                 return invalid;
-            loadedRouting.push_back({ frame, chain, *removals, tempo, static_cast<bool>(values[7]) });
+            loadedRouting.push_back({ frame, chain, *removals, tempo, static_cast<bool>(values[7]), presetRecall, spillover, repeated });
             lastFrame = frame;
         }
     }
@@ -171,10 +212,18 @@ juce::Result readTakeAutomation(const juce::File& file, std::int64_t frames, std
             if (hasSize && (effectOf(target) != Effect::amp || path.isEmpty() || !values[8].isString()
                             || values[8].toString() != "nano"))
                 return invalid;
-            loadedAssets.push_back({ frame, target,
-                path.isEmpty() ? juce::File {} : file.getParentDirectory().getChildFile(path),
-                { *model, *mic, blend }, bytes, juce::Time(static_cast<juce::int64>(values[4])),
-                hasSize ? NamA2Size::nano : NamA2Size::standard });
+            juce::File source;
+            const auto packaged = version == 2 && path.isNotEmpty();
+            if (packaged)
+            {
+                source = resolvePackagedRigAsset(file.getParentDirectory(), target, path);
+                if (source == juce::File {})
+                    return juce::Result::fail("A packaged automation asset is missing or invalid.");
+            }
+            else if (path.isNotEmpty())
+                source = file.getParentDirectory().getChildFile(path);
+            loadedAssets.push_back({ frame, target, source, { *model, *mic, blend }, bytes,
+                juce::Time(static_cast<juce::int64>(values[4])), hasSize ? NamA2Size::nano : NamA2Size::standard, packaged });
             lastFrame = frame;
         }
     }

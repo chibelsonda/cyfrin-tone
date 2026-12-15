@@ -13,15 +13,16 @@ namespace
 using namespace cyfrin;
 using cyfrin::test::expect;
 
-/// Retrainable schema fixture with one recurrent cell and a non-silent, input-dependent output.
+/// Model fixture with one recurrent cell and a non-silent, input-dependent output.
 struct TestLstm
 {
     const std::filesystem::path path = "cyfrin-nam-evaluation-test.nam";
 
-    TestLstm()
+    /// Write the same recurrent network at the requested native model rate in Hz.
+    explicit TestLstm(unsigned rate)
     {
         std::ofstream model(path);
-        model << R"({"version":"0.7.0","architecture":"LSTM","sample_rate":48000,
+        model << R"({"version":"0.7.0","architecture":"LSTM","sample_rate":)" << rate << R"(,
             "config":{"input_size":1,"hidden_size":1,"num_layers":1},
             "weights":[0,0,0,0,2,0,0,0,2,-2,0,2,0,0,1,0]})";
         expect(static_cast<bool>(model), "Could not write the LSTM evaluation fixture");
@@ -35,12 +36,11 @@ struct TestLstm
 };
 
 /// Recreate a held-out return with known time and level differences to verify ESR and alignment.
-void checkEvaluation()
+void checkEvaluation(unsigned modelRate)
 {
-    const TestLstm model;
+    const TestLstm model(modelRate);
     constexpr auto frames = 9 * namV3SampleRate;
     constexpr std::size_t delay = 267;
-    constexpr auto latency = OversampledWaveshaper::latency;
     Wave source { namV3SampleRate, std::vector<float>(frames), {} };
     Wave response { namV3SampleRate, std::vector<float>(frames), {} };
     for (std::size_t i = 0; i < frames; ++i)
@@ -48,6 +48,7 @@ void checkEvaluation()
 
     auto playback = NamModel::load(model.path, namV3SampleRate);
     playback->configure(Values {}, namV3SampleRate, true);
+    const auto latency = OversampledWaveshaper::latency + playback->conversionLatency();
     for (std::size_t i = 0; i < frames - delay + latency; ++i)
     {
         const auto sample = i < frames - delay ? source.left[i] : 0.0f;
@@ -73,7 +74,8 @@ void checkEvaluation()
 /** @brief Verify runtime evaluation and optionally score an exported model against a real v3 WAV pair. */
 int main(int argc, char** argv)
 {
-    checkEvaluation();
+    checkEvaluation(namV3SampleRate);
+    checkEvaluation(44100);
     if (argc == 4)
     {
         const auto source = readNamTrainingWave(argv[2]);

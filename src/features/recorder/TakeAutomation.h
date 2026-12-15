@@ -21,7 +21,7 @@ struct TakeAutomationEvent
     bool duplicate;
 };
 
-/// Recorded routing change at a sample-frame position in the take.
+/// Recorded routing change and any preset spillover at a sample-frame position in the take.
 struct TakeRoutingEvent
 {
     int frame = 0;
@@ -29,6 +29,10 @@ struct TakeRoutingEvent
     SlotMask removals;
     double tempo = defaultTempo;
     bool bypass = false;
+    bool presetRecall = false;
+    SlotMask spilloverRemovals;
+    /// Slots removed or reset more than once before the callback saw the latest route.
+    SlotMask repeatedRemovals;
 };
 
 inline constexpr std::array takeAssetSlots { Slot::amp, Slot::cabinet, Slot::convolutionReverb,
@@ -43,6 +47,8 @@ struct TakeAssetEvent
     juce::int64 sourceBytes = 0;
     juce::Time sourceModified;
     NamA2Size a2Size = NamA2Size::standard;
+    bool packaged = false;
+    /// Verify the original file identity or packaged content hash before an offline render.
     bool sourceMatches() const;
 };
 
@@ -50,8 +56,10 @@ inline constexpr std::size_t maximumTakeAutomationEvents = 32768;
 inline constexpr std::size_t maximumTakeRoutingEvents = 512;
 inline constexpr std::size_t maximumTakeAssetEvents = 128;
 /// Persist the recorded control, route, and asset changes in the take folder.
+/// Set @p packaged to encode hash-named references inside the take's assets directory.
 juce::Result writeTakeAutomation(const juce::File& file, std::span<const TakeAutomationEvent> events,
-                                std::span<const TakeRoutingEvent> routing = {}, std::span<const TakeAssetEvent> assets = {});
+                                std::span<const TakeRoutingEvent> routing = {}, std::span<const TakeAssetEvent> assets = {},
+                                bool packaged = false);
 /// Load and validate automation and optional routing or asset event lists.
 juce::Result readTakeAutomation(const juce::File& file, std::int64_t frames, std::vector<TakeAutomationEvent>& events,
                                 std::vector<TakeRoutingEvent>* routing = nullptr, std::vector<TakeAssetEvent>* assets = nullptr);

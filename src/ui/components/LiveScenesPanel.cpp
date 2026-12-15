@@ -42,6 +42,7 @@ LiveScenesPanel::LiveScenesPanel(Processor& owner) : processor(owner)
 void LiveScenesPanel::refresh(SlotMask installed)
 {
     const auto scenes = processor.liveScenes();
+    const auto& switches = *processor.standaloneMidiSwitches();
     for (std::size_t i = 0; i < buttons.size(); ++i)
     {
         auto& button = buttons[i];
@@ -51,9 +52,16 @@ void LiveScenesPanel::refresh(SlotMask installed)
         {
             button.setButtonText(label);
             button.setTitle(scene ? "Recall " + label : label + " from the current effect switches");
-            button.setTooltip(scene ? "Recall the saved switches. Right-click or press Shift+F10 to edit."
-                                    : "Store the current effect switches in this scene.");
         }
+        const auto target = MidiSwitches::liveSceneTarget(i);
+        const auto binding = switches.binding(target);
+        auto tooltip = juce::String(scene ? "Recall the saved switches." : "Store the current effect switches in this scene.");
+        if (switches.learning() == target)
+            tooltip += "\nPress the MIDI footswitch to assign it.";
+        else if (binding.kind != MidiSwitches::Kind::none)
+            tooltip += "\n" + midiBindingText(binding);
+        tooltip += "\nRight-click or press Shift+F10 for scene and MIDI options.";
+        button.setTooltip(tooltip);
         button.setToggleState(scene && scenes.selected == i && processor.matchesLiveScene(*scene, installed),
                               juce::dontSendNotification);
     }
@@ -102,6 +110,8 @@ void LiveScenesPanel::showMenu(std::size_t index)
                 safe->refresh(safe->processor.routingState().chain.included);
             }
         });
+    menu.addSeparator();
+    addMidiLearnActions(menu, *processor.standaloneMidiSwitches(), MidiSwitches::liveSceneTarget(index), *this);
     auto& button = buttons[index];
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&button).withDeletionCheck(*this));
 }

@@ -35,8 +35,11 @@ public:
     /// Open a chooser for a new backing track.
     void chooseTrack(bool relink = false);
     void setDetailsVisible(bool visible);
+    /// Toggle the valid A/B loop through the shared Practice transport.
+    void toggleBackingLoop();
 
 private:
+    /// Refresh transport controls and load a waveform when the embedded player is visible.
     void timerCallback() override;
     void refreshTuner();
     /// Choose a saved practice session and apply its persisted controls.

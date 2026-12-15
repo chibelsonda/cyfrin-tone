@@ -1,7 +1,7 @@
 #include "core/audio/Engine.h"
+#include "core/audio/Spillover.h"
 #include "core/audio/Tempo.h"
 #include "core/graph/SignalRouting.h"
-#include "features/effects/delay/DelayTiming.h"
 
 #include <algorithm>
 #include <cmath>
@@ -54,19 +54,11 @@ constexpr unsigned bankBit(Slot slot) noexcept { return 1u << bankOf(slot); }
 
 constexpr auto tailSlotMask = []
 {
-    constexpr std::array reverbsWithSpillover {
-        Effect::roomReverb, Effect::plateReverb, Effect::springReverb, Effect::chamberReverb, Effect::cathedralReverb,
-        Effect::ambientReverb, Effect::shimmerReverb, Effect::reverseReverb, Effect::convolutionReverb
-    };
-    SlotMask mask;
+    auto mask = spilloverSlots;
     const auto append = [&](Effect effect)
     {
         mask |= slotBit(primarySlot(effect)) | slotBit(duplicateSlot(effect));
     };
-    for (const auto& delay : delayTimings)
-        append(delay.first);
-    for (const auto reverb : reverbsWithSpillover)
-        append(reverb);
     append(Effect::freeze);
     append(Effect::swell);
     append(Effect::feedbackSimulator);
@@ -263,7 +255,7 @@ void Engine::prepare(double rate, std::span<const float> impulse, std::unique_pt
     prepareRig(rate, std::move(assets));
 }
 
-void Engine::prepareRig(double rate, RigAssets assets, CabinetConvolution mode)
+void Engine::prepareRig(double rate, RigAssets assets, CabinetConvolution mode, bool reserveRetainedSpillover)
 {
     prepared = false;
     sampleRate = supportedRate(rate);
@@ -272,6 +264,10 @@ void Engine::prepareRig(double rate, RigAssets assets, CabinetConvolution mode)
     dryLatencyFade = 0;
     const auto maximumLatency = latency + bankCount * NamRateConverter::maximumLatency + pedalLatency(latencyPedalMask, sampleRate);
     dryAlignment.prepare(maximumLatency);
+    for (auto& path : spilloverAlignment)
+        for (auto& stage : path)
+            for (auto& channel : stage)
+                channel.prepare(maximumLatency);
     gateKeyHistory.prepare(maximumLatency);
     splitKeyHistory.prepare(maximumLatency);
     externalKeyHistory.prepare(maximumLatency);
@@ -296,7 +292,8 @@ void Engine::prepareRig(double rate, RigAssets assets, CabinetConvolution mode)
         if (reverb == nullptr)
             reverb = prepareReverb(sampleRate, factoryRoom);
         reverb->staggerPartitions(i, banks.size());
-        bank.convolution.reset(std::move(reverb));
+        bank.convolution.resource.reset(std::move(reverb));
+        bank.convolution.remaining = bank.convolution.fadeOutFrames = bank.convolution.releaseRemaining = 0;
         bank.amp.prepare(sampleRate);
         bank.driveAlignment = {};
         bank.gate.prepare(sampleRate);
@@ -367,26 +364,17 @@ void Engine::prepareRig(double rate, RigAssets assets, CabinetConvolution mode)
         bank.stereoWidth.prepare(sampleRate);
         bank.phaseInverter.prepare(sampleRate);
         bank.stereoBalance.prepare(sampleRate);
-        bank.bucketBrigade.prepare(sampleRate);
-        bank.tapeEcho.prepare(sampleRate);
-        bank.pingPong.prepare(sampleRate);
-        bank.reverseDelay.prepare(sampleRate);
-        bank.multiTap.prepare(sampleRate);
-        bank.duckingDelay.prepare(sampleRate);
-        bank.modulatedDelay.prepare(sampleRate);
-        bank.shimmerDelay.prepare(sampleRate);
-        bank.delay.prepare(sampleRate);
-        bank.digitalDelay.prepare(sampleRate);
+        bank.timeEffects.prepare(sampleRate);
         bank.hall.prepare(sampleRate);
-        bank.room.prepare(sampleRate);
-        bank.plate.prepare(sampleRate);
-        bank.spring.prepare(sampleRate);
-        bank.chamber.prepare(sampleRate);
-        bank.cathedral.prepare(sampleRate);
-        bank.ambient.prepare(sampleRate);
-        bank.shimmerReverb.prepare(sampleRate);
-        bank.reverseReverb.prepare(sampleRate);
     }
+    if (reserveRetainedSpillover)
+    {
+        retainedSpillover = std::make_unique<std::array<TimeEffects, bankCount>>();
+        for (auto& bank : *retainedSpillover)
+            bank.prepare(sampleRate);
+    }
+    else
+        retainedSpillover.reset();
     started.fill(false);
     for (auto* control : { &inputGain, &outputGain, &wet, &protection, &branchBlend })
         control->coefficient = timeCoefficient(7, sampleRate);
@@ -404,6 +392,11 @@ void Engine::prepareRig(double rate, RigAssets assets, CabinetConvolution mode)
         for (auto& reading : *readings)
             reading.store(0.0f, std::memory_order_relaxed);
     activeRoute = {};
+    retiringTail = {};
+    pendingSpillover = {};
+    pendingTailHandoff = {};
+    pendingSpilloverGain = 1.0f;
+    seenTailRecall = appliedTailRecall = 0;
     autoBypassedCabinets.store(0, std::memory_order_relaxed);
     orderFade = 0;
     routeWarmup = 0;
@@ -411,7 +404,8 @@ void Engine::prepareRig(double rate, RigAssets assets, CabinetConvolution mode)
     prepared = true;
 }
 
-void Engine::setTargets(const std::array<Values, bankCount>& settings, double bpm, bool hostBypass, bool immediate) noexcept
+void Engine::setTargets(const std::array<Values, bankCount>& settings, double bpm, bool hostBypass, bool immediate,
+                        SlotMask heldTails) noexcept
 {
     const auto& values = settings[0];
     const auto set = [immediate](Smoother& smoother, float value)
@@ -429,6 +423,8 @@ void Engine::setTargets(const std::array<Values, bankCount>& settings, double bp
     abyRouter.configure(abyModeFor(param(values, Param::abyMode)), immediate || !activeRoute.split.active());
     for (std::size_t i = 0; i < enabled.size(); ++i)
     {
+        if (heldTails.test(i))
+            continue;
         const auto slot = static_cast<Slot>(i);
         const auto effect = effectOf(slot);
         set(enabled[i], settings[bankOf(slot)][index(effectSwitches[static_cast<std::size_t>(effect)])]);
@@ -507,42 +503,21 @@ void Engine::setTargets(const std::array<Values, bankCount>& settings, double bp
         bank.stereoWidth.configure(controls, immediate);
         bank.phaseInverter.configure(controls, immediate);
         bank.stereoBalance.configure(controls, immediate);
-        bank.bucketBrigade.configure(controls, bpm, immediate);
-        bank.tapeEcho.configure(controls, bpm, immediate);
-        bank.pingPong.configure(controls, bpm, immediate);
-        bank.reverseDelay.configure(controls, bpm, immediate);
-        bank.multiTap.configure(controls, bpm, immediate);
-        bank.duckingDelay.configure(controls, bpm, immediate);
-        bank.modulatedDelay.configure(controls, bpm, immediate);
-        bank.shimmerDelay.configure(controls, bpm, immediate);
-        bank.delay.configure(controls, bpm, immediate);
-        bank.digitalDelay.configure(controls, bpm, immediate);
+        bank.timeEffects.configure(controls, bpm, immediate, heldTails, i != 0);
         bank.hall.configure(controls, immediate);
-        bank.room.configure(controls, immediate);
-        bank.plate.configure(controls, immediate);
-        bank.spring.configure(controls, immediate);
-        bank.chamber.configure(controls, immediate);
-        bank.cathedral.configure(controls, immediate);
-        bank.ambient.configure(controls, immediate);
-        bank.shimmerReverb.configure(controls, immediate);
-        bank.reverseReverb.configure(controls, immediate);
         bank.amp.configure(controls, immediate);
         const auto configureCabinet = [&controls](Cabinet& cabinet, bool reset) { cabinet.configure(controls, reset); };
         const auto configureModel = [this, &controls](NamModel& model, bool reset) { model.configure(controls, sampleRate, reset); };
-        const auto configureReverb = [&controls](ConvolutionReverb& reverb, bool reset) { reverb.configure(controls, reset); };
         configureCabinet(bank.cabinet.resource.current(), immediate);
         configureModel(bank.model.resource.current(), bank.configureModelImmediately || immediate);
         bank.configureModelImmediately = false;
-        configureReverb(bank.convolution.resource.current(), immediate);
         if (bank.cabinet.begin(configureCabinet))
             started[index(i == 0 ? Slot::cabinet : Slot::cabinet2)] = true;
         if (bank.model.begin(configureModel))
             started[index(i == 0 ? Slot::amp : Slot::amp2)] = true;
-        bank.convolution.begin(configureReverb);
-        const auto reverbSlot = index(i == 0 ? Slot::convolutionReverb : Slot::convolutionReverb2);
-        if (bank.convolution.resource.replacement() != nullptr
-            && (!started[reverbSlot] || !activeRoute.tailMembers.test(reverbSlot)))
-            bank.convolution.resource.finish();
+        const auto reverbSlot = i == 0 ? Slot::convolutionReverb : Slot::convolutionReverb2;
+        if (!heldTails.test(index(reverbSlot)))
+            updateConvolution(reverbSlot, controls, immediate);
     }
 }
 
@@ -551,7 +526,7 @@ void Engine::applyRoute(const Route& route) noexcept
     const auto removed = activeRoute.tailMembers & ~route.tailMembers;
     for (std::size_t stage = 0; stage < slotCount; ++stage)
     {
-        if (!tailSlotMask.test(stage))
+        if (!tailSlotMask.test(stage) || (retiringTail.members.test(stage) && !retiringTail.forked.test(stage)))
             continue;
         if (removed.test(stage) || activeRoute.tailRemovals[stage] != route.tailRemovals[stage])
         {
@@ -604,9 +579,7 @@ void Engine::applyRoute(const Route& route) noexcept
                 studioKey[bankOf(slot)] = position;
             else if (effectOf(slot) == Effect::keyedGate)
                 keyedKey[bankOf(slot)] = position;
-            latency += stageLatency(slot, cabinetPartition, route.latencyMembers, sampleRate);
-            if (effectOf(slot) == Effect::amp)
-                latency += banks[bankOf(slot)].conversionLatency;
+            latency += rackStageLatency(slot, route.latencyMembers);
         }
         return latency;
     };
@@ -629,6 +602,12 @@ void Engine::applyRoute(const Route& route) noexcept
     const auto longer = std::max(latencyA, latencyB);
     // Restore the latency of the former serial route after matching both branches.
     splitDelay = { longer - latencyA, longer - latencyB, std::min(latencyA, latencyB) };
+}
+
+std::size_t Engine::rackStageLatency(Slot slot, SlotMask latencyMembers) const noexcept
+{
+    const auto conversion = effectOf(slot) == Effect::amp ? banks[bankOf(slot)].conversionLatency : 0;
+    return stageLatency(slot, cabinetPartition, latencyMembers, sampleRate) + conversion;
 }
 
 void Engine::updateCabinetBypass(bool immediate) noexcept
@@ -684,6 +663,9 @@ void Engine::replaceCabinets(RigAssets::Cabinets cabinets, CabinetConvolution mo
 
 void Engine::resetRoutingAlignment() noexcept
 {
+    // A cabinet partition or model conversion change can invalidate timing downstream of the shared input.
+    if (retiringTail.sharedInput != slotCount)
+        clearSpillover();
     dryLatencyFade = 0;
     dryAlignment.reset();
     gateKeyHistory.reset();
@@ -696,31 +678,21 @@ void Engine::resetRoutingAlignment() noexcept
 void Engine::resetTail(Slot slot) noexcept
 {
     auto& bank = banks[bankOf(slot)];
-    switch (effectOf(slot))
+    const auto effect = effectOf(slot);
+    if (algorithmicSpilloverSlots.test(index(slot)))
+    {
+        bank.timeEffects.reset(effect);
+        return;
+    }
+    switch (effect)
     {
         case Effect::freeze: bank.freeze.reset(); break;
         case Effect::swell: bank.swell.reset(); break;
         case Effect::feedbackSimulator: bank.feedbackSimulator.reset(); break;
         case Effect::guitarSynth: bank.guitarSynth.reset(); break;
-        case Effect::bucketBrigade: bank.bucketBrigade.reset(); break;
-        case Effect::tapeEcho: bank.tapeEcho.reset(); break;
-        case Effect::pingPong: bank.pingPong.reset(); break;
-        case Effect::reverseDelay: bank.reverseDelay.reset(); break;
-        case Effect::multiTap: bank.multiTap.reset(); break;
-        case Effect::duckingDelay: bank.duckingDelay.reset(); break;
-        case Effect::modulatedDelay: bank.modulatedDelay.reset(); break;
-        case Effect::shimmerDelay: bank.shimmerDelay.reset(); break;
-        case Effect::delay: bank.delay.reset(); break;
-        case Effect::digitalDelay: bank.digitalDelay.reset(); break;
-        case Effect::roomReverb: bank.room.reset(); break;
-        case Effect::plateReverb: bank.plate.reset(); break;
-        case Effect::springReverb: bank.spring.reset(); break;
-        case Effect::chamberReverb: bank.chamber.reset(); break;
-        case Effect::cathedralReverb: bank.cathedral.reset(); break;
-        case Effect::ambientReverb: bank.ambient.reset(); break;
-        case Effect::shimmerReverb: bank.shimmerReverb.reset(); break;
-        case Effect::reverseReverb: bank.reverseReverb.reset(); break;
         case Effect::convolutionReverb:
+            bank.convolution.remaining = bank.convolution.releaseRemaining = 0;
+            bank.convolution.resource.retireDraining();
             bank.convolution.resource.current().reset();
             if (auto* replacement = bank.convolution.resource.replacement())
                 replacement->reset();
@@ -736,12 +708,24 @@ Stereo Engine::processRange(Stereo signal, std::size_t begin, std::size_t end, b
     return signal;
 }
 
-Stereo Engine::processRoute(Stereo signal, bool stereoOutput) noexcept
+Stereo Engine::processRoute(Stereo signal, bool stereoOutput, std::size_t sharedInput, Stereo returnSignal) noexcept
 {
+    const auto processOutput = [&](Stereo input, std::size_t begin)
+    {
+        if (sharedInput != slotCount)
+        {
+            input = processRange(input, begin, sharedInput, stereoOutput);
+            // Advance each retained processor once, with the new route and the outgoing branch at the same input.
+            input[0] += returnSignal[0];
+            input[1] += returnSignal[1];
+            begin = sharedInput;
+        }
+        return processRange(input, begin, slotCount, stereoOutput);
+    };
     const auto amount = branchBlend.next();
     const auto& split = activeRoute.split;
     if (!split.active())
-        return processRange(signal, 0, slotCount, stereoOutput);
+        return processOutput(signal, 0);
 
     const auto source = processRange(signal, 0, split.before, stereoOutput);
     currentSplitKey = source;
@@ -749,14 +733,15 @@ Stereo Engine::processRoute(Stereo signal, bool stereoOutput) noexcept
     const auto a = splitAlignment[0].tick(processRange(source, split.before, middle, stereoOutput), splitDelay[0]);
     const auto b = splitAlignment[1].tick(processRange(source, middle, split.join(), stereoOutput), splitDelay[1]);
     const auto joined = splitAlignment[2].tick(branchMixer.process(a, b, abyRouter.position(amount), stereoOutput), splitDelay[2]);
-    const auto output = processRange(joined, split.join(), slotCount, stereoOutput);
+    const auto output = processOutput(joined, split.join());
     splitKeyHistory.tick(source, 0);
     return output;
 }
 
 // Switch routes at the zero-wet point, then let the new alignment buffers fill
 // while output stays on the dry tap.
-float Engine::transitionGain(const Route& requested) noexcept
+float Engine::transitionGain(const Route& requested, unsigned recallRevision,
+                             const std::array<Values, bankCount>& incoming, double bpm) noexcept
 {
     if (orderFade == 0)
         return 1.0f;
@@ -765,6 +750,8 @@ float Engine::transitionGain(const Route& requested) noexcept
         const auto warmup = activeRoute.split.active() || requested.split.active()
             || activeRoute.latencyMembers != 0 || requested.latencyMembers != 0;
         previousRigLatency = rigLatency;
+        startSpillover(incoming, bpm);
+        appliedTailRecall = recallRevision;
         applyRoute(requested);
         if (warmup)
             // Spectral windows and flanger sweeps can reach beyond the compensated dry tap.
@@ -918,31 +905,27 @@ Stereo Engine::processEffect(Slot slot, Stereo input, bool stereoOutput) noexcep
         case Effect::swell: return renderTail(bank.swell);
         case Effect::feedbackSimulator: return renderTail(bank.feedbackSimulator);
         case Effect::guitarSynth: return renderTail(bank.guitarSynth);
-        case Effect::bucketBrigade: return renderTail(bank.bucketBrigade);
-        case Effect::tapeEcho: return renderTail(bank.tapeEcho);
-        case Effect::pingPong: return renderTail(bank.pingPong);
-        case Effect::reverseDelay: return renderTail(bank.reverseDelay);
-        case Effect::multiTap: return renderTail(bank.multiTap);
-        case Effect::duckingDelay: return renderTail(bank.duckingDelay);
-        case Effect::modulatedDelay: return renderTail(bank.modulatedDelay);
-        case Effect::shimmerDelay: return renderTail(bank.shimmerDelay);
-        case Effect::delay: return renderTail(bank.delay);
-        case Effect::digitalDelay: return renderTail(bank.digitalDelay);
-        case Effect::roomReverb: return renderTail(bank.room);
-        case Effect::plateReverb: return renderTail(bank.plate);
-        case Effect::springReverb: return renderTail(bank.spring);
-        case Effect::chamberReverb: return renderTail(bank.chamber);
-        case Effect::cathedralReverb: return renderTail(bank.cathedral);
-        case Effect::ambientReverb: return renderTail(bank.ambient);
-        case Effect::shimmerReverb: return renderTail(bank.shimmerReverb);
-        case Effect::reverseReverb: return renderTail(bank.reverseReverb);
+        case Effect::bucketBrigade:
+        case Effect::tapeEcho:
+        case Effect::pingPong:
+        case Effect::reverseDelay:
+        case Effect::multiTap:
+        case Effect::duckingDelay:
+        case Effect::modulatedDelay:
+        case Effect::shimmerDelay:
+        case Effect::delay:
+        case Effect::digitalDelay:
+        case Effect::roomReverb:
+        case Effect::plateReverb:
+        case Effect::springReverb:
+        case Effect::chamberReverb:
+        case Effect::cathedralReverb:
+        case Effect::ambientReverb:
+        case Effect::shimmerReverb:
+        case Effect::reverseReverb:
+            return activeRoute.tailMembers.test(stage) ? processSpilloverEffect(slot, input) : input;
         case Effect::convolutionReverb:
-        {
-            if (!activeRoute.tailMembers.test(stage))
-                return input;
-            const auto send = enabled[stage].next();
-            return bank.convolution.process([input, send](ConvolutionReverb& reverb) { return reverb.process(input, send); });
-        }
+            return activeRoute.tailMembers.test(stage) ? renderConvolution(slot, input) : input;
         case Effect::reverb: processed = bank.hall.process(input); break;
         case Effect::throughZeroFlanger:
         case Effect::polyphonicPitch:
@@ -980,28 +963,38 @@ void Engine::processRack(float* left, float* right, std::size_t frames, const Va
     const auto latent = activeLatencyPedals(chain.included, param(primary, Param::studioGateLookahead) >= 0.5f,
                                             param(duplicates, Param::studioGateLookahead) >= 0.5f);
     Route requested { chain.order, chain.renderSection(), chain.included & tailSlotMask, latent };
+    requested.installed = chain.included;
     for (std::size_t stage = 0; stage < slotCount; ++stage)
         if (tailSlotMask.test(stage))
             requested.tailRemovals[stage] = playback.removalRevisions[stage];
     for (std::size_t i = 0; i < latencyPedals.size(); ++i)
         requested.latencyRemovals[i] = playback.removalRevisions[index(latencyPedals[i].slot)];
     renderRack(left, right, frames, chain.renderValues(primary), chain.renderValues(duplicates, true),
-               requested, bpm, hostBypass, tap, meterStereoInput, key);
+               requested, bpm, hostBypass, tap, meterStereoInput, key,
+               playback.tailRecallRevision, playback.spilloverRemovals);
 }
 
 void Engine::renderRack(float* left, float* right, std::size_t frames, const Values& primary,
                         const Values& duplicates, const Route& requested, double bpm, bool hostBypass,
-                        RigInputTap tap, bool meterStereoInput, ExternalGateKey key) noexcept
+                        RigInputTap tap, bool meterStereoInput, ExternalGateKey key, unsigned recallRevision,
+                        SlotMask spilloverRemovals) noexcept
 {
     if (!prepared || left == nullptr || frames == 0)
         return;
     const std::array settings { bounded(primary), bounded(duplicates) };
     const auto tempo = std::isfinite(bpm) ? std::clamp(bpm, minimumTempo, maximumTempo) : defaultTempo;
-    setTargets(settings, tempo, hostBypass, initial);
+    updateSpillover(requested, recallRevision, spilloverRemovals, right != nullptr);
+    const auto heldTails = pendingSpillover | (retiringTail.members & ~retiringTail.forked);
+    setTargets(settings, tempo, hostBypass, initial, heldTails);
 
     if (initial)
         applyRoute(requested);
-    else if (requested != activeRoute && orderFade == 0)
+    if (requested == activeRoute)
+    {
+        activeRoute.installed = requested.installed;
+        appliedTailRecall = recallRevision;
+    }
+    else if (orderFade == 0)
         orderFade = orderFadeLength * 2;
     updateCabinetBypass(initial);
     initial = false;
@@ -1011,7 +1004,7 @@ void Engine::renderRack(float* left, float* right, std::size_t frames, const Val
     for (std::size_t i = 0; i < frames; ++i)
     {
         const Stereo raw { sanitized(left[i]), sanitized(right != nullptr && meterStereoInput ? right[i] : left[i]) };
-        const auto transition = transitionGain(requested);
+        const auto transition = transitionGain(requested, recallRevision, settings, tempo);
         const auto previousDry = dryLatencyFade > 0 ? dryAlignment.tap(raw, previousRigLatency) : Stereo {};
         auto dry = dryAlignment.tick(raw, rigLatency);
         if (dryLatencyFade > 0)
@@ -1037,18 +1030,31 @@ void Engine::renderRack(float* left, float* right, std::size_t frames, const Val
             currentExternalKey = { sanitized(key.left[i]), sanitized(key.right != nullptr ? key.right[i] : key.left[i]) };
         else
             currentExternalKey = {};
-        signal = processRoute(signal, right != nullptr);
+        const auto sharedInput = retiringTail.sharedInput;
+        const auto returnSignal = sharedInput != slotCount ? processSpillover() : Stereo {};
+        signal = processRoute(signal, right != nullptr, sharedInput, returnSignal);
         gateKeyHistory.tick(currentGateKey, 0);
         externalKeyHistory.tick(currentExternalKey, 0);
 
         const auto gainOut = outputGain.next();
         const auto protectionAmount = protection.next();
-        for (auto& sample : signal)
+        const auto mix = wet.next();
+        const auto wetMix = transition * mix;
+        const auto tail = retiringTail.members != 0 && sharedInput == slotCount ? processSpillover() : Stereo {};
+        Stereo output;
+        for (std::size_t channel = 0; channel < signal.size(); ++channel)
         {
-            sample = sanitized(sample * gainOut);
-            sample = std::lerp(sample, protect(sample), protectionAmount);
+            const auto processed = sanitized(signal[channel] * gainOut);
+            const auto spillover = tail[channel] * mix;
+            if (spillover != 0.0f)
+            {
+                // Protect the sum once so a decay and a new note share headroom even during the routing dip.
+                const auto mixed = sanitized(std::lerp(dry[channel], processed, wetMix) + spillover);
+                output[channel] = std::lerp(mixed, protect(mixed), protectionAmount);
+            }
+            else
+                output[channel] = std::lerp(dry[channel], std::lerp(processed, protect(processed), protectionAmount), wetMix);
         }
-        const auto output = blend(dry, signal, transition * wet.next());
         left[i] = output[0];
         if (right != nullptr)
             right[i] = output[1];

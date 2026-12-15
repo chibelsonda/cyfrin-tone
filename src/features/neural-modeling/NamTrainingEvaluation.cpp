@@ -15,7 +15,6 @@ std::optional<NamTrainingEvaluation> evaluateNamTraining(const std::filesystem::
     constexpr std::size_t holdoutFrames = 9 * namV3SampleRate;
     constexpr std::size_t warmupFrames = 4096; // Let the runtime's DC filter and model settle before scoring.
     constexpr int maximumDelay = static_cast<int>(namV3SampleRate / 8);
-    constexpr auto playbackLatency = OversampledWaveshaper::latency;
     if (source.rate != namV3SampleRate || response.rate != source.rate || source.left.size() < holdoutFrames
         || response.left.size() != source.left.size() || !source.right.empty() || !response.right.empty()
         || delay < -maximumDelay || delay > maximumDelay)
@@ -23,11 +22,12 @@ std::optional<NamTrainingEvaluation> evaluateNamTraining(const std::filesystem::
     if (canceled && canceled())
         return std::nullopt;
 
-    const auto parsed = NamFile::parse(NamFile::read(capture));
-    if (!parsed.metadata.matchesRate(namV3SampleRate))
-        throw std::runtime_error("The trainer exported a model at an unexpected sample rate.");
+    if (capture.empty())
+        throw std::runtime_error("Choose a NAM model to evaluate.");
     auto model = NamModel::load(capture, namV3SampleRate);
     model->configure(Values {}, namV3SampleRate, true);
+    // Both delays are in the 48 kHz evaluation clock, including when a saved capture uses another rate.
+    const auto playbackLatency = OversampledWaveshaper::latency + model->conversionLatency();
 
     // Crop then delay exactly as the trainer does, keeping both samples inside the last nine seconds.
     const auto begin = source.left.size() - holdoutFrames + static_cast<std::size_t>(std::max(-delay, 0));
@@ -57,7 +57,7 @@ std::optional<NamTrainingEvaluation> evaluateNamTraining(const std::filesystem::
         evaluation.modeled.left.push_back(modeled);
     }
     if (signal <= 1.0e-12 || !std::isfinite(signal) || !std::isfinite(error))
-        throw std::runtime_error("The exported model could not be scored against the validation return.");
+        throw std::runtime_error("The model could not be scored against the closing passage.");
     evaluation.comparedFrames = scoredFrames;
     evaluation.errorToSignalRatio = error / signal;
     return evaluation;

@@ -6,6 +6,8 @@ Choose Vesper Lead, Vesper Clean or Ember Crunch to get started. The bottom pane
 
 The cabinet panel below the selected device shows the active impulse response and provides cabinet bypass and low and high cut controls.
 
+Open **Recorder** in the standalone app to create a multitrack song, overdub guitar or bass, and export stereo mixes or stems. The same panel includes saved takes, backing playback, and performance video. [Multitrack project guide](docs/RECORDING_PROJECTS.md)
+
 The standalone Recorder saves dry and processed guitar WAVs with optional backing and microphone stems, a recording mixer, and non-destructive take edits. Webcam capture uses FFmpeg with Video4Linux2 on Linux, AVFoundation on macOS, or DirectShow on Windows. Recorder supports MP4 delivery presets and reamped soundtracks. [Recording guide](docs/USER_GUIDE.md#record-a-performance-video)
 
 ## Build

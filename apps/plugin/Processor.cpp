@@ -5,6 +5,8 @@
 #include "features/looper/PerformanceLooper.h"
 #include "features/midi/MidiPresetPrograms.h"
 #include "features/recorder/Recorder.h"
+#include "features/recorder/ProjectPlayback.h"
+#include "features/recorder/PortableRigAssets.h"
 #include "features/recorder/TakeReamp.h"
 #include "features/practice/PracticeSession.h"
 #include "infrastructure/devices/AudioFilePlayer.h"
@@ -12,18 +14,42 @@
 #include "features/effects/delay/DelayTiming.h"
 #include "features/presets/EffectPreset.h"
 #include "features/presets/PresetFiles.h"
-#include "core/serialization/Wave.h"
+#include "features/presets/RigAssetPreparation.h"
 #include "ui/screens/Editor.h"
 
 #include <algorithm>
 #include <cmath>
-#include <filesystem>
 #include <span>
 
 namespace cyfrin
 {
 namespace
 {
+/// Mark a standalone Live recall while the message thread publishes its controls and route.
+class PresetRenderUpdate
+{
+public:
+    /// Begin a revision only for recalls made while Live is open.
+    explicit PresetRenderUpdate(std::atomic<unsigned>& counter, bool live) noexcept : revision(live ? &counter : nullptr)
+    {
+        if (revision != nullptr)
+            revision->fetch_add(1, std::memory_order_acq_rel);
+    }
+
+    /// Release the complete recall to the audio callback.
+    ~PresetRenderUpdate()
+    {
+        if (revision != nullptr)
+            revision->fetch_add(1, std::memory_order_release);
+    }
+
+    PresetRenderUpdate(const PresetRenderUpdate&) = delete;
+    PresetRenderUpdate& operator=(const PresetRenderUpdate&) = delete;
+
+private:
+    std::atomic<unsigned>* revision;
+};
+
 constexpr int cabinetModelVersion = 55;
 constexpr int cabinetMicrophoneVersion = 56;
 constexpr int cabinetBlendVersion = 57;
@@ -191,12 +217,6 @@ float hostValueForAmpModel(AmpModel model) noexcept
 }
 constexpr int multiwordRackVersion = 30;
 
-struct AssetKey { Slot slot; const char* attribute; int firstVersion = 1; };
-constexpr std::array assetKeys { AssetKey { Slot::cabinet, "cabinet" }, AssetKey { Slot::amp, "model" },
-                                 AssetKey { Slot::cabinet2, "cabinet2", 5 }, AssetKey { Slot::amp2, "model2", 5 },
-                                 AssetKey { Slot::convolutionReverb, "reverbIR", 31 },
-                                 AssetKey { Slot::convolutionReverb2, "reverbIR2", 31 } };
-
 constexpr const char* a2SizeAttribute(Slot slot) noexcept
 {
     return slot == Slot::amp2 ? "modelSize2" : "modelSize";
@@ -237,17 +257,6 @@ bool supportsAsset(Effect effect) noexcept
     return effect == Effect::amp || effect == Effect::cabinet || effect == Effect::convolutionReverb;
 }
 
-juce::String factoryAssetTitle(Slot slot, CabinetModel model = CabinetModel::foundry)
-{
-    switch (effectOf(slot))
-    {
-        case Effect::cabinet: return juce::String::fromUTF8(cabinetModels[index(model)].name)
-                                  + juce::String::fromUTF8(" · Modeled IR");
-        case Effect::convolutionReverb: return "Factory Chamber IR";
-        default: return "Circuit model";
-    }
-}
-
 juce::String preparingAssetTitle(Slot slot)
 {
     switch (effectOf(slot))
@@ -262,86 +271,6 @@ juce::String parameterKey(Param parameter, bool duplicate)
 {
     const auto* id = parameters[index(parameter)].id;
     return duplicate ? juce::String(id) + "_2" : juce::String(id);
-}
-
-std::filesystem::path localPath(const juce::File& file)
-{
-   #if JUCE_WINDOWS
-    return std::filesystem::path(file.getFullPathName().toWideCharPointer());
-   #else
-    return std::filesystem::path(file.getFullPathName().toStdString());
-   #endif
-}
-
-Wave readReverbImpulse(const juce::File& file, double rate)
-{
-    if (file == juce::File())
-        return {};
-    constexpr auto maximumFrames = ConvolutionReverb::maximumSeconds * 192000;
-    const auto source = readWave(localPath(file), maximumFrames, 4 * 1024 * 1024);
-    if (source.left.size() > ConvolutionReverb::maximumSeconds * source.rate)
-        throw std::runtime_error("Reverb IR exceeds the two-second limit");
-    return prepareStereoImpulse(source, rate, static_cast<std::size_t>(std::ceil(rate * ConvolutionReverb::maximumSeconds)));
-}
-
-struct PreparedAsset
-{
-    std::unique_ptr<Cabinet> cabinet;
-    std::unique_ptr<NamModel> model;
-    std::unique_ptr<ConvolutionReverb> reverb;
-    juce::String title;
-
-    NamCalibration calibration() const noexcept { return model != nullptr ? model->calibration() : NamCalibration {}; }
-    bool canSelectA2Size() const noexcept { return model != nullptr && model->canSelectA2Size(); }
-
-    void storeIn(Engine::RigAssets& rig, Slot slot)
-    {
-        const auto bank = bankOf(slot);
-        if (cabinet != nullptr)
-            rig.cabinets[bank] = std::move(cabinet);
-        else if (reverb != nullptr)
-            rig.reverbs[bank] = std::move(reverb);
-        else
-            rig.models[bank] = std::move(model);
-    }
-
-    void publish(Engine& engine, Slot slot)
-    {
-        if (cabinet != nullptr)
-            engine.publishCabinet(std::move(cabinet), slot);
-        else if (reverb != nullptr)
-            engine.publishReverb(std::move(reverb), slot);
-        else
-            engine.replaceModel(std::move(model), slot);
-    }
-};
-
-/// Prepare an asset at the rig's sample rate in Hz before publishing it to the audio engine.
-PreparedAsset prepareAsset(Slot slot, const juce::File& source, double rate, CabinetVoicing cabinet,
-                           CabinetConvolution mode, NamA2Size size = NamA2Size::standard)
-{
-    PreparedAsset result;
-    result.title = source == juce::File() ? factoryAssetTitle(slot, cabinet.model) : source.getFileName();
-    if (effectOf(slot) == Effect::cabinet)
-    {
-        const auto impulse = source == juce::File() ? std::vector<float> {}
-            : prepareLimitedImpulse(readWave(localPath(source), maximumCabinetImpulseSamples, 1024 * 1024),
-                                    rate, cabinetConvolutionInfo(mode).impulseSamples, maximumCabinetImpulseSamples);
-        result.cabinet = Engine::prepareCabinet(rate, impulse, cabinet, mode);
-        if (source != juce::File())
-            result.title = juce::String::fromUTF8("Custom IR · ") + result.title;
-    }
-    else if (effectOf(slot) == Effect::convolutionReverb)
-        result.reverb = Engine::prepareReverb(rate, readReverbImpulse(source, rate));
-    else
-    {
-        result.model = NamModel::load(source == juce::File() ? std::filesystem::path() : localPath(source), rate, size);
-        if (!result.model->displayName().empty())
-            result.title = juce::String(result.model->displayName());
-        if (result.model->includesCabinet())
-            result.title += juce::String::fromUTF8(" · Cab included");
-    }
-    return result;
 }
 
 template<typename Visit>
@@ -555,10 +484,12 @@ Processor::Processor(std::optional<RecentPresets> recentPresets)
     {
         recorder = std::make_unique<Recorder>();
         takePlayback = std::make_unique<AudioFilePlayer>();
+        projectPlayback = std::make_unique<ProjectPlayback>();
         practice = std::make_unique<PracticeSession>();
         looper = std::make_unique<PerformanceLooper>();
         midiSwitches = std::make_unique<MidiSwitches>();
         midiPresets = std::make_unique<MidiPresetPrograms>();
+        livePreload = std::make_unique<LivePresetPreload>();
     }
     for (std::size_t i = 0; i < parameters.size(); ++i)
         rawParameters[i] = state.getRawParameterValue(parameters[i].id);
@@ -566,7 +497,7 @@ Processor::Processor(std::optional<RecentPresets> recentPresets)
     {
         duplicateParameters[index(param)] = state.getRawParameterValue(parameterId(duplicateSlot(effect), param));
     });
-    for (const auto& asset : assetKeys)
+    for (const auto& asset : rigAssetKeys)
         assetFor(asset.slot).message = factoryAssetTitle(asset.slot);
     setLatencySamples(static_cast<int>(Engine::latency));
     startTimerHz(midiSwitches ? 120 : 30);
@@ -575,6 +506,7 @@ Processor::Processor(std::optional<RecentPresets> recentPresets)
 Processor::~Processor()
 {
     stopTimer();
+    livePreload.reset();
     assetWorker.removeAllJobs(true, -1);
     cancelPendingUpdate();
 }
@@ -896,7 +828,7 @@ void Processor::prepareToPlay(double sampleRate, int blockSize)
     const auto mode = cabinetMode.selected;
     midiBypass.store(false, std::memory_order_relaxed);
     Engine::RigAssets prepared;
-    for (const auto& key : assetKeys)
+    for (const auto& key : rigAssetKeys)
     {
         auto& asset = assetFor(key.slot);
         asset.active = false;
@@ -919,7 +851,8 @@ void Processor::prepareToPlay(double sampleRate, int blockSize)
             asset.message += juce::String::fromUTF8(" · ") + juce::String(error.what());
         }
     }
-    engine.prepareRig(sampleRate, std::move(prepared), mode);
+    engine.prepareRig(sampleRate, std::move(prepared), mode, midiSwitches != nullptr);
+    lastPresetRender.reset();
     signals.setSampleRate(sampleRate);
     comparisonPlayback.setSampleRate(static_cast<unsigned>(std::lround(sampleRate)));
     cabinetMode.active = mode;
@@ -931,6 +864,8 @@ void Processor::prepareToPlay(double sampleRate, int blockSize)
         monitorGain.reset(sampleRate, 0.008);
         monitorGain.setCurrentAndTargetValue(monitorMuted() ? 0.0f : 1.0f);
         microphoneMonitor.setSize(1, std::max(0, blockSize));
+        projectPlayback->stop();
+        projectPlayback->prepareInputMonitor(sampleRate, blockSize);
         recorder->prepare(sampleRate, getTotalNumInputChannels(), getTotalNumOutputChannels());
         takePlayback->prepare(blockSize, sampleRate);
         practice->prepare(blockSize, sampleRate);
@@ -946,6 +881,7 @@ void Processor::releaseResources()
     if (recorder)
     {
         recorder->deviceStopped();
+        projectPlayback->stop();
         takePlayback->release();
         practice->release();
         looper->release();
@@ -996,6 +932,7 @@ void Processor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
         return;
     }
 
+    const auto presetBefore = presetRenderRevision.load(std::memory_order_acquire);
     auto bpm = static_cast<double>(localTempo.load(std::memory_order_relaxed));
     if (wrapperType != wrapperType_Standalone)
         if (auto* playhead = getPlayHead())
@@ -1003,7 +940,6 @@ void Processor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
                 if (const auto hostTempo = position->getBpm(); hostTempo && std::isfinite(*hostTempo))
                     bpm = *hostTempo;
     bpm = std::clamp(bpm, minimumTempo, maximumTempo);
-    effectiveTempo.store(static_cast<float>(bpm), std::memory_order_relaxed);
 
     const auto inputs = getMainBusNumInputChannels();
     const auto stereo = getMainBusNumOutputChannels() > 1 && buffer.getNumChannels() > 1;
@@ -1017,18 +953,22 @@ void Processor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
     if (practice && inputs > 0)
         practice->tuner().push(buffer.getReadPointer(0), buffer.getNumSamples());
     const auto recording = recorder ? recorder->beginBlock(buffer) : Recorder::Block {};
+    const auto projectMode = projectPlayback ? projectPlayback->mode() : ProjectPlayback::Mode::stopped;
+    const auto capturesMonitor = recording.capturesPracticeMix || recording.capturesBackingTrack;
+    const auto projectInput = projectPlayback ? projectPlayback->stageInputMonitor(buffer, inputs, capturesMonitor)
+                                             : ProjectPlayback::InputMonitorBlock {};
     const auto micEnabled = stereo && recorder && recorder->isMicrophoneInputEnabled();
     const float* micSamples = nullptr;
-    if (micEnabled && microphoneMonitor.getNumSamples() >= buffer.getNumSamples())
+    if (micEnabled && !projectInput.routed && microphoneMonitor.getNumSamples() >= buffer.getNumSamples())
     {
         microphoneMonitor.copyFrom(0, 0, buffer, 1, 0, buffer.getNumSamples());
         micSamples = microphoneMonitor.getReadPointer(0);
     }
     // A mono input with an active aux bus can share channel 2 with the stereo output.
     // The engine reads each key sample before writing that output sample.
-    if (stereo && ((inputs == 1 && keyChannels == 0) || micEnabled))
+    if (stereo && ((inputs == 1 && keyChannels == 0) || micEnabled || recording.projectMonoRig || projectInput.monoRig))
         buffer.copyFrom(1, 0, buffer, 0, 0, buffer.getNumSamples());
-    const auto playback = routing.audioPlayback();
+    auto playback = routing.audioPlayback();
     const auto sceneBefore = sceneRevision.load(std::memory_order_acquire);
     auto primary = values();
     auto duplicates = duplicateValues();
@@ -1036,10 +976,22 @@ void Processor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
     std::atomic_thread_fence(std::memory_order_acquire);
     if ((sceneBefore & 1u) != 0 || sceneBefore != sceneRevision.load(std::memory_order_relaxed))
         applySceneSwitches(sceneTarget.read(), playback.chain.included, primary, duplicates);
+    // A callback inside a Live recall must keep the old effect times and sends until the new route arrives.
+    if (midiSwitches != nullptr && (presetBefore & 1u) == 0
+        && presetBefore == presetRenderRevision.load(std::memory_order_relaxed))
+        lastPresetRender = PresetRenderState { playback, primary, duplicates, bpm };
+    else if (lastPresetRender)
+    {
+        playback = lastPresetRender->route;
+        primary = lastPresetRender->primary;
+        duplicates = lastPresetRender->duplicates;
+        bpm = lastPresetRender->bpm;
+    }
+    effectiveTempo.store(static_cast<float>(bpm), std::memory_order_relaxed);
     const auto bypassRig = bypassed || midiBypass.load(std::memory_order_relaxed);
     if (recorder)
         recorder->captureRigAutomation(primary, duplicates, playback, bpm, bypassRig);
-    const auto stereoGuitarInput = inputs > 1 && !micEnabled;
+    const auto stereoGuitarInput = inputs > 1 && !micEnabled && !recording.projectMonoRig && !projectInput.monoRig;
     engine.processRack(buffer.getWritePointer(0), stereo ? buffer.getWritePointer(1) : nullptr,
                        static_cast<std::size_t>(buffer.getNumSamples()), primary, duplicates,
                        playback, bpm, bypassRig, recorder ? recorder->inputGainTap() : RigInputTap {}, stereoGuitarInput, key);
@@ -1047,20 +999,21 @@ void Processor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
     if (recorder)
     {
         recorder->endBlock(buffer);
-        const auto capturesMonitor = recording.capturesPracticeMix || recording.capturesBackingTrack;
-        const auto wasAuditioning = takePlayback->isPlaying() && !capturesMonitor;
+        const auto arrangementActive = projectMode != ProjectPlayback::Mode::stopped;
+        const auto wasAuditioning = !arrangementActive && takePlayback->isPlaying() && !capturesMonitor;
         auto auditioning = wasAuditioning;
-        const auto loopMixed = renderStandaloneLoop(*midiSwitches, *looper, buffer, midi, auditioning, bpm);
+        const auto loopMixed = renderStandaloneLoop(*midiSwitches, *looper, buffer, midi, auditioning, bpm, !arrangementActive);
         if (wasAuditioning && !auditioning)
             takePlayback->pause();
-        bool mixed = false;
+        // Apply project monitor faders after the Recorder and Looper taps, before the global monitor mute.
+        bool mixed = !auditioning && !loopMixed && projectPlayback->mixInputMonitor(buffer, stereo);
         if (auditioning)
         {
             practice->backingTrack().pause();
             takePlayback->render(buffer, buffer.getNumSamples());
             mixed = true;
         }
-        else
+        else if (!arrangementActive)
         {
             auto& metronome = practice->metronome();
             const auto mix = [&](juce::AudioBuffer<float>& audio, int linkedFrames, double tempo, bool countIn = false,
@@ -1083,7 +1036,7 @@ void Processor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
                     metronome.restart();
                 juce::AudioBuffer<float> leadIn(buffer.getArrayOfWritePointers(), buffer.getNumChannels(),
                                                 recording.countInFrames);
-                mixed = mix(leadIn, 0, recording.countInTempo, true);
+                mixed = mix(leadIn, 0, recording.countInTempo, true) || mixed;
                 if (const auto frames = buffer.getNumSamples() - recording.countInFrames; frames > 0)
                 {
                     juce::AudioBuffer<float> take(buffer.getArrayOfWritePointers(), buffer.getNumChannels(),
@@ -1093,7 +1046,7 @@ void Processor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
             }
             else
             {
-                mixed = mix(buffer, recording.linkedFrames, bpm);
+                mixed = mix(buffer, recording.linkedFrames, bpm) || mixed;
             }
         }
         monitorChanged = mixed || loopMixed;
@@ -1117,6 +1070,28 @@ void Processor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
         else if (muted)
             buffer.clear();
 
+        // The input mute controls live monitoring. Arrangement playback remains audible with the input muted.
+        const auto projectSpan = recording.projectPreRollFrames + recording.projectFrames;
+        bool renderedOverdub = false;
+        if (projectMode != ProjectPlayback::Mode::stopped)
+        {
+            const auto overdub = projectMode == ProjectPlayback::Mode::overdub;
+            if (overdub && recording.countInFrames > 0)
+            {
+                auto& metronome = practice->metronome();
+                if (recording.startsCountIn)
+                    metronome.restart();
+                juce::AudioBuffer<float> leadIn(buffer.getArrayOfWritePointers(), buffer.getNumChannels(), recording.countInFrames);
+                monitorChanged = metronome.mix(leadIn, recording.countInTempo, true) || monitorChanged;
+            }
+            // Keep the lead-in and recorded range in one render when the punch starts inside this buffer.
+            const auto result = projectPlayback->mix(buffer, overdub ? recording.countInFrames : 0,
+                overdub ? projectSpan : frames, projectMode, &practice->metronome());
+            renderedOverdub = overdub && result == ProjectPlayback::Mix::rendered;
+            monitorChanged = monitorChanged || result != ProjectPlayback::Mix::inactive;
+        }
+        if (projectSpan > 0)
+            recorder->endProjectBlock(renderedOverdub);
         monitorChanged = monitorChanged || muted || fading;
     }
     if (monitorChanged)
@@ -1203,11 +1178,11 @@ void Processor::setParameterValue(Param id, float value, bool duplicate)
     }
 }
 
-void Processor::resetRouting(const RackChain& chain)
+void Processor::resetRouting(const RackChain& chain, SlotMask resetTails, TailRecall recall)
 {
     const auto changed = routing.state().chain != chain;
-    routing.restore(chain);
     setDuplicateValues(defaults());
+    routing.restore(chain, resetTails, recall);
     if (changed)
         routingChanged();
 }
@@ -1398,14 +1373,9 @@ void Processor::setLocalTempo(double bpm) noexcept
 
 void Processor::tapLocalTempo(double milliseconds) noexcept
 {
-    if (wrapperType != wrapperType_Standalone || !std::isfinite(milliseconds))
-        return;
-
-    const auto interval = milliseconds - lastTempoTap.value_or(milliseconds);
-    constexpr double millisecondsPerMinute = 60000.0;
-    if (interval >= millisecondsPerMinute / maximumTempo && interval <= millisecondsPerMinute / minimumTempo)
-        setLocalTempo(millisecondsPerMinute / interval);
-    lastTempoTap = milliseconds;
+    if (wrapperType == wrapperType_Standalone)
+        if (const auto tempo = tempoFromTap(milliseconds, lastTempoTap))
+            setLocalTempo(*tempo);
 }
 
 double Processor::displayTempo() const noexcept { return effectiveTempo.load(std::memory_order_relaxed); }
@@ -1421,13 +1391,13 @@ ReampRig Processor::snapshotReampRig(bool includeInactiveAssets) const
     rig.cabinetOverrides = engine.cabinetOverrides();
     rig.midiBypass = midiBypass.load(std::memory_order_relaxed);
 
-    std::array<TakeAssetEvent, assetKeys.size()> sources;
+    std::array<TakeAssetEvent, rigAssetKeys.size()> sources;
     {
         const std::scoped_lock lock(assets);
         rig.convolution = cabinetMode.active;
         for (std::size_t i = 0; i < sources.size(); ++i)
         {
-            const auto slot = assetKeys[i].slot;
+            const auto slot = rigAssetKeys[i].slot;
             const auto& controls = isDuplicate(slot) ? rig.duplicates : rig.primary;
             const auto effect = static_cast<std::size_t>(effectOf(slot));
             if (!includeInactiveAssets && (!rig.playback.chain.contains(slot) || controls[index(effectSwitches[effect])] <= 0.5f))
@@ -1561,12 +1531,16 @@ bool Processor::selectFactoryPreset(std::size_t index)
         return false;
 
     const auto& selected = factoryCatalog[index];
+    const auto route = presetRack(selected);
+    const auto resetTails = livePresetTailResets(route, { selected.values, defaults() },
+                                                localTempo.load(std::memory_order_relaxed));
+    const PresetRenderUpdate renderUpdate(presetRenderRevision, midiSwitches != nullptr && midiSwitches->isLiveEnabled());
     setValues(selected.values);
     const auto id = juce::String::fromUTF8(selected.id);
     setPresetIdentity(juce::String::fromUTF8(selected.name), {}, id);
     if (index < MidiPresetPrograms::firstUserProgram)
         recalledProgram.store(static_cast<int>(index), std::memory_order_relaxed);
-    resetRouting(presetRack(selected));
+    resetRouting(route, resetTails, presetTailRecall());
     for (const auto slot : { Slot::cabinet, Slot::cabinet2 })
         setKeepCabinetWithCapture(slot, false);
     if (ampModelFor(param(selected.values, Param::ampModel)) != AmpModel::vesper)
@@ -1632,7 +1606,7 @@ void Processor::getStateInformation(juce::MemoryBlock& destination)
         root.setAttribute("name", name);
         presetMetadata.write(root);
         scenes.write(root);
-        for (const auto& key : assetKeys)
+        for (const auto& key : rigAssetKeys)
         {
             const auto& asset = assetFor(key.slot);
             root.setAttribute(key.attribute, asset.file.getFullPathName());
@@ -1750,7 +1724,7 @@ bool Processor::validatePresetFile(const juce::File& file)
     return readPresetFile(file, StateUse::validate);
 }
 
-bool Processor::readPresetFile(const juce::File& file, StateUse use)
+bool Processor::readPresetFile(const juce::File& file, StateUse use, LivePresetPreload::Plan* plan)
 {
     if (!hasRigPresetExtension(file.getFileName()))
         return false;
@@ -1762,7 +1736,7 @@ bool Processor::readPresetFile(const juce::File& file, StateUse use)
         return false;
     juce::MemoryBlock data(static_cast<std::size_t>(size));
     const auto bytes = input.read(data.getData(), static_cast<int>(size));
-    return bytes == size && input.isExhausted() && readState(data.getData(), bytes, use, file);
+    return bytes == size && input.isExhausted() && readState(data.getData(), bytes, use, file, plan);
 }
 
 bool Processor::importState(const void* data, int bytes)
@@ -1770,9 +1744,8 @@ bool Processor::importState(const void* data, int bytes)
     return readState(data, bytes, StateUse::apply);
 }
 
-// Validate the supported layout and payload before applying it. Validation-only
-// requests use the same parser and return before changing the rig or assets.
-bool Processor::readState(const void* data, int bytes, StateUse use, std::optional<PresetReference> source)
+bool Processor::readState(const void* data, int bytes, StateUse use, std::optional<PresetReference> source,
+                          LivePresetPreload::Plan* plan)
 {
     if (data == nullptr || bytes < 8 || bytes > rigPresetByteLimit)
         return false;
@@ -1781,6 +1754,9 @@ bool Processor::readState(const void* data, int bytes, StateUse use, std::option
         return false;
     const auto version = document->getIntAttribute("version");
     if (version < 1 || version > stateVersion)
+        return false;
+    const auto* sourceFile = source ? std::get_if<juce::File>(&*source) : nullptr;
+    if (resolvePortableRigReferences(*document, sourceFile != nullptr ? *sourceFile : juce::File {}).failed())
         return false;
     auto convolution = CabinetConvolution::standard;
     if (document->hasAttribute("cabinetConvolution"))
@@ -1820,13 +1796,13 @@ bool Processor::readState(const void* data, int bytes, StateUse use, std::option
         restored[bank][position] = static_cast<float>(numeric.getDoubleValue());
         seen[bank][position] = true;
     }
-    std::array<juce::File, assetKeys.size()> assetFiles;
-    std::array<CabinetVoicing, assetKeys.size()> assetCabinets {};
-    std::array<NamA2Size, assetKeys.size()> assetSizes {};
+    std::array<juce::File, rigAssetKeys.size()> assetFiles;
+    std::array<CabinetVoicing, rigAssetKeys.size()> assetCabinets {};
+    std::array<NamA2Size, rigAssetKeys.size()> assetSizes {};
     unsigned cabinetOverrides = 0;
-    for (std::size_t i = 0; i < assetKeys.size(); ++i)
+    for (std::size_t i = 0; i < rigAssetKeys.size(); ++i)
     {
-        const auto& key = assetKeys[i];
+        const auto& key = rigAssetKeys[i];
         const auto path = version < key.firstVersion ? juce::String {} : document->getStringAttribute(key.attribute);
         if (path.length() > 4096 || (path.isNotEmpty() && !juce::File::isAbsolutePath(path)))
             return false;
@@ -1880,20 +1856,36 @@ bool Processor::readState(const void* data, int bytes, StateUse use, std::option
         }
     }
     if (use == StateUse::validate)
+    {
+        if (plan != nullptr)
+        {
+            *plan = { convolution, {} };
+            for (std::size_t i = 0; i < rigAssetKeys.size(); ++i)
+            {
+                const auto slot = rigAssetKeys[i].slot;
+                if (chain->contains(slot) && (assetFiles[i] != juce::File() || effectOf(slot) == Effect::cabinet))
+                    plan->sources.push_back({ slot, std::move(assetFiles[i]), assetCabinets[i], assetSizes[i] });
+            }
+        }
         return true;
+    }
+    const auto tempo = document->getDoubleAttribute("tempo", defaultTempo);
+    const auto resetTails = source.has_value() ? livePresetTailResets(*chain, restored, tempo) : SlotMask {};
+    const auto tailRecall = source.has_value() ? presetTailRecall() : TailRecall::none;
+    const PresetRenderUpdate renderUpdate(presetRenderRevision, source.has_value() && midiSwitches != nullptr && midiSwitches->isLiveEnabled());
     setPresetIdentity(document->getStringAttribute("name", "Custom Rig"), PresetMetadata::read(*document),
                       std::move(source), LiveScenes::read(*document));
     setValues(restored[0]);
     setDuplicateValues(restored[1]);
-    setLocalTempo(document->getDoubleAttribute("tempo", defaultTempo));
+    setLocalTempo(tempo);
     engine.setCabinetOverrides(cabinetOverrides);
     {
         const std::scoped_lock lock(assets);
         selectCabinetConvolutionLocked(convolution);
-        for (std::size_t i = 0; i < assetKeys.size(); ++i)
-            loadAssetLocked(assetKeys[i].slot, std::move(assetFiles[i]), true, assetCabinets[i], assetSizes[i]);
+        for (std::size_t i = 0; i < rigAssetKeys.size(); ++i)
+            loadAssetLocked(rigAssetKeys[i].slot, std::move(assetFiles[i]), true, assetCabinets[i], assetSizes[i]);
     }
-    routing.restore(*chain);
+    routing.restore(*chain, resetTails, tailRecall);
     reportLatency();
     return true;
 }
@@ -1996,16 +1988,17 @@ void Processor::loadAssetLocked(Slot slot, juce::File file, bool restoring, Cabi
         asset.active = false;
     asset.loading = true;
     asset.message = preparingAssetTitle(slot);
-    assetWorker.addJob(std::function<void()>([this, slot, file = std::move(file), request, restoring, cabinet, size]
+    // Claim before queuing so a new Live lookahead cannot evict the asset for this recall.
+    auto preloaded = livePreload != nullptr ? livePreload->claim({ slot, file, cabinet, size }, rate, cabinetMode.selected) : nullptr;
+    assetWorker.addJob(std::function<void()>([this, slot, file = std::move(file), request, restoring, cabinet, size,
+                                             preloaded = std::move(preloaded)]
     {
-        updateAsset(slot, file, request, restoring, cabinet, size);
+        updateAsset(slot, file, request, restoring, cabinet, size, preloaded);
     }));
 }
 
-// Prepare outside the asset mutex. Recheck the request generation and render
-// format before publishing so a slow import cannot overwrite a newer choice.
 void Processor::updateAsset(Slot slot, const juce::File& source, unsigned request, bool restoring, CabinetVoicing cabinet,
-                            NamA2Size size)
+                            NamA2Size size, std::shared_ptr<LivePresetPreload::Claim> preloaded)
 {
     auto& asset = assetFor(slot);
     const auto fallback = factoryAssetTitle(slot);
@@ -2022,7 +2015,10 @@ void Processor::updateAsset(Slot slot, const juce::File& source, unsigned reques
                 currentRate = rate;
                 mode = cabinetMode.active;
             }
-            auto prepared = prepareAsset(slot, source, currentRate > 0 ? currentRate : 48000.0, cabinet, mode, size);
+            auto cached = preloaded != nullptr ? preloaded->take(currentRate, mode) : std::optional<PreparedAsset>{};
+            preloaded.reset();
+            auto prepared = cached ? std::move(*cached)
+                                   : prepareAsset(slot, source, currentRate > 0 ? currentRate : 48000.0, cabinet, mode, size);
             {
                 // Lock in callback-then-assets order when an amp swap can change routing latency.
                 std::optional<juce::ScopedLock> callbackLock;

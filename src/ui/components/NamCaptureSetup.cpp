@@ -239,7 +239,8 @@ void NamCaptureSetup::showMode(Mode next)
                           "Connect a line-level return or a miked speaker to the matching interface input.", juce::dontSendNotification);
             break;
         case Mode::training:
-            route.setText("Train a mono LSTM from the aligned NAM v3 WAV pair. Cyfrin checks the exported model on the held-out passage.",
+            route.setText("Train a mono LSTM or audition a saved NAM using the original NAM v3 WAV pair. "
+                          "Cyfrin compares the recording and model over the closing passage.",
                           juce::dontSendNotification);
             break;
     }

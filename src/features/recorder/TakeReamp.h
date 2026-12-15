@@ -46,7 +46,9 @@ struct ReampRig
 };
 
 // Render the saved DI to a new, latency-compensated stereo WAV on a worker.
-/// Render the take's dry audio through an independent prepared rig. Optionally replay saved automation.
+/// Render the take's dry audio through an independent prepared rig.
+/// @param replayAutomation Replay the original take's automation timeline.
+/// @param registerVersion Add the finished render to the standalone take library.
 TakeFileResult reampTake(const Recorder::Take& take, const juce::File& destination, const ReampRig& rig,
-                         bool replayAutomation = false);
+                         bool replayAutomation = false, bool registerVersion = true);
 } // namespace cyfrin

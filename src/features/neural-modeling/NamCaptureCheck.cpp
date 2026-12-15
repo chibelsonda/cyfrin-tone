@@ -18,7 +18,6 @@ namespace
 constexpr std::array<std::size_t, 2> markerPositions { 504000, 552000 };
 constexpr std::size_t trainingFrames = 190 * namV3SampleRate;
 constexpr auto searchHalfWidth = namV3SampleRate / 8; // ±125 ms, inside the quiet interval around each pulse.
-constexpr float nearFullScale = 0.999f;
 constexpr float minimumSignal = 0.0001f; // −80 dBFS.
 constexpr int markerTolerance = 8; // Less than 0.17 ms at 48 kHz.
 
@@ -100,7 +99,7 @@ NamCaptureCheck checkNamCapture(const Wave& excitation, const Wave& response)
         const auto right = i < response.right.size() ? std::abs(response.right[i]) : 0.0f;
         const auto peak = std::max(std::abs(response.left[i]), right);
         result.responsePeak = std::max(result.responsePeak, peak);
-        result.nearFullScaleFrames += peak >= nearFullScale ? 1u : 0u;
+        result.nearFullScaleFrames += peak >= namCaptureNearFullScale ? 1u : 0u;
     }
     if (result.nearFullScaleFrames != 0)
         issues.push_back(NamCaptureIssue::nearFullScale);

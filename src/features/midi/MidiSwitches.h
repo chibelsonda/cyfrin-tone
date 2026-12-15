@@ -2,6 +2,7 @@
 
 #include "core/graph/Rack.h"
 #include "features/effects/utility/AbyRouter.h"
+#include "features/presets/LiveScenes.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
 
@@ -38,7 +39,9 @@ public:
         loopAdvance, loopStop, loopUndo, loopRedo, rigBypass, firstRackSwitch,
         firstAby = firstRackSwitch + slotCount,
         firstExpression = firstAby + abyModes.size(),
-        livePrevious = firstExpression + expressionControls.size(), liveNext, none
+        livePrevious = firstExpression + expressionControls.size(), liveNext, firstLiveScene,
+        recorderRecord = firstLiveScene + LiveScenes::capacity, recorderPlay, recorderPause, recorderStop,
+        recorderLoop, recorderArm, recorderPreviousTake, recorderNextTake, recorderMetronome, recorderTapTempo, none
     };
     /// Type of MIDI message used for a binding.
     enum class Kind { none, controller, note };
@@ -78,10 +81,38 @@ public:
         return static_cast<Target>(static_cast<unsigned>(Target::firstAby) + static_cast<unsigned>(mode));
     }
 
+    /// Map a zero-based scene slot to its stable MIDI action.
+    static constexpr Target liveSceneTarget(std::size_t index) noexcept
+    {
+        return index < LiveScenes::capacity
+            ? static_cast<Target>(static_cast<unsigned>(Target::firstLiveScene) + index) : Target::none;
+    }
+
+    /// Recover the zero-based scene slot if this action is a scene recall.
+    static constexpr std::optional<std::size_t> liveSceneIndex(Target target) noexcept
+    {
+        if (target < Target::firstLiveScene || target >= Target::recorderRecord)
+            return {};
+        return static_cast<unsigned>(target) - static_cast<unsigned>(Target::firstLiveScene);
+    }
+
+    /// Check for an action scoped to the standalone Recorder workspace.
+    static constexpr bool isRecorderAction(Target target) noexcept
+    {
+        return target >= Target::recorderRecord && target < Target::none;
+    }
+
+    /// A deferred Recorder command with a monotonic timestamp in milliseconds for tap tempo.
+    struct RecorderAction
+    {
+        Target target;
+        double tapTimeMs = 0.0;
+    };
+
     MidiSwitches();
     Binding binding(Target target) const noexcept;
     Target learning() const noexcept;
-    /// Arm the selected control to capture the next compatible MIDI input.
+    /// Arm the selected control for the next compatible MIDI input in its active workspace.
     void learn(Target target) noexcept;
     /// Cancel a pending learn request for looper controls.
     void cancelLooperLearn() noexcept;
@@ -92,12 +123,19 @@ public:
     bool looperEnabled() const noexcept { return loopEnabled.load(std::memory_order_relaxed); }
     void setLooperEnabled(bool value) noexcept { loopEnabled.store(value, std::memory_order_relaxed); }
 
-    // The message thread owns Live activation and consumes its queued navigation.
-    void setLiveNavigationEnabled(bool enabled) noexcept;
-    /// Consume a pending live preset navigation direction on the message thread.
-    std::optional<int> takeLivePresetStep() noexcept;
+    /// Open or close the message thread's Live action session. Closing drops pending actions and uncompleted Learn.
+    void setLiveEnabled(bool enabled) noexcept;
+    /// Report whether the standalone Live workspace currently owns the MIDI action session.
+    bool isLiveEnabled() const noexcept { return (liveActions.session.load(std::memory_order_relaxed) & 1u) != 0; }
+    /// Consume the next current preset or scene action in MIDI arrival order on the message thread.
+    std::optional<Target> takeLiveAction() noexcept;
 
-    // The audio callback handles learning, publishes expression and navigation, and returns matched rack switches.
+    /// Enable Recorder assignments for its visible workspace and discard stale presses when it closes.
+    void setRecorderEnabled(bool enabled) noexcept;
+    /// Consume a Recorder command in MIDI arrival order on the message thread.
+    std::optional<RecorderAction> takeRecorderAction() noexcept;
+
+    /// Match one audio-thread MIDI event, publishing deferred expression and Live actions or returning a rack switch.
     Target match(juce::MidiMessageMetadata event) noexcept;
     /// Queue a discrete toggle to be consumed by the message-thread controller.
     void queueToggle(Target target) noexcept;
@@ -131,15 +169,29 @@ private:
     /// Clear the armed learning state after processing a valid input.
     void finishLearn() noexcept;
     void cancelUncapturedLearn(Target first, Target end) noexcept;
-    /// Translate a matching MIDI press to a deferred live preset navigation request.
-    void queueLivePresetStep(Binding input) noexcept;
-
-    struct LivePresetPress
+    /// One audio-thread producer and one message-thread consumer for a workspace's deferred commands.
+    struct ActionQueue
     {
-        unsigned session;
-        Target target;
-        Encoded binding;
+        struct Press
+        {
+            unsigned session;
+            Target target;
+            Encoded binding;
+            double tapTimeMs;
+        };
+
+        std::array<Press, 32> presses {};
+        juce::AbstractFifo fifo { static_cast<int>(presses.size()) };
+        // The low bit enables the queue. The other bits distinguish separate workspace visits.
+        std::atomic<unsigned> session { 0 };
     };
+
+    /// Maintain a workspace session and discard unlearned or queued commands on exit.
+    void setWorkspaceEnabled(ActionQueue& queue, bool enabled, Target first, Target end) noexcept;
+    /// Match and queue one pressed binding without allocating in the audio callback.
+    void queueAction(ActionQueue& queue, Binding input, Target first, Target end) noexcept;
+    /// Drop obsolete bindings and sessions while consuming queued presses on the message thread.
+    std::optional<ActionQueue::Press> takeAction(ActionQueue& queue) noexcept;
 
     static_assert(std::atomic<Encoded>::is_always_lock_free);
     static_assert(std::atomic<unsigned>::is_always_lock_free);
@@ -148,10 +200,7 @@ private:
     std::array<std::atomic<unsigned>, std::tuple_size_v<Toggles>> pending {};
     std::array<std::atomic<unsigned>, expressionControls.size()> pendingExpression {};
     std::atomic<unsigned> pendingAby { 0 };
-    std::array<LivePresetPress, 32> livePresses {};
-    juce::AbstractFifo liveQueue { static_cast<int>(livePresses.size()) };
-    // The low bit enables navigation. The remaining bits distinguish separate Live visits.
-    std::atomic<unsigned> liveSession { 0 };
+    ActionQueue liveActions, recorderActions;
     // Upper bits identify the armed target. Lower bits carry the first captured press.
     std::atomic<unsigned> learnRequest { 0 };
     std::atomic<bool> loopEnabled { false }, hasToggles { false };

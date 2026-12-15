@@ -69,5 +69,13 @@ struct NamFile
      *  @throws std::exception If the capture is invalid or the requested variant is unavailable.
      */
     static NamFile parse(std::string_view contents, NamA2Size size = NamA2Size::standard);
+    /**
+     * @brief Tag an evaluated export with a NAM gear type, preserving the rest of the document.
+     * @param contents Previously validated NAM model bytes.
+     * @param category Standard NAM gear type. Unknown keeps the original bytes.
+     * @throws std::exception If the type cannot be written or the document is invalid or too large.
+     * @note Use on a worker. Parsing and serializing the document allocate memory.
+     */
+    static std::string withCategory(std::string_view contents, NamCategory category);
 };
 } // namespace cyfrin

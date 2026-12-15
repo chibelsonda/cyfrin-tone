@@ -25,14 +25,25 @@ void BranchMixer::configure(const Values& values, bool immediate) noexcept
 
 Stereo BranchMixer::Strip::process(Stereo input, bool stereoOutput) noexcept
 {
-    const auto level = gain.next();
-    const auto balance = pan.next();
-    const Stereo scaled { input[0] * level, input[1] * level };
-    return stereoOutput ? applyStereoBalance(scaled, balance) : scaled;
+    gain.next();
+    pan.next();
+    return apply(input, stereoOutput);
+}
+
+Stereo BranchMixer::Strip::apply(Stereo input, bool stereoOutput) const noexcept
+{
+    const Stereo scaled { input[0] * gain.current, input[1] * gain.current };
+    return stereoOutput ? applyStereoBalance(scaled, pan.current) : scaled;
 }
 
 Stereo BranchMixer::process(Stereo branchA, Stereo branchB, float blendAmount, bool stereoOutput) noexcept
 {
     return blend(strips[0].process(branchA, stereoOutput), strips[1].process(branchB, stereoOutput), blendAmount);
+}
+
+std::array<Stereo, 2> BranchMixer::currentGains(float blendAmount, bool stereoOutput) const noexcept
+{
+    const auto a = 1.0f - blendAmount;
+    return { strips[0].apply({ a, a }, stereoOutput), strips[1].apply({ blendAmount, blendAmount }, stereoOutput) };
 }
 } // namespace cyfrin

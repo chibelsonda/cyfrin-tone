@@ -349,6 +349,14 @@ The file checker reported a two-sample offset and a peak of −2.9 dBFS for the 
 
 On Linux, the rebuilt standalone opened **Prepare NAM capture** from the amp's **Capture** menu. Both native file pickers loaded the published pair and **Check WAV pair** displayed the same offset and peak. **Back to Studio** restored the original rig view. In **Record hardware**, the send was blocked while app playback was unmuted. With both mutes set, a full capture on a virtual 48 kHz null device flagged the silent return. **Save response WAV** produced a mono 24-bit PCM WAV with 9,120,000 frames at 48 kHz. A physical amp or pedal reamp remains open.
 
+The **Check return** case used the same virtual 48 kHz device. It refused to send with app playback unmuted and reported **Low or missing return** once both mutes were set. The transport suite runs the rehearsal through a simulated callback with a one-block delay and two known gains. It checks the raw return peak, dedicated-output isolation, phrase fades, stationary background rejection, and the near-full-scale warning. [Rehearsal implementation](src/features/neural-modeling/NamReampCheck.cpp) · [Transport tests](tests/neural-modeling/NamReampTransportTests.cpp)
+
+The Linux standalone also completed the return check and the full 190-second capture on a private 48 kHz JACK dummy graph. A separate client returned the selected send at half amplitude with inverted polarity and 384 samples of fixture delay. The unused send remained at digital silence. The saved mono 24-bit WAV contained 9,120,000 frames. The checker measured the expected 896-sample offset, including one 512-sample JACK period, and zero closing-passage shift. All samples matched the expected delayed and attenuated signal within the PCM quantization tolerance.
+
+With overrun reporting enabled in the rebuilt app, briefly suspending the private app during a return check produced two native driver events and displayed the dropout warning with the level readings. An uninterrupted check omitted the warning even though the driver had reported events during startup. [Device bridge](src/features/neural-modeling/NamReampDevice.cpp)
+
+The USB-only UMC204HD opened in the Linux standalone app with input muted, at 48 kHz and a 256-sample period. The hardware capture workspace showed output channels 1 and 2 and input channel 1, matching the private test configuration. ALSA reported both streams running and closed them when the app exited. The send stayed disarmed. A cabled check of the return and the full take remains open.
+
 ### Local NAM training
 
 Use **Capture → Prepare NAM capture → Training** in a NAM-enabled desktop build. Choose the original v3 training WAV, its recorded return, and the Python executable from a local environment with `neural-amp-modeler==0.13.0`. NAM imports Tkinter during initialization, including for this headless run. The tested Linux environment used Python 3.12 with Tk, CPU PyTorch 2.7.1, and Transformers 4.57.6. Set the epoch count, then select **Train model**. **Save .nam model** becomes available after Cyfrin can load and evaluate the export. [NAM installation guide](https://neural-amp-modeler.readthedocs.io/en/latest/installation.html)
@@ -360,6 +368,14 @@ The Linux standalone Training tab reported the missing package in a Python inter
 After a completed training run, **Play A** auditions the aligned hardware return and **Play B** auditions the model over the same scored passage. The `nam-training-evaluation` test checks that the audition keeps the original scored samples. The `studio-tone-calibration` test checks mono monitoring, resampling and loudness matching at 44.1 kHz, playhead continuity, and isolation between workspace comparisons. [Native evaluation tests](tests/neural-modeling/NamTrainingEvaluationTests.cpp) · [Monitor tests](tests/analyzer/StudioToneCalibrationTests.cpp)
 
 The Linux standalone trained on the published NAM pair and switched A/B while recording the monitor on a 44.1 kHz JACK dummy device. The captured output contained both sides, with identical left and right channels for the mono audition. Switching to **Check WAV files** stopped preview playback and the recorded monitor returned to silence.
+
+To audition an existing capture, open **Training**, select its original NAM v3 WAV and recorded return, then choose **Audition saved .nam**. The saved-model regression evaluates a 44.1 kHz capture against a 48 kHz pair with a known offset, checks loudness matching, and tests cancellation and rejection of a reused WAV. The native evaluation suite checks delay compensation at both capture rates. [Saved-model comparison test](tests/neural-modeling/NamSavedComparisonTests.cpp) · [Sample alignment test](tests/neural-modeling/NamTrainingEvaluationTests.cpp)
+
+The Linux standalone completed the saved-model path on a private display with a null audio device and the Python picker untouched. The report showed the selected model and return, the closing-passage score, and the expected +233-sample offset. A and B were available after evaluation. Selecting an incompatible `.nam` displayed the loader error and kept the prior comparison available.
+
+The saved-model regression also exercises all seven standard capture type tags in the Training export API. It checks that the exported model reads back with its original weights, sample rate, name, and calibration. Native playback identifies the two cabinet-inclusive types. Uncategorized export retains the original bytes, and a rejected tag leaves the destination intact. [Export regression](tests/neural-modeling/NamSavedComparisonTests.cpp) · [NAM metadata schema](https://github.com/sdatkinson/neural-amp-modeler/blob/v0.13.0/nam/models/metadata.py)
+
+On Linux, the Training panel evaluated a fixture model supplied by a simulated trainer, then saved it with **Amp + cabinet** selected. Comparing the saved JSON with the fixture verified that the export added only the cabinet-inclusive tag. The smoke test used a virtual display and a null audio device.
 
 ### NAM sample-rate conversion
 
@@ -729,11 +745,33 @@ An isolated Linux standalone run learned Next from a virtual ALSA CC and Previou
 
 The `setlists` suite reads an original setlist without cue labels, then checks that song and section text can be added, reordered with the corresponding preset, and cleared. It checks Unicode and confirms that invalid multiline text preserves the stored list. In the Linux standalone app, virtual MIDI advanced from Verse to Chorus while both entries used the same factory rig. The cue changed above the rig name, and the next press recalled the saved rig. Editing labels preserved the current position, and the labels survived restart. All thirteen desktop suites passed.
 
+The `setlists` suite also verifies that Live prepares a saved rig’s cabinet IR, NAM capture, and convolution reverb IR without changing the playing rig. It checks that recall claims the prepared assets, repeated cues get fresh instances, and a changed file, device rate, or cabinet partition mode prevents reuse. In the Linux standalone, a factory → saved → factory setlist displayed **Assets ready** before the saved cue. **Next** recalled the correct rig and cue each time, and the indicator cleared at the end of the setlist. This used generated assets and a null audio device. [Lookahead tests](tests/presets/SetlistTests.cpp)
+
 ## Live scene verification
 
 The `live-scenes` suite checks independent primary and duplicate switches, high-index effects, new and removed effects, scene clearing, and rig save and recall. It verifies that scene recall preserves routing, tempo, global bypass, and the preset reference. An audio test renders during the first host switch update while a second volume pedal is still enabled in host state. The output follows the complete scene target. [Test cases](tests/presets/LiveScenesTests.cpp)
 
 The Linux standalone check switched Ember with two scenes and compared exported rig data. Other controls, signal order, and the setlist cue stayed in place. Next recalled the following cue. Import restored both scene slots, and clearing one left the other available after restart. All fourteen desktop suites passed. Native macOS and Windows UI verification remains pending.
+
+The `setlists` suite sends CC and Note On through the standalone audio callback and checks that preset steps and scene presses retain arrival order. It verifies channel matching, no recall on the learning press, empty-slot handling, cancellation outside Live, and round-trip persistence of the named scene bindings. [MIDI regression](tests/presets/LiveNavigationMidiTests.cpp)
+
+On Linux, a virtual ALSA controller learned a CC for Scene A, a note for Scene B, and a CC for empty slot C. A and B recalled opposite Ember states after learning and after an app restart. An input on the wrong MIDI channel, a press for the empty slot, and a press in Studio left Ember unchanged. The shutdown settings retained all three assignments. Physical MIDI footswitch verification remains open.
+
+### Live preset tail policy
+
+The desktop `live-scenes` suite renders a Daymark repeat through saved-preset recalls. A matching delay retains its tail with **Keep matching tails**. **Clear tails** removes it even on the same route. A changed delay control or synced tempo clears the old tail under the matching policy. Recall outside Live retains its usual behavior. The DSP suite checks that a shared Stonefield reverb reset survives an intervening publication of the same route. [Desktop tests](tests/presets/LiveScenesTests.cpp) · [DSP tests](tests/dsp/effects/TailTests.cpp)
+
+The saved-preset test also checks that only **Keep matching tails** in Live carries a removed Daymark repeat. A 48 kHz DSP fixture compares a detached Daymark and Silverline against the uninterrupted serial response, verifies the four-second limit, and checks recalls with downstream processing, rapid replacement, and reinsertion. Recorder reamp verifies a saved off-block recall preserves the first repeat with the outgoing delay time and suppresses it after an explicit clear or repeated removal. [Desktop tests](tests/presets/LiveScenesTests.cpp) · [DSP tests](tests/dsp/effects/TailTests.cpp) · [Reamp tests](tests/recorder/LiveTailReampTests.cpp)
+
+The split-route regression checks serial-to-split, split-to-split, and split-to-serial recalls at 48 kHz. With a latency-bearing flanger in one branch, the post-join repeat keeps its sample position while the incoming rack changes upstream latency. A matched retained delay receives both the branch repeat at its original time and a new note, and both follow the incoming output gain. Resetting the retained delay blocks the branch return. Separate stereo fixtures compare two detached branch delays and a detached branch feeding a removed common delay and plate against uninterrupted renders. They cover unequal branch latency, a fixed bypass delay between common effects, and outgoing mix, pan, mute, and ABY settings. Saved-preset recall verifies the branch-to-reverb path with an unchanged retained reverb, changed reverb settings and bypass, and **Clear tails**. Offline reamp compares the saved branch's gain, pan, blend, and both removed and retained common delay timing against the resulting stereo WAV. [Routing tests](tests/dsp/effects/TailTests.cpp) · [Branch tests](tests/dsp/effects/BranchTailTests.cpp) · [Desktop tests](tests/presets/LiveScenesTests.cpp) · [Reamp tests](tests/recorder/LiveTailReampTests.cpp)
+
+The mixed post-join test compares a removed delay feeding an unchanged plate and an unchanged delay feeding a removed plate against the same uninterrupted stereo render. Both cases run with a branch removed and with both branches retained. A new note passes through the fresh delay without appearing in the old plate's return. Saved-preset recall verifies both common effect orders and **Clear tails**. Recorder reamp compares both mixed orders with a render that detaches both common effects. [DSP tests](tests/dsp/effects/BranchTailTests.cpp) · [Desktop tests](tests/presets/LiveScenesTests.cpp) · [Reamp tests](tests/recorder/LiveTailReampTests.cpp)
+
+Four-stage alternating paths match their uninterrupted stereo renders, both with a final shared stage and with a final removed stage. The added-note response matches a separate render with spillover cleared, and a skipped removal protects against restoring stale history. A saved-preset recall and an offline reamp also verify a retained effect between removed effects and a removed effect between retained effects, respectively. [DSP tests](tests/dsp/effects/BranchTailTests.cpp) · [Desktop tests](tests/presets/LiveScenesTests.cpp) · [Reamp tests](tests/recorder/LiveTailReampTests.cpp)
+
+Sparse stereo IR fixtures verify that a Stonefield replacement and a Live removal preserve the original reflection at the same sample. Sign and timing checks show that new notes use the incoming IR. Rapid replacements are tested with 128- and 512-frame callbacks. A saved .ct recall compares **Keep matching tails** and **Clear tails** with a different IR. Recorder reamp checks both old and new reflections from a recorded IR change. [DSP tests](tests/dsp/effects/ConvolutionTailTests.cpp) · [Desktop tests](tests/presets/LiveScenesTests.cpp) · [Reamp tests](tests/recorder/LiveTailReampTests.cpp)
+
+On Linux, the standalone showed **Keep matching tails** by default. Selecting **Clear tails** saved the preference on shutdown, and Live showed the saved choice after a restart. The UI check used a null audio device.
 
 ## Reference audio analysis
 
@@ -1010,3 +1048,80 @@ For each mode, the comparison renders the same fixture with seeded noise and 60 
 | Breakline | 1.98 dB | 0.00 dB | 0.00 dB |
 
 No render hit full scale. The noise test's choice of input level matters. With the earlier, louder noise fixture, the peak in the pause opened Silent Core and Velvet Gate at their factory thresholds. For live use, use the detector reading to set the threshold for the actual room or interface. Human listening for clicks, musical-noise artifacts and differences across pickups remains open. [Comparison script](tools/audio-analysis/compare_noise_controls.py) · [Reference guitar DI](tests/fixtures/audio/reference-di.wav)
+
+## Multitrack project verification
+
+```sh
+cmake --preset desktop
+cmake --build --preset desktop --target CyfrinTone_Standalone cyfrin-recording-project-tests
+ctest --preset desktop -R '^(recording-project|recorder|practice|performance-video)$'
+build/desktop/cyfrin-recording-project-tests build/project-verification
+```
+
+Choose an unused directory for the example run. It keeps its generated project, WAV and FLAC mixes, aligned WAV stems, and a simulated two-input take. The test checks sample-rate conversion, one-sample clip placement, fade boundaries, stereo balance, mute and solo, loop wrapping, stalled playback, versioned manifest round trips, the previous manifest, path validation, and export. A standalone processor fixture plays the arrangement while capturing two distinct mono signals and stereo rig output. It checks pause, continuation, and an exact punch endpoint at variable callback sizes.
+
+The Linux standalone application was opened on an isolated 1440 × 880 X11 display. The project picker opened the generated arrangement, both source waveforms loaded, and **Split at playhead** saved two contiguous clips and retained the previous manifest. Horizontal zoom kept the split and playhead aligned. The cropped application screenshot is generated in `build/multitrack-demo/Recording-Projects.png` in the verification workspace. Physical-device synchronization, native macOS and Windows, and long-session audio stress remain open. [Project verification source](tests/recorder/RecordingProjectTests.cpp)
+
+The final Linux desktop run passed all 46 tests, including Recorder and performance video. A previous video run fell below the generated preview cadence threshold and passed on the subsequent full run. Linux standalone, VST3, and LV2 targets built successfully.
+
+The shared Recorder transport was checked on the isolated Linux display with the generated loop session. **Recorder → Project → Open project** replaced the saved-take timeline in place. Selecting a linked loop pass updated the manifest. **Project → Show saved takes** restored the take browser and camera controls under the same four transport buttons. The expanded project test drives the standalone processor through uneven loop callback sizes, verifies a partial last pass and linked input alignment, and recovers a synthetic interrupted take from unequal WAV checkpoints using its saved placement journal. The final Linux desktop run passed all 46 tests. The standalone, VST3, and LV2 targets built successfully. [Project tests](tests/recorder/RecordingProjectTests.cpp)
+
+The live mixer regression opens pre-fader tracks through the same playback path as Recorder. It verifies overlapping mono and stereo clips, exact loop wrapping, changes to already-buffered audio, a 10 ms transition, stereo peak and RMS readings, clipping hold, and agreement with offline mixdown. It also verifies that master mute preserves the separate monitor signal and leaves pre-master stem exports audible.
+
+The Linux standalone displayed the Mixer dock under the existing Recorder timeline. Editing a fader and toggling master mute updated the generated project's manifest. The Linux standalone, VST3, and LV2 builds succeeded and all 46 desktop tests passed.
+
+### Unified Recorder workspace
+
+The Linux standalone was verified on an isolated 1440 × 880 X11 display with a temporary take library and a copy of the example project. Recorder displayed New project and Open project above the existing backing waveform. Opening the example loaded its two tracks. The shared Mixer button showed both track strips and the master strip. Review take displayed the saved DI, Processed, and Microphone waveforms in place. Files → Import selected stem into project returned to the arrangement and saved exactly one new Processed clip in the disposable project manifest. Project → Close project returned to the empty arrangement with the saved take and backing still visible. The Video menu enumerated the attached UVC camera from this workspace. Physical capture timing and native Windows and macOS UI checks remain open. [Recorder](src/ui/components/RecorderView.cpp) · [Project arrangement](src/ui/components/RecordingProjectView.cpp)
+
+Linux standalone, VST3, and LV2 built successfully. All 46 desktop tests passed, with the performance-video cadence test run on its own.
+
+### Project export regions and timeline snapping
+
+The project test compares every sample of a float WAV region against the same range in the full mix. It verifies a common start and length for WAV stems, cancellation after writing the final mix block, and cleanup after cancellation partway through a stem set. It also checks fractional-tempo grid positions, marker priority, clip-edge snapping, exclusion of the moving clip's old edges, and manifest defaults for older projects.
+
+On the isolated Linux standalone display, the native export picker wrote a 2,990-frame region WAV at 48 kHz from the example project's loop points. Selecting quarter notes changed the ruler and saved the setting in `project.json`. Linux standalone, VST3, and LV2 built successfully. All 46 desktop tests passed, with the performance-video test run separately. [Project tests](tests/recorder/RecordingProjectTests.cpp)
+
+### Per-track input monitoring
+
+The standalone processor test drives two distinct simulated hardware inputs. It checks the default rig and raw-input monitoring choices, per-track pan and gain, a 10 ms switch ramp, solo, and global input mute. An overdub with the monitor faders active retains the original samples and alignment in both recorded input files. Saving and reopening the project preserves the monitor choices.
+
+The Linux standalone showed **Mon** in both the timeline and mixer on an isolated 1440 × 880 display. Turning the guitar monitor off in the timeline and back on in the mixer updated the disposable project's manifest. The control for the unavailable second hardware input stayed disabled. Linux standalone, VST3, and LV2 built successfully and all 46 desktop tests passed. Listening through a physical two-input interface and native Windows and macOS checks remain open. [Processor test](tests/recorder/RecordingProjectTests.cpp) · [User guide](docs/RECORDING_PROJECTS.md#monitor-an-armed-input)
+
+### Project master output protection
+
+The project test drives an overloaded stereo master and compares its output across uneven playback blocks with a region WAV export. It checks the sample-peak ceiling, linked-channel gain, gain-reduction metering, an immediate change to a lower ceiling, and the bypass ramp. The live input monitor stays independent, and exported stems retain their pre-master levels. Manifest tests cover saved limiter settings, older defaults, and a missing limiter field in a schema 4 project.
+
+In the isolated Linux standalone, the Master strip's **Limit** button saved its state. Project settings saved a −7.5 dBFS ceiling, and the native 24-bit WAV export measured −7.500 dBFS sample peak. The Linux standalone, VST3, and LV2 built successfully and all 46 desktop tests passed. Native Windows and macOS checks remain open. [Project tests](tests/recorder/RecordingProjectTests.cpp) · [Recorder guide](docs/RECORDING_PROJECTS.md#master-output-limiter)
+
+### Portable project export
+
+The project test copies an arrangement with a saved cabinet IR and an automation asset change. It rejects external-asset copying without the requested permission, removes a canceled copy, and rejects an existing destination. It moves the exported folder, removes the source project and external IR, and reopens the arrangement audio, linked DI, saved rig, and automation. It also changes the packaged IR timestamp, verifies successful asset validation, and checks that changed contents and paths outside the take's asset directory are rejected.
+
+In the isolated Linux standalone, **Project → Export portable project** produced a new manifest and both referenced WAVs from the example project. The standalone, VST3, and LV2 built successfully and all 46 desktop tests passed. Native Windows and macOS relocation checks remain open. [Project tests](tests/recorder/RecordingProjectTests.cpp) · [Recorder guide](docs/RECORDING_PROJECTS.md#export-a-portable-project)
+
+### Recorder MIDI footswitches
+
+The standalone processor test learns all ten Recorder targets with simulated MIDI, saves and reloads their assignments, and verifies compatibility with existing Live targets. It checks that release events do not trigger shortcuts, that leaving the Recorder clears pending actions, and that Pause and Stop reach the Recorder during an active overdub. The project playback test verifies that the monitor click follows the project tempo across a precise loop wrap and that disabling it silences the click.
+
+The Linux standalone displayed all ten actions on an isolated X11 display and restored a Stop assignment from its MIDI settings. Selecting **Learn MIDI switch** highlighted **MIDI Learn**. Leaving and reopening the Recorder cleared the learn state. Linux standalone, VST3, and LV2 built successfully, and all 46 desktop tests passed. Physical footswitch and native Windows and macOS checks remain open. [Project tests](tests/recorder/RecordingProjectTests.cpp) · [Recorder guide](docs/RECORDING_PROJECTS.md#midi-footswitches)
+
+### Recorder keyboard shortcuts
+
+The rebuilt Linux standalone ran on an isolated X11 display with a disposable copy of the example project. Split created contiguous source regions, and Duplicate created a new clip immediately after the selected clip. Copy, Down, and Paste placed the copy on the second track at the playhead. Undo and Redo removed and restored the same clip in the manifest. Save displayed its confirmation, and zoom changed the ruler scale. Space reached the project transport immediately after reopening Recorder and reported the required device sample rate. A track name field kept its space and left the manifest byte-for-byte unchanged when the dialog was canceled after recording and duplication shortcuts were pressed. Linux standalone, VST3, and LV2 built successfully, and all 46 desktop tests passed. Audible transport and keyboard-initiated capture with a configured interface, as well as native Windows and macOS shortcut checks, remain open. [Recorder transport](src/ui/components/RecorderView.cpp) · [Arrangement edits](src/ui/components/RecordingProjectView.cpp) · [Shortcut reference](docs/RECORDING_PROJECTS.md#keyboard-shortcuts)
+
+### Punch recording with pre-roll
+
+The project test verifies saved settings, older manifests with pre-roll off, fractional-tempo positioning, and a lead-in limited by project start. The standalone audio callback test compares backing playback across both boundaries, checks the exact source samples in two recorded stems, and places the new clips at the punch point. Stopping during the lead-in and losing playback before capture both remove the empty take and preserve the last saved take. [Project tests](tests/recorder/RecordingProjectTests.cpp) · [Punch guide](docs/RECORDING_PROJECTS.md#punch-recording)
+
+### Automatic Recorder sessions and backing tracks
+
+The project test invokes Record with no project loaded and a simulated input. It checks that the new manifest uses the device rate, the guitar lane is armed, and a second Record command while buffering leaves a single project folder. The overdub test runs the Practice player in parallel with a project backing clip and compares the monitor output sample by sample. The Practice player stays at its original position. The export test checks a separate, aligned backing stem.
+
+In the isolated Linux standalone, pressing **Record** and **Stop** on the empty Arrangement created one session with separate Guitar and Guitar DI clips, both starting at sample zero. In a second fixture, **Add to Arrangement** created a session, resampled the stereo backing from 48 to 44.1 kHz, and showed it on an independent lane. A subsequent Record and Stop produced processed and DI stems with clips aligned to the backing. Both GUI tests used a silent ALSA device.
+
+Linux standalone, VST3, and LV2 built successfully. All 46 desktop tests passed across the full run and a separate retry of the video test after its preview cadence check failed. Native Windows and macOS checks and a physical interface loopback remain open. [Project tests](tests/recorder/RecordingProjectTests.cpp) · [Recorder guide](docs/RECORDING_PROJECTS.md#record-and-arrange-a-song)
+
+### Arrangement and Review take backing layouts
+
+On an isolated 1440 × 880 Linux display, **Add to Arrangement** in the Recorder toolbar imported the restored Practice source once as a project clip. The arrangement used the full available timeline height and displayed only the backing lane. **Review take** displayed the original Practice waveform and its transport. Switching back hid the Practice player again and retained the same project clip. With no Practice source loaded, **Add backing track** opened the native file picker and created a session with one backing clip from the selected WAV. The Linux standalone, VST3, and LV2 built successfully, and all 46 desktop tests passed. Native Windows and macOS layout checks remain open. [Recorder layout](src/ui/components/RecorderView.cpp) · [Recorder guide](docs/RECORDING_PROJECTS.md#record-and-arrange-a-song)

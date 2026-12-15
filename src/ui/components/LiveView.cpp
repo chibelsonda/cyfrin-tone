@@ -15,6 +15,7 @@ namespace
 {
 constexpr int gap = 10;
 constexpr int scrollBarWidth = 7;
+constexpr int keepTailsItem = 1, clearTailsItem = 2;
 const Colour muteBackground(0xff512b2d), muteText(0xfff5bbad);
 } // namespace
 
@@ -38,8 +39,23 @@ LiveView::LiveView(Processor& owner)
     notice.setColour(juce::Label::textColourId, muteText);
     previous.setTitle("Previous Live preset");
     next.setTitle("Next Live preset");
+    nextAssets.setText("Assets ready", juce::dontSendNotification);
+    nextAssets.setTitle("Next preset assets ready");
+    nextAssets.setFont(font(11.0f));
+    nextAssets.setJustificationType(juce::Justification::centred);
+    nextAssets.setColour(juce::Label::textColourId, secondary);
     previous.onClick = [this] { stepPreset(-1); };
     next.onClick = [this] { stepPreset(1); };
+    presetTails.setTitle("Live preset transition");
+    presetTails.addItem("Keep matching tails", keepTailsItem);
+    presetTails.addItem("Clear tails", clearTailsItem);
+    presetTails.setSelectedId(processor.liveTailMode() == Processor::LiveTailMode::clear ? clearTailsItem : keepTailsItem,
+                              juce::dontSendNotification);
+    presetTails.onChange = [this]
+    {
+        processor.setLiveTailMode(presetTails.getSelectedId() == clearTailsItem ? Processor::LiveTailMode::clear
+                                                                               : Processor::LiveTailMode::keepMatching);
+    };
     const auto addNavigationMenu = [this](MidiMenuButton& button, MidiSwitches::Target target)
     {
         button.onMenu = [this, anchor = &button, target]
@@ -56,14 +72,14 @@ LiveView::LiveView(Processor& owner)
     {
         if (resetPosition)
         {
-            processor.standaloneMidiSwitches()->setLiveNavigationEnabled(false);
+            processor.standaloneMidiSwitches()->setLiveEnabled(false);
             setlistPosition = -1;
             setlistNotice.clear();
             presetScroll.setViewPosition(0, 0);
         }
         rebuildPresets();
         refresh(processor.routingState().chain);
-        updateMidiNavigation();
+        updateMidiSession();
         repaint();
     };
     tap.setTooltip("Tap twice at the beat to set the tempo");
@@ -84,11 +100,13 @@ LiveView::LiveView(Processor& owner)
         refresh(processor.routingState().chain);
     };
 
-    for (auto* child : std::array<juce::Component*, 13> { &presetName, &currentCue, &tempo, &notice, &previous, &next,
-                                                        &tap, &tunerButton, &mute, &setlists, &scenes, &presetScroll, &switchScroll })
+    for (auto* child : std::array<juce::Component*, 14> { &presetName, &currentCue, &tempo, &notice, &previous, &next,
+                                                        &presetTails, &tap, &tunerButton, &mute, &setlists, &scenes,
+                                                        &presetScroll, &switchScroll })
         addAndMakeVisible(*child);
     addChildComponent(tuner);
     addChildComponent(aby);
+    addChildComponent(nextAssets);
     presetScroll.setViewedComponent(&presetList, false);
     switchScroll.setViewedComponent(&switchGrid, false);
     for (auto* scroll : { &presetScroll, &switchScroll })
@@ -101,18 +119,21 @@ LiveView::LiveView(Processor& owner)
 LiveView::~LiveView()
 {
     stopTimer();
-    processor.standaloneMidiSwitches()->setLiveNavigationEnabled(false);
+    processor.standaloneMidiSwitches()->setLiveEnabled(false);
+    processor.preloadLivePreset({});
 }
 
 void LiveView::visibilityChanged()
 {
     tuner.refresh();
-    updateMidiNavigation();
+    updateMidiSession();
     if (isShowing())
     {
         loadPresets();
         refresh(processor.routingState().chain);
     }
+    else
+        processor.preloadLivePreset({});
 }
 
 void LiveView::loadPresets()
@@ -120,13 +141,13 @@ void LiveView::loadPresets()
     presetsLoaded = true;
     setlists.refresh();
     rebuildPresets();
-    updateMidiNavigation();
+    updateMidiSession();
 }
 
-void LiveView::updateMidiNavigation()
+void LiveView::updateMidiSession()
 {
     const auto active = isShowing();
-    processor.standaloneMidiSwitches()->setLiveNavigationEnabled(active);
+    processor.standaloneMidiSwitches()->setLiveEnabled(active);
     if (active)
     {
         if (!isTimerRunning())
@@ -140,16 +161,23 @@ void LiveView::timerCallback()
 {
     auto& switches = *processor.standaloneMidiSwitches();
     const auto active = isShowing();
-    switches.setLiveNavigationEnabled(active);
+    switches.setLiveEnabled(active);
     if (!active)
         return;
-    constexpr int stepsPerTick = 4;
-    for (int i = 0; i < stepsPerTick; ++i)
+    constexpr int actionsPerTick = 4;
+    for (int i = 0; i < actionsPerTick; ++i)
     {
-        const auto step = switches.takeLivePresetStep();
-        if (!step)
+        const auto action = switches.takeLiveAction();
+        if (!action)
             break;
-        stepPreset(*step);
+        if (const auto scene = MidiSwitches::liveSceneIndex(*action))
+        {
+            // A MIDI recall targets the current rig and leaves an empty scene slot untouched.
+            if (processor.recallLiveScene(*scene))
+                refresh(processor.routingState().chain);
+        }
+        else
+            stepPreset(*action == MidiSwitches::Target::livePrevious ? -1 : 1);
     }
 }
 
@@ -261,6 +289,7 @@ void LiveView::paint(Graphics& graphics)
     drawText(graphics, "Footswitches", switchPanel.reduced(15, 9).removeFromTop(26), 18.0f, foreground);
 }
 
+/** @brief Keep the preset policy beside navigation and the lookahead status under Next. */
 void LiveView::resized()
 {
     auto area = getLocalBounds();
@@ -278,9 +307,13 @@ void LiveView::resized()
     controls.removeFromRight(gap * 2);
     auto forward = controls.removeFromRight(66);
     next.setBounds(forward.withSizeKeepingCentre(forward.getWidth(), desktopButtonHeight));
+    nextAssets.setBounds(forward.withTop(next.getBottom()));
     controls.removeFromRight(gap);
     auto back = controls.removeFromRight(76);
     previous.setBounds(back.withSizeKeepingCentre(back.getWidth(), desktopButtonHeight));
+    controls.removeFromRight(gap);
+    auto tails = controls.removeFromRight(156);
+    presetTails.setBounds(tails.withSizeKeepingCentre(tails.getWidth(), desktopButtonHeight));
     controls.removeFromRight(gap);
     currentCue.setBounds(controls.withHeight(20));
     controls.removeFromTop(15);

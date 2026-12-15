@@ -29,7 +29,7 @@ class Recorder final
 {
 public:
     /// Recorder transport and file writer states, including recoverable stop reasons.
-    enum class State { idle, opening, countingIn, recording, paused, stopping, limit, overrun, lowStorage, deviceChanged,
+    enum class State { idle, opening, countingIn, preRolling, recording, paused, stopping, limit, punchComplete, overrun, playbackInterrupted, lowStorage, deviceChanged,
                        exportingVideo, saved, failed };
 
     /// Starting snapshot of take options and the optional backing-track cue operation.
@@ -47,17 +47,25 @@ public:
         bool saveMicrophone = false;
         bool saveDry = true, saveProcessed = true;
         bool saveInputGainDI = false;
+        int monoDryInput = -1; // Enabled input index, or -1 for the existing DI channel layout.
+        bool projectOverdub = false;
+        int projectFrameLimit = 0; // Zero uses the normal Recorder duration limit.
+        int projectPreRollFrames = 0; // Device frames to play before a bounded overdub, in place of a count-in.
+        juce::String projectJournal; // Placement metadata written before opening the project WAVs.
     };
 
     /// Audio callback handoff describing the part of a device block included in the take.
     struct Block
     {
         int countInFrames = 0;
+        int projectPreRollFrames = 0; // Playback-only frames at the start of this buffer.
         int linkedFrames = 0;
         bool startsCountIn = false;
         double countInTempo = defaultTempo;
         bool capturesPracticeMix = false;
         bool capturesBackingTrack = false;
+        bool projectMonoRig = false;
+        int projectFrames = 0; // Accepted capture frames to advance the arrangement in this callback.
     };
 
     /// Saved recording identity, sample count, sample rate in Hz, and available stems.
@@ -74,6 +82,8 @@ public:
         bool hasInputGainDI = false;
         bool canRecoverCameraMicrophone = false;
 
+        /// Return the project placement journal beside the original checkpoint WAVs.
+        juce::File projectJournalFile() const { return folder.getChildFile("Project Recording.json"); }
         juce::File dryFile() const { return folder.getChildFile("Dry DI.wav"); }
         juce::File wetFile() const { return folder.getChildFile("Processed.wav"); }
         juce::File practiceMixFile() const { return folder.getChildFile("Practice Mix.wav"); }
@@ -103,6 +113,9 @@ public:
     void togglePause() noexcept;
     /// Request a writer stop and finalize queued audio asynchronously.
     void stop() noexcept;
+    /// Release the audio callback's project span after playback. Commit captured samples only when playback succeeds.
+    /// @param playbackReady Whether the arrangement rendered the entire pre-roll and capture span.
+    void endProjectBlock(bool playbackReady) noexcept;
     /// Queue MP4 recovery from existing source footage and the take timeline.
     bool retryVideoExport(const Take& take);
     /// Queue extraction of a missing camera microphone WAV from the retained capture.
@@ -118,7 +131,9 @@ public:
     float videoExportProgress() const noexcept { return exportProgress.load(std::memory_order_relaxed); }
     State state() const noexcept { return status.load(); }
     bool ready() const noexcept { return deviceFormat.load() != 0; }
-    bool canUseMicrophone() const noexcept { return (deviceFormat.load(std::memory_order_relaxed) & 3u) == 2; }
+    /// Report the number of enabled standalone input channels.
+    int inputChannels() const noexcept { return static_cast<int>(deviceFormat.load(std::memory_order_relaxed) & 3u); }
+    bool canUseMicrophone() const noexcept { return inputChannels() == 2; }
     void setMicrophoneInputEnabled(bool enabled) noexcept { microphoneInput.store(enabled, std::memory_order_relaxed); }
     bool isMicrophoneInputEnabled() const noexcept { return microphoneInput.load(std::memory_order_relaxed) && canUseMicrophone(); }
     bool isRecordingWithBacking() const noexcept { return busy(state()) && linkedBacking.load(); }
@@ -137,12 +152,12 @@ public:
     juce::String notice() const;
 
     /** Audio callback only. Capture the pre-rig input and reserve the block for later taps.
-     *  @return The count-in boundary and flags used by the caller to route backing and monitor taps.
+     *  @return Lead-in boundaries and flags used by the caller to route arrangement, backing, and monitor taps.
      */
     Block beginBlock(const juce::AudioBuffer<float>& buffer) noexcept;
     /// Borrow writable FIFO spans for the post-input-gain tap of the current callback block.
     RigInputTap inputGainTap() noexcept;
-    /// Store a bounded automation snapshot at the audio block's capture position.
+    /// Store changed controls, routing, and preset tail decisions at the current captured frame.
     void captureRigAutomation(const Values& primary, const Values& duplicates, const RackPlayback& playback,
                               double tempo, bool bypass) noexcept;
     /// Queue a control-side asset change and its A2 preference for the take timeline. May lock and inspect the file.
@@ -164,13 +179,19 @@ private:
     static constexpr int inputGainChannel = 9;
     static constexpr int maximumMinutes = 30;
     static constexpr int maximumCountInBeats = 8;
-    static bool processesAudio(State state) noexcept { return state == State::countingIn || state == State::recording; }
+    int monoDryInput = -1;
+    bool projectOverdub = false;
+    int projectFrameLimit = 0;
+    static bool processesAudio(State state) noexcept
+    {
+        return state == State::countingIn || state == State::preRolling || state == State::recording;
+    }
     static bool accepting(State state) noexcept;
     /// Publish the stop reason and wake the writer to drain the queue.
     void requestStop(State reason) noexcept;
-    /// Run the take writer and video handoff until capture ends. Publishes the final take or error state.
+    /// Write project placement metadata before opening audio, then drain and finalize the take on the writer thread.
     void saveTake(juce::File parent, const std::optional<VideoOptions>& video,
-                  const juce::MemoryBlock& rigState, int bitsPerSample, const juce::String& mixerState);
+                  const juce::MemoryBlock& rigState, int bitsPerSample, const juce::String& mixerState, const juce::String& projectJournal);
     /// Start an offline export only when Recorder can take ownership of another worker job.
     bool startSavedVideoExport(std::function<juce::Result()> job, juce::String outputName);
     /// Build cancellation and progress callbacks tied to the Recorder export state.
@@ -224,6 +245,7 @@ private:
     bool captureAutomation = false, automationInitialized = false, automationOverflow = false;
     double countInTempo = defaultTempo, framesPerBeat = 0.0;
     int countInBeats = 0, countInFrames = 0, remainingCountInFrames = 0;
+    int remainingProjectPreRollFrames = 0; // Audio-thread countdown once the writer opens the take.
     unsigned takeFormat = 0;
     int rawChannels = 0, processedChannels = 0;
     bool recordPracticeMix = false, recordBackingTrack = false, recordMicrophone = false;

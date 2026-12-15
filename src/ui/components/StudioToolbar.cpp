@@ -170,10 +170,11 @@ void StudioToolbar::setPresetsPanelVisible(bool visible)
     presetsPanel.setTooltip(label);
 }
 
-void StudioToolbar::setRecorderState(bool visible, bool recording, bool countingIn)
+void StudioToolbar::setRecorderState(bool visible, bool recording, juce::StringRef leadIn)
 {
-    recorder.setToggleState(visible || recording || countingIn, juce::dontSendNotification);
-    recorder.setButtonText(countingIn ? "Count-in" : recording ? "Recording" : "Recorder");
+    const auto leading = leadIn.isNotEmpty();
+    recorder.setToggleState(visible || recording || leading, juce::dontSendNotification);
+    recorder.setButtonText(leading ? juce::String(leadIn) : recording ? "Recording" : "Recorder");
 }
 
 void StudioToolbar::setPracticeState(bool visible, bool playing)

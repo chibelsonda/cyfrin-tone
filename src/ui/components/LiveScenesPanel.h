@@ -11,6 +11,7 @@ namespace cyfrin::ui
 class LiveScenesPanel final : public juce::Component
 {
 public:
+    /// Bind scene buttons to the standalone processor and its persistent MIDI assignments.
     explicit LiveScenesPanel(Processor& processor);
 
     /// Refresh the scene labels and controls from the current rig and stored scenes.
@@ -19,6 +20,7 @@ public:
 
 private:
     void store(std::size_t index);
+    /// Offer rig-specific scene edits alongside the persistent MIDI binding for this slot.
     void showMenu(std::size_t index);
     void report(const juce::String& message);
 

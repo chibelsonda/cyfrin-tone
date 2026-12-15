@@ -49,6 +49,39 @@ namespace
 constexpr std::size_t maximumNamBytes = 1024 * 1024;
 
 #if CYFRIN_ENABLE_NAM
+using Json = nlohmann::json;
+
+/// Validate document structure and limits before handing the JSON to its reader or export writer.
+Json readDocument(std::string_view contents)
+{
+    if (contents.empty() || contents.size() > maximumNamBytes)
+        throw std::runtime_error("NAM file is unreadable or exceeds 1 MiB");
+    auto document = Json::parse(contents, [](int depth, Json::parse_event_t, Json&)
+    {
+        if (depth > 16)
+            throw std::runtime_error("NAM file exceeds the nesting limit");
+        return true;
+    }, false);
+    if (document.is_discarded() || !document.is_object())
+        throw std::runtime_error("Invalid NAM JSON");
+    return document;
+}
+
+// Canonical gear_type values from NAM 0.13, indexed by NamCategory.
+constexpr std::array<std::string_view, namCategoryNames.size()> gearTypes {
+    "amp", "amp_cab", "pedal", "pedal_amp", "amp_pedal_cab", "preamp", "", "studio", ""
+};
+
+/// Map standard tags and accepted library aliases to the same capture categories.
+NamCategory categoryFor(std::string_view key) noexcept
+{
+    if (key == "amp+cab") return NamCategory::ampCab;
+    if (key == "full_rig") return NamCategory::pedalAmpCab;
+    if (key == "power_amp") return NamCategory::powerAmp; // Cyfrin also recognizes this tag on import.
+    const auto it = std::ranges::find(gearTypes, key);
+    return key.empty() || it == gearTypes.end() ? NamCategory::unknown : static_cast<NamCategory>(it - gearTypes.begin());
+}
+
 /// Validate the dimensions of a bounded mono LSTM before calculating its weight count.
 NamFile::Lstm readLstm(const nlohmann::json& config)
 {
@@ -123,18 +156,6 @@ NamFile readArchitecture(const nlohmann::json& document, double rate, NamA2Size 
 }
 #endif
 
-[[maybe_unused]] NamCategory categoryFor(std::string_view key) noexcept
-{
-    if (key == "amp") return NamCategory::amp;
-    if (key == "amp_cab" || key == "amp+cab") return NamCategory::ampCab;
-    if (key == "pedal") return NamCategory::pedal;
-    if (key == "pedal_amp") return NamCategory::pedalAmp;
-    if (key == "amp_pedal_cab" || key == "full_rig") return NamCategory::pedalAmpCab;
-    if (key == "preamp") return NamCategory::preamp;
-    if (key == "power_amp") return NamCategory::powerAmp;
-    if (key == "studio") return NamCategory::studio;
-    return NamCategory::unknown;
-}
 } // namespace
 
 bool NamMetadata::supportsRate(double rate) noexcept
@@ -166,17 +187,7 @@ std::string NamFile::read(const std::filesystem::path& path)
 NamFile NamFile::parse(std::string_view contents, NamA2Size size)
 {
    #if CYFRIN_ENABLE_NAM
-    using Json = nlohmann::json;
-    if (contents.empty() || contents.size() > maximumNamBytes)
-        throw std::runtime_error("NAM file is unreadable or exceeds 1 MiB");
-    const auto document = Json::parse(contents, [](int depth, Json::parse_event_t, Json&)
-    {
-        if (depth > 16)
-            throw std::runtime_error("NAM file exceeds the nesting limit");
-        return true;
-    }, false);
-    if (document.is_discarded() || !document.is_object())
-        throw std::runtime_error("Invalid NAM JSON");
+    const auto document = readDocument(contents);
     const auto rate = document.value("sample_rate", 48000.0);
     if (!NamMetadata::supportsRate(rate))
         throw std::runtime_error("Unsupported NAM sample rate");
@@ -219,6 +230,30 @@ NamFile NamFile::parse(std::string_view contents, NamA2Size size)
    #else
     (void) contents;
     (void) size;
+    throw std::runtime_error("This build has no Neural Amp Modeler backend");
+   #endif
+}
+
+std::string NamFile::withCategory(std::string_view contents, NamCategory category)
+{
+   #if CYFRIN_ENABLE_NAM
+    if (category == NamCategory::unknown)
+        return std::string(contents);
+    const auto index = static_cast<std::size_t>(category);
+    if (index >= gearTypes.size() || gearTypes[index].empty())
+        throw std::runtime_error("Choose a standard NAM capture type.");
+    auto document = readDocument(contents);
+    auto& metadata = document["metadata"];
+    if (!metadata.is_null() && !metadata.is_object())
+        throw std::runtime_error("Could not tag the exported NAM metadata.");
+    metadata["gear_type"] = gearTypes[index];
+    auto tagged = document.dump();
+    if (tagged.size() > maximumNamBytes)
+        throw std::runtime_error("Tagged NAM file exceeds 1 MiB.");
+    return tagged;
+   #else
+    (void) contents;
+    (void) category;
     throw std::runtime_error("This build has no Neural Amp Modeler backend");
    #endif
 }

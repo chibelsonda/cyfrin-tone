@@ -11,7 +11,8 @@ namespace cyfrin
  *
  * One serialized publisher owns construction and reclamation. The audio
  * consumer calls begin() and finish() to adopt a replacement, then leaves the
- * previous resource in a retirement slot for the publisher to collect.
+ * previous resource in a retirement slot for the publisher to collect. The
+ * consumer can also keep one previous resource for a bounded drain.
  * @tparam Resource A prepared DSP resource owned by this slot after publication.
  */
 template<class Resource>
@@ -30,8 +31,10 @@ public:
         delete pending.exchange(nullptr, std::memory_order_acq_rel);
         delete active;
         delete incoming;
+        delete draining;
         active = replacement.release();
         incoming = nullptr;
+        draining = nullptr;
         nextRetirement = 0;
     }
 
@@ -65,8 +68,34 @@ public:
         incoming = nullptr;
     }
 
+    /// Audio thread only. Promote the replacement and keep the old processor, if the previous tail can be retired.
+    bool finishKeepingPrevious() noexcept
+    {
+        if (incoming == nullptr || !retireDraining())
+            return false;
+        draining = active;
+        active = incoming;
+        incoming = nullptr;
+        return true;
+    }
+
+    /// Audio thread only. Queue the previous processor for publisher-side reclamation when space is available.
+    bool retireDraining() noexcept
+    {
+        if (draining == nullptr)
+            return true;
+        if (retired[nextRetirement].load(std::memory_order_acquire) != nullptr)
+            return false;
+        retired[nextRetirement].store(draining, std::memory_order_release);
+        draining = nullptr;
+        nextRetirement = (nextRetirement + 1) % retired.size();
+        return true;
+    }
+
     Resource& current() const noexcept { return *active; }
     Resource* replacement() const noexcept { return incoming; }
+    /// Audio thread only. Return the old processor held for its drain, when present.
+    Resource* previous() const noexcept { return draining; }
 
 private:
     /// Destroy resources retired by the processing owner. Run on the serialized control publisher.
@@ -82,6 +111,7 @@ private:
     std::array<std::atomic<Resource*>, 2> retired {};
     Resource* active = nullptr;
     Resource* incoming = nullptr;
+    Resource* draining = nullptr;
     std::size_t nextRetirement = 0;
 };
 } // namespace cyfrin

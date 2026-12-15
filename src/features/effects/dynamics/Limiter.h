@@ -24,6 +24,9 @@ public:
      * @param immediate Snap smoothed controls when true. Otherwise use the configured transitions.
      */
     void configure(const Values& values, bool immediate) noexcept;
+    /// Configure input drive in dB, sample-peak ceiling in dBFS, and release time in milliseconds.
+    /// Use the processing owner after prepare(). Immediate controls take effect on the next sample.
+    void configure(float driveDb, float ceilingDb, float releaseMs, bool immediate) noexcept;
     /// Restore unity gain so the next frame starts without residual gain reduction.
     void reset() noexcept { gain = 1.0f; }
     /**

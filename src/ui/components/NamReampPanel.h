@@ -29,14 +29,17 @@ public:
 
 private:
     enum class Phase { idle, preparing, recording, checking, saving }; ///< UI job and transport phases.
+    enum class Action { capture, checkReturn }; ///< Full take or a short rehearsal on the selected route.
 
-    /// Prepare the validated training buffer and an equal-size return, then arm only if the same route remains selected.
-    void startRecording();
-    /// Prepare a report from the raw completed buffers while keeping the WAV available for export.
-    void checkTake(NamReampTake&& take);
+    /// Prepare the requested buffers, then arm only if the same device route remains selected.
+    void startRecording(Action action);
+    /// Report the full WAV checks and driver events on a worker, retaining the raw return for export.
+    void checkTake(NamReampTake&& take, int driverXRuns);
+    /// Report rehearsal levels and driver events on a worker, retaining any earlier full take.
+    void checkRehearsal(Wave&& response, int driverXRuns);
     /// Export a completed return through the background writer and keep it available if the write fails.
     void saveTake();
-    /// Poll the callback's frame counter and interrupt if audio stops advancing.
+    /// Collect finished sends and driver events on the message thread, or interrupt if audio stops advancing.
     void timerCallback() override;
     /// Update the hardware port choices and clear acknowledgements when the routes change.
     void refreshRoutes();
@@ -50,13 +53,15 @@ private:
     juce::Slider level;
     juce::Label deviceStatus, levelLabel;
     juce::ToggleButton connected { "Dedicated send connected and hardware direct monitoring off" };
-    juce::TextButton settings { "Audio settings" }, record { "Start capture" }, save { "Save response WAV" };
+    juce::TextButton settings { "Audio settings" }, record { "Start capture" }, save { "Save response WAV" },
+        check { "Check return" };
     juce::TextEditor status;
     juce::File source, finishedSource;
     std::shared_ptr<const Wave> finished;
     std::unique_ptr<juce::FileChooser> chooser;
     juce::ThreadPool worker { 1 };
     Phase phase = Phase::idle;
+    Action action = Action::capture;
     std::uint64_t prepareId = 0;
     std::size_t lastFrame = 0;
     double lastProgressMs = 0.0;

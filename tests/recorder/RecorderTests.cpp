@@ -1504,6 +1504,7 @@ void lowStorageRecording(const juce::File& folder)
 } // namespace
 
 void runPracticeTests(const juce::File& folder, const juce::File& mp3);
+void runLiveTailReampTests(const juce::File& folder);
 void runTunerTests(const juce::File& backing);
 void runLooperTests(const juce::File& folder);
 void runSpectrumTests();
@@ -1524,7 +1525,9 @@ void runNoiseControlRecallTests();
 void runNamA2SizeRecallTests(const juce::File& folder, const juce::File& capture);
 void runStudioToneCalibrationTests(const cyfrin::Wave& dry);
 void runStudioToneRankingTests(const cyfrin::Wave& dry);
+void runNamSavedComparisonTests(const juce::File& folder);
 
+/** @brief Run the requested desktop feature suite in a disposable directory. */
 int main(int argc, char** argv)
 {
     const juce::ScopedJuceInitialiser_GUI juce;
@@ -1580,6 +1583,11 @@ int main(int argc, char** argv)
             expect(argc == 3, "Provide the dry guitar WAV");
             runStudioToneRankingTests(cyfrin::readToneReferenceWave(argv[2]));
             std::cout << "Studio tone ranking tests passed.\n";
+        }
+        else if (mode == "--nam-saved-comparison")
+        {
+            runNamSavedComparisonTests(folder.path);
+            std::cout << "Saved NAM comparison tests passed.\n";
         }
         else if (mode == "--oscilloscope")
         {
@@ -1652,6 +1660,7 @@ int main(int argc, char** argv)
             captureBitDepths(folder.path);
             captureIndependentMicrophone(folder.path);
             offlineReamp(folder.path);
+            runLiveTailReampTests(folder.path);
             interruptedCapture(folder.path);
             countInCaptureOffset(folder.path);
             practiceMixDeviceStop(folder.path);

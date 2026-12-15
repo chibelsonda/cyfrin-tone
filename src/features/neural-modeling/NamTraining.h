@@ -2,6 +2,7 @@
 
 #include "features/analyzer/ToneComparison.h"
 #include "features/neural-modeling/NamCaptureCheck.h"
+#include "features/neural-modeling/NamFile.h"
 #include "features/neural-modeling/NamTrainingEvaluation.h"
 
 #include <juce_core/juce_core.h>
@@ -28,7 +29,7 @@ struct NamTrainingProgress
     int epochPercent = 0;
 };
 
-/// Exportable bytes after native loading and holdout evaluation, with the input pair's diagnostics.
+/// Scored comparison and WAV diagnostics. Only a fresh training run supplies bytes for export.
 struct NamTrainingResult
 {
     std::string model;
@@ -49,8 +50,28 @@ std::optional<NamTrainingResult> runNamTraining(const NamTrainingRequest& reques
                                                 const std::function<bool()>& canceled,
                                                 const std::function<void(NamTrainingProgress)>& progress = {});
 
-/// Publish the evaluated model to the chosen destination, leaving the existing file intact on write failure.
-juce::Result exportNamTraining(const NamTrainingResult& result, const juce::File& destination);
+/**
+ * @brief Score a saved NAM against the closing passage of the selected v3 WAV pair.
+ * @param model Existing NAM file, loaded through the native playback backend.
+ * @param excitation Original NAM v3 training signal.
+ * @param response Recorded return for that signal.
+ * @param canceled Worker-safe cancellation query, polled during validation and inference.
+ * @param progress Optional worker-side progress callback.
+ * @return The evaluated comparison, or an empty result if canceled.
+ * @throws std::exception If the files cannot be aligned or the model cannot be scored.
+ * @note Run on a worker. The input files are read-only and no trainer process is started.
+ */
+std::optional<NamTrainingResult> compareSavedNam(const juce::File& model, const juce::File& excitation, const juce::File& response,
+                                                const std::function<bool()>& canceled,
+                                                const std::function<void(NamTrainingProgress)>& progress = {});
+
+/**
+ * @brief Publish the evaluated model on a worker, preserving any existing destination on failure.
+ * @param result Completed local training result with validated model bytes.
+ * @param destination Chosen .nam output path.
+ * @param category Optional tag for library filtering and existing automatic cabinet handling.
+ */
+juce::Result exportNamTraining(const NamTrainingResult& result, const juce::File& destination, NamCategory category);
 
 /**
  * @brief Prepare loudness-matched monitor copies of the scored passage on a worker.

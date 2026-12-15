@@ -31,6 +31,8 @@ void runFuzzAndSaturationTests();
 void runDynamicsTests();
 void runNoiseControlTests();
 void runTailTests();
+void runBranchTailTests();
+void runConvolutionTailTests();
 void runChorusAndFlangerTests();
 void runPhaserTests();
 void runOtherModulationTests();

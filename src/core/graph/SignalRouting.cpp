@@ -206,7 +206,7 @@ SignalRouting::State SignalRouting::state() const
     return { history[cursor], cursor > 0, cursor + 1 < historySize };
 }
 
-void SignalRouting::restore(const RackChain& chain)
+void SignalRouting::restore(const RackChain& chain, SlotMask resetTails, TailRecall recall)
 {
     if (!chain.valid())
         return;
@@ -214,7 +214,7 @@ void SignalRouting::restore(const RackChain& chain)
     history.front() = chain;
     cursor = 0;
     historySize = 1;
-    publish(chain);
+    publish(chain, resetTails, recall);
 }
 
 bool SignalRouting::move(Slot source, Slot target)
@@ -356,16 +356,20 @@ void SignalRouting::commit(const RackChain& chain)
     publish(chain);
 }
 
-void SignalRouting::publish(const RackChain& chain) noexcept
+void SignalRouting::publish(const RackChain& chain, SlotMask resetTails, TailRecall recall) noexcept
 {
     const auto removed = publishedPlayback.chain.included & ~chain.included;
-    for (std::size_t i = 0; i < removed.words().size(); ++i)
-        for (auto word = removed.words()[i]; word != 0; word &= word - 1)
+    const auto reset = removed | (publishedPlayback.chain.included & resetTails);
+    for (std::size_t i = 0; i < reset.words().size(); ++i)
+        for (auto word = reset.words()[i]; word != 0; word &= word - 1)
         {
             const auto position = i * SlotMask::bitsPerWord + static_cast<std::size_t>(std::countr_zero(word));
             ++publishedPlayback.removalRevisions[position];
         }
     publishedPlayback.chain = chain;
+    if (recall != TailRecall::none)
+        ++publishedPlayback.tailRecallRevision;
+    publishedPlayback.spilloverRemovals = recall == TailRecall::carry ? removed : SlotMask {};
     livePlayback.publish(publishedPlayback);
 }
 

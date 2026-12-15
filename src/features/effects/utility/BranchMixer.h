@@ -33,11 +33,17 @@ public:
      * @return The combined branch output.
      */
     Stereo process(Stereo branchA, Stereo branchB, float blendAmount, bool stereoOutput) noexcept;
+    /// Snapshot each branch's linear channel gains, including its current mute ramp and blend weight.
+    std::array<Stereo, 2> currentGains(float blendAmount, bool stereoOutput) const noexcept;
 
 private:
+    /// Smoothed linear gain and pan for one branch.
     struct Strip
     {
+        /// Advance the strip controls and apply them to one sample frame.
         Stereo process(Stereo input, bool stereoOutput) noexcept;
+        /// Apply the current controls without advancing their ramps.
+        Stereo apply(Stereo input, bool stereoOutput) const noexcept;
         Smoother gain, pan;
     };
 

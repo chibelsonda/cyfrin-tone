@@ -130,19 +130,26 @@ void LiveView::recallSetlistPreset(int position)
 
 void LiveView::stepPreset(int direction)
 {
-    if (presets.empty())
-        return;
     if (setlists.active() != nullptr)
     {
         recallSetlistPreset(setlistPosition + direction);
         return;
     }
+    if (const auto program = adjacentProgram(direction))
+        recallPreset(*program);
+}
+
+std::optional<int> LiveView::adjacentProgram(int direction) const
+{
+    if (presets.empty())
+        return {};
     const auto current = std::ranges::find(presets, selectedProgram, &PresetButton::program);
     const auto count = static_cast<int>(presets.size());
     const auto position = current == presets.end() ? (direction > 0 ? -1 : 0) : static_cast<int>(current - presets.begin());
-    recallPreset(presets[static_cast<std::size_t>((position + direction + count) % count)].program);
+    return presets[static_cast<std::size_t>((position + direction + count) % count)].program;
 }
 
+/** @brief Refresh the active list and follow its real Next cue for speculative asset preparation. */
 void LiveView::refreshPresets()
 {
     if (const auto* setlist = setlists.active())
@@ -155,7 +162,9 @@ void LiveView::refreshPresets()
         const auto cue = active ? cueText(entry->song, entry->section) : juce::String {};
         currentCue.setText(cue.isNotEmpty() ? cue : "Current preset", juce::dontSendNotification);
         currentCue.setTooltip(cue);
-        refreshNavigationButtons(setlistPosition > 0, setlistPosition + 1 < count);
+        const auto hasNext = juce::isPositiveAndBelow(setlistPosition + 1, count);
+        refreshNavigationButtons(setlistPosition > 0, hasNext, hasNext
+            ? std::optional<PresetReference>(setlist->entries[static_cast<std::size_t>(setlistPosition + 1)].preset) : std::nullopt);
         for (std::size_t i = 0; i < presets.size(); ++i)
         {
             const auto& choice = presets[i];
@@ -167,7 +176,6 @@ void LiveView::refreshPresets()
 
     currentCue.setText("Current preset", juce::dontSendNotification);
     currentCue.setTooltip({});
-    refreshNavigationButtons(!presets.empty(), !presets.empty());
     auto program = processor.activePresetProgram();
     if (program < 0)
     {
@@ -187,10 +195,21 @@ void LiveView::refreshPresets()
             revealPreset(*choice.button);
     }
     selectedProgram = program;
+    std::optional<PresetReference> upcoming;
+    if (const auto upcomingProgram = adjacentProgram(1))
+    {
+        if (*upcomingProgram < MidiPresetPrograms::firstUserProgram)
+            upcoming = juce::String::fromUTF8(studioPresets()[static_cast<std::size_t>(*upcomingProgram)].id);
+        else if (const auto file = processor.standaloneMidiPresets()->file(*upcomingProgram); file != juce::File())
+            upcoming = file;
+    }
+    refreshNavigationButtons(!presets.empty(), !presets.empty(), std::move(upcoming));
 }
 
-void LiveView::refreshNavigationButtons(bool canGoBack, bool canGoForward)
+void LiveView::refreshNavigationButtons(bool canGoBack, bool canGoForward, std::optional<PresetReference> upcoming)
 {
+    processor.preloadLivePreset(upcoming);
+    nextAssets.setVisible(upcoming && processor.livePresetPreloaded(*upcoming));
     const auto& switches = *processor.standaloneMidiSwitches();
     const auto update = [&switches](MidiMenuButton& button, bool available, MidiSwitches::Target target)
     {

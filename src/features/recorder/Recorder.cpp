@@ -78,7 +78,8 @@ bool Recorder::accepting(State state) noexcept
 bool Recorder::busy(State state) noexcept
 {
     return accepting(state) || state == State::stopping || state == State::limit
-        || state == State::overrun || state == State::lowStorage || state == State::deviceChanged || state == State::exportingVideo;
+        || state == State::punchComplete || state == State::overrun
+        || state == State::playbackInterrupted || state == State::lowStorage || state == State::deviceChanged || state == State::exportingVideo;
 }
 
 void Recorder::prepare(double rate, int dryChannels, int wetChannels) noexcept
@@ -106,6 +107,11 @@ bool Recorder::start(const juce::File& parent, StartOptions options)
     const auto format = deviceFormat.load();
     if (format == 0 || !parent.isDirectory()
         || (options.saveMicrophone && (format & 3u) != 2)
+        || (options.projectOverdub && (options.savePracticeMix || options.saveBackingTrack || options.video.has_value()))
+        || options.projectPreRollFrames < 0
+        || (options.projectPreRollFrames > 0 && (!options.projectOverdub || options.projectFrameLimit <= 0 || options.countInBeats != 0))
+        || (options.projectJournal.isNotEmpty() && (!options.projectOverdub || options.projectJournal.getNumBytesAsUTF8() > 4096))
+        || options.monoDryInput < -1 || options.monoDryInput >= static_cast<int>(format & 3u)
         || (!options.saveDry && !options.saveProcessed)
         || (!options.saveProcessed && options.video && options.video->audio == VideoAudio::processed)
         || (options.bitsPerSample != 16 && options.bitsPerSample != 24 && options.bitsPerSample != 32))
@@ -149,7 +155,12 @@ bool Recorder::start(const juce::File& parent, StartOptions options)
     recordDry = options.saveDry;
     recordProcessed = options.saveProcessed;
     recordInputGainDI = options.saveInputGainDI;
-    rawChannels = recordMicrophone ? 1 : static_cast<int>(format & 3u);
+    monoDryInput = options.monoDryInput;
+    projectOverdub = options.projectOverdub;
+    const auto defaultFrameLimit = static_cast<int>(format >> 4u) * 60 * maximumMinutes;
+    projectFrameLimit = projectOverdub && options.projectFrameLimit > 0 && options.projectFrameLimit < defaultFrameLimit
+        ? options.projectFrameLimit : 0;
+    rawChannels = recordMicrophone || monoDryInput >= 0 ? 1 : static_cast<int>(format & 3u);
     processedChannels = static_cast<int>((format >> 2u) & 3u);
     recordPracticeMix = options.savePracticeMix || (options.video && options.video->audio == VideoAudio::practiceMix);
     recordBackingTrack = options.saveBackingTrack;
@@ -170,6 +181,7 @@ bool Recorder::start(const juce::File& parent, StartOptions options)
     countInBeats = std::clamp(options.countInBeats, 0, maximumCountInBeats);
     framesPerBeat = 60.0 * rate / countInTempo;
     countInFrames = remainingCountInFrames = static_cast<int>(std::ceil(countInBeats * framesPerBeat));
+    remainingProjectPreRollFrames = options.projectPreRollFrames;
     remainingBeats.store(countInBeats, std::memory_order_relaxed);
     linkedBacking.store(static_cast<bool>(options.cueBacking));
     status.store(State::opening);
@@ -177,7 +189,7 @@ bool Recorder::start(const juce::File& parent, StartOptions options)
     {
         writer = std::thread([this, parent, cueBacking = std::move(options.cueBacking), video = std::move(options.video),
                               rigState = std::move(options.rigState), bits = options.bitsPerSample,
-                              mixerState = std::move(options.mixerState)]
+                              mixerState = std::move(options.mixerState), projectJournal = std::move(options.projectJournal)]
         {
             try
             {
@@ -200,7 +212,7 @@ bool Recorder::start(const juce::File& parent, StartOptions options)
                     complete(State::idle, "No audio was recorded.");
                     return;
                 }
-                saveTake(parent, video, rigState, bits, mixerState);
+                saveTake(parent, video, rigState, bits, mixerState, projectJournal);
             }
             catch (const std::exception&)
             {
@@ -230,6 +242,25 @@ void Recorder::togglePause() noexcept
 }
 
 void Recorder::stop() noexcept { requestStop(State::stopping); }
+
+void Recorder::endProjectBlock(bool playbackReady) noexcept
+{
+    if (!playbackReady)
+    {
+        requestStop(State::playbackInterrupted);
+        copying.store(false);
+        return;
+    }
+    const auto frames = firstCount + secondCount;
+    if (frames == 0)
+    {
+        copying.store(false);
+        return;
+    }
+    if (projectFrameLimit > 0 && captured.load(std::memory_order_relaxed) + frames >= projectFrameLimit)
+        requestStop(State::punchComplete);
+    commitBlock();
+}
 
 bool Recorder::retryVideoExport(const Take& take)
 {
@@ -410,7 +441,8 @@ Recorder::Block Recorder::beginBlock(const juce::AudioBuffer<float>& buffer) noe
         copying.store(false);
         return {};
     }
-    if (deviceFormat.load() != takeFormat || buffer.getNumChannels() < std::max(recordMicrophone ? 2 : rawChannels, processedChannels))
+    const auto requestedInputs = recordMicrophone ? 2 : std::max(rawChannels, monoDryInput + 1);
+    if (deviceFormat.load() != takeFormat || buffer.getNumChannels() < std::max(requestedInputs, processedChannels))
     {
         requestStop(State::deviceChanged);
         copying.store(false);
@@ -437,20 +469,42 @@ Recorder::Block Recorder::beginBlock(const juce::AudioBuffer<float>& buffer) noe
             return block;
         }
     }
+    if (current == State::preRolling)
+    {
+        block.projectPreRollFrames = std::min(remainingProjectPreRollFrames, buffer.getNumSamples());
+        remainingProjectPreRollFrames -= block.projectPreRollFrames;
+        if (remainingProjectPreRollFrames == 0 && !status.compare_exchange_strong(current, State::recording))
+        {
+            copying.store(false);
+            return {};
+        }
+        if (block.projectPreRollFrames == buffer.getNumSamples())
+        {
+            // Keep the take alive until the processor confirms playback. There is no FIFO reservation.
+            firstCount = secondCount = captureOffset = 0;
+            block.projectMonoRig = recordProcessed && monoDryInput == 0;
+            return block;
+        }
+    }
 
-    const auto remaining = takeRate.load() * 60 * maximumMinutes - captured.load();
-    const auto frames = std::min(buffer.getNumSamples() - block.countInFrames, remaining);
+    const auto limit = projectFrameLimit > 0 ? projectFrameLimit : takeRate.load() * 60 * maximumMinutes;
+    const auto remaining = limit - captured.load();
+    const auto beginCapture = block.countInFrames + block.projectPreRollFrames;
+    const auto frames = std::min(buffer.getNumSamples() - beginCapture, remaining);
     if (frames == 0 || fifo.getFreeSpace() < frames)
     {
         requestStop(frames == 0 ? State::limit : State::overrun);
-        copying.store(false);
+        // If pre-roll already began in this callback, keep its playback handoff without committing audio.
+        firstCount = secondCount = captureOffset = 0;
+        if (block.projectPreRollFrames == 0)
+            copying.store(false);
         return block;
     }
     fifo.prepareToWrite(frames, firstStart, firstCount, secondStart, secondCount);
-    captureOffset = block.countInFrames;
+    captureOffset = beginCapture;
     if (captureVideo)
         stampVideoBlock(buffer.getNumSamples(), captureOffset, frames, revision);
-    copy(buffer, 0, rawChannels);
+    copy(buffer, 0, rawChannels, std::max(0, monoDryInput));
     if (recordMicrophone)
         copy(buffer, microphoneChannel, 1, 1);
     if (recordBackingTrack)
@@ -462,6 +516,8 @@ Recorder::Block Recorder::beginBlock(const juce::AudioBuffer<float>& buffer) noe
     block.linkedFrames = linkedBacking.load() ? frames : 0;
     block.capturesPracticeMix = recordPracticeMix;
     block.capturesBackingTrack = recordBackingTrack;
+    block.projectMonoRig = projectOverdub && recordProcessed && monoDryInput == 0;
+    block.projectFrames = projectOverdub ? frames : 0;
     return block;
 }
 
@@ -518,18 +574,18 @@ void Recorder::copy(const juce::AudioBuffer<float>& buffer, int firstChannel, in
 
 void Recorder::endBlock(const juce::AudioBuffer<float>& buffer) noexcept
 {
-    if (!copying.load())
+    if (!copying.load() || firstCount + secondCount == 0)
         return;
 
     copy(buffer, processedChannel, processedChannels);
-    if (!recordPracticeMix && !recordBackingTrack)
+    if (!recordPracticeMix && !recordBackingTrack && !projectOverdub)
         commitBlock();
 }
 
 void Recorder::captureRigAutomation(const Values& primary, const Values& duplicates, const RackPlayback& playback,
                                     double tempo, bool bypass) noexcept
 {
-    if (!copying.load(std::memory_order_relaxed) || !captureAutomation)
+    if (!copying.load(std::memory_order_relaxed) || !captureAutomation || firstCount + secondCount == 0)
         return;
     const auto frame = captured.load(std::memory_order_relaxed);
     for (std::size_t slot = 0; slot < publishedAssets.size(); ++slot)
@@ -551,18 +607,27 @@ void Recorder::captureRigAutomation(const Values& primary, const Values& duplica
         automationInitialized = true;
         return;
     }
+    const auto presetRecall = lastPlayback.tailRecallRevision != playback.tailRecallRevision;
     if (!routingOverflow && (lastPlayback.chain != playback.chain || lastPlayback.removalRevisions != playback.removalRevisions
+                             || presetRecall || lastPlayback.spilloverRemovals != playback.spilloverRemovals
                              || lastTempo != tempo || lastBypass != bypass))
     {
         if (routingAutomation.size() == maximumTakeRoutingEvents)
             routingOverflow = true;
         else
         {
-            SlotMask removals;
+            SlotMask removals, repeatedRemovals;
             for (std::size_t i = 0; i < slotCount; ++i)
-                if (lastPlayback.removalRevisions[i] != playback.removalRevisions[i])
-                    removals |= slotBit(static_cast<Slot>(i));
-            routingAutomation.push_back({ frame, playback.chain, removals, tempo, bypass });
+            {
+                const auto advance = playback.removalRevisions[i] - lastPlayback.removalRevisions[i];
+                const auto slot = slotBit(static_cast<Slot>(i));
+                if (advance != 0)
+                    removals |= slot;
+                if (advance > 1)
+                    repeatedRemovals |= slot;
+            }
+            routingAutomation.push_back({ frame, playback.chain, removals, tempo, bypass, presetRecall,
+                                          playback.spilloverRemovals, repeatedRemovals });
             lastPlayback = playback;
             lastTempo = tempo;
             lastBypass = bypass;
@@ -658,7 +723,7 @@ void Recorder::complete(State finalState, juce::String message, std::optional<Ta
 }
 
 void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& videoOptions,
-                        const juce::MemoryBlock& rigState, int bits, const juce::String& mixerState)
+                        const juce::MemoryBlock& rigState, int bits, const juce::String& mixerState, const juce::String& projectJournal)
 {
     const auto stamp = juce::Time::getCurrentTime().formatted("%Y-%m-%d %H-%M-%S");
     const auto folder = parent.getChildFile("Take " + stamp + " " + juce::Uuid().toString().substring(0, 8));
@@ -666,6 +731,20 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
     {
         complete(State::failed, "Could not create the take folder. " + result.getErrorMessage());
         return;
+    }
+    Take take { folder, 0, takeRate.load() };
+    bool rigSaved = false;
+    if (projectJournal.isNotEmpty())
+    {
+        juce::TemporaryFile journal(take.projectJournalFile());
+        if (!journal.getFile().replaceWithText(projectJournal) || !journal.overwriteTargetFileWithTemporary())
+        {
+            complete(State::failed, "Could not save the project recording journal.");
+            return;
+        }
+        // Preserve the starting rig even if capture is interrupted before the WAVs are finalized.
+        if (rigState.getSize() > 0)
+            rigSaved = take.rigFileForSave().replaceWithData(rigState.getData(), rigState.getSize());
     }
     const auto dryPartial = folder.getChildFile("Dry DI.partial.wav");
     const auto wetPartial = folder.getChildFile("Processed.partial.wav");
@@ -683,7 +762,6 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
     auto backingGood = backingTrack.writer != nullptr;
     auto microphoneGood = microphone.writer != nullptr;
     auto inputGainGood = inputGain.writer != nullptr;
-    Take take { folder, 0, takeRate.load() };
     take.hasDry = recordDry;
     take.hasProcessed = recordProcessed;
     bool good = (!recordDry || dry.writer != nullptr) && (!recordProcessed || wet.writer != nullptr);
@@ -700,7 +778,9 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
     if (good)
     {
         auto expected = State::opening;
-        status.compare_exchange_strong(expected, countInFrames > 0 ? State::countingIn : State::recording);
+        const auto initial = remainingProjectPreRollFrames > 0 ? State::preRolling
+            : countInFrames > 0 ? State::countingIn : State::recording;
+        status.compare_exchange_strong(expected, initial);
         constexpr int writeBlock = 4096;
         auto nextStorageCheck = std::chrono::steady_clock::now();
         auto checkpointFrames = take.frames;
@@ -778,7 +858,7 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
     }
     if (good && take.frames == 0)
     {
-        const auto storageStopped = state() == State::lowStorage;
+        const auto reason = state();
         dry.writer.reset();
         wet.writer.reset();
         practiceMix.writer.reset();
@@ -791,9 +871,17 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
         backingPartial.deleteFile();
         microphonePartial.deleteFile();
         inputGainPartial.deleteFile();
+        if (projectJournal.isNotEmpty())
+        {
+            take.projectJournalFile().deleteFile();
+            if (rigState.getSize() > 0)
+                take.rigFileForSave().deleteFile();
+        }
         folder.deleteFile();
-        complete(storageStopped ? State::failed : State::idle,
-                 storageStopped ? "Recording stopped because storage was low." : "No audio was recorded.");
+        const auto message = reason == State::lowStorage ? "Recording stopped because storage was low."
+            : reason == State::playbackInterrupted ? "Project playback stalled before any audio was recorded."
+            : "No audio was recorded.";
+        complete(reason == State::lowStorage ? State::failed : State::idle, message);
         return;
     }
     good = good && (!recordDry || dry.flush()) && (!recordProcessed || wet.flush());
@@ -839,7 +927,9 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
     switch (state())
     {
         case State::limit: message = "Take saved at the 30-minute limit"; break;
+        case State::punchComplete: message = "Take saved at the project recording boundary"; break;
         case State::overrun: message = "Take saved early because the disk buffer filled"; break;
+        case State::playbackInterrupted: message = "Take saved early because project playback stalled"; break;
         case State::lowStorage: message = "Take saved early because storage was low"; break;
         case State::deviceChanged: message = "Take saved early because the audio device changed"; break;
         default: break;
@@ -852,7 +942,7 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
         message += take.hasMicrophone ? ". Microphone saved." : ". Microphone could not be saved.";
     if (recordInputGainDI)
         message += take.hasInputGainDI ? ". Input Gain DI saved." : ". Input Gain DI could not be saved.";
-    if (rigState.getSize() > 0 && !take.rigFileForSave().replaceWithData(rigState.getData(), rigState.getSize()))
+    if (!rigSaved && rigState.getSize() > 0 && !take.rigFileForSave().replaceWithData(rigState.getData(), rigState.getSize()))
         message += " The rig snapshot could not be saved.";
     if (mixerState.isNotEmpty() && !take.mixerFile().replaceWithText(mixerState))
         message += " The mixer snapshot could not be saved.";

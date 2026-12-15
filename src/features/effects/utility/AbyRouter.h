@@ -32,6 +32,8 @@ public:
     void configure(AbyMode mode, bool immediate) noexcept;
     /// Advance the transition and return the normalized branch B weight for the requested Y blend.
     float position(float blend) noexcept;
+    /// Read the current normalized branch B weight without advancing the transition.
+    float currentPosition(float blend) const noexcept;
 
 private:
     AbyMode selected = AbyMode::both;

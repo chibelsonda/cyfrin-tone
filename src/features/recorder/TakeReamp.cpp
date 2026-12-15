@@ -6,7 +6,8 @@
 
 namespace cyfrin
 {
-TakeFileResult reampTake(const Recorder::Take& take, const juce::File& destination, const ReampRig& rig, bool replayAutomation)
+TakeFileResult reampTake(const Recorder::Take& take, const juce::File& destination, const ReampRig& rig,
+                         bool replayAutomation, bool registerVersion)
 {
     std::vector<TakeAutomationEvent> events;
     std::vector<TakeRoutingEvent> routingEvents;
@@ -46,7 +47,11 @@ TakeFileResult reampTake(const Recorder::Take& take, const juce::File& destinati
     try
     {
         auto prepared = rig.prepareAssets ? rig.prepareAssets(take.sampleRate) : Engine::RigAssets {};
-        engine->prepareRig(take.sampleRate, std::move(prepared), rig.convolution);
+        const auto hasSpilloverRecall = std::ranges::any_of(routingEvents, [](const TakeRoutingEvent& event)
+        {
+            return event.presetRecall && event.spilloverRemovals != 0;
+        });
+        engine->prepareRig(take.sampleRate, std::move(prepared), rig.convolution, hasSpilloverRecall);
         engine->setCabinetOverrides(rig.cabinetOverrides);
     }
     catch (const std::exception& error)
@@ -111,8 +116,11 @@ TakeFileResult reampTake(const Recorder::Take& take, const juce::File& destinati
                 {
                     for (std::size_t slot = 0; slot < slotCount; ++slot)
                         if (routing->removals.test(slot) || (playback.chain.included.test(slot) && !routing->chain.included.test(slot)))
-                            ++playback.removalRevisions[slot];
+                            playback.removalRevisions[slot] += routing->repeatedRemovals.test(slot) ? 2u : 1u;
                     playback.chain = routing->chain;
+                    if (routing->presetRecall)
+                        ++playback.tailRecallRevision;
+                    playback.spilloverRemovals = routing->spilloverRemovals;
                     tempo = routing->tempo;
                     bypass = routing->bypass;
                     ++routing;
@@ -162,11 +170,10 @@ TakeFileResult reampTake(const Recorder::Take& take, const juce::File& destinati
         return { juce::Result::fail("Could not finish the reamped WAV in " + folder.getFullPathName()), {} };
 
     auto finished = std::exchange(folder, {});
-    const auto link = linkReampVersion(take, target);
     juce::StringArray notices;
     if (changesLatency)
         notices.add("The recorded rig changed DSP latency. The export uses the starting latency for alignment.");
-    if (link != ReampLink::saved)
+    if (registerVersion && linkReampVersion(take, target) != ReampLink::saved)
         notices.add("The render link could not be saved with the take.");
     return { juce::Result::ok(), std::move(finished), notices.joinIntoString(" ") };
 }

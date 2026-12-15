@@ -39,3 +39,5 @@ python3 tools/blender/validate_assets.py
 ```
 
 See [testing](TESTING.md) for host checks and [the hardware pipeline](HARDWARE_ASSET_PIPELINE.md) for rendering. [JUCE Linux dependencies](https://github.com/juce-framework/JUCE/blob/8.0.12/docs/Linux%20Dependencies.md)
+
+The desktop `recording-project` test exercises project persistence, offline export, and the standalone audio callback with deterministic stereo input. Run it after changing arrangement playback or sharing a Recorder capture tap. [Multitrack verification](TESTING.md#multitrack-project-verification)

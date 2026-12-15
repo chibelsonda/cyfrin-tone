@@ -71,7 +71,8 @@ bool recordingTake(juce::AudioProcessor* processor)
         return false;
     using State = Recorder::State;
     const auto state = recorder->state();
-    return state == State::opening || state == State::countingIn || state == State::recording || state == State::paused;
+    return state == State::opening || state == State::countingIn || state == State::preRolling
+        || state == State::recording || state == State::paused;
 }
 
 juce::String loopbackDescription(AudioLoopbackMeasurement::Result result)

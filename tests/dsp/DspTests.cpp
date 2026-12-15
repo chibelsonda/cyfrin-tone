@@ -36,6 +36,8 @@ int main()
         cyfrin::test::runDynamicsTests();
         cyfrin::test::runNoiseControlTests();
         cyfrin::test::runTailTests();
+        cyfrin::test::runBranchTailTests();
+        cyfrin::test::runConvolutionTailTests();
         cyfrin::test::runChorusAndFlangerTests();
         cyfrin::test::runPhaserTests();
         cyfrin::test::runOtherModulationTests();

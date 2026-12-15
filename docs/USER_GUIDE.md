@@ -100,7 +100,7 @@ Select a result to use it in your rig. Click **Clear** to browse the current tab
 
 ## Record a guitar take
 
-Open **Recorder** in the standalone toolbar. The workspace fills the window, with transport controls above the timeline. Use **Settings → Choose recording folder** to change the destination. The default is **Cyfrin Tone/Recordings** under Music, with Documents as the fallback. Recorder remembers your chosen folder, WAV format, stem choices, and count-in settings between launches.
+Open **Recorder** in the standalone toolbar and click **Review take**. The workspace fills the window, with transport controls above the timeline. Use **Settings → Choose recording folder** to change the destination. The default is **Cyfrin Tone/Recordings** under Music, with Documents as the fallback. Recorder remembers your chosen folder, WAV format, stem choices, and count-in settings between launches.
 
 Click **Record**. The dot turns red while the take is recording. Use the pause bars to pause and the triangle in that same button to resume. Click the stop square to finish the take. Hover over any transport icon to see its action. Recorder defaults to 24-bit WAV at the audio device's sample rate. **Dry DI.wav** captures the selected guitar input before the rig. **Processed.wav** captures the rig output. Both files share a start time and length. The processed audio includes the rig's DSP latency. Recorder leaves out paused intervals and stops after 30 minutes of captured audio.
 
@@ -122,11 +122,17 @@ Open **Saved take** to select a recording. The list shows complete takes in the 
 
 The **Dry DI** and **Processed** waveforms grow as you record. They hold their position during Pause and continue from the same point when you resume. After Stop, the saved take opens for playback. Select **Dry DI**, **Processed**, or **Practice mix** when available, then click **Play**. **Files → Show take files** opens the selected take’s folder so you can drag the WAVs onto tracks in your DAW.
 
-Click the shared time ruler or a saved waveform to seek. The ruler and playhead align the guitar, saved backing, microphone, and video lanes. Use **Timeline** to set the in and out points, fades, common gain, track gains, and video delay, zoom to the edited range, toggle the separate backing and microphone lanes, or undo and redo edits in the current session. Edits are saved in **Take Edit.json** and applied during preview and new exports.
+Click the shared time ruler or a saved waveform to seek. The ruler and playhead align the guitar, saved backing, microphone, and video lanes. Use **Edit take** to set the in and out points, fades, common gain, track gains, and video delay, zoom to the edited range, toggle the separate backing and microphone lanes, or undo and redo edits in the current session. Edits are saved in **Take Edit.json** and applied during preview and new exports.
 
 To export a take, click **Export…** and choose the available audio stems or practice mix. Choose 16- or 24-bit WAV or FLAC, 32-bit float WAV, or MP3 with an FFmpeg build that includes `libmp3lame`. Recorder shows progress while writing the new subfolder. **Cancel export** removes any partial export files and keeps the source take. WAV and FLAC retain the capture sample rate and channel count. Choose WAV if the FLAC encoder reports an unsupported sample rate. Use **Export… → Show last export** to open the new folder.
 
+## Arrange and overdub a song
+
+Open **Recorder** and choose **New project** or **Open project** to arm inputs, import backing audio, and arrange clips. To use a saved take in your project, choose the take and source, then choose **Files → Import selected stem into project**. The project retains the original recordings and supports mixdown and aligned stems. [Multitrack project guide](RECORDING_PROJECTS.md)
+
 ## Record a performance video
+
+Open **Recorder** and click **Review take** to use the performance timeline for audio and video capture. **Arrangement** returns to your project. The camera controls and live preview are available on both timelines.
 
 In the standalone Recorder, click **Video off**, select your webcam, then choose **Processed guitar** or **Practice mix** for the video soundtrack. Practice mix includes the backing track at your monitor levels and also saves the mix as a WAV.
 
@@ -148,7 +154,7 @@ Set up the amp, cabinet, and effects in the rig, then open **Recorder** and sele
 
 New takes save **Rig.ct** with the rig settings at the time you press **Record**. Choose **Reamp… → Restore rig saved with take** to bring those settings back into the studio. This also opens **Rig.cyfrin** snapshots from older takes. Keep any custom amp captures and impulse responses available at their original paths.
 
-Control, routing, tempo, and external asset changes made during a take are saved in **Rig Automation.json**. Choose **Render with recorded rig changes** to replay them. Restore the starting rig first to use the original chain and its assets. Keep referenced model and impulse-response files available. If recorded routing changes DSP latency, the reamp keeps its starting latency as the alignment reference and reports the change.
+Control, routing, tempo, and external asset changes made during a take are saved in **Rig Automation.json**. Choose **Render with recorded rig changes** to replay them, including Live preset tail decisions. Restore the starting rig first to use the original chain and its assets. Keep referenced model and impulse-response files available. If recorded routing changes DSP latency, the reamp keeps its starting latency as the alignment reference and reports the change.
 
 Each render gets its own subfolder with a stereo 24-bit **Reamped.wav** at the take’s sample rate. It aligns to the Dry DI and includes four seconds after the end for delays and reverbs. Reamping supports takes recorded from 22.05 to 192 kHz. Use **Export… → Show last reamp** to open the render folder and bring the WAV into a DAW.
 
@@ -261,6 +267,8 @@ Use **… → Edit song and section…** to label a row, for example **Night Dri
 
 Choose a setlist from the dropdown above the preset cards. Click a card to load it, or click **Next** to start at the first entry. **Previous** and **Next** stop at the ends. A missing or unreadable file leaves the current rig playing. Click another card to carry on.
 
+Live prepares assets for **Next** in the background, including built-in cabinets and the cabinet IRs, NAM captures, and convolution reverb IRs referenced by saved rigs. **Assets ready** appears under **Next** when preparation finishes. You can switch at any time. If the assets are still preparing or a file has changed, the regular loader handles the recall.
+
 Cyfrin saves the list order and selected setlist across restarts. Opening a list leaves the current rig playing. Choose **MIDI presets** to return to the factory and MIDI-assigned list. MIDI Program Change still recalls its assigned rig when a setlist is open.
 
 ### Step through a setlist with MIDI
@@ -269,11 +277,27 @@ Right-click **Previous** or **Next** in Live, or focus the button and press **Sh
 
 The learned switches follow the same order and stop at the same ends as the on-screen buttons. They work while Live is open, and Cyfrin saves them when you quit. Use the button menu to remove an assignment or cancel learning.
 
+### Choose how Live preset recalls handle tails
+
+Use the menu beside **Previous** in Live. **Keep matching tails** lets a compatible delay or reverb continue when its routing and controls match. Synced delays also need the same tempo. A bypassed destination effect can finish its tail while new notes pass dry. Stonefield can also finish its old decay after a compatible recall loads a different IR.
+
+On a Live recall, the last one or two consecutive compatible delays or reverbs, including Stonefield, can ring for up to four seconds if the new preset removes them. This works at the end of a serial rack, under **After join**, or at the end of **Branch A** or **Branch B**. Both branches can ring together using their outgoing level, pan, mute, Blend, and ABY settings.
+
+Their tails can feed compatible delays or reverbs after the join. A recall can remove up to two effects and retain up to two in any order. Keep the retained algorithmic effects in their original relative order at the end of the incoming rack. This also works when both branches stay in the rack.
+
+Any retained effect ahead of a removed one drains on a separate voice. Retained effects after the last removal receive both the old repeats and the new notes. For example, if you keep a delay and a plate but remove the room reverb between them, the outgoing delay still feeds that room reverb. Its decay joins new notes at the retained plate. New notes reach the plate through a fresh delay.
+
+Another preset recall ends a detached rack return. An unsupported effect after the join clears the branch tail during the routing fade. Changes to a retained effect's settings or bypass state clear it too. When old repeats feed the incoming effects, their downstream latency must also match.
+
+Choose **Clear tails** to clear existing delay and reverb history on each Live preset recall. The setting also applies to MIDI preset recalls while Live is open and is saved when you quit. Scene recalls and individual footswitches keep their usual behavior.
+
 ### Switch effect combinations with Live scenes
 
 Set the rig's effect footswitches, then click **Store A**, **Store B**, **Store C**, or **Store D**. Click a stored scene to recall its switches. Use the scene's right-click menu or **Shift+F10** to replace it with the current switches or clear it.
 
 A scene applies to the captured effects that are still installed. The rig, knob settings, and setlist cue stay in place. The active scene highlight clears if you change one of its captured switches.
+
+To recall a scene with a MIDI footswitch, right-click its slot or press **Shift+F10** while it has focus. Choose **Learn MIDI switch** and press the footswitch once. The learning press only assigns the control. Further presses recall that slot in the current rig while Live is open. Empty slots ignore MIDI presses. The A–D assignments apply across rigs and are saved when you quit. Remove an assignment from the same menu.
 
 Use **Save rig…** or **Export preset** in Studio to keep the scene bank with the rig. To use those scenes in a setlist, add the saved rig to it.
 
@@ -472,9 +496,15 @@ The manual input and output trims still apply. Each calibration is off by defaul
 
 Open **Capture → Prepare NAM capture**. In **Check WAV files**, select the original NAM v3 signal with **Choose training WAV** and the matching recording with **Choose response WAV**. Export the return from your DAW as a mono 48 kHz WAV with the same start and length as the training signal. **Check WAV pair** reports the return peak, the estimated delay in samples, and any format or sync findings.
 
-In the standalone app, **Record hardware** can capture the return directly on a running 48 kHz device. Choose the send output and return input for your reamp setup, follow the routing instructions shown in the panel, and enable **Mute audio input** and **Mute app playback** in Audio/MIDI Settings. After **Start capture**, the progress display shows the elapsed time and return peak. **Save response WAV** writes the completed return and selects it for checking and training.
+In the standalone app, **Record hardware** can capture the return directly on a running 48 kHz device. Choose a dedicated line output and the input receiving the hardware return. Use a reamp box for an instrument input and a suitable speaker or load box on the amplifier. Never connect an amplifier’s speaker output directly to an interface input. Turn off hardware direct monitoring and enable **Mute audio input** and **Mute app playback** in Audio/MIDI Settings. [Reamp routing and load box guidance](https://helpdesk.two-notes.com/portal/en/kb/articles/capture-studio-understanding-reamp-boxes-loadboxes-and-di-units)
 
-In **Training**, use **Choose Python** to select a local environment with `neural-amp-modeler==0.13.0` and Tk support. Set the epoch count and click **Train model**. Cyfrin trains on the CPU and checks the exported capture against the held-out passage. Once evaluation succeeds, **Play A** auditions the recorded return and **Play B** auditions the model over the same passage at matched levels. Unmute app playback to listen. Use **Save .nam model** to export the evaluated capture, then **Capture → Load NAM capture** to load it into an amp slot. [Training setup and verification](../TESTING.md#local-nam-training)
+With the route confirmed and return gain set low, **Check return** sends a four-second rehearsal at the selected send level. It shows the return peak and the RMS level before and during playback. If the return is weak, check the routing and levels. If it approaches clipping, lower the interface input gain and repeat the check. **Start capture** records the full signal and displays elapsed time and return peak. **Save response WAV** writes the completed return and selects it for checking and training.
+
+If the audio driver reports overruns or underruns during the check or capture, the report warns that the return may contain dropouts. Review **Audio settings → Diagnostics**, then repeat the send before training on the return.
+
+In **Training**, use **Choose Python** to select a local environment with `neural-amp-modeler==0.13.0` and Tk support. Set the epoch count and click **Train model**. Cyfrin trains on the CPU and checks the exported capture against the held-out passage. Once evaluation succeeds, **Play A** auditions the recorded return and **Play B** auditions the model over the same passage at matched levels. Unmute app playback to listen.
+
+Before **Save .nam model**, choose the **Capture type** that matches the equipment in the recorded return. The NAM Library can filter by that type. Choose **Amp + cabinet** or **Pedal + amp + cabinet** when the return includes the cabinet sound. This lets the rig skip another cabinet under its automatic cabinet setting. **Uncategorized** saves the trainer's original export. Use **Capture → Load NAM capture** to load the saved model into an amp slot. [Training setup and verification](../TESTING.md#local-nam-training)
 
 ## Play the Melodic Lead reference rig
 
@@ -748,7 +778,7 @@ Choose **Backwash** under **Gear → Pedals → Reverb**. **Length** sets how mu
 
 ### Use Stonefield convolution reverb
 
-Choose **Stonefield** under **Gear → Pedals → Reverb**. It opens with the Factory Chamber IR, which is generated from Cyfrin Tone's chamber model. Use **IR → Load reverb IR** to load a mono or stereo WAV up to two seconds long. The import accepts 16-, 24-, and 32-bit PCM or 32-bit float WAV at 22.05–192 kHz. Stonefield resamples it to the current audio rate and retains the two channels of stereo files. Use **IR → Use factory IR** to switch back.
+Choose **Stonefield** under **Gear → Pedals → Reverb**. It opens with the Factory Chamber IR, which is generated from Cyfrin Tone's chamber model. Use **IR → Load reverb IR** to load a mono or stereo WAV up to two seconds long. The import accepts 16-, 24-, and 32-bit PCM or 32-bit float WAV at 22.05–192 kHz. Stonefield resamples it to the current audio rate and retains the two channels of stereo files. Use **IR → Use factory IR** to switch back. New notes use the incoming IR while the outgoing one finishes its decay. Another quick IR change fades the oldest tail out early.
 
 Set **Decay** to 100% for the IR's full envelope or turn it down to shorten the tail. **Damping** softens the later reflections, **Diffusion** adds scattering, and **Size** sets the spacing of that scattering. **Pre-delay** and **Mod** adjust the timing and movement of the wet signal. Use **Low cut**, **High cut**, **Width**, and **Mix** to shape the return. Each Stonefield instance can use a different file. Full rig presets and DAW projects save the file paths so keep the source files available.
 

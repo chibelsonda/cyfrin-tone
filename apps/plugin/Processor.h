@@ -3,6 +3,7 @@
 #include "core/audio/Engine.h"
 #include "features/presets/PresetMetadata.h"
 #include "features/presets/LiveScenes.h"
+#include "features/presets/LivePresetPreload.h"
 #include "features/presets/RecentPresets.h"
 #include "core/audio/Tempo.h"
 #include "features/analyzer/SignalCapture.h"
@@ -21,6 +22,7 @@
 namespace cyfrin
 {
 class Recorder;
+class ProjectPlayback;
 class AudioFilePlayer;
 class PracticeSession;
 class PerformanceLooper;
@@ -87,6 +89,8 @@ public:
     void setStateInformation(const void* data, int bytes) override;
 
     Recorder* standaloneRecorder() noexcept { return recorder.get(); }
+    /// Return the standalone arrangement playback service, or nullptr in plug-in hosts.
+    ProjectPlayback* standaloneProjectPlayback() noexcept { return projectPlayback.get(); }
     AudioFilePlayer* standalonePlayback() noexcept { return takePlayback.get(); }
     PracticeSession* standalonePractice() noexcept { return practice.get(); }
     PerformanceLooper* standaloneLooper() noexcept { return looper.get(); }
@@ -222,6 +226,15 @@ public:
     bool assignMidiPreset(int program, const juce::File& file);
     /// Resolve and apply the rig associated with a MIDI program.
     bool recallMidiPreset(int program);
+    /// Tail handling for preset recalls while the standalone Live workspace is active.
+    enum class LiveTailMode { keepMatching, clear };
+    LiveTailMode liveTailMode() const noexcept { return liveTails.load(std::memory_order_relaxed); }
+    /// Set the standalone preference without changing the playing rig.
+    void setLiveTailMode(LiveTailMode mode) noexcept { liveTails.store(mode, std::memory_order_relaxed); }
+    /// Prepare the next Live preset's assets in the background. Pass no preset when leaving Live.
+    void preloadLivePreset(std::optional<PresetReference> preset);
+    /// Report whether a complete prepared batch for this Live preset is still available at the current playback format.
+    bool livePresetPreloaded(const PresetReference& preset) const;
     /// Remove the saved assignment for the specified MIDI program.
     void clearMidiPreset(int program);
     int activePresetProgram() const noexcept { return recalledProgram.load(std::memory_order_relaxed); }
@@ -238,8 +251,8 @@ private:
     void setParameterValue(Param id, float value, bool duplicate = false);
     Values duplicateValues() const noexcept;
     void setDuplicateValues(const Values& settings);
-    /// Replace the route and reset its edit history.
-    void resetRouting(const RackChain& chain);
+    /// Restore the factory route and its default duplicate controls.
+    void resetRouting(const RackChain& chain, SlotMask resetTails, TailRecall recall);
     /// Common callback path for audio, parameter capture, transport, and host bypass.
     void process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, bool bypassed);
     /// Dispatch deferred MIDI actions and refresh host latency after a lookahead change.
@@ -247,8 +260,17 @@ private:
     /// Choose whether the common parser applies a state or only validates it.
     enum class StateUse { apply, validate };
     /// Validate the serialized version, routing, and fields before mutating the rig.
-    bool readState(const void* data, int bytes, StateUse use, std::optional<PresetReference> source = {});
-    bool readPresetFile(const juce::File& file, StateUse use);
+    bool readState(const void* data, int bytes, StateUse use, std::optional<PresetReference> source = {},
+                   LivePresetPreload::Plan* plan = nullptr);
+    /// Read a bounded preset file. Validation can return its asset plan without applying the rig.
+    bool readPresetFile(const juce::File& file, StateUse use, LivePresetPreload::Plan* plan = nullptr);
+    /// Resolve a factory cabinet or validate a saved asset plan on the preload worker.
+    LivePresetPreload::Plan resolveLivePreset(const LivePresetPreload::Request& request);
+    /// Find shared delay and reverb slots whose histories should reset on a Live preset recall.
+    SlotMask livePresetTailResets(const RackChain& incoming, const std::array<Values, bankCount>& targets,
+                                  double incomingTempo) const;
+    /// Select the outgoing tail policy for a preset recalled from Studio or Live.
+    TailRecall presetTailRecall() const noexcept;
     void rememberPreset(const RecentPresets::Entry& entry);
     /// Update the name, metadata, reference, and scene data associated with the current rig.
     void setPresetIdentity(juce::String preset, PresetMetadata metadata, std::optional<PresetReference> source,
@@ -278,7 +300,7 @@ private:
                          NamA2Size size = NamA2Size::standard);
     /// Prepare the chosen asset on the worker and publish only if its request is still current.
     void updateAsset(Slot slot, const juce::File& source, unsigned request, bool restoring, CabinetVoicing cabinet,
-                     NamA2Size size);
+                     NamA2Size size, std::shared_ptr<LivePresetPreload::Claim> preloaded);
     /// Record the pending mode under the asset mutex before scheduling preparation.
     void selectCabinetConvolutionLocked(CabinetConvolution mode);
     /// Prepare replacement cabinets and commit them together with compensation state.
@@ -309,6 +331,16 @@ private:
     std::atomic<unsigned> historyRevision { 0 };
     std::atomic<int> pendingMidiProgram { -1 };
     std::atomic<int> recalledProgram { 0 };
+    std::atomic<LiveTailMode> liveTails { LiveTailMode::keepMatching };
+    /// Last complete rig control read, owned by the audio callback.
+    struct PresetRenderState
+    {
+        RackPlayback route;
+        Values primary, duplicates;
+        double bpm;
+    };
+    std::optional<PresetRenderState> lastPresetRender;
+    std::atomic<unsigned> presetRenderRevision { 0 };
     Engine engine;
     std::mutex sceneWriter;
     RealtimeSnapshot<LiveScene> sceneTarget;
@@ -316,6 +348,7 @@ private:
     SignalCapture signals;
     ToneComparisonPlayback comparisonPlayback;
     std::unique_ptr<AudioFilePlayer> takePlayback;
+    std::unique_ptr<ProjectPlayback> projectPlayback;
     std::unique_ptr<PracticeSession> practice;
     std::unique_ptr<PerformanceLooper> looper;
     std::unique_ptr<MidiSwitches> midiSwitches;
@@ -333,5 +366,6 @@ private:
     LiveScenes scenes;
     std::optional<PresetReference> presetSource;
     juce::ThreadPool assetWorker { 1 };
+    std::unique_ptr<LivePresetPreload> livePreload;
 };
 } // namespace cyfrin

@@ -15,24 +15,45 @@ namespace cyfrin { class AudioFilePlayer; }
 
 namespace cyfrin::ui
 {
-/// Coordinates take selection, playback and export controls. Timers pull transport and waveform state.
+class RecordingProjectView;
+/// Hosts project arrangement and performance takes in one standalone Recorder and routes their shared transport.
 class RecorderView final : public juce::Component, private juce::MultiTimer, public juce::FileDragAndDropTarget
 {
 public:
+    /// Bind the processor-owned Recorder and players to message-thread controls.
     RecorderView(Processor& processor, const juce::Value& colour);
     ~RecorderView() override;
+    /// Draw the selected take and camera preview alongside the project child when visible.
     void paint(juce::Graphics& graphics) override;
+    /// Lay out the common controls around either timeline and the optional camera and backing panes.
     void resized() override;
+    /// Scope MIDI, camera preview, and playback to the visible Recorder workspace.
     void visibilityChanged() override;
+    /// Route shortcuts through the visible timeline and its enabled transport controls.
+    bool keyPressed(const juce::KeyPress& key) override;
     void mouseDown(const juce::MouseEvent& event) override;
     void mouseDrag(const juce::MouseEvent& event) override;
     void mouseMove(const juce::MouseEvent& event) override;
     void mouseUp(const juce::MouseEvent& event) override;
+    /// Accept one supported audio file for the arrangement or backing player when capture is idle.
     bool isInterestedInFileDrag(const juce::StringArray& files) override;
+    /// Import onto the project timeline or load into Practice, based on where the file was dropped.
     void filesDropped(const juce::StringArray& files, int x, int y) override;
 
 private:
     class FullscreenCamera;
+    /// Switch the visible timeline and pause its departing player on the message thread.
+    /// @return Whether the switch was allowed by the shared capture and edit state.
+    bool showArrangement(bool show);
+    /// Transfer the loaded Practice source into the arrangement at its playhead.
+    void addBackingToArrangement();
+    /// Return the automatic session library under the chosen recordings folder.
+    juce::File sessionsFolder() const;
+    /// Restore the last backing source when Practice has not loaded a track.
+    void restoreBacking();
+    /// Apply playback and capture state to the shared transport icons and accessible labels.
+    void updateTransportButtons(bool recording, bool paused, bool pausingPlayback,
+                                bool canPause, bool canStop, bool exportingVideo);
     /// Identifies which saved-take action needs an output location.
     enum class OutputAction { exportStems, reamp };
     enum AuditionItem { dryItem = 1, processedItem, practiceMixItem, backingItem, microphoneItem, cameraMicItem,
@@ -47,14 +68,24 @@ private:
         std::atomic<bool> cancelRequested { false };
     };
 
-    enum TimerId { transportTimer, cameraTimer };
+    enum TimerId { transportTimer, cameraTimer, midiTimer };
     void timerCallback(int id) override;
+    /// Refresh Recorder controls, status, and the visible transport on the message thread.
     void timerCallback();
+    /// Scope the Recorder action queue and Learn session to the visible workspace.
+    void updateMidiSession();
+    /// Offer MIDI Learn and removal for each Recorder footswitch action.
+    void showMidiMenu();
+    /// Dispatch deferred MIDI commands through the enabled controls on the message thread.
+    void processMidiActions();
+    /// Move through the newest-first take library using the same selection path as its chooser.
+    void stepSavedTake(int direction);
     /// Collect the current capture options and submit a start request to the Recorder.
     void startTake();
     void showCaptureSettings();
     void saveCapturePreferences();
     void chooseRecoveryFolder();
+    /// Open the mixer for the active Recorder timeline.
     void showMixer();
     void showTimelineMenu();
     void showTakeEditDialog();
@@ -84,6 +115,7 @@ private:
     /// Return to the timeline and restore the normal preview layout.
     void closeCameraFullscreen();
     void selectFolder();
+    /// Offer library actions and copy the selected raw stem to the open project.
     void showTakeActions();
     void showExportMenu();
     void showCustomVideoExport(Recorder::Take selected);
@@ -127,14 +159,17 @@ private:
     IconButton play { "Play", IconButton::Icon::play };
     IconButton takeActions { "Files", IconButton::Icon::folder, true };
     juce::TextButton exportButton { juce::String::fromUTF8("Export…") };
+    juce::TextButton projectButton { "Project" }, timelineChoice { "Review take" }, midiButton { "MIDI" };
+    std::unique_ptr<RecordingProjectView> projects;
     juce::TextButton reampButton { juce::String::fromUTF8("Reamp…") };
     IconButton videoButton { "Video off", IconButton::Icon::videoOff, true };
     juce::TextButton previewToggle { "Hide preview" };
     juce::TextButton cameraFullscreen { "Fullscreen" };
     IconButton captureSettings { "Settings", IconButton::Icon::settings, true };
-    juce::TextButton timelineButton { "Timeline" };
+    juce::TextButton timelineButton { "Edit take" };
     juce::TextButton mixerButton { "Mixer" };
     juce::TextButton addBacking { "Add backing track" }, backingControls { "Backing controls" };
+    juce::TextButton addBackingLane { "Add to Arrangement" };
     juce::ToggleButton playBackingWithRecord { "Play with Record" };
     juce::ComboBox playbackSource, takeChoice;
     juce::Value colourSelection;
@@ -162,7 +197,7 @@ private:
     int reviewRequest = -1;
     int displayedReviewFrame = -1;
     unsigned reviewRevision = 0;
-    bool reviewingVideo = false;
+    bool reviewingVideo = false, arrangementVisible = true;
     juce::Image reviewFrame;
     VideoAudio savedVideoAudio = VideoAudio::processed;
     int savedVideoLatencySamples = 0;
@@ -176,7 +211,7 @@ private:
     juce::Rectangle<int> panel, heading, cameraArea, cameraDivider, timelineArea, timelineRuler, dryLane, wetLane;
     juce::Rectangle<int> thumbnailLane, backingLane, microphoneLane;
     std::optional<Recorder::State> displayedState;
-    juce::String pendingOutputNotice;
+    juce::String pendingOutputNotice, displayedProjectNotice;
     std::shared_ptr<AudioExportState> audioExport;
     unsigned reampScanRevision = 0;
     int auditionItem = processedItem;

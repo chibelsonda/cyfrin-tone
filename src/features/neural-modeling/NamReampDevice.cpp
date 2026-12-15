@@ -15,6 +15,13 @@ juce::StringArray enabledChannels(const juce::BigInteger& enabled, const juce::S
     }
     return result;
 }
+
+/// Read the backend's native count on the message thread. Callback timing estimates cannot establish a driver dropout.
+int driverXRuns(juce::AudioDeviceManager& devices) noexcept
+{
+    const auto* device = devices.getCurrentAudioDevice();
+    return device == nullptr ? -1 : device->getXRunCount();
+}
 } // namespace
 
 NamReampDevice::NamReampDevice(juce::AudioDeviceManager& manager, NamReampTransport& capture,
@@ -51,7 +58,12 @@ juce::String NamReampDevice::start(NamReampTake&& take, std::uint64_t revision, 
         return "The audio device changed. Select the channels again.";
     if (const auto reason = startGuard(); reason.isNotEmpty())
         return reason;
-    return transport.start(std::move(take), input, output, gain) ? juce::String() : "Could not start the hardware capture.";
+    const auto baseline = driverXRuns(devices);
+    if (!transport.start(std::move(take), input, output, gain))
+        return "Could not start the hardware capture.";
+    armedRevision = revision;
+    driverXRunsAtArm = baseline;
+    return {};
 }
 
 NamReampTransport::Progress NamReampDevice::progress() const
@@ -60,17 +72,27 @@ NamReampTransport::Progress NamReampDevice::progress() const
     return transport.progress();
 }
 
-std::optional<NamReampTake> NamReampDevice::takeCompleted()
+std::optional<NamReampDevice::CompletedTake> NamReampDevice::takeCompleted()
 {
     std::optional<NamReampTake> finished;
-    NamReampTransport::State state;
+    bool complete = false;
+    int newXRuns = 0;
     {
         const juce::ScopedLock lock(devices.getAudioCallbackLock());
-        state = transport.progress().state;
+        complete = transport.progress().state == NamReampTransport::State::complete;
+        // A reopened backend can reset the counter even when the audio finished before it was collected.
+        if (complete && transport.deviceRevision() == armedRevision && driverXRunsAtArm >= 0)
+        {
+            const auto current = driverXRuns(devices);
+            if (current > driverXRunsAtArm)
+                newXRuns = current - driverXRunsAtArm;
+        }
         finished = transport.takeFinished();
     }
     // Large buffers that were interrupted are freed after releasing the callback lock.
-    return state == NamReampTransport::State::complete ? std::move(finished) : std::nullopt;
+    if (!complete || !finished)
+        return std::nullopt;
+    return CompletedTake { std::move(*finished), newXRuns };
 }
 
 void NamReampDevice::cancel()

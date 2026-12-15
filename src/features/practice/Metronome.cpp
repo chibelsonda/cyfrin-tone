@@ -109,4 +109,31 @@ bool Metronome::mix(juce::AudioBuffer<float>& output, double bpm, bool countIn) 
     }
     return mixed;
 }
+void Metronome::mixTimeline(juce::AudioBuffer<float>& output, int offset, int frames, std::int64_t start, double bpm) noexcept
+{
+    if (!isEnabled() || !isPrepared() || frames <= 0 || output.getNumChannels() == 0 || !std::isfinite(bpm) || bpm <= 0.0)
+        return;
+
+    const auto period = 60.0 * sampleRate / bpm;
+    const auto volume = juce::Decibels::decibelsToGain(level(), minimumLevel);
+    auto* left = output.getWritePointer(0, offset);
+    auto* right = output.getNumChannels() > 1 ? output.getWritePointer(1, offset) : nullptr;
+    const auto end = start + frames;
+    // Locate the preceding beat from the timeline origin. Rounding the full beat position limits drift to one sample.
+    auto beatIndex = static_cast<std::int64_t>(std::floor(static_cast<double>(start) / period));
+    for (auto onset = std::llround(beatIndex * period); onset < end; onset = std::llround(++beatIndex * period))
+    {
+        const auto accent = beatIndex % beatsPerBar == 0;
+        const auto* samples = click.getReadPointer(accent ? 0 : 1);
+        const auto stop = std::min<std::int64_t>(end, onset + click.getNumSamples());
+        for (auto frame = std::max<std::int64_t>(start, onset); frame < stop; ++frame)
+        {
+            const auto sample = samples[frame - onset] * volume;
+            left[frame - start] += sample;
+            if (right)
+                right[frame - start] += sample;
+        }
+    }
+}
+
 } // namespace cyfrin

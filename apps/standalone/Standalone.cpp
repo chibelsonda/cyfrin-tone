@@ -30,6 +30,7 @@ namespace
 {
 constexpr auto midiAssignments = "midiSwitchAssignments";
 constexpr auto midiPresetAssignments = "midiPresetAssignments";
+constexpr auto clearLiveTails = "clearLiveTails";
 
 #if JUCE_LINUX
 class X11Maximize final
@@ -366,6 +367,8 @@ public:
                 switches.restoreLegacyLooperAssignments(settings->getValue("looperMidiAssignments"));
             if (const auto saved = settings->getXmlValue(midiPresetAssignments))
                 processor->standaloneMidiPresets()->restoreAssignments(*saved);
+            processor->setLiveTailMode(settings->getBoolValue(clearLiveTails) ? Processor::LiveTailMode::clear
+                                                                            : Processor::LiveTailMode::keepMatching);
         }
         window = std::make_unique<StandaloneWindow>(getApplicationName(), std::move(holder));
         window->setVisible(true);
@@ -402,6 +405,7 @@ public:
             {
                 settings->setValue(midiAssignments, processor->standaloneMidiSwitches()->saveAssignments().get());
                 settings->setValue(midiPresetAssignments, processor->standaloneMidiPresets()->saveAssignments().get());
+                settings->setValue(clearLiveTails, processor->liveTailMode() == Processor::LiveTailMode::clear);
             }
         window.reset();
         properties.saveIfNeeded();

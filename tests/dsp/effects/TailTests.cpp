@@ -7,6 +7,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -87,6 +88,228 @@ void delayHistoryReset()
         used.push(static_cast<float>(i));
         fresh.push(static_cast<float>(i));
     }
+}
+
+/// Verify that a tail reset survives an intervening route publication even when the slot never leaves the rack.
+void resetSharedReverbTail()
+{
+    using namespace cyfrin;
+    constexpr unsigned rate = 48000;
+    constexpr auto slot = Slot::convolutionReverb;
+    const RackChain chain { defaultRackOrder, slotBit(slot) };
+    const auto renderTail = [&](bool reset)
+    {
+        SignalRouting routing;
+        routing.restore(chain);
+        Engine engine;
+        Engine::RigAssets assets;
+        assets.reverbs[0] = Engine::prepareReverb(rate, Wave { rate, { 0.8f }, {} });
+        engine.prepareRig(rate, std::move(assets));
+        auto values = defaults();
+        values[index(Param::output)] = 0.0f;
+        values[index(Param::protection)] = 0.0f;
+        values[index(Param::convolutionReverbOn)] = 1.0f;
+        values[index(Param::convolutionReverbMix)] = 75.0f;
+        values[index(Param::convolutionReverbPreDelay)] = 90.0f;
+        values[index(Param::convolutionReverbDiffusion)] = 0.0f;
+        std::array<float, 1024> seed {};
+        seed.front() = 0.25f;
+        engine.processRack(seed.data(), nullptr, seed.size(), values, {}, routing.audioPlayback(), 120, false);
+
+        routing.restore(chain, reset ? slotBit(slot) : SlotMask {});
+        routing.restore(chain);
+        values[index(Param::convolutionReverbOn)] = 0.0f;
+        std::array<float, 8192> tail {};
+        engine.processRack(tail.data(), nullptr, tail.size(), values, {}, routing.audioPlayback(), 120, false);
+        return std::ranges::max(tail, {}, [](float sample) { return std::abs(sample); });
+    };
+    expect(std::abs(renderTail(false)) > 0.02f && std::abs(renderTail(true)) < 1.0e-6f,
+           "A shared reverb reset was skipped, or an ordinary recall cleared the expected tail");
+}
+
+/// Check a removed serial delay and plate against their uninterrupted response and exercise cancellation boundaries.
+void detachLiveSuffix()
+{
+    constexpr int rate = 48000;
+    constexpr std::size_t seedFrames = 1024, blockSize = 64, observeFrames = 4 * rate + 8192;
+    constexpr auto delay = slotBit(Slot::digitalDelay), plate = slotBit(Slot::plateReverb);
+    constexpr auto downstream = slotBit(Slot::equalizer);
+    enum class Recall { reference, carry, clear, downstreamEffect, skippedReinsertion, superseded, reused };
+    const auto render = [=](Recall recall)
+    {
+        auto order = defaultRackOrder;
+        // Put the untouched EQ last so this fixture can detect an unsafe shortcut around downstream processing.
+        const auto after = std::ranges::find(order, Slot::equalizer);
+        std::rotate(after, after + 1, order.end());
+        auto echo = std::ranges::find(order, Slot::digitalDelay);
+        auto reverb = std::ranges::find(order, Slot::plateReverb);
+        if (echo > reverb)
+            std::iter_swap(echo, reverb);
+        const auto afterTail = recall == Recall::downstreamEffect ? downstream : SlotMask {};
+        const RackChain outgoing { order, delay | plate | afterTail }, incoming { order, afterTail };
+
+        auto values = defaults();
+        values[index(Param::output)] = 0.0f;
+        values[index(Param::digitalDelayOn)] = values[index(Param::plateOn)] = 1.0f;
+        values[index(Param::digitalDelaySync)] = values[index(Param::digitalDelayModulation)] = 0.0f;
+        values[index(Param::digitalDelayTime)] = 100.0f;
+        values[index(Param::digitalDelayFeedback)] = 90.0f;
+        values[index(Param::digitalDelayMix)] = values[index(Param::plateMix)] = 100.0f;
+        values[index(Param::platePreDelay)] = 50.0f;
+        values[index(Param::plateDecay)] = 8.0f;
+        SignalRouting routing;
+        routing.restore(outgoing);
+        Engine engine;
+        engine.prepare(rate);
+        const auto process = [&](float* samples, std::size_t frames)
+        {
+            engine.processRack(samples, nullptr, frames, values, {}, routing.audioPlayback(), 120, false);
+        };
+        std::array<float, seedFrames> seed {};
+        seed[0] = 0.5f;
+        process(seed.data(), seed.size());
+        if (recall != Recall::reference)
+        {
+            if (recall == Recall::skippedReinsertion)
+            {
+                routing.restore(incoming);
+                routing.restore(outgoing);
+            }
+            routing.restore(incoming, {}, recall == Recall::clear ? TailRecall::clear : TailRecall::carry);
+            values[index(Param::digitalDelayTime)] = 600.0f;
+            values[index(Param::plateMix)] = 0.0f;
+        }
+        std::vector<float> tail(observeFrames);
+        for (std::size_t frame = 0; frame < tail.size(); frame += blockSize)
+        {
+            if (frame == 8 * blockSize)
+            {
+                if (recall == Recall::superseded)
+                    routing.restore(incoming, {}, TailRecall::clear);
+                if (recall == Recall::reused)
+                {
+                    values[index(Param::digitalDelayTime)] = 100.0f;
+                    values[index(Param::plateMix)] = 100.0f;
+                    routing.restore(outgoing, {}, TailRecall::carry);
+                }
+            }
+            process(tail.data() + frame, blockSize);
+        }
+        return tail;
+    };
+    const auto reference = render(Recall::reference);
+    const auto carried = render(Recall::carry);
+    const auto magnitude = [](const auto& samples, std::size_t offset, std::size_t end)
+    {
+        float peak = 0.0f;
+        for (std::size_t i = offset; i < end; ++i)
+            peak = std::max(peak, std::abs(samples[i]));
+        return peak;
+    };
+    constexpr auto checkUntil = rate / 2;
+    const auto carriedPeak = magnitude(carried, 0, checkUntil);
+    const auto referencePeak = magnitude(reference, 0, checkUntil);
+    expect(carriedPeak > 1.0e-4f && std::abs(carriedPeak - referencePeak) < 1.0e-6f
+        && std::equal(carried.begin() + 512, carried.begin() + checkUntil, reference.begin() + 512,
+                      [](float actual, float expected) { return std::abs(actual - expected) < 1.0e-6f; }),
+        "The removed delay and reverb did not drain in their original serial order with their outgoing controls");
+    expect(magnitude(carried, 4 * rate + 512, carried.size()) == 0.0f,
+           "The detached return continued after its four-second limit");
+    for (const auto recall : { Recall::clear, Recall::downstreamEffect, Recall::skippedReinsertion, Recall::superseded, Recall::reused })
+        expect(magnitude(render(recall), 0, checkUntil) < 1.0e-6f, "An ineligible or interrupted recall revived removed history");
+}
+
+/// Verify spillover across serial and split recalls with compensated branch latency and an occupied join boundary.
+void detachAfterParallelJoin()
+{
+    constexpr int rate = 48000;
+    constexpr std::size_t seedFrames = 1024, blockSize = 64, newNote = 3072;
+    constexpr auto branches = slotBit(Slot::throughZeroFlanger) | slotBit(Slot::equalizer);
+    constexpr auto delays = slotBit(Slot::digitalDelay) | slotBit(Slot::digitalDelay2);
+    constexpr ParallelSection serial {}, split { 0, 1, 1 }, oneDelayInBranch { 0, 1, 2 }, bothDelaysInBranch { 0, 1, 3 };
+    auto order = defaultRackOrder;
+    auto position = order.begin();
+    for (const auto slot : { Slot::throughZeroFlanger, Slot::equalizer, Slot::digitalDelay, Slot::digitalDelay2 })
+        std::iter_swap(position++, std::ranges::find(order, slot));
+
+    auto controls = defaults();
+    controls[index(Param::output)] = 0.0f;
+    controls[index(Param::eqOn)] = controls[index(Param::throughZeroFlangerOn)] = 0.0f;
+    controls[index(Param::digitalDelayOn)] = 1.0f;
+    controls[index(Param::digitalDelayTime)] = 100.0f;
+    controls[index(Param::digitalDelayFeedback)] = controls[index(Param::digitalDelaySync)] = 0.0f;
+    controls[index(Param::digitalDelayMix)] = 100.0f;
+    auto duplicates = controls;
+    duplicates[index(Param::digitalDelayTime)] = 180.0f;
+    const auto latency = Engine::latency + ThroughZeroFlanger::referenceDelay(rate);
+    const auto firstReturn = latency + 8640 - seedFrames;
+    const auto bothReturns = firstReturn + 4800;
+
+    enum class CommonRecall { remove, retainAndReset, retain };
+    const auto render = [&](ParallelSection outgoing, ParallelSection incoming, bool recall,
+                            CommonRecall common = CommonRecall::remove)
+    {
+        auto primary = controls;
+        auto duplicate = duplicates;
+        SignalRouting routing;
+        routing.restore({ order, branches | delays, outgoing });
+        Engine engine;
+        engine.prepare(rate);
+        const auto process = [&](float* samples, std::size_t frames)
+        {
+            engine.processRack(samples, nullptr, frames, primary, duplicate, routing.audioPlayback(), 120, false);
+        };
+        std::array<float, seedFrames> seed {};
+        seed.front() = 0.5f;
+        process(seed.data(), seed.size());
+        if (recall)
+        {
+            // Dropping the flanger on serial recalls changes the main rig latency while the tail keeps its original timing.
+            const auto shared = common != CommonRecall::remove ? slotBit(Slot::digitalDelay2) : SlotMask {};
+            const auto remaining = (incoming.active() ? branches : slotBit(Slot::equalizer)) | shared;
+            routing.restore({ order, remaining, incoming }, common == CommonRecall::retainAndReset ? shared : SlotMask {},
+                            TailRecall::carry);
+            primary[index(Param::digitalDelayTime)] = 600.0f;
+            if (common == CommonRecall::retain)
+                primary[index(Param::output)] = -6.0f;
+            else
+                duplicate[index(Param::digitalDelayTime)] = 600.0f;
+        }
+        std::vector<float> response(16384);
+        if (recall)
+            response[newNote] = 0.25f;
+        for (std::size_t start = 0; start < response.size(); start += blockSize)
+            process(response.data() + start, blockSize);
+        return response;
+    };
+    const auto peak = [](const std::vector<float>& samples, std::size_t frame)
+    {
+        return std::abs(std::ranges::max(std::span(samples).subspan(frame - 8, 17), {},
+                                         [](float sample) { return std::abs(sample); }));
+    };
+
+    const auto insideReference = render(oneDelayInBranch, serial, false);
+    const auto splitToSerial = render(oneDelayInBranch, serial, true);
+    const auto chainedPeak = peak(insideReference, bothReturns);
+    expect(chainedPeak > 0.1f && peak(splitToSerial, firstReturn) > 0.1f
+           && std::abs(peak(splitToSerial, bothReturns) - chainedPeak) < 1.0e-6f,
+           "A post-join delay lost its own history or stopped receiving the removed branch's repeats");
+    const auto retained = render(oneDelayInBranch, serial, true, CommonRecall::retain);
+    const auto newOutput = dbToGain(-6.0f);
+    // The single-precision output ramp can settle a few millionths away from the ideal linear gain.
+    constexpr float rampTolerance = 5.0e-6f;
+    expect(std::abs(peak(retained, bothReturns) - chainedPeak * newOutput) < rampTolerance
+           && std::abs(peak(retained, newNote + Engine::latency + 8640) - 0.25f * newOutput) < rampTolerance,
+           "The retained common delay did not receive both the outgoing branch tail and the new note");
+    expect(peak(render(oneDelayInBranch, serial, true, CommonRecall::retainAndReset), bothReturns) < 1.0e-6f,
+           "A detached branch fed the retained delay after the recall reset its history");
+    expect(peak(splitToSerial, newNote + Engine::latency) > 0.1f && peak(splitToSerial, newNote + firstReturn + seedFrames) < 1.0e-6f,
+           "The new rig did not pass the new note cleanly or sent it into the detached delay");
+    expect(peak(render(split, split, true), bothReturns) > 0.4f && peak(render(serial, split, true), bothReturns) > 0.4f,
+           "Recalling a split rack lost the two consecutive outgoing delay tails");
+    expect(peak(render(bothDelaysInBranch, serial, false), bothReturns) > 0.1f
+           && std::abs(peak(render(bothDelaysInBranch, split, true), bothReturns) - 0.25f) < 1.0e-6f,
+           "Two serial delays in one branch lost their shared tail or bypassed the outgoing blend");
 }
 
 void checkSpillover(cyfrin::Effect effect, cyfrin::Values values)
@@ -244,6 +467,9 @@ void runTailTests()
 {
     convolutionReverbReplacement();
     delayHistoryReset();
+    resetSharedReverbTail();
+    detachLiveSuffix();
+    detachAfterParallelJoin();
     spillover();
 }
 } // namespace cyfrin::test

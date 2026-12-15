@@ -2,6 +2,14 @@
 
 ## 0.1.0 development milestone
 
+- Added a multitrack timeline under the shared Recorder transport with disk-streamed overdubbing, linked loop takes, interrupted-take recovery, reamping, offline mixdown, and aligned WAV stems.
+- Added live Recorder mixer strips with track faders, pan, mute, solo, master mute, stereo meters, clipping indicators, and autosave.
+- Integrated the multitrack arrangement into the existing Recorder with one transport, direct project creation and loading, and inline saved takes, backing playback, and performance video. The Files menu can copy a selected take stem into the open project. Project exports support loop regions, progress, and cancellation. The timeline saves its seconds or 4/4 musical grid and snapping to the grid, markers, or clip edges. Armed project tracks include software input monitoring in the timeline and mixer. The project master offers an optional peak limiter for playback and stereo mixdown. Portable project export packages arrangement audio, saved rigs, and take automation for relocation. Recorder MIDI Learn adds footswitches for transport, arming, loop, take navigation, and tempo.
+- Added Recorder keyboard shortcuts for transport, project saving, undo and redo, clip editing, timeline zoom, and track navigation.
+- Starting Record on the empty Arrangement creates a multitrack session with an armed Guitar track. **Add to Arrangement** puts the loaded backing on its own track and creates a session when needed.
+- The Arrangement shows backing audio on timeline tracks. The separate Practice player is available in **Review take**.
+- Added playback pre-roll for single-pass punch recording, with sample-accurate capture boundaries.
+
 - Added Silent Core, Iron Gate, Velvet Gate, Adaptive Silence, Precision Gate, Signal Guardian, and Quiet Spectrum with native hardware controls, meters, and starter rigs. Breakline now exposes its Knee control.
 
 - Added the preset library, dedicated hardware workspace, Gear browser, signal-chain strip and split monitor footer.

@@ -28,3 +28,9 @@ Parameter attachments send control changes through JUCE's parameter state and ke
 ## Noise control
 
 Gear keeps Gates and Noise Control within Dynamics and matches the subgroup name in search. The pedal faces center each control legend on its knob or switch, with spacing based on that control row. The selectors show their choices through tooltips and the shared precision editor. Adaptive Silence has an Adaptive switch, and Quiet Spectrum places Freeze alongside its frequency and transient controls. The catalog previews keep the same enclosure finish and crop away the stage cables. [Hardware mappings](HARDWARE_ASSET_PIPELINE.md#noise-control-devices)
+
+
+The Recorder shows the multitrack timeline beneath its transport on entry. The empty timeline offers New project and Open project. The Project menu manages the open song. Review take and Arrangement switch the timeline under the same transport. The saved-take selector, camera, and backing controls stay in the Recorder panel. Transport, camera, settings, and file actions reuse the Studio icons and tooltips. The arrangement uses native JUCE track controls, source waveforms from the thumbnail cache, and a separate row for editing and import. The timeline scrolls vertically and zooms horizontally. [Project workspace](src/ui/components/RecordingProjectView.cpp)
+
+
+The Recorder Mixer button opens a dock below the project timeline. Track strips scroll horizontally while the master remains visible. Each strip has a gain fader, stereo meters, and a full-scale indicator. Track controls also expose pan, mute, solo, and record arm. [Project mixer](docs/RECORDING_PROJECTS.md#sample-placement-and-mixer)

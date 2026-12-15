@@ -7,7 +7,8 @@ namespace cyfrin
 {
 inline constexpr std::array looperFootswitchLabels { "Record / Play / Overdub", "Stop", "Undo overdub", "Redo overdub" };
 
-/// Apply standalone loop commands from MIDI and mix the current loop into the callback buffer.
+/// Dispatch standalone MIDI in timestamp order and mix the current loop when @p renderLoop is true.
+/// The arrangement can suppress Looper audio and commands while still receiving Recorder actions.
 bool renderStandaloneLoop(MidiSwitches& switches, PerformanceLooper& looper, juce::AudioBuffer<float>& buffer,
-                          const juce::MidiBuffer& midi, bool& auditioning, double bpm) noexcept;
+                          const juce::MidiBuffer& midi, bool& auditioning, double bpm, bool renderLoop = true) noexcept;
 } // namespace cyfrin

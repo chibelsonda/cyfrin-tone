@@ -3,6 +3,7 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 
 #include <atomic>
+#include <cstdint>
 
 namespace cyfrin
 {
@@ -29,6 +30,10 @@ public:
 
     /// Add the click to the current output block at the supplied tempo in beats per minute. The count-in can request a click independently of normal enable state.
     bool mix(juce::AudioBuffer<float>& output, double bpm, bool countIn = false) noexcept;
+
+    /// Add the click to a contiguous project range using absolute sample position and tempo in BPM.
+    /// Call on the audio thread after advancing the arrangement. Each pass starts at the loop's beat phase.
+    void mixTimeline(juce::AudioBuffer<float>& output, int offset, int frames, std::int64_t start, double bpm) noexcept;
 
 private:
     juce::AudioBuffer<float> click;

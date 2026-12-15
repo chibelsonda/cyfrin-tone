@@ -181,7 +181,7 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
                 addAndMakeVisible(*recorderView);
             }
             if (recorderView->isVisible())
-                recorderView->toFront(false);
+                recorderView->toFront(true); // The transport shortcuts should work as soon as Recorder opens.
             resized();
         };
         toolbar.onPracticeToggle = [this]
@@ -816,7 +816,8 @@ private:
             const auto state = recorder->state();
             toolbar.setRecorderState(recorderView && recorderView->isVisible(),
                                      state == Recorder::State::recording || state == Recorder::State::paused,
-                                     state == Recorder::State::countingIn);
+                                     state == Recorder::State::preRolling ? "Pre-roll"
+                                         : state == Recorder::State::countingIn ? "Count-in" : "");
         }
         if (auto* practice = processor.standalonePractice())
             toolbar.setPracticeState(practiceView && practiceView->isVisible(), practice->backingTrack().isPlaying());

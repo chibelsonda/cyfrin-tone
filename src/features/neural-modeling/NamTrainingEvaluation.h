@@ -18,14 +18,14 @@ struct NamTrainingEvaluation
 };
 
 /**
- * @brief Run the exported capture through Cyfrin's native NAM playback with neutral trims.
- * @param capture Path to the trainer's exported model.
+ * @brief Run a trained or saved capture through Cyfrin's native NAM playback with neutral trims.
+ * @param capture Path to a compatible model. Runtime conversion aligns it to the WAVs' 48 kHz clock.
  * @param source Original v3 training signal at 48 kHz.
  * @param response Hardware return at 48 kHz and the same length as source.
  * @param delay Signed response offset at 48 kHz, within ±6,000 samples. Positive means the response arrives late.
  * @param canceled Optional worker-side cancellation check, polled between inference batches.
  * @return The linear error-to-signal energy ratio and aligned audition samples, or an empty result if canceled.
- * @throws std::runtime_error If the model or validation passage cannot be evaluated.
+ * @throws std::exception If the model or validation passage cannot be evaluated.
  * @note Performs file I/O and inference offline. No rig or real-time inference state is shared.
  */
 std::optional<NamTrainingEvaluation> evaluateNamTraining(const std::filesystem::path& capture, const Wave& source,

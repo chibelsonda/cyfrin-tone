@@ -5,7 +5,7 @@
 namespace cyfrin
 {
 bool renderStandaloneLoop(MidiSwitches& switches, PerformanceLooper& looper, juce::AudioBuffer<float>& buffer,
-                          const juce::MidiBuffer& midi, bool& auditioning, double bpm) noexcept
+                          const juce::MidiBuffer& midi, bool& auditioning, double bpm, bool renderLoop) noexcept
 {
     using Command = PerformanceLooper::Command;
     constexpr std::array commands { Command::advance, Command::stop, Command::undo, Command::redo };
@@ -18,7 +18,7 @@ bool renderStandaloneLoop(MidiSwitches& switches, PerformanceLooper& looper, juc
     bool mixed = false;
     const auto renderUntil = [&](int end)
     {
-        if (end > start)
+        if (renderLoop && end > start)
         {
             if (pending == Command::advance)
                 auditioning = false;

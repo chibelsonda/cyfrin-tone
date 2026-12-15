@@ -1,17 +1,9 @@
 #pragma once
 
+#include "core/audio/TimeEffects.h"
+#include "core/dsp/DelayLine.h"
 #include "features/amplifiers/CircuitAmplifier.h"
 #include "features/cabinets/Cabinet.h"
-#include "features/effects/delay/StereoEcho.h"
-#include "features/effects/delay/BucketBrigadeDelay.h"
-#include "features/effects/delay/DigitalDelay.h"
-#include "features/effects/delay/DuckingDelay.h"
-#include "features/effects/delay/ModulatedDelay.h"
-#include "features/effects/delay/MultiTapDelay.h"
-#include "features/effects/delay/PingPongDelay.h"
-#include "features/effects/delay/ReverseDelay.h"
-#include "features/effects/delay/ShimmerDelay.h"
-#include "features/effects/delay/TapeEcho.h"
 #include "features/effects/drive/BluesOverdrive.h"
 #include "features/effects/drive/CleanCrunchDrive.h"
 #include "features/effects/drive/BritishDistortion.h"
@@ -79,16 +71,8 @@
 #include "features/effects/utility/StereoBalance.h"
 #include "features/effects/utility/BranchMixer.h"
 #include "features/effects/utility/AbyRouter.h"
-#include "features/effects/reverb/Ambient.h"
-#include "features/effects/reverb/Cathedral.h"
-#include "features/effects/reverb/Chamber.h"
 #include "features/effects/reverb/ConvolutionReverb.h"
 #include "features/effects/reverb/Hall.h"
-#include "features/effects/reverb/Plate.h"
-#include "features/effects/reverb/ReverseReverb.h"
-#include "features/effects/reverb/Room.h"
-#include "features/effects/reverb/ShimmerReverb.h"
-#include "features/effects/reverb/Spring.h"
 #include "features/neural-modeling/NamModel.h"
 #include "core/realtime/RealtimeSlot.h"
 #include "core/graph/Rack.h"
@@ -194,9 +178,11 @@ public:
                  CabinetModel cabinet = CabinetModel::foundry);
     /** Takes ownership of prepared assets and sizes alignment storage.
      *  @param rate Sampling rate in Hz.
+     *  @param reserveRetainedSpillover Reserve a second set of algorithmic voices for Live recall or recorded routing.
      *  @pre The engine has exclusive access. Preparation may allocate.
      */
-    void prepareRig(double rate, RigAssets assets, CabinetConvolution mode = CabinetConvolution::standard);
+    void prepareRig(double rate, RigAssets assets, CabinetConvolution mode = CabinetConvolution::standard,
+                    bool reserveRetainedSpillover = false);
     // Requires exclusive access to the audio engine.
     /// Replace prepared cabinet banks and update alignment for the new partition mode while rendering is excluded.
     void replaceCabinets(RigAssets::Cabinets cabinets, CabinetConvolution mode,
@@ -211,6 +197,7 @@ public:
     /** Renders the published rack in place using one parameter snapshot per bank.
      *  @param right Right output buffer, or nullptr for mono output.
      *  @param frames Number of samples per channel.
+     *  @param playback Current route, reset revisions, and preset spillover candidates.
      *  @param meterStereoInput True when the right buffer contains a second guitar input.
      *  @param key Optional sidechain buffers, valid for the duration of this call.
      *  @pre Prepare the engine and supply buffers of at least frames samples.
@@ -295,7 +282,48 @@ private:
         SlotMask latencyMembers = 0;
         std::array<unsigned, slotCount> tailRemovals {};
         std::array<unsigned, 3 * bankCount> latencyRemovals {};
-        bool operator==(const Route&) const = default;
+        SlotMask installed = allSlots;
+        /// Compare the fields that require a routing fade. Installed membership also describes the serial tail boundary.
+        bool operator==(const Route& other) const noexcept;
+    };
+
+    /// Eligible stage range in the outgoing serial path or in one branch.
+    struct SpilloverRange
+    {
+        std::size_t begin = 0, end = 0;
+    };
+
+    /// Detached common slots, the retained slots that need separate voices, and the optional shared output boundary.
+    struct SpilloverHandoff
+    {
+        SlotMask removed, forked;
+        std::size_t outgoingEnd = slotCount, incomingStart = slotCount;
+    };
+
+    /// Audio-thread state for detached serial or parallel time effects using the outgoing rack's prepared instances.
+    /// Age, remaining duration and fade-out length are measured in samples.
+    struct RetiringTail
+    {
+        static constexpr std::size_t branchCount = 2;
+        static constexpr std::size_t outputPath = branchCount;
+        static constexpr std::size_t pathCount = branchCount + 1;
+        static constexpr std::size_t groupCapacity = 2;
+
+        /// A serial section with independent compensation taps before, between, and after its stages.
+        struct Path
+        {
+            static constexpr std::size_t capacity = groupCapacity * 2;
+            std::array<Slot, capacity> order {};
+            std::array<Smoother, capacity> outgoingSends {};
+            std::array<std::size_t, capacity + 1> delays {};
+            Stereo gain { 1.0f, 1.0f };
+            std::size_t count = 0, totalDelay = 0;
+        };
+        std::array<Path, pathCount> paths;
+        SlotMask members, forked;
+        std::size_t sharedInput = slotCount;
+        std::size_t age = 0, remaining = 0, fadeOutFrames = 0, releaseRemaining = 0;
+        float outputGain = 1.0f;
     };
 
     template<class Resource, std::size_t Latency>
@@ -311,6 +339,13 @@ private:
         unsigned fade = 0;
     };
 
+    /// One live convolution processor and at most one previous response draining its wet history.
+    struct ConvolutionVoice
+    {
+        RealtimeSlot<ConvolutionReverb> resource;
+        std::size_t remaining = 0, fadeOutFrames = 0, releaseRemaining = 0;
+    };
+
     /// Install the requested rack, refresh delay compensation, and clear tails whose removal revisions changed.
     void applyRoute(const Route& route) noexcept;
     /// Clear alignment history so the new route begins with a consistent reference.
@@ -321,20 +356,51 @@ private:
     void resetTail(Slot slot) noexcept;
     /// Render the consecutive slot range [begin, end) for the current frame.
     Stereo processRange(Stereo signal, std::size_t begin, std::size_t end, bool stereoOutput) noexcept;
-    /// Render the serial prefix, parallel branches and join, and serial suffix where a split is active.
-    Stereo processRoute(Stereo signal, bool stereoOutput) noexcept;
+    /// Render the active route, adding a compatible detached return at the specified common effect.
+    Stereo processRoute(Stereo signal, bool stereoOutput, std::size_t sharedInput, Stereo returnSignal) noexcept;
     /// Advance the fade that separates outgoing and incoming routing snapshots.
-    float transitionGain(const Route& requested) noexcept;
+    float transitionGain(const Route& requested, unsigned recallRevision,
+                         const std::array<Values, bankCount>& incoming, double bpm) noexcept;
     /// Dispatch one rack slot and apply its bypass, tail, and alignment rules to the frame.
     Stereo processEffect(Slot slot, Stereo input, bool stereoOutput) noexcept;
     /// Map both banks' portable values to effect controls, using tempo in beats per minute for synchronized effects.
-    void setTargets(const std::array<Values, bankCount>& values, double bpm, bool hostBypass, bool immediate) noexcept;
+    void setTargets(const std::array<Values, bankCount>& values, double bpm, bool hostBypass, bool immediate,
+                    SlotMask heldTails) noexcept;
+    /// Dispatch an algorithmic delay or reverb with its existing smoothed input send.
+    Stereo processSpilloverEffect(Slot slot, Stereo input) noexcept;
+    /// Pick up and configure a prepared IR at the block boundary.
+    void updateConvolution(Slot slot, const Values& values, bool immediate) noexcept;
+    /// Promote the prepared IR and keep an audible predecessor for an input-free drain.
+    void adoptConvolution(Slot slot, ConvolutionVoice& voice) noexcept;
+    /// Apply the current response and mix in the old processor's wet-only drain.
+    Stereo renderConvolution(Slot slot, Stereo input) noexcept;
+    /// Compute a stage's audio delay in samples, including fixed bypass and prepared model conversion delay.
+    std::size_t rackStageLatency(Slot slot, SlotMask latencyMembers) const noexcept;
+    /// Identify the outgoing branch ranges and the common output section in render order.
+    std::array<SpilloverRange, RetiringTail::pathCount> spilloverRanges() const noexcept;
+    /// Plan the detached and shared portions of a compatible post-join path without changing either route.
+    SpilloverHandoff commonSpilloverHandoff(const Route& requested, SpilloverRange outgoing, SlotMask candidates) const noexcept;
+    /// Check new recalls and rack edits, and protect the outgoing processors' controls until handoff.
+    void updateSpillover(const Route& requested, unsigned recallRevision, SlotMask removals, bool stereoOutput) noexcept;
+    /// Transfer the eligible suffix and its remaining output latency at the zero-wet frame of the route transition.
+    void startSpillover(const std::array<Values, bankCount>& incoming, double bpm) noexcept;
+    /// Drain the outgoing suffix from a silent input through its aligned output return and bounded fades.
+    Stereo processSpillover() noexcept;
+    /// Move the old processor into the reserve and initialize the incoming voice from the new controls.
+    void forkSpilloverStage(Slot slot, Smoother& outgoingSend, const Values& incoming, double bpm) noexcept;
+    /// Advance one detached section with its original fixed delays between stages.
+    Stereo renderSpilloverPath(std::size_t pathIndex, Stereo signal) noexcept;
+    /// Invalidate detached histories before a future rack can reuse the same instances.
+    void clearSpillover() noexcept;
     /// Render a block against the requested immutable route, updating meters and optional capture taps.
     void renderRack(float* left, float* right, std::size_t frames, const Values& primary, const Values& duplicates,
                     const Route& requested, double bpm, bool hostBypass, RigInputTap tap = {},
-                    bool meterStereoInput = true, ExternalGateKey key = {}) noexcept;
+                    bool meterStereoInput = true, ExternalGateKey key = {}, unsigned recallRevision = 0,
+                    SlotMask spilloverRemovals = {}) noexcept;
 
     Alignment<0> dryAlignment;
+    // Each serial section has a stereo delay per stage boundary, sized off the callback.
+    std::array<std::array<std::array<DelayLine, 2>, RetiringTail::Path::capacity + 1>, RetiringTail::pathCount> spilloverAlignment;
     Alignment<0> gateKeyHistory, splitKeyHistory, externalKeyHistory;
     Stereo currentSplitKey {}, currentExternalKey {};
     bool externalKeyAvailable = false;
@@ -423,25 +489,8 @@ private:
         StereoWidth stereoWidth;
         PhaseInverter phaseInverter;
         StereoBalance stereoBalance;
-        BucketBrigadeDelay bucketBrigade;
-        TapeEcho tapeEcho;
-        PingPongDelay pingPong;
-        ReverseDelay reverseDelay;
-        MultiTapDelay multiTap;
-        DuckingDelay duckingDelay;
-        ModulatedDelay modulatedDelay;
-        ShimmerDelay shimmerDelay;
-        Room room;
-        Plate plate;
-        Spring spring;
-        Chamber chamber;
-        Cathedral cathedral;
-        Ambient ambient;
-        ShimmerReverb shimmerReverb;
-        ReverseReverb reverseReverb;
-        AssetVoice<ConvolutionReverb, ConvolutionReverb::latency> convolution;
-        StereoEcho delay;
-        DigitalDelay digitalDelay;
+        TimeEffects timeEffects;
+        ConvolutionVoice convolution;
         Hall hall;
         CircuitAmplifier amp;
         AssetVoice<Cabinet, Convolver::partitionSize> cabinet;
@@ -451,6 +500,8 @@ private:
         bool configureModelImmediately = false;
     };
     std::array<ProcessingBank, bankCount> banks;
+    // Prepared only for Live recall and automation reamp. The callback exchanges voices without copying delay memory.
+    std::unique_ptr<std::array<TimeEffects, bankCount>> retainedSpillover;
     static constexpr unsigned assetFadeLength = 512;
 
     std::array<Smoother, slotCount> enabled {};
@@ -460,6 +511,12 @@ private:
     BranchMixer branchMixer;
     AbyRouter abyRouter;
     Route activeRoute;
+    RetiringTail retiringTail;
+    SlotMask pendingSpillover;
+    SpilloverHandoff pendingTailHandoff;
+    std::array<Stereo, 2> pendingSpilloverBranchGains {};
+    float pendingSpilloverGain = 1.0f;
+    unsigned seenTailRecall = 0, appliedTailRecall = 0;
     int orderFade = 0;
     std::size_t routeWarmup = 0;
     std::size_t cabinetPartition = Convolver::partitionSize;

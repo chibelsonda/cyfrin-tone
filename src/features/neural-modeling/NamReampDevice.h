@@ -21,13 +21,20 @@ public:
         double rate = 0.0;
     };
 
+    /// Completed audio and new overruns or underruns reported by the device during the send.
+    struct CompletedTake
+    {
+        NamReampTake audio;
+        int driverXRuns = 0; ///< Zero when the device reports no new events or has no native counter.
+    };
+
     /// Borrow the device and transport for this window. The start guard returns an empty string when a send is permitted.
     NamReampDevice(juce::AudioDeviceManager& devices, NamReampTransport& transport,
                    std::function<juce::String()> canStart);
     /// Describe the current device without modifying its settings.
     Routes routes() const;
     /**
-     * @brief Validate the current route and start guard, then hand prepared buffers to the callback.
+     * @brief Validate the route and start guard, snapshot the native counter, and hand the buffers to the callback.
      * @param take Prepared mono source and equally sized return storage at 48 kHz.
      * @param revision Device revision from the route selection.
      * @param input Zero-based index in the enabled callback inputs.
@@ -38,8 +45,8 @@ public:
     juce::String start(NamReampTake&& take, std::uint64_t revision, int input, int output, float gain);
     /// Report progress without moving the audio buffers.
     NamReampTransport::Progress progress() const;
-    /// Retrieve a complete take outside the callback, discarding interrupted buffers.
-    std::optional<NamReampTake> takeCompleted();
+    /// Retrieve a complete take and sample the same device's native counter. Discard interrupted buffers.
+    std::optional<CompletedTake> takeCompleted();
     /// Interrupt the current send and discard any retained device buffers on the message thread.
     void cancel();
 
@@ -47,5 +54,7 @@ private:
     juce::AudioDeviceManager& devices;
     NamReampTransport& transport;
     std::function<juce::String()> startGuard;
+    std::uint64_t armedRevision = 0;
+    int driverXRunsAtArm = -1; ///< Message-thread snapshot. A negative count means the backend has no counter.
 };
 } // namespace cyfrin

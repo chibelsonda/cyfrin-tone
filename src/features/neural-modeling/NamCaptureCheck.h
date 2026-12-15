@@ -10,6 +10,7 @@ namespace cyfrin
 struct Wave;
 
 inline constexpr unsigned namV3SampleRate = 48000;
+inline constexpr float namCaptureNearFullScale = 0.999f; ///< Absolute sample threshold for a possible clipped return.
 
 /// Findings that require a different recording or manual review in the NAM trainer.
 enum class NamCaptureIssue

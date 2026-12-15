@@ -32,7 +32,8 @@ public:
     void setWindowMaximized(bool enabled);
     void setStudioReturnVisible(bool visible);
     void setPresetsPanelVisible(bool visible);
-    void setRecorderState(bool visible, bool recording, bool countingIn);
+    /// Reflect the shared Recorder's visibility, capture, and lead-in state in the navigation button.
+    void setRecorderState(bool visible, bool recording, juce::StringRef leadIn);
     void setPracticeState(bool visible, bool playing);
     void setLooperState(bool visible, bool running);
     void setLiveState(bool visible, bool muted);

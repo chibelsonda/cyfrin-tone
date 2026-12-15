@@ -1533,6 +1533,8 @@ Avoid unintended doubling of dry and processed signals.
 
 ## 23. Recording and practice studio
 
+The professional multitrack brief extends this section with standalone song arrangement, overdub, and mixdown requirements. Consult the feature tracker for implemented and verified scope. [Multitrack brief](PROFESSIONAL_MULTITRACK_RECORDING_STUDIO.md) · [Feature tracker](FEATURE_STATUS.md#recording-practice-and-live)
+
 Implement lightweight guitar-oriented recording functionality.
 
 Do not attempt to recreate a full digital audio workstation.

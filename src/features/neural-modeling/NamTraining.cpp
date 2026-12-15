@@ -123,6 +123,53 @@ void writeTrainingWave(const juce::File& original, const juce::File& destination
     if (const auto saved = saveNamResponse(original, destination, wave); saved.failed())
         throw std::runtime_error(saved.getErrorMessage().toStdString());
 }
+
+/// Own the bounded WAV snapshots and verified offset used for training or saved-model comparison.
+struct AlignedNamPair
+{
+    Wave excitation, response;
+    NamCaptureCheck check;
+};
+
+/// Apply the same v3 format, file identity, and signal alignment checks to both workflows.
+std::optional<AlignedNamPair> readAlignedNamPair(const juce::File& excitation, const juce::File& response,
+                                                const std::function<bool()>& canceled,
+                                                const std::function<void(NamTrainingProgress)>& progress)
+{
+    if (canceled && canceled())
+        return std::nullopt;
+    std::error_code error;
+    const auto input = namWavePath(excitation);
+    const auto output = namWavePath(response);
+    if (input == output || std::filesystem::equivalent(input, output, error))
+        throw std::runtime_error("Choose separate WAVs for the training signal and hardware return.");
+
+    if (progress)
+        progress({ NamTrainingProgress::Stage::checking });
+    auto source = readNamTrainingWave(input);
+    if (canceled && canceled())
+        return std::nullopt;
+    auto recorded = readNamResponseWave(output);
+    if (canceled && canceled())
+        return std::nullopt;
+    auto checked = checkNamCapture(source, recorded);
+    if (!checked.onsetOffset)
+        throw std::runtime_error("Could not align the WAV pair. Use Check WAV pair to review the format, return level and sync markers.");
+    return AlignedNamPair { std::move(source), std::move(recorded), std::move(checked) };
+}
+
+/// Render and score a validated pair with independent native model state.
+std::optional<NamTrainingResult> scoreNamPair(const std::filesystem::path& model, AlignedNamPair&& pair,
+                                             const std::function<bool()>& canceled,
+                                             const std::function<void(NamTrainingProgress)>& progress)
+{
+    if (progress)
+        progress({ NamTrainingProgress::Stage::evaluating });
+    auto evaluation = evaluateNamTraining(model, pair.excitation, pair.response, *pair.check.onsetOffset, canceled);
+    if (!evaluation)
+        return std::nullopt;
+    return NamTrainingResult { {}, std::move(pair.check), std::move(*evaluation) };
+}
 } // namespace
 
 std::optional<NamTrainingResult> runNamTraining(const NamTrainingRequest& request,
@@ -133,50 +180,56 @@ std::optional<NamTrainingResult> runNamTraining(const NamTrainingRequest& reques
         throw std::runtime_error("This build needs NAM playback support to verify a trained model.");
     if (!request.python.existsAsFile() || request.epochs < 1 || request.epochs > maximumNamTrainingEpochs)
         throw std::runtime_error("Choose a Python interpreter and a valid number of epochs.");
-    std::error_code error;
-    const auto input = namWavePath(request.excitation);
-    const auto output = namWavePath(request.response);
-    if (input == output || std::filesystem::equivalent(input, output, error))
-        throw std::runtime_error("Choose separate WAVs for the training signal and hardware return.");
-
-    if (progress)
-        progress({ NamTrainingProgress::Stage::checking });
-    const auto source = readNamTrainingWave(input);
-    const auto response = readNamResponseWave(output);
-    if (canceled && canceled())
+    auto pair = readAlignedNamPair(request.excitation, request.response, canceled, progress);
+    if (!pair)
         return std::nullopt;
-    auto checked = checkNamCapture(source, response);
-    if (!checked.onsetOffset)
-        throw std::runtime_error("Could not align the WAV pair. Use Check WAV pair to review the format, return level and sync markers.");
 
     const TrainingFolder scratch;
-    writeTrainingWave(request.excitation, scratch.folder.getChildFile("training.wav"), source);
-    writeTrainingWave(request.response, scratch.folder.getChildFile("response.wav"), response);
+    writeTrainingWave(request.excitation, scratch.folder.getChildFile("training.wav"), pair->excitation);
+    writeTrainingWave(request.response, scratch.folder.getChildFile("response.wav"), pair->response);
     if (canceled && canceled())
         return std::nullopt;
 
     if (progress)
         progress({ NamTrainingProgress::Stage::starting });
-    if (!trainOnWorker(request, scratch.folder, *checked.onsetOffset, canceled, progress))
+    if (!trainOnWorker(request, scratch.folder, *pair->check.onsetOffset, canceled, progress))
         return std::nullopt;
-    if (progress)
-        progress({ NamTrainingProgress::Stage::evaluating });
 
     const auto model = namWavePath(scratch.folder.getChildFile("model.nam"));
-    auto evaluation = evaluateNamTraining(model, source, response, *checked.onsetOffset, canceled);
-    if (!evaluation)
-        return std::nullopt;
-    return NamTrainingResult { NamFile::read(model), std::move(checked), std::move(*evaluation) };
+    auto result = scoreNamPair(model, std::move(*pair), canceled, progress);
+    if (result)
+        result->model = NamFile::read(model);
+    return result;
 }
 
-juce::Result exportNamTraining(const NamTrainingResult& result, const juce::File& destination)
+std::optional<NamTrainingResult> compareSavedNam(const juce::File& model, const juce::File& excitation, const juce::File& response,
+                                                const std::function<bool()>& canceled,
+                                                const std::function<void(NamTrainingProgress)>& progress)
+{
+    if (!model.existsAsFile() || !model.hasFileExtension("nam"))
+        throw std::runtime_error("Choose an existing .nam model to audition.");
+    auto pair = readAlignedNamPair(excitation, response, canceled, progress);
+    if (!pair)
+        return std::nullopt;
+    return scoreNamPair(namWavePath(model), std::move(*pair), canceled, progress);
+}
+
+juce::Result exportNamTraining(const NamTrainingResult& result, const juce::File& destination, NamCategory category)
 {
     if (result.model.empty() || !destination.hasFileExtension("nam"))
         return juce::Result::fail("Choose a .nam file for the evaluated model.");
-    const juce::TemporaryFile temporary(destination);
-    if (!temporary.getFile().replaceWithData(result.model.data(), result.model.size()) || !temporary.overwriteTargetFileWithTemporary())
-        return juce::Result::fail("Could not save the trained model.");
-    return juce::Result::ok();
+    try
+    {
+        const auto bytes = NamFile::withCategory(result.model, category);
+        const juce::TemporaryFile temporary(destination);
+        if (!temporary.getFile().replaceWithData(bytes.data(), bytes.size()) || !temporary.overwriteTargetFileWithTemporary())
+            return juce::Result::fail("Could not save the trained model.");
+        return juce::Result::ok();
+    }
+    catch (const std::exception& error)
+    {
+        return juce::Result::fail(juce::String::fromUTF8(error.what()));
+    }
 }
 
 ToneComparison prepareNamTrainingComparison(const NamTrainingEvaluation& evaluation, unsigned rate, std::stop_token stop)

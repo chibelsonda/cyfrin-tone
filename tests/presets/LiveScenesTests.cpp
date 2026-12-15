@@ -1,12 +1,16 @@
 #include "apps/plugin/Processor.h"
+#include "core/serialization/Wave.h"
+#include "features/midi/MidiSwitches.h"
 #include "features/presets/UserPresets.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <functional>
 #include <memory>
 #include <numbers>
 #include <stdexcept>
+#include <thread>
 
 namespace
 {
@@ -148,10 +152,226 @@ void checkAudioDuringSceneRecall()
                && !processor->effectEnabled(Slot::volumePedal) && !processor->effectEnabled(Slot::volumePedal2),
            "An audio block rendered only part of a scene while host switches were being updated");
 }
+
+/// Exercise the Live preset recall policy through the real standalone audio path.
+void checkPresetTailPolicy(const juce::File& folder)
+{
+    juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Standalone);
+    auto processor = std::make_unique<Processor>();
+    juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Undefined);
+    for (const auto slot : { Slot::drive, Slot::amp, Slot::cabinet })
+        processor->removeEffect(slot);
+    expect(processor->insertEffect(Slot::digitalDelay), "Could not install the Live delay fixture");
+
+    auto settings = processor->values();
+    settings[index(Param::digitalDelayOn)] = 1.0f;
+    settings[index(Param::output)] = 0.0f;
+    settings[index(Param::protection)] = 0.0f;
+    settings[index(Param::digitalDelayTime)] = 100.0f;
+    settings[index(Param::digitalDelaySync)] = 0.0f;
+    settings[index(Param::digitalDelayMix)] = 65.0f;
+    settings[index(Param::digitalDelayFeedback)] = 50.0f;
+    processor->setValues(settings);
+
+    const auto save = [&](const juce::String& name)
+    {
+        juce::MemoryBlock bytes;
+        processor->getStateInformation(bytes);
+        const auto file = folder.getChildFile(name + ".ct");
+        expect(writePresetFile(file, bytes.getData(), bytes.getSize()), "Could not save the Live delay fixture");
+        return file;
+    };
+    const auto outgoing = save("Live Seed");
+    settings[index(Param::digitalDelayOn)] = 0.0f;
+    processor->setValues(settings);
+    const auto matching = save("Live Match");
+    settings[index(Param::digitalDelayTime)] = 170.0f;
+    processor->setValues(settings);
+    const auto retimed = save("Live Retimed");
+    settings[index(Param::digitalDelayOn)] = 1.0f;
+    settings[index(Param::digitalDelaySync)] = 1.0f;
+    settings[index(Param::digitalDelayDivision)] = 3.0f;
+    processor->setValues(settings);
+    processor->setLocalTempo(120.0);
+    const auto synced = save("Live Synced");
+    settings[index(Param::digitalDelayOn)] = 0.0f;
+    processor->setValues(settings);
+    processor->setLocalTempo(96.0);
+    const auto changedTempo = save("Live Tempo Change");
+    processor->removeEffect(Slot::digitalDelay);
+    expect(!processor->routingState().chain.contains(Slot::digitalDelay), "Could not remove the Live delay fixture");
+    const auto removed = save("Live Removed");
+
+    expect(processor->importPresetFile(outgoing) && processor->insertEffect(Slot::equalizer, Slot::digitalDelay, SignalRouting::Placement::before),
+           "Could not install the parallel Live fixture");
+    processor->splitRoutingBefore(Slot::equalizer);
+    expect(processor->insertEffect(Slot::cleanBoost, Slot::equalizer), "Could not install a second branch in the Live fixture");
+    processor->moveEffectToSection(Slot::cleanBoost, ChainSection::branchB);
+    settings = processor->values();
+    settings[index(Param::eqOn)] = settings[index(Param::cleanBoostOn)] = 0.0f;
+    processor->setValues(settings);
+    const auto postJoin = processor->routingState().chain;
+    expect(postJoin.parallel.active() && postJoin.parallel.at(postJoin.visiblePosition(Slot::digitalDelay)) == ChainSection::after,
+           "The Live delay fixture was not after the parallel join");
+    const auto afterJoin = save("Live After Join");
+    processor->moveEffectToSection(Slot::digitalDelay, ChainSection::branchB);
+    const auto inBranch = save("Live In Branch");
+    expect(processor->insertEffect(Slot::plateReverb), "Could not add the common Live reverb");
+    const auto withCommon = processor->routingState().chain;
+    expect(withCommon.parallel.at(withCommon.visiblePosition(Slot::plateReverb)) == ChainSection::after,
+           "The common reverb fixture was not after the join");
+    settings = processor->values();
+    settings[index(Param::branchAMute)] = 1.0f;
+    settings[index(Param::digitalDelayMix)] = settings[index(Param::plateMix)] = 100.0f;
+    settings[index(Param::plateOn)] = 1.0f;
+    settings[index(Param::platePreDelay)] = 40.0f;
+    processor->setValues(settings);
+    const auto branchAndCommon = save("Live Branch and Common Reverb");
+    expect(processor->insertEffect(Slot::roomReverb, Slot::plateReverb, SignalRouting::Placement::before),
+           "Could not insert the removed common stage before the retained reverb");
+    settings = processor->values();
+    settings[index(Param::roomOn)] = 1.0f;
+    settings[index(Param::roomMix)] = 100.0f;
+    settings[index(Param::roomPreDelay)] = 25.0f;
+    processor->setValues(settings);
+    const auto mixedCommon = save("Live Branch Room and Plate");
+    processor->removeEffect(Slot::roomReverb);
+    processor->removeEffect(Slot::digitalDelay);
+    const auto retainedCommon = save("Live Retained Common Reverb");
+    settings[index(Param::platePreDelay)] = 300.0f;
+    processor->setValues(settings);
+    const auto changedCommon = save("Live Changed Common Reverb");
+    settings[index(Param::platePreDelay)] = 40.0f;
+    settings[index(Param::plateOn)] = 0.0f;
+    processor->setValues(settings);
+    const auto bypassedCommon = save("Live Bypassed Common Reverb");
+    expect(processor->importPresetFile(mixedCommon), "Could not restore the mixed Live fixture");
+    processor->removeEffect(Slot::plateReverb);
+    processor->removeEffect(Slot::digitalDelay);
+    const auto retainedUpstream = save("Live Retained Room Before a Removed Plate");
+    expect(processor->importPresetFile(mixedCommon) && processor->insertEffect(Slot::springReverb),
+           "Could not create the alternating Live fixture");
+    settings = processor->values();
+    settings[index(Param::springOn)] = 1.0f;
+    settings[index(Param::springMix)] = 100.0f;
+    settings[index(Param::springPreDelay)] = 20.0f;
+    processor->setValues(settings);
+    const auto interleaved = save("Live Room Plate and Spring");
+
+    const auto waitForReverb = [&]
+    {
+        const auto timeout = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        while (processor->assetStatus(Slot::convolutionReverb).loading && std::chrono::steady_clock::now() < timeout)
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        const auto asset = processor->assetStatus(Slot::convolutionReverb);
+        expect(!asset.loading && asset.custom, "Could not prepare the convolution test IR");
+    };
+    const auto peakAfterRecall = [&](const juce::File& seed, const juce::File& destination, Processor::LiveTailMode mode, bool inLive,
+                                    bool waitForIr = false)
+    {
+        auto& switches = *processor->standaloneMidiSwitches();
+        switches.setLiveEnabled(false);
+        expect(processor->importPresetFile(seed), "Could not recall the Live seed");
+        processor->prepareToPlay(48000, 128);
+        processor->setLiveTailMode(mode);
+        switches.setLiveEnabled(inLive);
+
+        juce::AudioBuffer<float> audio(2, 128);
+        juce::MidiBuffer midi;
+        const auto render = [&](float strike)
+        {
+            audio.clear();
+            audio.setSample(0, 0, strike);
+            const juce::ScopedLock lock(processor->getCallbackLock());
+            processor->processBlock(audio, midi);
+            return audio.getMagnitude(0, 0, 128);
+        };
+        render(0.25f);
+        for (auto block = 0; block < 7; ++block)
+            render(0.0f);
+        expect(processor->importPresetFile(destination), "Could not switch Live delay fixtures");
+        if (waitForIr)
+            waitForReverb();
+
+        float peak = 0;
+        for (auto block = 0; block < 128; ++block)
+            peak = std::max(peak, render(0.0f));
+        processor->releaseResources();
+        return peak;
+    };
+    using Mode = Processor::LiveTailMode;
+    expect(peakAfterRecall(outgoing, matching, Mode::keepMatching, true) > 0.03f,
+           "Keeping a matching Live delay cut its pending repeats");
+    expect(peakAfterRecall(outgoing, matching, Mode::clear, true) < 1.0e-6f,
+           "Clearing tails on an unchanged route let the previous delay ring");
+    expect(peakAfterRecall(outgoing, retimed, Mode::keepMatching, true) < 1.0e-6f,
+           "A changed delay time reused the old feedback in Live");
+    expect(peakAfterRecall(synced, changedTempo, Mode::clear, false) > 0.03f
+               && peakAfterRecall(synced, changedTempo, Mode::keepMatching, true) < 1.0e-6f,
+           "A synced delay with changed tempo kept its pending repeat across a Live preset switch");
+    expect(peakAfterRecall(outgoing, matching, Mode::clear, false) > 0.03f,
+           "The Live preference changed preset recall in Studio");
+    expect(peakAfterRecall(outgoing, removed, Mode::keepMatching, true) > 0.03f,
+           "A saved Live preset removed an eligible pending delay repeat");
+    expect(peakAfterRecall(outgoing, removed, Mode::clear, true) < 1.0e-6f
+        && peakAfterRecall(outgoing, removed, Mode::keepMatching, false) < 1.0e-6f,
+        "Clear tails or Studio recall enabled removed-slot spillover");
+    expect(peakAfterRecall(afterJoin, removed, Mode::keepMatching, true) > 0.03f
+        && peakAfterRecall(afterJoin, removed, Mode::clear, true) < 1.0e-6f
+        && peakAfterRecall(inBranch, removed, Mode::keepMatching, true) > 0.03f
+        && peakAfterRecall(inBranch, removed, Mode::clear, true) < 1.0e-6f,
+        "Live did not apply the selected tail policy to both branch and post-join delays");
+    expect(peakAfterRecall(branchAndCommon, removed, Mode::keepMatching, true) > 1.0e-4f
+        && peakAfterRecall(branchAndCommon, removed, Mode::clear, true) < 1.0e-6f,
+        "Live did not preserve or clear the outgoing delay into the common reverb");
+    expect(peakAfterRecall(branchAndCommon, retainedCommon, Mode::keepMatching, true) > 1.0e-4f
+        && peakAfterRecall(branchAndCommon, retainedCommon, Mode::clear, true) < 1.0e-6f
+        && peakAfterRecall(branchAndCommon, changedCommon, Mode::keepMatching, true) < 1.0e-6f
+        && peakAfterRecall(branchAndCommon, bypassedCommon, Mode::keepMatching, true) < 1.0e-6f,
+        "Live shared a changed reverb or lost the branch repeat into the retained reverb");
+    expect(peakAfterRecall(mixedCommon, retainedCommon, Mode::keepMatching, true) > 1.0e-4f
+        && peakAfterRecall(mixedCommon, retainedCommon, Mode::clear, true) < 1.0e-6f
+        && peakAfterRecall(mixedCommon, changedCommon, Mode::keepMatching, true) < 1.0e-6f,
+        "Live did not apply the tail policy to a removed room reverb before a retained plate");
+    expect(peakAfterRecall(mixedCommon, retainedUpstream, Mode::keepMatching, true) > 1.0e-4f
+        && peakAfterRecall(mixedCommon, retainedUpstream, Mode::clear, true) < 1.0e-6f,
+        "Live lost the outgoing plate when the new rack kept the room reverb upstream");
+    expect(peakAfterRecall(interleaved, retainedCommon, Mode::keepMatching, true) > 1.0e-5f
+        && peakAfterRecall(interleaved, retainedCommon, Mode::clear, true) < 1.0e-6f,
+        "Live lost the tail when a retained plate sat between two removed reverbs");
+
+    processor->standaloneMidiSwitches()->setLiveEnabled(false);
+    expect(processor->importPresetFile(removed) && processor->insertEffect(Slot::convolutionReverb),
+           "Could not install the Live convolution fixture");
+    settings = processor->values();
+    settings[index(Param::convolutionReverbOn)] = 1.0f;
+    settings[index(Param::convolutionReverbMix)] = settings[index(Param::convolutionReverbDecay)] = 100.0f;
+    settings[index(Param::convolutionReverbPreDelay)] = settings[index(Param::convolutionReverbDiffusion)] = 0.0f;
+    processor->setValues(settings);
+    processor->prepareToPlay(48000, 128);
+    const auto saveIr = [&](const juce::String& name, std::size_t tap, float level)
+    {
+        const auto ir = folder.getChildFile(name + ".wav");
+        Wave response { 48000, std::vector<float>(tap + 1), {} };
+        response.left[tap] = level;
+        writeWave(ir.getFullPathName().toStdString(), response);
+        processor->requestAsset(Slot::convolutionReverb, ir);
+        waitForReverb();
+        return save(name);
+    };
+    const auto longIr = saveIr("Live Long Convolution", 9600, 0.8f);
+    const auto shortIr = saveIr("Live Short Convolution", 1200, -0.8f);
+    processor->releaseResources();
+    expect(peakAfterRecall(longIr, shortIr, Mode::keepMatching, true, true) > 0.03f
+        && peakAfterRecall(longIr, shortIr, Mode::clear, true, true) < 1.0e-6f,
+        "The Live policy lost the old IR reflection or kept it with Clear tails selected");
+}
 } // namespace
 
+/// Check scene state, concurrent switch rendering, and the standalone Live preset tail settings.
 void runLiveScenesTests(const juce::File& folder)
 {
     checkSceneStorage(folder);
     checkAudioDuringSceneRecall();
+    checkPresetTailPolicy(folder);
 }

@@ -15,9 +15,15 @@ void Limiter::prepare(double sampleRate) noexcept
 
 void Limiter::configure(const Values& values, bool immediate) noexcept
 {
-    update(drive, dbToGain(param(values, Param::limiterDrive)), immediate);
-    update(ceiling, dbToGain(param(values, Param::limiterCeiling)), immediate);
-    update(release, timeCoefficient(param(values, Param::limiterRelease), rate), immediate);
+    configure(param(values, Param::limiterDrive), param(values, Param::limiterCeiling),
+              param(values, Param::limiterRelease), immediate);
+}
+
+void Limiter::configure(float driveDb, float ceilingDb, float releaseMs, bool immediate) noexcept
+{
+    update(drive, dbToGain(driveDb), immediate);
+    update(ceiling, dbToGain(ceilingDb), immediate);
+    update(release, timeCoefficient(releaseMs, rate), immediate);
 }
 
 Stereo Limiter::process(Stereo input) noexcept

@@ -33,6 +33,11 @@ float AbyRouter::position(float blend) noexcept
         bWeight = std::lerp(bWeight, selected == AbyMode::b ? 1.0f : 0.0f, step);
         blendWeight = std::lerp(blendWeight, selected == AbyMode::both ? 1.0f : 0.0f, step);
     }
+    return currentPosition(blend);
+}
+
+float AbyRouter::currentPosition(float blend) const noexcept
+{
     return std::clamp(bWeight + blendWeight * blend, 0.0f, 1.0f);
 }
 } // namespace cyfrin

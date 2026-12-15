@@ -1,7 +1,10 @@
 #include "TestSupport.h"
+#include "features/neural-modeling/NamCaptureCheck.h"
+#include "features/neural-modeling/NamReampCheck.h"
 #include "features/neural-modeling/NamReampTransport.h"
 
 #include <array>
+#include <cmath>
 
 namespace
 {
@@ -56,6 +59,43 @@ void checkInterruptions()
     expect(capture.deviceRevision() != revision && !capture.process(nullptr, 0, outputs, 1, 2),
            "Stop sending and invalidate old route selections after device changes");
 }
+
+/// Exercise the rehearsal through the normal callback with a one-block delayed, attenuated virtual return.
+void checkReturnRehearsal()
+{
+    constexpr std::size_t frames = 9 * namV3SampleRate, lead = namV3SampleRate / 2;
+    Wave source { namV3SampleRate, std::vector<float>(frames), {} };
+    for (std::size_t i = 6 * namV3SampleRate; i < frames; ++i)
+        source.left[i] = 0.4f * std::sin(static_cast<float>(i) * 0.07f);
+    auto check = prepareNamReampCheck(source);
+    expect(check.source.left.size() == 4 * namV3SampleRate && check.source.left[lead] == 0.0f
+        && check.source.left[lead + 3 * namV3SampleRate - 1] == 0.0f, "The return check must be four seconds with faded phrase edges");
+    expect(check.source.left[lead - 1] == 0.0f && check.source.left[lead + 3 * namV3SampleRate] == 0.0f,
+           "The return check must leave silence around the phrase");
+
+    NamReampTransport transport;
+    expect(transport.start(std::move(check), 0, 1, 0.5f), "Arm the check on the selected return and dedicated send");
+    std::array<float, 256> hardware {}, send {}, monitor {};
+    const float* const inputs[] { hardware.data() };
+    float* const outputs[] { monitor.data(), send.data() };
+    while (transport.process(inputs, 1, outputs, 2, static_cast<int>(send.size())))
+    {
+        expect(monitor == std::array<float, 256> {}, "A rehearsal leaked to the regular output");
+        for (std::size_t i = 0; i < send.size(); ++i)
+            hardware[i] = 0.5f * send[i];
+    }
+    const auto complete = transport.takeFinished();
+    expect(complete.has_value(), "The rehearsal must produce a complete return for analysis");
+    const auto levels = analyzeNamReampCheck(complete->response);
+    using Outcome = NamReampCheck::Outcome;
+    expect(levels.outcome == Outcome::signal && std::abs(levels.peak - 0.1f) < 0.001f && levels.quietRms == 0.0f,
+           "Measure the expected raw return after the send and hardware gains");
+
+    Wave background { namV3SampleRate, std::vector<float>(4 * namV3SampleRate, 0.01f), {} };
+    expect(analyzeNamReampCheck(background).outcome == Outcome::lowReturn, "Stationary background is not a detected return");
+    background.left[lead] = -namCaptureNearFullScale;
+    expect(analyzeNamReampCheck(background).outcome == Outcome::nearFullScale, "Flag a near-full-scale peak even on a quiet return");
+}
 } // namespace
 
 /** @brief Run callback routing and lifecycle regressions without opening a hardware device. */
@@ -63,4 +103,5 @@ int main()
 {
     checkCompleteTake();
     checkInterruptions();
+    checkReturnRehearsal();
 }
