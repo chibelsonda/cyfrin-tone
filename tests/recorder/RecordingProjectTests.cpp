@@ -552,18 +552,18 @@ void overdub(const RecordingProject& project)
     processor.releaseResources();
 }
 
-/// Record on an empty Arrangement through its normal transport entry point and inspect the automatic session.
+/// Verify a Record shortcut session and a later New project action before any audio device is active.
 void quickSession(const juce::File& folder)
 {
     juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Standalone);
     Processor processor;
     juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Undefined);
     processor.prepareToPlay(rate, 128);
-    ui::RecordingProjectView view(processor);
     const auto projects = folder.getChildFile("Automatic project library");
+    ui::RecordingProjectView view(processor, [&projects] { return projects; });
     expect(!view.hasProject() && !projects.exists() && view.transport().canRecord,
            "An empty Recorder required a project before enabling Record");
-    view.recordAtPlayhead(projects);
+    view.recordAtPlayhead();
     const auto sessions = projects.findChildFiles(juce::File::findDirectories, false);
     expect(view.hasProject() && view.transport().canStop && sessions.size() == 1,
            "A single Record action did not create and cue a project");
@@ -571,12 +571,21 @@ void quickSession(const juce::File& folder)
     expect(RecordingProject::load(sessions[0].getChildFile("project.json"), project).wasOk()
            && project.sampleRate == rate && project.tracks.size() == 1 && project.tracks[0].role == ProjectTrackRole::guitar,
            "The automatic session did not save its initial guitar lane or device sample rate");
-    view.recordAtPlayhead(projects);
+    view.recordAtPlayhead();
     expect(projects.findChildFiles(juce::File::findDirectories, false).size() == 1,
            "Pressing Record again while buffering created a duplicate session");
     view.stopAndRewind();
     expect(view.transport().canRecord, "The automatic guitar lane did not stay armed after canceling the start");
     processor.releaseResources();
+    expect(view.createNewProject() && view.hasProject() && !view.transport().canStop,
+           "New project did not open an idle arrangement without an active audio device");
+    const auto newSessions = projects.findChildFiles(juce::File::findDirectories, false);
+    expect(newSessions.size() == 2 && newSessions.contains(sessions[0]), "New project did not retain the first session");
+    const auto second = newSessions[0] == sessions[0] ? newSessions[1] : newSessions[0];
+    RecordingProject opened;
+    expect(RecordingProject::load(second.getChildFile("project.json"), opened).wasOk() && opened.id != project.id
+           && opened.tracks.size() == 1 && opened.tracks[0].role == ProjectTrackRole::guitar && opened.end() == 0,
+           "New project did not save a distinct, editable arrangement");
 }
 
 /// Feed distinct hardware inputs through their monitor faders and verify that captured WAVs retain raw levels.

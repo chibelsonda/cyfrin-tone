@@ -8,6 +8,7 @@
 - Added Recorder keyboard shortcuts for transport, project saving, undo and redo, clip editing, timeline zoom, and track navigation.
 - Starting Record on the empty Arrangement creates a multitrack session with an armed Guitar track. **Add to Arrangement** puts the loaded backing on its own track and creates a session when needed.
 - The Arrangement shows backing audio on timeline tracks. The separate Practice player is available in **Review take**.
+- **New project** opens an editable session in the recording library without a save dialog. **New project in folder** lets you choose the location.
 - Added playback pre-roll for single-pass punch recording, with sample-accurate capture boundaries.
 
 - Added Silent Core, Iron Gate, Velvet Gate, Adaptive Silence, Precision Gate, Signal Guardian, and Quiet Spectrum with native hardware controls, meters, and starter rigs. Breakline now exposes its Knee control.

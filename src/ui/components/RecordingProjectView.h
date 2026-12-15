@@ -27,8 +27,10 @@ public:
         bool playing = false, recording = false, paused = false;
     };
 
-    /// Bind the standalone processor. @param sessionsDirectory Resolve the current projects folder on the message thread.
-    RecordingProjectView(Processor& owner, std::function<juce::File()> sessionsDirectory);
+    /// Bind the standalone processor and resolve the session library when opening new projects.
+    /// @param owner Standalone processor that owns playback and capture.
+    /// @param locateSessions Callable that returns the current projects folder on the message thread.
+    RecordingProjectView(Processor& owner, std::function<juce::File()> locateSessions);
     ~RecordingProjectView() override;
     void paint(juce::Graphics&) override;
     void resized() override;
