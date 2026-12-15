@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
+#include <memory>
 #include <numbers>
 #include <stdexcept>
 #include <string_view>
@@ -119,8 +120,20 @@ void analyze(const cyfrin::Wave& audio)
               << "\nStereo correlation: " << (denominator > 0 ? cross / denominator : 0)
               << "\nFrames at or above full scale: " << clipped << '\n';
 }
-/// Measure processing cost for the chosen rig and block size in frames.
-void benchmark(const cyfrin::Preset& selected, std::size_t blockSize)
+/// Parse the number of independent rack instances timed in one callback.
+std::size_t parseRigCount(std::string_view argument)
+{
+    std::size_t count = 0;
+    const auto* end = argument.data() + argument.size();
+    const auto parsed = std::from_chars(argument.data(), end, count);
+    if (parsed.ec != std::errc {} || parsed.ptr != end || count < 1 || count > 4)
+        throw std::runtime_error("Rig count must be an integer from 1 to 4");
+    return count;
+}
+
+/// Time independent copies of the preset in series, as they would run on one audio callback thread.
+/// Signal generation and rig preparation are outside the timed span. No device or disk work is measured.
+void benchmark(const cyfrin::Preset& selected, std::size_t blockSize, std::size_t rigCount)
 {
     constexpr auto sampleRate = 48000.0;
     constexpr unsigned blocks = 12000;
@@ -128,25 +141,38 @@ void benchmark(const cyfrin::Preset& selected, std::size_t blockSize)
     const auto deadline = 1000000.0 * static_cast<double>(blockSize) / sampleRate;
     std::vector<double> elapsed;
     elapsed.reserve(blocks);
-    std::vector<float> left(blockSize), right(blockSize);
-    cyfrin::Engine engine;
-    engine.prepare(sampleRate, {}, {}, selected.cabinet);
+    struct Rig
+    {
+        /// Prepare an independent DSP state and its input/output buffers before timing.
+        Rig(double rate, std::size_t frames, const cyfrin::Preset& preset) : left(frames), right(frames)
+        {
+            engine.prepare(rate, {}, {}, preset.cabinet);
+        }
+        cyfrin::Engine engine;
+        std::vector<float> left, right;
+    };
+    std::vector<std::unique_ptr<Rig>> rigs;
+    for (std::size_t i = 0; i < rigCount; ++i)
+        rigs.push_back(std::make_unique<Rig>(sampleRate, blockSize, selected));
     const cyfrin::RackPlayback playback { cyfrin::presetRack(selected) };
     for (unsigned block = 0; block < blocks + warmup; ++block)
     {
         for (std::size_t i = 0; i < blockSize; ++i)
         {
             const auto phase = 2.0 * std::numbers::pi * 147.0 * static_cast<double>(block * blockSize + i) / sampleRate;
-            left[i] = right[i] = static_cast<float>(0.20 * std::sin(phase) + 0.05 * std::sin(3 * phase));
+            const auto sample = static_cast<float>(0.20 * std::sin(phase) + 0.05 * std::sin(3 * phase));
+            for (const auto& rig : rigs)
+                rig->left[i] = rig->right[i] = sample;
         }
         const auto start = std::chrono::steady_clock::now();
-        cyfrin::renderOfflinePresetBlock(engine, left.data(), right.data(), left.size(), selected, playback);
+        for (const auto& rig : rigs)
+            cyfrin::renderOfflinePresetBlock(rig->engine, rig->left.data(), rig->right.data(), blockSize, selected, playback);
         const auto stop = std::chrono::steady_clock::now();
         if (block >= warmup)
             elapsed.push_back(std::chrono::duration<double, std::micro>(stop - start).count());
     }
     std::sort(elapsed.begin(), elapsed.end());
-    std::cout << "48 kHz, " << blockSize << " samples, " << blocks << " stereo blocks\n"
+    std::cout << "48 kHz, " << blockSize << " samples, " << blocks << " stereo blocks, " << rigCount << " rig(s)\n"
               << "Callback time (us) p50 " << elapsed[blocks / 2] << ", p95 " << elapsed[blocks * 95 / 100]
               << ", p99 " << elapsed[blocks * 99 / 100] << ", max " << elapsed.back() << '\n'
               << "Blocks over " << deadline << " us: "
@@ -199,15 +225,15 @@ int main(int argc, char** argv)
             writeGainStageAudit(argv[2], std::cout);
         else if (command == "--calibrate" && argc >= 5)
             calibrateToneCommand(preset(argv[4]), argv[2], argv[3], { argv + 5, static_cast<std::size_t>(argc - 5) });
-        else if (command == "--bench" && (argc == 3 || argc == 4))
-            benchmark(preset(argv[2]), argc == 4 ? parseBlockSize(argv[3]) : 64u);
+        else if (command == "--bench" && argc >= 3 && argc <= 5)
+            benchmark(preset(argv[2]), argc >= 4 ? parseBlockSize(argv[3]) : 64u, argc == 5 ? parseRigCount(argv[4]) : 1u);
         else
         {
             std::cerr << "cyfrin-render --presets | --render INPUT.wav OUTPUT.wav PRESET [CAB.wav | --cabinet MODEL] [--set PARAM=VALUE]...\n"
                       << "              --analyze FILE.wav | --analyze-reference FILE.wav [--range START END]\n"
                       << "              --audit-gain DI.wav\n"
                       << "              --calibrate REFERENCE.wav DRY.wav PRESET [--range START END] [--di-range START END] [--rank-rigs] [--ab-dir DIRECTORY]\n"
-                      << "              --bench PRESET [BLOCK_SIZE] | --cabinet-ir OUTPUT.wav [MODEL [MIC]]\n";
+                      << "              --bench PRESET [BLOCK_SIZE [RIG_COUNT]] | --cabinet-ir OUTPUT.wav [MODEL [MIC]]\n";
             return EXIT_FAILURE;
         }
         return EXIT_SUCCESS;

@@ -482,6 +482,8 @@ Processor::Processor(std::optional<RecentPresets> recentPresets)
 {
     if (wrapperType == wrapperType_Standalone)
     {
+        // The standalone player negotiates one input and one output bus. A disabled aux bus still counts as a bus.
+        removeBus(true);
         recorder = std::make_unique<Recorder>();
         takePlayback = std::make_unique<AudioFilePlayer>();
         projectPlayback = std::make_unique<ProjectPlayback>();
@@ -825,6 +827,7 @@ void Processor::prepareToPlay(double sampleRate, int blockSize)
     const juce::ScopedLock lock(getCallbackLock());
     std::unique_lock assetLock(assets);
     rate = sampleRate;
+    hardwareLoopbackFrames.store(0, std::memory_order_relaxed);
     const auto mode = cabinetMode.selected;
     midiBypass.store(false, std::memory_order_relaxed);
     Engine::RigAssets prepared;
@@ -875,6 +878,7 @@ void Processor::prepareToPlay(double sampleRate, int blockSize)
 
 void Processor::releaseResources()
 {
+    hardwareLoopbackFrames.store(0, std::memory_order_relaxed);
     signals.setSampleRate(0.0);
     comparisonPlayback.setSampleRate(0);
     monitorMixActive.store(false, std::memory_order_relaxed);
@@ -890,6 +894,17 @@ void Processor::releaseResources()
     rate = 0;
 }
 
+void Processor::setMeasuredLoopbackFrames(int frames, int sampleRate) noexcept
+{
+    hardwareLoopbackFrames.store(sampleRate == juce::roundToInt(displaySampleRate()) && frames > 0 && frames <= sampleRate ? frames : 0,
+                                 std::memory_order_relaxed);
+}
+
+int Processor::measuredLoopbackFrames(int sampleRate) const noexcept
+{
+    return sampleRate == juce::roundToInt(displaySampleRate()) ? hardwareLoopbackFrames.load(std::memory_order_relaxed) : 0;
+}
+
 bool Processor::isBusesLayoutSupported(const BusesLayout& layout) const
 {
     const auto input = layout.getMainInputChannelSet();
@@ -902,7 +917,14 @@ bool Processor::isBusesLayoutSupported(const BusesLayout& layout) const
         if (!key.isDisabled() && (wrapperType == wrapperType_Standalone || (key != mono && key != stereo)))
             return false;
     }
+    if (wrapperType == wrapperType_Standalone)
+        return input.size() <= maximumRecorderInputs && (output == mono || output == stereo);
     return (input == mono && (output == mono || output == stereo)) || (input == stereo && output == stereo);
+}
+
+bool Processor::canRemoveBus(bool isInput) const
+{
+    return isInput && wrapperType == wrapperType_Standalone && getBusCount(true) > 1;
 }
 
 void Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) { process(buffer, midi, false); }
@@ -910,7 +932,7 @@ void Processor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::Mid
 
 // Audio callback path. Preset recall and host notifications are deferred to the
 // message-thread timer. Recorder taps copy into prepared storage.
-void Processor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, bool bypassed)
+void Processor::process(juce::AudioBuffer<float>& channels, juce::MidiBuffer& midi, bool bypassed)
 {
     juce::ScopedNoDenormals noDenormals;
     int program = -1;
@@ -926,7 +948,7 @@ void Processor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
     }
     if (program >= 0)
         pendingMidiProgram.store(program, std::memory_order_relaxed);
-    if (buffer.getNumChannels() < 1 || buffer.getNumSamples() < 1)
+    if (channels.getNumChannels() < 1 || channels.getNumSamples() < 1)
     {
         midi.clear();
         return;
@@ -942,21 +964,30 @@ void Processor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
     bpm = std::clamp(bpm, minimumTempo, maximumTempo);
 
     const auto inputs = getMainBusNumInputChannels();
+    // Wide device buffers contain input-only lanes after the stereo output. Preserve those lanes for the raw taps.
+    const auto workingChannels = recorder ? std::min(channels.getNumChannels(), getMainBusNumOutputChannels()) : channels.getNumChannels();
+    juce::AudioBuffer<float> buffer(channels.getArrayOfWritePointers(), workingChannels, channels.getNumSamples());
     const auto stereo = getMainBusNumOutputChannels() > 1 && buffer.getNumChannels() > 1;
-    auto keyView = getBusBuffer(buffer, true, 1);
+    const auto* keyBus = getBus(true, 1);
+    auto keyView = keyBus != nullptr ? keyBus->getBusBuffer(channels) : juce::AudioBuffer<float> {};
     const auto keyChannels = keyView.getNumChannels();
     const ExternalGateKey key { keyChannels > 0 ? keyView.getReadPointer(0) : nullptr,
                                 keyChannels > 1 ? keyView.getReadPointer(1) : nullptr };
-    if (inputs > 0)
-        signals.push(SignalCapture::Source::input, buffer.getReadPointer(0),
-                      stereo && inputs > 1 ? buffer.getReadPointer(1) : nullptr, buffer.getNumSamples());
-    if (practice && inputs > 0)
-        practice->tuner().push(buffer.getReadPointer(0), buffer.getNumSamples());
-    const auto recording = recorder ? recorder->beginBlock(buffer) : Recorder::Block {};
+    const auto recording = recorder ? recorder->beginBlock(channels) : Recorder::Block {};
     const auto projectMode = projectPlayback ? projectPlayback->mode() : ProjectPlayback::Mode::stopped;
     const auto capturesMonitor = recording.capturesPracticeMix || recording.capturesBackingTrack;
-    const auto projectInput = projectPlayback ? projectPlayback->stageInputMonitor(buffer, inputs, capturesMonitor)
+    const auto projectInput = projectPlayback ? projectPlayback->stageInputMonitor(channels, inputs, capturesMonitor)
                                              : ProjectPlayback::InputMonitorBlock {};
+    const auto assignedRigInput = recording.projectRigInput >= 0 ? recording.projectRigInput : projectInput.rigInput;
+    const auto rigInput = assignedRigInput < inputs ? assignedRigInput : -1;
+    if (inputs > 0)
+    {
+        const auto* source = channels.getReadPointer(std::max(0, rigInput));
+        signals.push(SignalCapture::Source::input, source,
+                      rigInput < 0 && inputs > 1 ? channels.getReadPointer(1) : nullptr, buffer.getNumSamples());
+        if (practice)
+            practice->tuner().push(source, buffer.getNumSamples());
+    }
     const auto micEnabled = stereo && recorder && recorder->isMicrophoneInputEnabled();
     const float* micSamples = nullptr;
     if (micEnabled && !projectInput.routed && microphoneMonitor.getNumSamples() >= buffer.getNumSamples())
@@ -964,9 +995,12 @@ void Processor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
         microphoneMonitor.copyFrom(0, 0, buffer, 1, 0, buffer.getNumSamples());
         micSamples = microphoneMonitor.getReadPointer(0);
     }
+    // Redirect the single live rig only after the raw capture and monitor taps have read the device buffer.
+    if (rigInput > 0)
+        buffer.copyFrom(0, 0, channels, rigInput, 0, buffer.getNumSamples());
     // A mono input with an active aux bus can share channel 2 with the stereo output.
     // The engine reads each key sample before writing that output sample.
-    if (stereo && ((inputs == 1 && keyChannels == 0) || micEnabled || recording.projectMonoRig || projectInput.monoRig))
+    if (stereo && ((inputs == 1 && keyChannels == 0) || micEnabled || rigInput >= 0))
         buffer.copyFrom(1, 0, buffer, 0, 0, buffer.getNumSamples());
     auto playback = routing.audioPlayback();
     const auto sceneBefore = sceneRevision.load(std::memory_order_acquire);
@@ -991,7 +1025,7 @@ void Processor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
     const auto bypassRig = bypassed || midiBypass.load(std::memory_order_relaxed);
     if (recorder)
         recorder->captureRigAutomation(primary, duplicates, playback, bpm, bypassRig);
-    const auto stereoGuitarInput = inputs > 1 && !micEnabled && !recording.projectMonoRig && !projectInput.monoRig;
+    const auto stereoGuitarInput = inputs > 1 && !micEnabled && rigInput < 0;
     engine.processRack(buffer.getWritePointer(0), stereo ? buffer.getWritePointer(1) : nullptr,
                        static_cast<std::size_t>(buffer.getNumSamples()), primary, duplicates,
                        playback, bpm, bypassRig, recorder ? recorder->inputGainTap() : RigInputTap {}, stereoGuitarInput, key);
@@ -1082,7 +1116,7 @@ void Processor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
                 if (recording.startsCountIn)
                     metronome.restart();
                 juce::AudioBuffer<float> leadIn(buffer.getArrayOfWritePointers(), buffer.getNumChannels(), recording.countInFrames);
-                monitorChanged = metronome.mix(leadIn, recording.countInTempo, true) || monitorChanged;
+                monitorChanged = metronome.mix(leadIn, recording.countInTempo, true, recording.countInMeter) || monitorChanged;
             }
             // Keep the lead-in and recorded range in one render when the punch starts inside this buffer.
             const auto result = projectPlayback->mix(buffer, overdub ? recording.countInFrames : 0,
@@ -1380,6 +1414,37 @@ void Processor::tapLocalTempo(double milliseconds) noexcept
 
 double Processor::displayTempo() const noexcept { return effectiveTempo.load(std::memory_order_relaxed); }
 
+/// Retain the asset files and their source stamps for an offline render that can outlive the current Studio rig.
+static void attachReampAssets(ReampRig& rig, std::array<TakeAssetEvent, rigAssetKeys.size()> sources)
+{
+    for (auto& source : sources)
+        if (source.source != juce::File {})
+        {
+            source.sourceBytes = source.source.getSize();
+            source.sourceModified = source.source.getLastModificationTime();
+        }
+    rig.assetsUnchanged = [sources] { return std::ranges::all_of(sources, &TakeAssetEvent::sourceMatches); };
+    rig.prepareAssets = [sources = std::move(sources), mode = rig.convolution](int sampleRate)
+    {
+        Engine::RigAssets prepared;
+        for (const auto& source : sources)
+        {
+            if (source.source == juce::File {} && source.cabinet == CabinetVoicing {})
+                continue;
+            if (!source.sourceMatches())
+                throw std::runtime_error("A rig audio asset changed or is unavailable. Reload it and try again.");
+            prepareAsset(source.slot, source.source, sampleRate, source.cabinet, mode, source.a2Size).storeIn(prepared, source.slot);
+            if (!source.sourceMatches())
+                throw std::runtime_error("A rig audio asset changed while loading. Reload it and try again.");
+        }
+        return prepared;
+    };
+    rig.applyAsset = [mode = rig.convolution](Engine& destination, const TakeAssetEvent& event, int sampleRate)
+    {
+        prepareAsset(event.slot, event.source, sampleRate, event.cabinet, mode, event.a2Size).publish(destination, event.slot);
+    };
+}
+
 ReampRig Processor::snapshotReampRig(bool includeInactiveAssets) const
 {
     ReampRig rig;
@@ -1417,33 +1482,27 @@ ReampRig Processor::snapshotReampRig(bool includeInactiveAssets) const
                            asset.active ? asset.a2Size : NamA2Size::standard };
         }
     }
-    for (auto& source : sources)
-        if (source.source != juce::File {})
-        {
-            source.sourceBytes = source.source.getSize();
-            source.sourceModified = source.source.getLastModificationTime();
-        }
-    rig.assetsUnchanged = [sources] { return std::ranges::all_of(sources, &TakeAssetEvent::sourceMatches); };
-    rig.prepareAssets = [sources = std::move(sources), mode = rig.convolution](int sampleRate)
-    {
-        Engine::RigAssets prepared;
-        for (const auto& source : sources)
-        {
-            if (source.source == juce::File {} && source.cabinet == CabinetVoicing {})
-                continue;
-            if (!source.sourceMatches())
-                throw std::runtime_error("A rig audio asset changed or is unavailable. Reload it and try again.");
-            prepareAsset(source.slot, source.source, sampleRate, source.cabinet, mode, source.a2Size).storeIn(prepared, source.slot);
-            if (!source.sourceMatches())
-                throw std::runtime_error("A rig audio asset changed while loading. Reload it and try again.");
-        }
-        return prepared;
-    };
-    rig.applyAsset = [mode = rig.convolution](Engine& destination, const TakeAssetEvent& event, int sampleRate)
-    {
-        prepareAsset(event.slot, event.source, sampleRate, event.cabinet, mode, event.a2Size).publish(destination, event.slot);
-    };
+    attachReampAssets(rig, std::move(sources));
     return rig;
+}
+
+std::optional<ReampRig> Processor::decodeReampRig(const juce::MemoryBlock& state, bool replayAutomation)
+{
+    if (state.getSize() > static_cast<std::size_t>(rigPresetByteLimit))
+        return std::nullopt;
+    ReampRig rig;
+    ReampDecode decode { rig, replayAutomation };
+    if (!readState(state.getData(), static_cast<int>(state.getSize()), StateUse::validate, {}, nullptr, &decode))
+        return std::nullopt;
+    return rig;
+}
+
+bool Processor::rigAssetsPreparing() const
+{
+    const auto chain = routing.state().chain;
+    const std::scoped_lock lock(assets);
+    return (cabinetMode.selected != cabinetMode.active && (chain.contains(Slot::cabinet) || chain.contains(Slot::cabinet2)))
+        || std::ranges::any_of(rigAssetKeys, [&](const auto& key) { return chain.contains(key.slot) && assetFor(key.slot).loading; });
 }
 
 bool Processor::applyRankedToneRig(const ReampRig& measured, const ToneRigCandidate& candidate)
@@ -1745,7 +1804,7 @@ bool Processor::importState(const void* data, int bytes)
 }
 
 bool Processor::readState(const void* data, int bytes, StateUse use, std::optional<PresetReference> source,
-                          LivePresetPreload::Plan* plan)
+                          LivePresetPreload::Plan* plan, ReampDecode* decode)
 {
     if (data == nullptr || bytes < 8 || bytes > rigPresetByteLimit)
         return false;
@@ -1857,6 +1916,33 @@ bool Processor::readState(const void* data, int bytes, StateUse use, std::option
     }
     if (use == StateUse::validate)
     {
+        if (decode != nullptr)
+        {
+            auto& rig = decode->rig;
+            rig.playback.chain = *chain;
+            rig.primary = bounded(restored[0]);
+            rig.duplicates = bounded(restored[1]);
+            const auto tempo = document->getDoubleAttribute("tempo", defaultTempo);
+            rig.tempo = std::isfinite(tempo) ? std::clamp(tempo, minimumTempo, maximumTempo) : defaultTempo;
+            rig.convolution = convolution;
+            rig.cabinetOverrides = cabinetOverrides;
+            std::array<TakeAssetEvent, rigAssetKeys.size()> sources {};
+            for (std::size_t i = 0; i < rigAssetKeys.size(); ++i)
+            {
+                const auto slot = rigAssetKeys[i].slot;
+                if (!decode->replayAutomation && !chain->contains(slot))
+                    continue;
+                if (slot == Slot::amp)
+                    rig.primaryAmpCaptured = assetFiles[i] != juce::File {};
+                if (slot == Slot::cabinet)
+                {
+                    rig.primaryCabinet = assetCabinets[i];
+                    rig.primaryCabinetCustom = assetFiles[i] != juce::File {};
+                }
+                sources[i] = { 0, slot, assetFiles[i], assetCabinets[i], 0, {}, assetSizes[i] };
+            }
+            attachReampAssets(rig, std::move(sources));
+        }
         if (plan != nullptr)
         {
             *plan = { convolution, {} };

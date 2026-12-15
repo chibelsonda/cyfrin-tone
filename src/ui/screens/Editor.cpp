@@ -178,6 +178,7 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
             else
             {
                 recorderView = std::make_unique<ui::RecorderView>(processor, waveformColour);
+                recorderView->onEditRigInStudio = toolbar.onReturnToStudio;
                 addAndMakeVisible(*recorderView);
             }
             if (recorderView->isVisible())

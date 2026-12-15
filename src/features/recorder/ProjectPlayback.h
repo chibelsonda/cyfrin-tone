@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/realtime/RealtimeSnapshot.h"
-#include "features/recorder/ProjectMasterLimiter.h"
+#include "features/recorder/ProjectMasterEffects.h"
 #include "features/recorder/RecordingProject.h"
 
 #include <atomic>
@@ -19,13 +19,13 @@ public:
     /// Playback is independent or advances only for frames accepted by the take writer.
     enum class Mode { stopped, audition, overdub };
     /// Outcome of one audio-thread addition to the monitor bus.
-    enum class Mix { inactive, rendered, exhausted, interrupted };
+    enum class Mix { inactive, rendered, buffering, exhausted, interrupted };
 
     /// Callback-local monitor routing. A departing route stays active while its faders return to the rig.
     struct InputMonitorBlock
     {
         bool routed = false;
-        bool monoRig = false;
+        int rigInput = -1;
     };
 
     /// Post-fader stereo peaks and RMS in linear amplitude, with a latched full-scale peak indicator.
@@ -53,7 +53,7 @@ public:
                    std::optional<ProjectLoop> region = {});
     /// Publish validated mixer controls without replacing the buffered audio or moving the transport.
     void setMixerSettings(const ProjectMixSettings& settings) noexcept;
-    /// Allocate scratch for the two raw inputs and initialize monitor ramps with the device stopped.
+    /// Allocate scratch for hardware inputs and initialize monitor ramps with the callback stopped.
     void prepareInputMonitor(double rate, int maximumBlockSize);
     /// Publish the armed lanes' monitor gains from the message thread. A default mix restores normal rig monitoring.
     void setInputMonitor(const ProjectInputMonitorMix& mix) noexcept;
@@ -61,7 +61,7 @@ public:
     /// @param input Callback buffer containing raw inputs at the first @p channels indices.
     /// @param channels Number of enabled hardware input channels.
     /// @param bypass Bypass the project monitor when the legacy Practice mix has its own capture tap.
-    /// @return The monitor route for this callback, including whether the rig should use mono input 1.
+    /// @return The monitor route for this callback, including the assigned mono rig input or -1 for normal rig monitoring.
     InputMonitorBlock stageInputMonitor(const juce::AudioBuffer<float>& input, int channels, bool bypass) noexcept;
     /// Route the post-rig monitor output after the recording taps. Uses only prepared scratch and 10 ms ramps.
     /// @param output Callback buffer containing the rendered rig.
@@ -78,8 +78,11 @@ public:
     std::int64_t position() const noexcept { return playhead.load(std::memory_order_relaxed); }
     bool ready() const noexcept;
     bool failed() const noexcept;
+    /// Report an audition waiting for read-ahead while retaining its sample position.
+    bool isBuffering() const noexcept;
 
-    /// Add the monitor mix on the audio thread without waiting. A read failure or underrun interrupts playback.
+    /// Add the monitor mix on the audio thread without waiting. Audition underruns refill at the current sample.
+    /// An overdub underrun or permanent read error interrupts playback so only aligned captures are committed.
     /// @param click Optional monitor-only click that follows the same sample positions as the arrangement.
     Mix mix(juce::AudioBuffer<float>& output, int offset, int frames, Mode requested, Metronome* click = nullptr) noexcept;
 
@@ -111,19 +114,20 @@ private:
     RealtimeSnapshot<ProjectInputMonitorMix> inputMonitorTarget;
     std::array<std::array<juce::LinearSmoothedValue<float>, 2>, ProjectInputMonitorMix::sourceCount> inputMonitorGains;
     juce::AudioBuffer<float> rawMonitorInputs;
-    std::array<bool, 2> rawMonitorReady {};
+    std::array<bool, maximumRecorderInputs> rawMonitorReady {};
     bool inputMonitorRouted = false;
 
-    static constexpr int queueFrames = 65536, mixFrames = 2048;
+    static constexpr int queueFrames = 65536, readAheadFrames = 16384, mixFrames = 2048;
     int trackCount = 0, clipHoldFrames = 0;
     double sampleRate = 48000.0, projectTempo = 120.0;
+    MusicalMeter projectMeter;
     bool mixingTracks = false;
     RealtimeSnapshot<ProjectMixGains> gainsTarget;
     RealtimeSnapshot<Meters> meterOutput;
     std::atomic<bool> meterReady { false };
     std::array<TrackFaders, ProjectMixSettings::maximumTracks> trackFaders;
     juce::LinearSmoothedValue<float> masterGain { 1.0f };
-    ProjectMasterLimiter masterLimiter;
+    ProjectMasterEffects masterEffects;
     std::array<int, ProjectMixSettings::maximumTracks + 1> clipHold {};
     std::array<std::array<float, 2>, ProjectMixSettings::maximumTracks + 1> meterPeaks {};
     std::array<std::array<float, 2>, ProjectMixSettings::maximumTracks + 1> peakEnvelope {};
@@ -132,6 +136,7 @@ private:
     juce::AudioBuffer<float> samples { 2, queueFrames };
     std::thread worker;
     std::atomic<bool> decoding { false }, consuming { false };
+    std::atomic<bool> buffering { false };
     std::atomic<Fill> fill { Fill::complete };
     std::atomic<Mode> playback { Mode::stopped };
     std::atomic<std::int64_t> playhead { 0 }, endFrame { 0 };

@@ -4,6 +4,13 @@
 
 namespace cyfrin
 {
+namespace
+{
+constexpr auto takeLabelFile = "Take Name.txt";
+constexpr auto copyStagingPrefix = ".Take copy work ";
+constexpr int maximumLabelLength = 100;
+} // namespace
+
 std::unique_ptr<juce::MemoryMappedAudioFormatReader> openTakeStem(const juce::File& file)
 {
     if (!file.existsAsFile())
@@ -41,6 +48,8 @@ std::vector<Recorder::Take> scanSavedTakes(const juce::File& destination)
     {
         if (job != nullptr && job->shouldExit())
             return {};
+        if (child.getFile().getFileName().startsWith(copyStagingPrefix))
+            continue;
 
         Recorder::Take take { child.getFile() };
         const auto manifest = take.folder.getChildFile("Take.json");
@@ -69,6 +78,9 @@ std::vector<Recorder::Take> scanSavedTakes(const juce::File& destination)
 
         take.frames = main->lengthInSamples;
         take.sampleRate = static_cast<int>(main->sampleRate);
+        const auto label = take.folder.getChildFile(takeLabelFile);
+        if (!label.isSymbolicLink() && label.existsAsFile() && label.getSize() <= 1024)
+            take.label = label.loadFileAsString().replaceCharacters("\r\n\t", "   ").trim().substring(0, maximumLabelLength);
         if (const auto mix = openTakeStem(take.practiceMixFile()))
             take.hasPracticeMix = mix->numChannels == 2 && mix->lengthInSamples == take.frames && mix->sampleRate == take.sampleRate;
         if (const auto track = openTakeStem(take.backingFile()))
@@ -100,5 +112,68 @@ std::vector<Recorder::Take> scanSavedTakes(const juce::File& destination)
     for (auto& entry : entries)
         takes.push_back(std::move(entry.take));
     return takes;
+}
+
+juce::Result renameSavedTake(const Recorder::Take& take, const juce::String& name)
+{
+    const auto label = name.trim();
+    const auto file = take.folder.getChildFile(takeLabelFile);
+    if (label.isEmpty() || label.length() > maximumLabelLength || label.containsAnyOf("\r\n\t"))
+        return juce::Result::fail("Enter a take name between 1 and 100 characters on one line.");
+    if (take.folder.isSymbolicLink() || !take.folder.isDirectory() || file.isSymbolicLink())
+        return juce::Result::fail("The recording folder or take name is unavailable.");
+    juce::TemporaryFile temporary(file);
+    if (!temporary.getFile().replaceWithText(label + "\n") || !temporary.overwriteTargetFileWithTemporary())
+        return juce::Result::fail("Could not save the take name.");
+    return juce::Result::ok();
+}
+
+TakeFileResult duplicateSavedTake(const Recorder::Take& take, const juce::File& destination)
+{
+    if (take.folder.isSymbolicLink() || !take.folder.isDirectory() || destination == take.folder || destination.isAChildOf(take.folder))
+        return { juce::Result::fail("Choose a recording library outside the source take."), {} };
+    if (take.frames <= 0)
+        return { juce::Result::fail("Choose a completed take to duplicate."), {} };
+    const auto token = juce::Uuid().toString();
+    const auto published = destination.getChildFile("Take copy " + token);
+    auto staging = createTakeOutputFolder(destination, copyStagingPrefix + token);
+    if (staging.status.failed())
+        return staging;
+    bool complete = false;
+    const auto cleanup = juce::ScopeGuard { [&] { if (!complete) staging.folder.deleteRecursively(); } };
+    for (const auto& entry : juce::RangedDirectoryIterator(take.folder, true, "*", juce::File::findFilesAndDirectories,
+                                                           juce::File::FollowSymlinks::no))
+    {
+        if (audioFileJobCancelled())
+            return { juce::Result::fail("Copy canceled."), {} };
+        const auto source = entry.getFile();
+        if (source == take.projectJournalFile())
+            continue;
+        if (source.isSymbolicLink())
+            return { juce::Result::fail("A redirected recording asset cannot be copied: " + source.getFileName()), {} };
+        const auto target = staging.folder.getChildFile(source.getRelativePathFrom(take.folder));
+        if (source.isDirectory())
+        {
+            if (const auto created = target.createDirectory(); created.failed())
+                return { created, {} };
+        }
+        else
+        {
+            const auto bytes = source.getSize();
+            const auto changed = source.getLastModificationTime();
+            if (target.getParentDirectory().createDirectory().failed() || !source.copyFileTo(target)
+                || bytes != source.getSize() || bytes != target.getSize() || changed != source.getLastModificationTime())
+                return { juce::Result::fail("Could not copy an unchanged take asset: " + source.getFileName()), {} };
+        }
+    }
+    Recorder::Take duplicate { staging.folder };
+    if (const auto renamed = renameSavedTake(duplicate, take.displayName().substring(0, maximumLabelLength - 5) + " copy"); renamed.failed())
+        return { renamed, {} };
+    if (audioFileJobCancelled())
+        return { juce::Result::fail("Copy canceled."), {} };
+    if (published.exists() || published.isSymbolicLink() || !staging.folder.moveFileTo(published))
+        return { juce::Result::fail("Could not publish the copied take."), {} };
+    complete = true;
+    return { juce::Result::ok(), published };
 }
 } // namespace cyfrin

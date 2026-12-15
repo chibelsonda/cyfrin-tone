@@ -302,6 +302,8 @@ void AudioDeviceStatus::measureLoopback()
         auto capture = AudioLoopbackMeasurement::prepare(device->getCurrentSampleRate());
         if (!capture)
             return;
+        if (auto* activeProcessor = dynamic_cast<Processor*>(processor()))
+            activeProcessor->setMeasuredLoopbackFrames(0, 0);
         loopbackDeadline = juce::Time::getMillisecondCounterHiRes() + 2500.0;
         const juce::ScopedLock lock(devices.getAudioCallbackLock());
         loopback.start(std::move(*capture));
@@ -328,7 +330,13 @@ void AudioDeviceStatus::refreshLoopback(bool hasChannels)
             || calibration.reading().state == InputGainCalibration::State::measuring;
     }
     if (capture)
+    {
         measuredLoopback = AudioLoopbackMeasurement::analyse(*capture);
+        if (auto* activeProcessor = dynamic_cast<Processor*>(processor()))
+            activeProcessor->setMeasuredLoopbackFrames(
+                measuredLoopback.outcome == AudioLoopbackMeasurement::Outcome::measured ? measuredLoopback.delayFrames : 0,
+                juce::roundToInt(measuredLoopback.sampleRate));
+    }
 
     auto text = juce::String("Interface round-trip latency");
     if (state == State::finished)

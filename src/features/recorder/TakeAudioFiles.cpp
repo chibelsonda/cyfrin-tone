@@ -440,13 +440,19 @@ TakeFileResult createTakeOutputFolder(const juce::File& destination, const juce:
     return { juce::Result::fail("File operation canceled."), {} };
 }
 
-TakeFileResult recoverTakeAudio(const juce::File& sourceFolder, const juce::File& destination)
+TakeFileResult recoverTakeAudio(const juce::File& sourceFolder, const juce::File& destination, int arrangementInputs)
 {
+    if (arrangementInputs < 0 || arrangementInputs >= maximumRecorderInputs)
+        return { juce::Result::fail("The project input list is invalid."), {} };
     if (sourceFolder.getNumberOfChildFiles(juce::File::findFiles, "*.partial.wav") == 0)
         return { juce::Result::fail("This folder has no partial WAVs to recover."), {} };
     struct Stem { juce::String name; std::unique_ptr<juce::AudioFormatReader> reader; };
-    std::array<Stem, 6> stems { Stem { "Dry DI", {} }, Stem { "Processed", {} }, Stem { "Practice Mix", {} },
-                               Stem { "Backing Track", {} }, Stem { "Microphone", {} }, Stem { "Input Gain DI", {} } };
+    std::vector<Stem> stems;
+    for (const auto* name : { "Dry DI", "Processed", "Practice Mix", "Backing Track", "Microphone", "Input Gain DI" })
+        stems.push_back({ name, {} });
+    const Recorder::Take sourceTake { sourceFolder };
+    for (int i = 0; i < arrangementInputs; ++i)
+        stems.push_back({ sourceTake.additionalInputFile(i).getFileNameWithoutExtension(), {} });
     juce::WavAudioFormat wav;
     double rate = 0.0;
     juce::int64 frames = 0;
@@ -476,12 +482,13 @@ TakeFileResult recoverTakeAudio(const juce::File& sourceFolder, const juce::File
         rate = valid->sampleRate;
         frames = frames > 0 ? std::min(frames, valid->lengthInSamples) : valid->lengthInSamples;
     }
-    if (!stems[0].reader && !stems[1].reader)
-        return { juce::Result::fail("No readable guitar WAV checkpoint was found."), {} };
+    if (!stems[0].reader && !stems[1].reader
+        && std::none_of(stems.begin() + 6, stems.end(), [](const auto& stem) { return stem.reader != nullptr; }))
+        return { juce::Result::fail("No readable recording WAV checkpoint was found."), {} };
     auto created = createTakeOutputFolder(destination, "Recovered - " + sourceFolder.getFileName());
     if (created.status.failed())
         return created;
-    const Recorder::Take sourceTake { sourceFolder }, recoveredTake { created.folder };
+    const Recorder::Take recoveredTake { created.folder };
     const auto cleanup = juce::ScopeGuard { [&]
     {
         if (created.folder != juce::File {})
@@ -516,7 +523,7 @@ TakeFileResult recoverTakeAudio(const juce::File& sourceFolder, const juce::File
         if (write.failed())
             return { write, {} };
     }
-    if ((!stems[0].reader || !stems[1].reader)
+    if (static_cast<bool>(stems[0].reader) != static_cast<bool>(stems[1].reader)
         && !created.folder.getChildFile("Take.json").replaceWithText(stems[0].reader ? "{\"version\":1,\"guitar\":\"dry\"}"
                                                                                    : "{\"version\":1,\"guitar\":\"processed\"}"))
         return { juce::Result::fail("Could not save the recovered take's metadata."), {} };

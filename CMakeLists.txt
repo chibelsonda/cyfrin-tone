@@ -500,7 +500,7 @@ if(CYFRIN_BUILD_DESKTOP)
         src/features/recorder/RecordingProject.cpp
         src/features/recorder/ProjectRecording.cpp
         src/features/recorder/ProjectPlayback.cpp
-        src/features/recorder/ProjectMasterLimiter.cpp
+        src/features/recorder/ProjectMasterEffects.cpp
         src/features/recorder/PortableProject.cpp
         src/features/recorder/PortableRigAssets.cpp
         src/features/recorder/RecordingWaveform.cpp

@@ -1,5 +1,6 @@
 #include "apps/standalone/AudioDeviceRecovery.h"
 #include "apps/standalone/AudioSettingsView.h"
+#include "features/recorder/RecorderInputs.h"
 #include "features/neural-modeling/NamReampDevice.h"
 
 #include <juce_audio_utils/juce_audio_utils.h>

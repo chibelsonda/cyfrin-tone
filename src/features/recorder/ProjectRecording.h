@@ -13,6 +13,7 @@ struct ProjectRecording
     std::int64_t start = 0, loopFrames = 0;
     int sampleRate = 0, offset = 0, wetLatency = 0;
     bool dual = false;
+    std::vector<juce::String> additionalTracks; // Stable track IDs in numbered input-stem order.
 
     /// Encode the bounded journal for the Recorder writer. All timing fields are in project sample frames.
     juce::String serialize() const;

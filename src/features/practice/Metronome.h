@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/audio/Tempo.h"
+
 #include <juce_audio_basics/juce_audio_basics.h>
 
 #include <atomic>
@@ -11,7 +13,7 @@ namespace cyfrin
 class Metronome final
 {
 public:
-    static constexpr int beatsPerBar = 4;
+    static constexpr int beatsPerBar = MusicalMeter {}.beats;
     static constexpr float minimumLevel = -60.0f, maximumLevel = 0.0f;
 
     /// Allocate and initialize the click for the sample rate in Hz before processing.
@@ -28,12 +30,13 @@ public:
     float level() const noexcept { return levelDb.load(std::memory_order_relaxed); }
     int activeBeat() const noexcept { return beat.load(std::memory_order_relaxed); }
 
-    /// Add the click to the current output block at the supplied tempo in beats per minute. The count-in can request a click independently of normal enable state.
-    bool mix(juce::AudioBuffer<float>& output, double bpm, bool countIn = false) noexcept;
+    /// Add a transport-relative click using quarter notes per minute. Count-in plays denominator beats even when the click is disabled.
+    bool mix(juce::AudioBuffer<float>& output, double bpm, bool countIn = false, MusicalMeter meter = {}) noexcept;
 
     /// Add the click to a contiguous project range using absolute sample position and tempo in BPM.
     /// Call on the audio thread after advancing the arrangement. Each pass starts at the loop's beat phase.
-    void mixTimeline(juce::AudioBuffer<float>& output, int offset, int frames, std::int64_t start, double bpm) noexcept;
+    void mixTimeline(juce::AudioBuffer<float>& output, int offset, int frames, std::int64_t start, double bpm,
+                     MusicalMeter meter = {}) noexcept;
 
 private:
     juce::AudioBuffer<float> click;

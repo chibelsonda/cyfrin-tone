@@ -1,5 +1,7 @@
 #pragma once
 
+#include "features/recorder/RecorderInputs.h"
+
 #include "core/audio/Tempo.h"
 #include "features/recorder/PerformanceVideo.h"
 #include "features/recorder/RecordingWaveform.h"
@@ -48,9 +50,13 @@ public:
         bool saveDry = true, saveProcessed = true;
         bool saveInputGainDI = false;
         int monoDryInput = -1; // Enabled input index, or -1 for the existing DI channel layout.
+        int minimumInputs = 1; // Required enabled hardware inputs at capture start.
+        std::optional<RecorderInputRange> projectInput; // Overrides the legacy DI channel layout for an arrangement take.
+        std::vector<RecorderInputRange> additionalInputs; // Additional arrangement stems in journal order.
         bool projectOverdub = false;
         int projectFrameLimit = 0; // Zero uses the normal Recorder duration limit.
         int projectPreRollFrames = 0; // Device frames to play before a bounded overdub, in place of a count-in.
+        MusicalMeter countInMeter; // Denominator beats used by the count-in clock.
         juce::String projectJournal; // Placement metadata written before opening the project WAVs.
     };
 
@@ -62,9 +68,10 @@ public:
         int linkedFrames = 0;
         bool startsCountIn = false;
         double countInTempo = defaultTempo;
+        MusicalMeter countInMeter;
         bool capturesPracticeMix = false;
         bool capturesBackingTrack = false;
-        bool projectMonoRig = false;
+        int projectRigInput = -1; // Enabled device slot for a mono project rig, or -1 for the ordinary rig layout.
         int projectFrames = 0; // Accepted capture frames to advance the arrangement in this callback.
     };
 
@@ -81,9 +88,13 @@ public:
         bool hasCameraMicrophone = false;
         bool hasInputGainDI = false;
         bool canRecoverCameraMicrophone = false;
+        juce::String label {}; // Optional library display name; audio and take paths retain their identity.
+        std::array<bool, maximumRecorderInputs - 1> additionalInputs {}; // Available arrangement stems in journal order.
 
         /// Return the project placement journal beside the original checkpoint WAVs.
         juce::File projectJournalFile() const { return folder.getChildFile("Project Recording.json"); }
+        /// Return a numbered arrangement input stem. The zero-based slot matches the recording journal.
+        juce::File additionalInputFile(int slot, bool checkpoint = false) const;
         juce::File dryFile() const { return folder.getChildFile("Dry DI.wav"); }
         juce::File wetFile() const { return folder.getChildFile("Processed.wav"); }
         juce::File practiceMixFile() const { return folder.getChildFile("Practice Mix.wav"); }
@@ -97,6 +108,7 @@ public:
         juce::File automationFile() const { return folder.getChildFile("Rig Automation.json"); }
         juce::File videoFile() const { return folder.getChildFile("Performance.mp4"); }
         double seconds() const noexcept { return static_cast<double>(frames) / sampleRate; }
+        juce::String displayName() const { return label.isNotEmpty() ? label : folder.getFileName(); }
     };
 
     Recorder() = default;
@@ -132,8 +144,8 @@ public:
     State state() const noexcept { return status.load(); }
     bool ready() const noexcept { return deviceFormat.load() != 0; }
     /// Report the number of enabled standalone input channels.
-    int inputChannels() const noexcept { return static_cast<int>(deviceFormat.load(std::memory_order_relaxed) & 3u); }
-    bool canUseMicrophone() const noexcept { return inputChannels() == 2; }
+    int inputChannels() const noexcept { return static_cast<int>(deviceFormat.load(std::memory_order_relaxed) & inputMask); }
+    bool canUseMicrophone() const noexcept { return inputChannels() >= 2; }
     void setMicrophoneInputEnabled(bool enabled) noexcept { microphoneInput.store(enabled, std::memory_order_relaxed); }
     bool isMicrophoneInputEnabled() const noexcept { return microphoneInput.load(std::memory_order_relaxed) && canUseMicrophone(); }
     bool isRecordingWithBacking() const noexcept { return busy(state()) && linkedBacking.load(); }
@@ -177,9 +189,13 @@ private:
     static constexpr int backingChannel = 6, backingChannels = 2;
     static constexpr int microphoneChannel = 8;
     static constexpr int inputGainChannel = 9;
+    static constexpr int additionalInputChannel = inputGainChannel + 2;
+    static constexpr unsigned inputBits = 5, inputMask = (1u << inputBits) - 1u, rateShift = inputBits + 2;
     static constexpr int maximumMinutes = 30;
-    static constexpr int maximumCountInBeats = 8;
-    int monoDryInput = -1;
+    static constexpr int maximumCountInBeats = 4 * MusicalMeter::maximumBeatsPerBar;
+    int dryInputOffset = 0, requiredInputs = 0;
+    int projectRigInput = -1;
+    std::vector<RecorderInputRange> additionalInputs; // Immutable from the first writer state through the last callback.
     bool projectOverdub = false;
     int projectFrameLimit = 0;
     static bool processesAudio(State state) noexcept
@@ -205,7 +221,7 @@ private:
     /// Map the current captured audio block to the monotonic camera clock.
     void stampVideoBlock(int bufferFrames, int offset, int frames, unsigned revision) noexcept;
 
-    juce::AudioBuffer<float> samples { inputGainChannel + 2, fifoFrames };
+    juce::AudioBuffer<float> samples { additionalInputChannel + maximumRecorderInputs - 1, fifoFrames };
     juce::AbstractFifo fifo { fifoFrames };
     RecordingWaveform waveform;
     std::thread writer;
@@ -244,6 +260,7 @@ private:
     Values lastPrimary {}, lastDuplicates {};
     bool captureAutomation = false, automationInitialized = false, automationOverflow = false;
     double countInTempo = defaultTempo, framesPerBeat = 0.0;
+    MusicalMeter countInMeter;
     int countInBeats = 0, countInFrames = 0, remainingCountInFrames = 0;
     int remainingProjectPreRollFrames = 0; // Audio-thread countdown once the writer opens the take.
     unsigned takeFormat = 0;

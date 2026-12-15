@@ -124,7 +124,7 @@ function(cyfrin_enable_discrete_standalone_channels target)
                               false, false),]=])
     cyfrin_replace_juce_code(code "${stereo_pairs}" "${discrete_channels}" "standalone channel selection")
     cyfrin_replace_juce_code(code "maxNumInputs = jmax (0, bus->getDefaultLayout().size());"
-        "maxNumInputs = jmax (2, bus->getDefaultLayout().size());" "standalone guitar and microphone inputs")
+        "maxNumInputs = jmax (cyfrin::maximumRecorderInputs, bus->getDefaultLayout().size());" "standalone recording inputs")
 
     if(CMAKE_SYSTEM_NAME MATCHES "^(Linux|Windows|Darwin)$")
         # Extend both entry points to the same settings dialog, retaining JUCE's device selector.

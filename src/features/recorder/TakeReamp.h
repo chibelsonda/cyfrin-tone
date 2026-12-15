@@ -49,6 +49,12 @@ struct ReampRig
 /// Render the take's dry audio through an independent prepared rig.
 /// @param replayAutomation Replay the original take's automation timeline.
 /// @param registerVersion Add the finished render to the standalone take library.
+/// @param control Optional worker-side cancellation and progress callbacks.
 TakeFileResult reampTake(const Recorder::Take& take, const juce::File& destination, const ReampRig& rig,
-                         bool replayAutomation = false, bool registerVersion = true);
+                         bool replayAutomation = false, bool registerVersion = true, const ExportControl& control = {});
+
+/// Render an arrangement's selected dry stem through an independent rig without changing the take library.
+/// @param source WAV stem in the take folder. Recorded automation belongs only to the original guitar DI.
+TakeFileResult reampProjectInput(const Recorder::Take& take, const juce::File& source, const juce::File& destination,
+                                 const ReampRig& rig, bool replayAutomation = false, const ExportControl& control = {});
 } // namespace cyfrin

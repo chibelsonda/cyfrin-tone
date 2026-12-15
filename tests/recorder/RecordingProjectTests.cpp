@@ -8,6 +8,7 @@
 #include "features/recorder/PortableProject.h"
 #include "features/recorder/PortableRigAssets.h"
 #include "features/recorder/TakeAutomation.h"
+#include "features/recorder/TakeReamp.h"
 #include "features/recorder/ProjectRecording.h"
 #include "features/recorder/Recorder.h"
 #include "features/recorder/RecordingProject.h"
@@ -140,6 +141,17 @@ RecordingProject arrangement(const juce::File& base)
     later.tempo = 123.45;
     later.loop = { 500000, 520000 };
     expect(later.punchPreRollStart() == 313366, "Punch pre-roll rounded a fractional-tempo duration to the wrong sample");
+    later.tempo = 120.0;
+    later.meter = { 6, 8, 2 };
+    later.countInBars = 4;
+    later.timeline.grid = ProjectTimelineSettings::Grid::bar;
+    later.timeline.laneHeight = 88;
+    later.folder = base.getChildFile("Six-eight session");
+    expect(later.folder.createDirectory().wasOk() && later.save().wasOk()
+           && RecordingProject::load(later.folder.getChildFile("project.json"), older).wasOk()
+           && older.meter == later.meter && older.countInBars == 4 && older.gridStepFrames() == 72000
+           && older.punchPreRollStart() == 356000 && older.timeline.laneHeight == 88,
+           "The new meter, count-in, punch lead-in or track height did not round trip");
     juce::AudioBuffer<float> output(2, 64);
     auto reader = mix(loaded);
     expect(reader->read(&output, 0, 64, 0, true, true), "Project could not render");
@@ -259,6 +271,114 @@ void exportRegionAndCancellation(const RecordingProject& project)
     const auto invalid = folder.getChildFile("Invalid region.wav");
     expect(exportProjectMix(project, invalid, 24, {}, ProjectLoop { 5, project.end() + 1 }).failed()
            && !invalid.exists(), "Export accepted a range past the arrangement end");
+
+    const auto normalized = folder.getChildFile("Normalized mono.wav");
+    const ProjectMixExportOptions options { 44100, true, true, true, false };
+    constexpr ProjectLoop longer { 512, 4512 };
+    progress = 0.0f;
+    expect(exportProjectMix(project, normalized, 16, trackProgress, longer, options).wasOk() && progress == 1.0f,
+           "Normalized and dithered mixdown did not complete");
+    auto mono = AudioFilePlayer::openReader(normalized);
+    juce::AudioBuffer<float> monoResult(1, 3675);
+    expect(mono && mono->sampleRate == 44100 && mono->numChannels == 1 && mono->bitsPerSample == 16
+           && mono->lengthInSamples == monoResult.getNumSamples()
+           && mono->read(&monoResult, 0, monoResult.getNumSamples(), 0, true, false)
+           && std::abs(monoResult.getMagnitude(0, monoResult.getNumSamples()) - juce::Decibels::decibelsToGain(-1.0f)) < 0.0002f,
+           "Mixdown used the wrong channel count, rate, duration or peak normalization");
+
+    ProjectMixExportOptions padding;
+    padding.tailMilliseconds = 50;
+    const auto padded = folder.getChildFile("Padded.wav");
+    expect(exportProjectMix(project, padded, 32, {}, range, padding).wasOk(), "Padded region export failed");
+    auto paddedReader = AudioFilePlayer::openReader(padded);
+    juce::AudioBuffer<float> tail(2, 2400);
+    expect(paddedReader && paddedReader->lengthInSamples == frames + tail.getNumSamples()
+           && paddedReader->read(&tail, 0, tail.getNumSamples(), frames, true, true)
+           && tail.getMagnitude(0, tail.getNumSamples()) == 0.0f,
+           "The mixdown tail altered the export boundary or included audio outside the range");
+
+    const auto selected = folder.getChildFile("Selected stems");
+    expect(selected.createDirectory().wasOk() && exportProjectStems(project, selected, {}, range, { false, { 0 } }).wasOk(),
+           "Selected stem export failed");
+    auto centered = AudioFilePlayer::openReader(selected.getChildFile("Example Song Stems/01 Rhythm.wav"));
+    expect(centered && centered->lengthInSamples == frames && centered->read(&actual, 0, frames, 0, true, true)
+           && std::abs(actual.getSample(0, 0) - expected.getSample(0, 0) * std::sqrt(0.5f)) < 0.00001f
+           && actual.getSample(0, 0) == actual.getSample(1, 0)
+           && !selected.getChildFile("Example Song Stems/02 Backing.wav").exists(),
+           "The selected pre-fader stem used track pan, changed the region, or exported unselected tracks");
+
+    auto grouped = project;
+    grouped.name = "Grouped backing and guitar";
+    grouped.folder = project.folder.getSiblingFile("Group Session");
+    expect(project.folder.copyDirectoryTo(grouped.folder), "Could not prepare the group export project");
+    for (auto& track : grouped.tracks)
+        track.outputGroup = 1;
+    grouped.groups[0] = { -6.0f, -0.25f, false, true };
+    expect(grouped.save().wasOk() && RecordingProject::load(grouped.folder.getChildFile("project.json"), grouped).wasOk()
+           && grouped.groups[0].solo && grouped.tracks.front().outputGroup == 1,
+           "Track routing and group solo did not survive loading the manifest");
+    const auto groupedReader = mix(grouped);
+    expect(groupedReader->read(&actual, 0, frames, range.start, true, true), "Could not read grouped audio");
+    const auto groupGain = juce::Decibels::decibelsToGain(-6.0f);
+    for (int frame = 0; frame < frames; ++frame)
+        expect(std::abs(actual.getSample(0, frame) - expected.getSample(0, frame) * groupGain) < 0.00001f
+               && std::abs(actual.getSample(1, frame) - expected.getSample(1, frame) * groupGain * 0.75f) < 0.00001f,
+               "Subgroup fader, balance, or solo differed from the direct mix");
+    ProjectPlayback groupedPlayback;
+    cueTracks(groupedPlayback, grouped, range.start);
+    expect(groupedPlayback.start(ProjectPlayback::Mode::audition), "Could not start subgroup playback");
+    juce::AudioBuffer<float> heard(2, frames);
+    heard.clear();
+    expect(groupedPlayback.mix(heard, 0, frames, ProjectPlayback::Mode::audition) == ProjectPlayback::Mix::rendered,
+           "The subgroup interrupted timeline playback");
+    expect(exportProjectStems(grouped, folder, {}, range, { true, {}, true }).wasOk(), "Group stem export failed");
+    const auto combined = AudioFilePlayer::openReader(folder.getChildFile("Grouped backing and guitar Stems/Group 1.wav"));
+    expect(combined && combined->lengthInSamples == frames && combined->read(&actual, 0, frames, 0, true, true),
+           "The group stem lost its shared origin or duration");
+    for (int channel = 0; channel < 2; ++channel)
+        for (int frame = 0; frame < frames; ++frame)
+            expect(std::abs(actual.getSample(channel, frame) - heard.getSample(channel, frame)) < 0.00001f,
+                   "Group stem did not match the auditioned subgroup");
+
+    juce::ChildProcess encoder;
+    if (encoder.start(juce::StringArray { "ffmpeg", "-encoders" }) && encoder.readAllProcessOutput().contains("libmp3lame"))
+    {
+        const auto mp3 = folder.getChildFile("Mono.mp3");
+        ProjectMixExportOptions mp3Options;
+        mp3Options.mono = true;
+        expect(exportProjectMix(project, mp3, 0, {}, longer, mp3Options).wasOk(), "Project MP3 export failed");
+        auto decoded = AudioFilePlayer::openReader(mp3);
+        expect(decoded && decoded->numChannels == 1 && decoded->sampleRate == rate,
+               "The exported MP3 could not be decoded at the requested sample rate and channel count");
+    }
+}
+
+/// Crossfade contiguous source audio without changing its level or altering source ranges.
+void arrangementCrossfade(const RecordingProject& fixtureProject)
+{
+    auto project = fixtureProject;
+    project.tracks.resize(1);
+    auto& lane = project.tracks.front().clips;
+    const auto original = lane.front();
+    auto reference = mix(project);
+    auto later = original;
+    later.id = juce::Uuid().toString();
+    later.start += 80;
+    later.offset += 80;
+    later.length = 120;
+    later.fadeIn = 0;
+    lane[0].length = 120;
+    lane.push_back(later);
+    expect(project.crossfade(0, 1, 0) && lane[0].fadeOut == 39 && lane[1].fadeIn == 39
+           && lane[1].offset == later.offset && lane[1].start == later.start, "Crossfade altered the source region or used the wrong endpoints");
+    constexpr int frames = 200;
+    auto crossfaded = mix(project);
+    juce::AudioBuffer<float> expected(2, frames), actual(2, frames);
+    expect(reference->read(&expected, 0, frames, original.start, true, true)
+           && crossfaded->read(&actual, 0, frames, original.start, true, true), "Could not read crossfade comparison");
+    for (int frame = 0; frame < frames; ++frame)
+        expect(std::abs(expected.getSample(0, frame) - actual.getSample(0, frame)) < 0.000001f,
+               "Complementary crossfade created a level dip or discontinuity");
 }
 
 /// Verify fractional-tempo positions, snap target priority, and older project defaults.
@@ -346,7 +466,11 @@ public:
             std::this_thread::sleep_for(1ms);
         for (int i = 0; i < channels; ++i)
             if (dest[i])
-                juce::FloatVectorOperations::fill(reinterpret_cast<float*>(dest[i]) + offset, 0.1f, count);
+            {
+                auto* samples = reinterpret_cast<float*>(dest[i]) + offset;
+                for (int frame = 0; frame < count; ++frame)
+                    samples[frame] = static_cast<float>(position + frame) * 0.00001f;
+            }
         return true;
     }
 
@@ -354,11 +478,13 @@ private:
     std::atomic<bool>& release;
 };
 
+/// Retain only synchronized overdub blocks and resume audition at the exact sample after a decoder stall.
 void underrun()
 {
     std::atomic<bool> release { false };
+    std::atomic<bool> resumeAudition { false };
     ProjectPlayback playback;
-    const auto unblock = juce::ScopeGuard { [&] { release.store(true); } };
+    const auto unblock = juce::ScopeGuard { [&] { release.store(true); resumeAudition.store(true); } };
     playback.cue(std::make_unique<StalledReader>(release), 0);
     waitFor([&] { return playback.ready(); }, "Initial stalled-source buffer did not prime");
     expect(playback.start(ProjectPlayback::Mode::overdub), "Could not start the underrun scenario");
@@ -370,6 +496,76 @@ void underrun()
     expect(playback.mix(rendered, 0, 16384, ProjectPlayback::Mode::overdub) == ProjectPlayback::Mix::interrupted
            && playback.position() == 512 && rendered.getMagnitude(0, 16384) == 0.0f,
            "An underrun played a partial block or advanced the project clock");
+    release.store(true);
+
+    playback.cue(std::make_unique<StalledReader>(resumeAudition), 0);
+    waitFor([&] { return playback.ready(); }, "Could not prime the audition read-ahead");
+    expect(playback.start(ProjectPlayback::Mode::audition)
+           && playback.mix(rendered, 0, 512, ProjectPlayback::Mode::audition) == ProjectPlayback::Mix::rendered,
+           "Audition did not render its initial samples");
+    rendered.clear();
+    expect(playback.mix(rendered, 0, 16384, ProjectPlayback::Mode::audition) == ProjectPlayback::Mix::buffering
+           && playback.isBuffering() && playback.position() == 512 && rendered.getMagnitude(0, 16384) == 0.0f,
+           "Audition did not hold its position while waiting for disk read-ahead");
+    expect(playback.mix(rendered, 0, 512, ProjectPlayback::Mode::audition) == ProjectPlayback::Mix::buffering,
+           "Audition played a smaller callback before sufficient audio was ready");
+    resumeAudition.store(true);
+    const auto deadline = std::chrono::steady_clock::now() + 4s;
+    auto result = ProjectPlayback::Mix::buffering;
+    while (result == ProjectPlayback::Mix::buffering && std::chrono::steady_clock::now() < deadline)
+    {
+        result = playback.mix(rendered, 0, 16384, ProjectPlayback::Mode::audition);
+        if (result == ProjectPlayback::Mix::buffering)
+            std::this_thread::sleep_for(1ms);
+    }
+    expect(result == ProjectPlayback::Mix::rendered && !playback.isBuffering() && playback.position() == 16896,
+           "Audition did not resume after the source recovered");
+    for (int frame = 0; frame < rendered.getNumSamples(); ++frame)
+        expect(std::abs(rendered.getSample(0, frame) - (512 + frame) * 0.00001f) < 0.000001f,
+               "Resuming audition skipped or replayed a sample");
+}
+
+/// Stream beyond the earlier two-minute playback failure using a real disk-backed backing WAV.
+void longBackingPlayback(const juce::File& parent)
+{
+    constexpr int seconds = 185, sourceRate = 8000, block = 2048;
+    const auto file = parent.getChildFile("Long backing fixture.wav");
+    fixture(file, sourceRate, 1, sourceRate * seconds);
+    RecordingProject project;
+    project.folder = parent.getChildFile("Long backing test");
+    project.name = "Long backing test";
+    project.sampleRate = 44100;
+    expect(project.folder.createDirectory().wasOk(), "Could not create long backing project");
+    ProjectTrack backing;
+    backing.name = "Backing";
+    backing.role = ProjectTrackRole::backing;
+    ProjectClip clip;
+    expect(importProjectAudio(project, file, clip).wasOk(), "Could not import the long backing WAV");
+    backing.clips.push_back(clip);
+    project.tracks.push_back(std::move(backing));
+    ProjectPlayback playback;
+    cueTracks(playback, project, 0);
+    expect(playback.start(ProjectPlayback::Mode::audition), "Could not start long backing playback");
+    juce::AudioBuffer<float> output(2, block);
+    while (playback.position() < clip.length)
+    {
+        const auto before = playback.position();
+        output.clear();
+        const auto result = playback.mix(output, 0, block, ProjectPlayback::Mode::audition);
+        if (result == ProjectPlayback::Mix::buffering)
+        {
+            expect(playback.position() == before && output.getMagnitude(0, block) == 0.0f,
+                   "Rebuffering advanced long backing playback");
+            waitFor([&] { return playback.ready() || playback.failed(); }, "Long backing read-ahead did not refill");
+            continue;
+        }
+        expect((result == ProjectPlayback::Mix::rendered || result == ProjectPlayback::Mix::exhausted)
+               && playback.position() == std::min<std::int64_t>(clip.length, before + block)
+               && output.getMagnitude(0, static_cast<int>(playback.position() - before)) > 0.05f,
+               "Long backing playback lost samples or ended prematurely");
+    }
+    expect(playback.position() == std::int64_t(project.sampleRate) * seconds && playback.mode() == ProjectPlayback::Mode::stopped,
+           "Long backing playback did not reach the exact final sample");
 }
 
 /// Verify audible lead-in, sample-accurate punch boundaries, and cleanup before the writer has captured anything.
@@ -549,6 +745,218 @@ void overdub(const RecordingProject& project)
            && std::abs(result.getSample(0, 82) + 0.5f) < 0.00001f && result.getSample(0, 80) == 0.0f,
            "Second input was not saved as an independent aligned mono stem");
     punchPreRoll(processor, project, path);
+
+    auto stereoProject = project;
+    stereoProject.folder = project.folder.getSiblingFile("Stereo Capture");
+    ProjectTrack stereoTrack;
+    stereoTrack.name = "Stereo inputs";
+    stereoTrack.role = ProjectTrackRole::stereoInputs;
+    stereoTrack.monitorInput = true;
+    stereoTrack.pan = -0.5f;
+    stereoProject.tracks.push_back(stereoTrack);
+    const auto stereoPath = stereoProject.folder.getChildFile("takes");
+    expect(stereoPath.createDirectory().wasOk(), "Could not create a stereo capture project");
+    const auto stereoLane = static_cast<int>(stereoProject.tracks.size()) - 1;
+    const auto stereoMonitor = stereoProject.inputMonitorMix(std::array { stereoLane, -1 });
+    expect(stereoMonitor.active && stereoMonitor.rigInput == -1
+           && stereoMonitor.gains[ProjectInputMonitorMix::inputOne] == Stereo { 1.0f, 0.0f }
+           && stereoMonitor.gains[ProjectInputMonitorMix::inputTwo] == Stereo { 0.0f, 0.5f },
+           "Stereo input monitoring collapsed or crossed interface channels");
+    cueTracks(playback, project, position);
+    expect(playback.start(ProjectPlayback::Mode::overdub), "Could not cue a stereo-input overdub");
+    options.saveMicrophone = false;
+    options.saveProcessed = false;
+    options.monoDryInput = -1;
+    options.projectFrameLimit = 79;
+    expect(recorder.start(stereoPath, options), "Could not start stereo-input capture");
+    waitFor([&] { return recorder.state() == Recorder::State::recording; }, "Stereo capture writer did not start");
+    process(79, position);
+    waitFor([&] { return recorder.state() == Recorder::State::saved; }, "Stereo capture was not saved");
+    const auto stereoTake = recorder.latestTake().value();
+    auto pair = AudioFilePlayer::openReader(stereoTake.dryFile());
+    juce::AudioBuffer<float> samples(2, 79);
+    expect(pair && pair->numChannels == 2 && pair->read(&samples, 0, 79, 0, true, true)
+           && std::abs(samples.getSample(0, 1) - 0.36f) < 0.00001f && samples.getSample(1, 1) == 0.0f
+           && std::abs(samples.getSample(1, 3) + 0.5f) < 0.00001f && samples.getSample(0, 3) == 0.0f,
+           "Stereo capture WAV did not retain the original left and right inputs");
+    ProjectRecording placement;
+    placement.projectId = stereoProject.id;
+    placement.sampleRate = rate;
+    placement.primaryTrack = stereoTrack.id;
+    placement.start = position;
+    RecordingProject restored;
+    expect(placeProjectRecording(stereoProject, placement, stereoTake).wasOk() && stereoProject.save().wasOk()
+           && RecordingProject::load(stereoProject.folder.getChildFile("project.json"), restored).wasOk()
+           && restored.tracks.back().role == ProjectTrackRole::stereoInputs
+           && restored.tracks.back().clips.size() == 1 && restored.tracks.back().clips[0].start == position
+           && restored.tracks.back().takeCount == 1 && restored.tracks.back().clips[0].takeNumber == 1,
+           "Stereo take did not reopen on its own arrangement lane");
+    processor.releaseResources();
+}
+
+/// Exercise wider standalone capture, including exact source routing and recovery of all committed stems.
+void wideInputOverdub(const RecordingProject& fixtureProject)
+{
+    juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Standalone);
+    Processor processor;
+    juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Undefined);
+    Processor hosted;
+    const auto sixInputs = juce::AudioChannelSet::canonicalChannelSet(6);
+    auto pluginLayout = hosted.getBusesLayout();
+    pluginLayout.inputBuses.set(0, sixInputs);
+    const juce::AudioProcessor::BusesLayout layout { { sixInputs }, { juce::AudioChannelSet::stereo() } };
+    expect(!hosted.checkBusesLayoutSupported(pluginLayout) && processor.checkBusesLayoutSupported(layout),
+           "Standalone device negotiation or hosted bus validation rejected the expected layout");
+    processor.setPlayConfigDetails(6, 2, rate, 128);
+    auto overflow = layout;
+    overflow.inputBuses.set(0, juce::AudioChannelSet::discreteChannels(maximumRecorderInputs + 1));
+    expect(!processor.setBusesLayout(overflow), "The standalone accepted more inputs than its capture limit");
+    processor.setMonitorMuted(true);
+    processor.prepareToPlay(rate, 128);
+    auto& playback = *processor.standaloneProjectPlayback();
+    auto& recorder = *processor.standaloneRecorder();
+    expect(recorder.inputChannels() == 6, "The wide device was truncated before reaching Recorder");
+
+    RecordingProject project;
+    project.name = "Wide Inputs";
+    project.folder = fixtureProject.folder.getSiblingFile(project.name);
+    const auto folder = project.folder.getChildFile("takes");
+    expect(folder.createDirectory().wasOk(), "Could not create a wide-input take fixture");
+    ProjectTrack backing;
+    backing.name = "Backing";
+    backing.role = ProjectTrackRole::backing;
+    ProjectClip backingClip;
+    expect(importProjectAudio(project, fixtureProject.resolveAsset(fixtureProject.tracks[1].clips.front().asset), backingClip).wasOk(),
+           "Could not import the backing for a wide-input overdub");
+    backing.clips.push_back(backingClip);
+    project.tracks.push_back(std::move(backing));
+    const auto track = [&](juce::String name, ProjectTrackRole role, int input)
+    {
+        ProjectTrack lane;
+        lane.name = std::move(name);
+        lane.role = role;
+        lane.inputFirst = input;
+        lane.monitorInput = true;
+        project.tracks.push_back(std::move(lane));
+    };
+    track("Guitar", ProjectTrackRole::guitar, 1);
+    track("Mic", ProjectTrackRole::inputOne, 2);
+    track("Stereo Keys", ProjectTrackRole::stereoInputs, 3);
+    track("Bass DI", ProjectTrackRole::dry, 5);
+    expect(project.save().wasOk(), "Could not save the wide hardware assignments");
+    RecordingProject loaded;
+    expect(RecordingProject::load(project.folder.getChildFile("project.json"), loaded).wasOk()
+           && loaded.tracks[2].inputRange().first == 2 && loaded.tracks[3].inputRange().channels == 2
+           && loaded.tracks[4].inputRange().first == 5,
+           "Saved assignments changed the enabled channel ordinals or stereo pair");
+
+    const auto routing = project.inputMonitorMix(std::array { 1, 2, 3, 4 });
+    expect(routing.rigInput == 1 && routing.gains[4] == Stereo { 1.0f, 0.0f }
+           && routing.gains[5] == Stereo { 0.0f, 1.0f } && routing.gains[6][0] > 0.7f,
+           "The cue mix did not preserve the stereo pair or the sixth input");
+    ProjectPlayback monitor;
+    monitor.prepareInputMonitor(rate, 512);
+    monitor.setInputMonitor(routing);
+    juce::AudioBuffer<float> raw(6, 512), heard(2, 512);
+    raw.clear();
+    heard.clear();
+    for (int i = 0; i < raw.getNumSamples(); ++i)
+    {
+        raw.setSample(3, i, 0.25f);
+        raw.setSample(4, i, -0.5f);
+        raw.setSample(5, i, 0.125f);
+    }
+    monitor.stageInputMonitor(raw, 6, false);
+    expect(monitor.mixInputMonitor(heard, true)
+           && std::abs(heard.getSample(0, 511) - (0.25f + std::sqrt(0.5f) * 0.125f)) < 0.00001f
+           && std::abs(heard.getSample(1, 511) - (-0.5f + std::sqrt(0.5f) * 0.125f)) < 0.00001f,
+           "The callback did not monitor raw channels beyond the stereo output");
+
+    constexpr auto start = 79;
+    constexpr auto frames = 923;
+    ProjectRecording recording;
+    recording.projectId = project.id;
+    recording.primaryTrack = project.tracks[1].id;
+    recording.additionalTracks = { project.tracks[2].id, project.tracks[3].id, project.tracks[4].id };
+    recording.start = start;
+    recording.sampleRate = rate;
+    recording.dual = true;
+    recording.wetLatency = processor.getLatencySamples();
+    Recorder::StartOptions options;
+    options.projectInput = project.tracks[1].inputRange();
+    options.additionalInputs = { { 2, 1 }, { 3, 2 }, { 5, 1 } };
+    options.projectOverdub = true;
+    options.projectFrameLimit = frames;
+    options.projectJournal = recording.serialize();
+    auto invalid = options;
+    invalid.additionalInputs.back() = { 4, 1 };
+    expect(!recorder.start(folder, invalid), "A conflicting hardware assignment reserved the same channel twice");
+    invalid.additionalInputs.back() = { 6, 1 };
+    expect(!recorder.start(folder, invalid), "A disconnected input was accepted at take start");
+    cueTracks(playback, project, start);
+    expect(playback.start(ProjectPlayback::Mode::overdub) && recorder.start(folder, options), "Could not start the wide overdub");
+    waitFor([&] { return recorder.state() == Recorder::State::recording; }, "The wide-input writer did not start");
+    const auto amplitude = [](int channel) { return static_cast<float>(channel + 1) * 0.0625f; };
+    juce::MidiBuffer midi;
+    auto reference = mix(project);
+    for (int at = 0; at < frames;)
+    {
+        const auto count = std::min(128, frames - at);
+        juce::AudioBuffer<float> inputs(6, count), expected(2, count);
+        inputs.clear();
+        if (at == 0)
+            for (int channel = 0; channel < 6; ++channel)
+                inputs.setSample(channel, 3, amplitude(channel));
+        processor.processBlockBypassed(inputs, midi);
+        expect(reference->read(&expected, 0, count, start + at, true, true), "Could not read the overdub backing");
+        for (int channel = 0; channel < 2; ++channel)
+            for (int frame = 0; frame < count; ++frame)
+                expect(std::abs(inputs.getSample(channel, frame) - expected.getSample(channel, frame)) < 0.00002f,
+                       "Wide capture changed the backing timing or leaked an input into muted monitoring");
+        at += count;
+    }
+    waitFor([&] { return recorder.state() == Recorder::State::saved; }, "The wide-input writer did not finish");
+    const auto take = recorder.latestTake().value();
+    expect(take.frames == frames && take.hasDry && take.hasProcessed && take.additionalInputs[2],
+           "A requested wide-input stem was not committed");
+    const auto verifyStem = [&](const juce::File& file, int input, int channels)
+    {
+        auto reader = AudioFilePlayer::openReader(file);
+        juce::AudioBuffer<float> samples(channels, frames);
+        expect(reader && reader->numChannels == static_cast<unsigned>(channels) && reader->lengthInSamples == frames
+               && reader->read(&samples, 0, frames, 0, true, channels == 2), "A saved input stem changed format or length");
+        for (int channel = 0; channel < channels; ++channel)
+            expect(std::abs(samples.getSample(channel, 3) - amplitude(input + channel)) < 0.00001f
+                   && samples.getSample(channel, 4) == 0.0f, "A stem recorded the wrong raw input or included playback");
+    };
+    verifyStem(take.dryFile(), 1, 1);
+    verifyStem(take.additionalInputFile(0), 2, 1);
+    verifyStem(take.additionalInputFile(1), 3, 2);
+    verifyStem(take.additionalInputFile(2), 5, 1);
+    {
+        auto wet = AudioFilePlayer::openReader(take.wetFile());
+        juce::AudioBuffer<float> rendered(2, 1);
+        expect(wet && wet->read(&rendered, 0, 1, recording.wetLatency + 3, true, true)
+               && std::abs(rendered.getSample(0, 0) - amplitude(1)) < 0.00001f
+               && std::abs(rendered.getSample(1, 0) - amplitude(1)) < 0.00001f,
+               "The single live rig did not receive the assigned second input on both sides");
+    }
+    expect(placeProjectRecording(loaded, recording, take).wasOk() && loaded.tracks.size() == 6,
+           "The project could not place all wide-interface stems and the linked guitar DI");
+    for (int index : { 2, 3, 4 })
+    {
+        const auto& clip = loaded.tracks[static_cast<std::size_t>(index)].clips.front();
+        expect(clip.start == start && clip.length == frames && clip.take == recording.id,
+               "A wide input was placed outside the synchronized take");
+    }
+
+    expect(take.additionalInputFile(1).moveFileTo(take.additionalInputFile(1, true)), "Could not prepare the stereo checkpoint");
+    const auto recovered = findProjectRecoveries(project);
+    juce::String warning;
+    expect(recovered.size() == 1 && recoverProjectRecording(project, recovered.front(), warning).wasOk()
+           && warning.isEmpty() && project.tracks[3].clips.size() == 1 && take.additionalInputFile(1, true).existsAsFile(),
+           "Recovery did not restore the numbered stereo stem while preserving its checkpoint");
+    verifyStem(project.resolveAsset(project.tracks[3].clips.front().asset), 3, 2);
     processor.releaseResources();
 }
 
@@ -559,6 +967,9 @@ void quickSession(const juce::File& folder)
     Processor processor;
     juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Undefined);
     processor.prepareToPlay(rate, 128);
+    processor.setMeasuredLoopbackFrames(211, rate);
+    expect(processor.measuredLoopbackFrames(rate) == 211 && processor.measuredLoopbackFrames(44100) == 0,
+           "The measured offset was unavailable at its rate or available at a different rate");
     const auto projects = folder.getChildFile("Automatic project library");
     ui::RecordingProjectView view(processor, [&projects] { return projects; });
     expect(!view.hasProject() && !projects.exists() && view.transport().canRecord,
@@ -577,6 +988,7 @@ void quickSession(const juce::File& folder)
     view.stopAndRewind();
     expect(view.transport().canRecord, "The automatic guitar lane did not stay armed after canceling the start");
     processor.releaseResources();
+    expect(processor.measuredLoopbackFrames(rate) == 0, "Device release retained a stale measurement");
     expect(view.createNewProject() && view.hasProject() && !view.transport().canStop,
            "New project did not open an idle arrangement without an active audio device");
     const auto newSessions = projects.findChildFiles(juce::File::findDirectories, false);
@@ -598,11 +1010,11 @@ void inputMonitoring(const RecordingProject& fixture)
     auto& first = project.tracks[0];
     auto& second = project.tracks[1];
     first.role = ProjectTrackRole::guitar;
-    expect(first.monitorsInput() && project.inputMonitorMix(0, -1).monoRig,
+    expect(first.monitorsInput() && project.inputMonitorMix(std::array { 0, -1 }).rigInput == 0,
            "An armed guitar did not default to monitoring its mono input through the rig");
     first.role = ProjectTrackRole::dry;
     second.role = ProjectTrackRole::inputTwo;
-    const auto off = project.inputMonitorMix(0, 1);
+    const auto off = project.inputMonitorMix(std::array { 0, 1 });
     expect(off.active && off.gains[ProjectInputMonitorMix::inputOne][0] == 0.0f
            && off.gains[ProjectInputMonitorMix::inputTwo][1] == 0.0f,
            "Raw monitoring was enabled by default");
@@ -645,21 +1057,21 @@ void inputMonitoring(const RecordingProject& fixture)
                "The input monitor rendered the wrong source, gain, or output channel");
     };
     const auto left = juce::Decibels::decibelsToGain(first.gainDb) * inputOne;
-    playback.setInputMonitor(project.inputMonitorMix(0, 1));
+    playback.setInputMonitor(project.inputMonitorMix(std::array { 0, 1 }));
     assertSamples(render(512), 511, left, inputTwo);
 
     second.monitorInput = false;
-    playback.setInputMonitor(project.inputMonitorMix(0, 1));
+    playback.setInputMonitor(project.inputMonitorMix(std::array { 0, 1 }));
     const auto fading = render(512);
     expect(std::abs(fading.getSample(1, 0) - inputTwo) < 0.001f, "Monitor toggle did not ramp its level");
     assertSamples(fading, 511, left, 0.0f);
     second.monitorInput = true;
     second.solo = true;
-    playback.setInputMonitor(project.inputMonitorMix(0, 1));
+    playback.setInputMonitor(project.inputMonitorMix(std::array { 0, 1 }));
     assertSamples(render(512), 511, 0.0f, inputTwo);
 
     second.solo = false;
-    playback.setInputMonitor(project.inputMonitorMix(0, 1));
+    playback.setInputMonitor(project.inputMonitorMix(std::array { 0, 1 }));
     assertSamples(render(512), 511, left, inputTwo);
     cueTracks(playback, project, 0);
     expect(playback.start(ProjectPlayback::Mode::overdub), "Could not start the monitor overdub");
@@ -806,6 +1218,14 @@ void projectMetronome(RecordingProject project)
     output.clear();
     playback.mix(output, 0, 256, ProjectPlayback::Mode::audition, &metronome);
     expect(output.getMagnitude(0, 256) == 0.0f, "The disabled project metronome emitted audio");
+    metronome.setEnabled(true);
+    juce::AudioBuffer<float> clicks(2, 72000 + 128);
+    clicks.clear();
+    metronome.mixTimeline(clicks, 0, clicks.getNumSamples(), 0, 120.0, { 6, 8, 2 });
+    expect(clicks.getMagnitude(0, 5000, 500) == 0.0f && clicks.getMagnitude(0, 6000, 128) > 0.001f
+           && clicks.getMagnitude(0, 12000, 128) > clicks.getMagnitude(0, 6000, 128)
+           && clicks.getMagnitude(0, 72000, 128) == clicks.getMagnitude(0, 0, 128),
+           "Six-eight metronome placed a subdivision, beat or bar accent at the wrong sample");
 }
 
 /// Stream a loop through variable callback sizes, then audition source windows from independent inputs.
@@ -1139,6 +1559,109 @@ void masterProtection(const RecordingProject& fixture)
     const auto stem = AudioFilePlayer::openReader(project.folder.getChildFile("Master Protection Session Stems/01 Backing.wav"));
     expect(stem && stem->lengthInSamples == frames && stem->read(&raw, 0, frames, 0, true, true)
            && raw.getMagnitude(0, frames) > 0.4f, "The stem inherited master protection or the master fader");
+
+    project.masterProtection = { false, -1.0f, 300.0f, 6000.0f };
+    expect(project.save().wasOk() && RecordingProject::load(manifest, loaded).wasOk()
+           && loaded.masterProtection == project.masterProtection, "Master cut filters did not survive reopening a project");
+    const auto filtered = project.folder.getChildFile("Filtered.wav");
+    const auto bypassed = project.folder.getChildFile("Filters bypassed.wav");
+    ProjectMixExportOptions delivery;
+    delivery.tailMilliseconds = 50;
+    expect(exportProjectMix(project, filtered, 32, {}, range, delivery).wasOk(), "Filtered mix export failed");
+    delivery.tailMilliseconds = 0;
+    delivery.includeMasterEffects = false;
+    expect(exportProjectMix(project, bypassed, 32, {}, range, delivery).wasOk(), "Bypassed mix export failed");
+    auto filteredAudio = AudioFilePlayer::openReader(filtered);
+    auto bypassedAudio = AudioFilePlayer::openReader(bypassed);
+    juce::AudioBuffer<float> decay(2, 480);
+    expect(filteredAudio && bypassedAudio && filteredAudio->read(&offline, 0, frames, 0, true, true)
+           && filteredAudio->read(&decay, 0, decay.getNumSamples(), frames, true, true)
+           && decay.getMagnitude(0, decay.getNumSamples()) > 0.001f
+           && bypassedAudio->read(&raw, 0, frames, 0, true, true), "Could not verify master filters and their tail");
+    playback.stop();
+    cueTracks(playback, project, range.start);
+    expect(playback.start(ProjectPlayback::Mode::audition), "Could not audition the filtered project");
+    live.clear();
+    expect(playback.mix(live, 0, frames, ProjectPlayback::Mode::audition) == ProjectPlayback::Mix::rendered
+           && std::abs(raw.getSample(0, 0) - offline.getSample(0, 0)) > 0.001f, "The master filters did not change the signal");
+    for (int channel = 0; channel < 2; ++channel)
+        for (int frame = 0; frame < frames; ++frame)
+            expect(std::abs(live.getSample(channel, frame) - offline.getSample(channel, frame)) < 0.00001f,
+                   "The offline master filters differed from playback");
+}
+
+/// Decode a saved rig without recalling it, then use it to render a numbered input stem.
+void projectInputReamp(const juce::File& projectRoot)
+{
+    Processor processor;
+    processor.setLocalTempo(98.0);
+    processor.setPresetName("Saved track lead");
+    auto* gain = processor.automation().getParameter(parameters[index(Param::input)].id);
+    expect(gain != nullptr, "Could not find the fixture rig's input gain");
+    gain->setValueNotifyingHost(gain->convertTo0to1(3.0f));
+    juce::MemoryBlock archived;
+    processor.getStateInformation(archived);
+
+    processor.setLocalTempo(144.0);
+    processor.setPresetName("Current Studio rig");
+    gain->setValueNotifyingHost(gain->convertTo0to1(-6.0f));
+    juce::MemoryBlock before, after;
+    processor.getStateInformation(before);
+    const auto decoded = processor.decodeReampRig(archived);
+    processor.getStateInformation(after);
+    expect(decoded && decoded->tempo == 98.0 && std::abs(param(decoded->primary, Param::input) - 3.0f) < 0.00001f
+           && before == after && processor.displayTempo() == 144.0 && !processor.decodeReampRig({}),
+           "Decoding the archived rig changed Studio or ignored saved settings");
+
+    const auto folder = projectRoot.getChildFile("Project input reamp");
+    Recorder::Take take { folder.getChildFile("Wide Take"), 4800, rate };
+    expect(take.folder.createDirectory().wasOk(), "Could not create a numbered input reamp fixture");
+    const auto input = take.additionalInputFile(0);
+    fixture(input, rate, 1, static_cast<int>(take.frames));
+    expect(reampProjectInput(take, input, folder, *decoded, true).status.failed(),
+           "Original guitar automation was applied to a different input stem");
+    float progress = 0.0f;
+    const auto onProgress = [&](float next)
+    {
+        expect(next >= progress && next <= 1.0f, "Reamp progress moved backwards or exceeded 100 percent");
+        progress = next;
+    };
+    const ExportControl cancel { [&] { return progress > 0.02f; }, onProgress };
+    const auto canceled = reampProjectInput(take, input, folder, *decoded, false, cancel);
+    expect(canceled.status.getErrorMessage() == "Reamp canceled." && canceled.folder == juce::File {}
+           && folder.getNumberOfChildFiles(juce::File::findDirectories) == 1 && input.existsAsFile(),
+           "Canceling a reamp left rendered output or changed the source take");
+    progress = 0.0f;
+    const auto rendered = reampProjectInput(take, input, folder, *decoded, false, { {}, onProgress });
+    expect(rendered.status.wasOk() && progress == 1.0f && !take.dryFile().exists() && input.existsAsFile(),
+           "Reamping the numbered input did not keep its source or required the original Dry DI");
+    const auto reader = AudioFilePlayer::openReader(rendered.folder.getChildFile("Reamped.wav"));
+    juce::AudioBuffer<float> output(2, 1024);
+    expect(reader && reader->numChannels == 2 && reader->lengthInSamples == take.frames + rate * reampTailSeconds
+           && reader->read(&output, 0, 1024, 0, true, true) && output.getMagnitude(0, 1024) > 0.001f,
+           "The archived rig did not produce the expected stereo render and tail");
+
+    fixture(take.dryFile(), rate, 1, static_cast<int>(take.frames));
+    TakeRoutingEvent bypass;
+    bypass.chain = decoded->playback.chain;
+    bypass.bypass = true;
+    bypass.tempo = decoded->tempo;
+    expect(writeTakeAutomation(take.automationFile(), {}, std::array { bypass }).wasOk(),
+           "Could not prepare the archived take's recorded routing change");
+    const auto originalRig = processor.decodeReampRig(archived, true);
+    expect(originalRig.has_value(), "Could not decode the original rig for automation replay");
+    const auto automated = reampProjectInput(take, take.dryFile(), folder, *originalRig, true);
+    expect(automated.status.wasOk(), automated.status.getErrorMessage());
+    auto replay = AudioFilePlayer::openReader(automated.folder.getChildFile("Reamped.wav"));
+    auto dry = AudioFilePlayer::openReader(take.dryFile());
+    juce::AudioBuffer<float> expected(1, 1024);
+    expect(replay && dry && replay->read(&output, 0, 1024, 0, true, true) && dry->read(&expected, 0, 1024, 0, true, false),
+           "Could not compare the archived automation render with the original audio");
+    for (int i = 0; i < expected.getNumSamples(); ++i)
+        expect(std::abs(output.getSample(0, i) - expected.getSample(0, i)) < 0.000001f
+               && output.getSample(0, i) == output.getSample(1, i), "Archived automation did not restore the bypass path at the first sample");
+    processor.getStateInformation(after);
+    expect(before == after, "Rendering an archived track rig changed the live Studio state");
 }
 
 /// Move an exported project, remove its sources, then reopen its audio, saved rig, and automation.
@@ -1295,16 +1818,20 @@ int main(int argc, char** argv)
         expect(!folder.exists() && folder.createDirectory().wasOk(), "Choose an unused test directory");
         const auto project = arrangement(folder);
         exportRegionAndCancellation(project);
+        arrangementCrossfade(project);
         timelineSnapping(project);
         loopPlayback(project);
         underrun();
+        longBackingPlayback(folder);
         overdub(project);
+        wideInputOverdub(project);
         quickSession(folder);
         inputMonitoring(project);
         recorderMidi(project);
         projectMetronome(project);
         repeatedOverdub(folder);
         projectRecovery(folder);
+        projectInputReamp(folder);
         const auto mixerFolder = folder.getChildFile("Mixer Session");
         expect(project.folder.copyDirectoryTo(mixerFolder), "Could not create a mixer fixture");
         auto mixerProject = project;

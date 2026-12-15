@@ -6,9 +6,13 @@
 
 namespace cyfrin
 {
-TakeFileResult reampTake(const Recorder::Take& take, const juce::File& destination, const ReampRig& rig,
-                         bool replayAutomation, bool registerVersion)
+/// Shared worker renderer for the original DI and arrangement input stems.
+static TakeFileResult renderReamp(const Recorder::Take& take, const juce::File& source, const juce::File& destination,
+                                  const ReampRig& rig, bool replayAutomation, bool registerVersion, const ExportControl& control)
 {
+    const auto canceled = [&] { return audioFileJobCancelled() || (control.canceled && control.canceled()); };
+    if (canceled())
+        return { juce::Result::fail("Reamp canceled."), {} };
     std::vector<TakeAutomationEvent> events;
     std::vector<TakeRoutingEvent> routingEvents;
     std::vector<TakeAssetEvent> assetEvents;
@@ -22,7 +26,7 @@ TakeFileResult reampTake(const Recorder::Take& take, const juce::File& destinati
             return { juce::Result::fail("Recorded rig asset is missing or changed: " + event.source.getFullPathName()), {} };
     if (take.sampleRate < Engine::minimumSampleRate || take.sampleRate > Engine::maximumSampleRate)
         return { juce::Result::fail("Reamping requires a Dry DI recorded at 22.05 to 192 kHz."), {} };
-    const auto input = openTakeInput(take, take.dryFile());
+    const auto input = openTakeInput(take, source);
     if (!input.reader)
         return { juce::Result::fail("The take's Dry DI file is missing or has changed. Refresh saved takes and try again."), {} };
     if (!rig.playback.chain.valid())
@@ -41,7 +45,7 @@ TakeFileResult reampTake(const Recorder::Take& take, const juce::File& destinati
             folder.deleteFile();
     } };
 
-    if (audioFileJobCancelled())
+    if (canceled())
         return { juce::Result::fail("Reamp canceled."), {} };
     auto engine = std::make_unique<Engine>();
     try
@@ -91,7 +95,7 @@ TakeFileResult reampTake(const Recorder::Take& take, const juce::File& destinati
         auto bypass = rig.midiBypass;
         for (juce::int64 offset = 0; offset < totalFrames; offset += blockSize)
         {
-            if (audioFileJobCancelled())
+            if (canceled())
                 return juce::Result::fail("Reamp canceled.");
             const auto frames = static_cast<int>(std::min<juce::int64>(blockSize, totalFrames - offset));
             const auto dryFrames = static_cast<int>(std::clamp<juce::int64>(take.frames - offset, 0, frames));
@@ -155,6 +159,8 @@ TakeFileResult reampTake(const Recorder::Take& take, const juce::File& destinati
             const auto skip = static_cast<int>(std::clamp<juce::int64>(latency - offset, 0, frames));
             if (skip < frames && !writer.writeFromAudioSampleBuffer(block, skip, frames - skip))
                 return juce::Result::fail("Could not write the reamped WAV.");
+            if (control.progress)
+                control.progress(0.99f * static_cast<float>(offset + frames) / static_cast<float>(totalFrames));
         }
         return juce::Result::ok();
     });
@@ -162,7 +168,7 @@ TakeFileResult reampTake(const Recorder::Take& take, const juce::File& destinati
         return { written, {} };
     if (!input.unchanged())
         return { juce::Result::fail("The Dry DI changed during the reamp. Refresh saved takes and try again."), {} };
-    if (audioFileJobCancelled())
+    if (canceled())
         return { juce::Result::fail("Reamp canceled."), {} };
 
     const auto target = folder.getChildFile("Reamped.wav");
@@ -175,6 +181,22 @@ TakeFileResult reampTake(const Recorder::Take& take, const juce::File& destinati
         notices.add("The recorded rig changed DSP latency. The export uses the starting latency for alignment.");
     if (registerVersion && linkReampVersion(take, target) != ReampLink::saved)
         notices.add("The render link could not be saved with the take.");
+    if (control.progress)
+        control.progress(1.0f);
     return { juce::Result::ok(), std::move(finished), notices.joinIntoString(" ") };
+}
+
+TakeFileResult reampTake(const Recorder::Take& take, const juce::File& destination, const ReampRig& rig,
+                         bool replayAutomation, bool registerVersion, const ExportControl& control)
+{
+    return renderReamp(take, take.dryFile(), destination, rig, replayAutomation, registerVersion, control);
+}
+
+TakeFileResult reampProjectInput(const Recorder::Take& take, const juce::File& source, const juce::File& destination,
+                                const ReampRig& rig, bool replayAutomation, const ExportControl& control)
+{
+    if (source.getParentDirectory() != take.folder || source.isSymbolicLink() || (replayAutomation && source != take.dryFile()))
+        return { juce::Result::fail("The selected source does not match this take's reamp settings."), {} };
+    return renderReamp(take, source, destination, rig, replayAutomation, false, control);
 }
 } // namespace cyfrin

@@ -6,6 +6,7 @@
 #include "features/practice/PracticeSession.h"
 #include "features/recorder/TakeLibrary.h"
 #include "features/recorder/TakeReamp.h"
+#include "features/recorder/PortableRigAssets.h"
 #include "infrastructure/devices/AudioFilePlayer.h"
 #include "ui/controls/TransportTime.h"
 #include "ui/theme/StudioTheme.h"
@@ -368,7 +369,7 @@ RecorderView::RecorderView(Processor& owner, const juce::Value& colour)
     playBackingWithRecord.onClick = [this] { saveCapturePreferences(); };
     savePracticeMix = preferences.getBoolValue("practiceMix", false);
     saveBackingTrack = preferences.getBoolValue("backingStem", false);
-    countIn = std::clamp(preferences.getIntValue("countIn", 1), 1, 3);
+    countIn = std::clamp(preferences.getIntValue("countIn", 1), 1, RecordingProject::maximumCountInBars + 1);
     addAndMakeVisible(captureSettings);
     captureSettings.setTooltip("Performance capture format, count-in, stems, and destination");
     captureSettings.onClick = [this] { showCaptureSettings(); };
@@ -446,7 +447,13 @@ RecorderView::RecorderView(Processor& owner, const juce::Value& colour)
     };
     reampButton.setTitle("Reamp saved take");
     reampButton.setTooltip("Render the saved Dry DI through the current rig to a new stereo WAV");
-    reampButton.onClick = [this] { showReampMenu(); };
+    reampButton.onClick = [this]
+    {
+        if (audioExport && audioExport->action == OutputAction::reamp)
+            audioExport->cancelRequested.store(true, std::memory_order_relaxed);
+        else
+            showReampMenu();
+    };
     record.setTooltip("Record the dry DI and processed guitar as a WAV pair");
     record.onClick = [this]
     {
@@ -515,8 +522,13 @@ RecorderView::RecorderView(Processor& owner, const juce::Value& colour)
             showMessage("Could not open this recording for playback.");
         timerCallback();
     };
-    projects = std::make_unique<RecordingProjectView>(processor, [this] { return sessionsFolder(); });
+    projects = std::make_unique<RecordingProjectView>(processor, [this] { return sessionsFolder(); }, &preferences);
     projects->onProjectOpened = [this] { showArrangement(true); };
+    projects->onEditRigInStudio = [this]
+    {
+        if (onEditRigInStudio)
+            onEditRigInStudio();
+    };
     addAndMakeVisible(*projects);
     addAndMakeVisible(projectButton);
     addAndMakeVisible(timelineChoice);
@@ -828,8 +840,8 @@ void RecorderView::showCaptureSettings()
             menu.addItem(32, "32-bit float WAV", true, self->captureBits == 32);
             juce::PopupMenu count;
             count.addItem(41, "Off", true, self->countIn == 1);
-            count.addItem(42, "1 bar", true, self->countIn == 2);
-            count.addItem(43, "2 bars", true, self->countIn == 3);
+            for (int bars = 1; bars <= RecordingProject::maximumCountInBars; ++bars)
+                count.addItem(41 + bars, String(bars) + (bars == 1 ? " bar" : " bars"), true, self->countIn == bars + 1);
             menu.addSubMenu("Count-in", count);
             juce::PopupMenu colours;
             for (std::size_t i = 0; i < waveformColours.size(); ++i)
@@ -883,7 +895,7 @@ void RecorderView::showCaptureSettings()
                         safe->selectFolder();
                     else if (choice == 16 || choice == 24 || choice == 32)
                         safe->captureBits = choice;
-                    else if (choice >= 41 && choice <= 43)
+                    else if (choice >= 41 && choice <= 41 + RecordingProject::maximumCountInBars)
                         safe->countIn = choice - 40;
                     else if (choice >= 51 && choice < 51 + static_cast<int>(waveformColours.size()))
                         safe->colourSelection.setValue(choice - 50);
@@ -1614,6 +1626,16 @@ void RecorderView::showTakeActions()
     if (take)
     {
         menu.addItem("Show take files", [file = take->folder] { file.startAsProcess(); });
+        const auto editable = !writingOutput && !readingEdit && !writingEdit && !Recorder::busy(recorder.state());
+        menu.addItem("Rename take...", editable, false, [safe, selected = *take] { if (safe) safe->renameTake(selected); });
+        menu.addItem("Duplicate take", editable, false, [safe, selected = *take]
+        {
+            if (safe)
+                safe->editSavedTake([selected, folder = safe->destination] { return duplicateSavedTake(selected, folder); }, "Take duplicated");
+        });
+        const auto inProject = take->folder.getParentDirectory().getParentDirectory().getChildFile("project.json").exists();
+        menu.addItem("Move take to Trash...", editable && !inProject, false,
+            [safe, selected = *take] { if (safe) safe->trashTake(selected); });
         if (projects->hasProject())
         {
             const auto audio = auditionFile();
@@ -1626,6 +1648,69 @@ void RecorderView::showTakeActions()
         }
     }
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&takeActions).withDeletionCheck(*this));
+}
+
+void RecorderView::renameTake(Recorder::Take selected)
+{
+    auto* dialog = new juce::AlertWindow("Rename take", {}, juce::MessageBoxIconType::NoIcon, this);
+    dialog->addTextEditor("name", selected.displayName(), "Take name");
+    dialog->addButton("Rename", 1, juce::KeyPress(juce::KeyPress::returnKey));
+    dialog->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+    dialog->enterModalState(true, juce::ModalCallbackFunction::create(
+        [safe = juce::Component::SafePointer(this), selected = std::move(selected), dialog](int result)
+        {
+            if (!safe || result != 1)
+                return;
+            safe->editSavedTake([selected, name = dialog->getTextEditorContents("name")]
+            {
+                return TakeFileResult { renameSavedTake(selected, name), selected.folder };
+            }, "Take renamed");
+        }), true);
+}
+
+void RecorderView::trashTake(Recorder::Take selected)
+{
+    auto* dialog = new juce::AlertWindow("Move take to Trash", "Move " + selected.displayName() + " to Trash?",
+                                         juce::MessageBoxIconType::QuestionIcon, this);
+    dialog->addButton("Move to Trash", 1);
+    dialog->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+    dialog->enterModalState(true, juce::ModalCallbackFunction::create(
+        [safe = juce::Component::SafePointer(this), selected = std::move(selected)](int result)
+        {
+            if (!safe || result != 1 || Recorder::busy(safe->recorder.state())
+                || safe->writingOutput || safe->readingEdit || safe->writingEdit)
+                return;
+            safe->setTake(std::nullopt);
+            safe->editSavedTake([selected]
+            {
+                const auto& folder = selected.folder;
+                if (folder.isSymbolicLink() || !folder.isDirectory()
+                    || folder.getParentDirectory().getParentDirectory().getChildFile("project.json").exists())
+                    return TakeFileResult { juce::Result::fail("The recording is unavailable or belongs to a project."), {} };
+                return TakeFileResult { folder.moveToTrash() ? juce::Result::ok() : juce::Result::fail("Could not move the take to Trash."), {} };
+            }, "Take moved to Trash");
+        }), true);
+}
+
+void RecorderView::editSavedTake(std::function<TakeFileResult()> edit, juce::String success)
+{
+    if (writingOutput || readingEdit || writingEdit || Recorder::busy(recorder.state()))
+        return;
+    writingOutput = true;
+    fileJobs.addJob([safe = juce::Component::SafePointer(this), edit = std::move(edit), success = std::move(success)]
+    {
+        const auto result = edit();
+        juce::MessageManager::callAsync([safe, result, success]
+        {
+            if (!safe)
+                return;
+            safe->writingOutput = false;
+            if (result.status.wasOk() && result.folder.getParentDirectory() == safe->destination)
+                safe->pendingSelection = result.folder;
+            safe->requestTakeScan();
+            safe->showMessage(result.status.wasOk() ? success : result.status.getErrorMessage());
+        });
+    });
 }
 
 void RecorderView::showExportMenu()
@@ -1858,13 +1943,48 @@ void RecorderView::startReamp(bool replayAutomation)
     if (!take || writingOutput || Recorder::busy(recorder.state()))
         return;
 
+    if (replayAutomation)
+    {
+        const auto selected = *take;
+        writingOutput = true;
+        showMessage("Reading the take's original rig...");
+        timerCallback();
+        fileJobs.addJob([safe = juce::Component::SafePointer(this), selected]
+        {
+            juce::MemoryBlock state;
+            const auto result = readRigSnapshot(selected.rigFile(), state);
+            juce::MessageManager::callAsync([safe, selected, state = std::move(state), result]
+            {
+                if (!safe)
+                    return;
+                safe->writingOutput = false;
+                if (result.failed())
+                    safe->showMessage(result.getErrorMessage());
+                else if (Recorder::busy(safe->recorder.state()))
+                    safe->showMessage("Finish the current recording before reamping.");
+                else if (auto rig = safe->processor.decodeReampRig(state, true))
+                {
+                    safe->chooseOutputFolder(selected.folder, OutputAction::reamp,
+                        [selected, rig = std::move(*rig)](const juce::File& directory, const ExportControl& control)
+                        {
+                            return reampTake(selected, directory, rig, true, true, control);
+                        });
+                }
+                else
+                    safe->showMessage("The take's original rig is incompatible.");
+                safe->timerCallback();
+            });
+        });
+        return;
+    }
+
     try
     {
-        auto rig = processor.snapshotReampRig(replayAutomation);
+        auto rig = processor.snapshotReampRig();
         chooseOutputFolder(take->folder, OutputAction::reamp,
-            [selected = *take, rig = std::move(rig), replayAutomation](const juce::File& directory, const ExportControl&)
+            [selected = *take, rig = std::move(rig)](const juce::File& directory, const ExportControl& control)
             {
-                return reampTake(selected, directory, rig, replayAutomation);
+                return reampTake(selected, directory, rig, false, true, control);
             });
     }
     catch (const std::exception& error)
@@ -1901,13 +2021,10 @@ void RecorderView::chooseOutputFolder(const juce::File& takeFolder, OutputAction
 
             const auto reamping = action == OutputAction::reamp;
             auto& button = reamping ? self->reampButton : self->exportButton;
-            button.setButtonText(String::fromUTF8(reamping ? "Reamping…" : "Cancel export"));
-            if (!reamping)
-            {
-                self->audioExport = std::make_shared<AudioExportState>();
-                button.setTooltip("Cancel this audio export and keep the original take");
-                self->timerCallback();
-            }
+            button.setButtonText(reamping ? "Cancel reamp" : "Cancel export");
+            self->audioExport = std::make_shared<AudioExportState>(action);
+            button.setTooltip(reamping ? "Cancel this reamp and keep the original take" : "Cancel this audio export and keep the original take");
+            self->timerCallback();
             self->fileJobs.addJob([safe, directory, action, takeFolder, job, state = self->audioExport]
             {
                 const auto result = [&]() -> TakeFileResult
@@ -1943,8 +2060,7 @@ void RecorderView::finishOutput(OutputAction action, const juce::File& takeFolde
     const auto reamping = action == OutputAction::reamp;
     auto& button = reamping ? reampButton : exportButton;
     button.setButtonText(String::fromUTF8(reamping ? "Reamp…" : "Export…"));
-    if (!reamping)
-        button.setTooltip("Export audio stems or deliver a saved performance video");
+    button.setTooltip(reamping ? "Render the saved guitar DI through a rig" : "Export audio stems or deliver a saved performance video");
     if (result.status.wasOk())
     {
         auto& folder = reamping ? lastReamp : lastExport;
@@ -1955,7 +2071,7 @@ void RecorderView::finishOutput(OutputAction action, const juce::File& takeFolde
         if (result.warning.isNotEmpty())
             pendingOutputNotice = result.warning + " The WAV is in " + folder.getFullPathName();
     }
-    else if (result.status.getErrorMessage() == "Export canceled.")
+    else if (result.status.getErrorMessage() == "Export canceled." || result.status.getErrorMessage() == "Reamp canceled.")
         pendingOutputNotice = result.status.getErrorMessage();
     else
         pendingOutputNotice = String(reamping ? "Reamp failed. " : "Export failed. ") + result.status.getErrorMessage();
@@ -2014,7 +2130,7 @@ void RecorderView::updateSavedTakes(std::vector<Recorder::Take> takes)
     {
         const auto& entry = savedTakes[i];
         const auto index = static_cast<int>(i);
-        takeChoice.addItem(entry.folder.getFileName() + String::fromUTF8("  ·  ") + transportTime(entry.seconds()), index + 1);
+        takeChoice.addItem(entry.displayName() + String::fromUTF8("  ·  ") + transportTime(entry.seconds()), index + 1);
         if (entry.folder == preferred)
             selected = index;
     }
@@ -2516,16 +2632,17 @@ void RecorderView::timerCallback()
     if (!active && pendingOutputNotice.isNotEmpty())
         showMessage(std::exchange(pendingOutputNotice, {}));
     const auto cancelingAudioExport = audioExport && audioExport->cancelRequested.load(std::memory_order_relaxed);
+    const auto reamping = audioExport && audioExport->action == OutputAction::reamp;
     if (!active && audioExport)
     {
         const auto percent = static_cast<int>(audioExport->progress.load(std::memory_order_relaxed) * 100.0f);
-        const auto message = cancelingAudioExport ? String::fromUTF8("Canceling audio export…")
-                                                  : "Exporting audio " + String(percent) + "%";
+        const auto message = cancelingAudioExport ? (reamping ? "Canceling reamp..." : "Canceling audio export...")
+            : (reamping ? "Reamping DI " : "Exporting audio ") + String(percent) + "%";
         if (status.getText() != message)
             showMessage(message);
     }
-    reampButton.setEnabled(!writingOutput && take && take->hasDry && !active);
-    exportButton.setEnabled(audioExport ? !cancelingAudioExport
+    reampButton.setEnabled(reamping ? !cancelingAudioExport : !writingOutput && take && take->hasDry && !active);
+    exportButton.setEnabled(audioExport ? !reamping && !cancelingAudioExport
         : !writingOutput && !readingEdit && !writingEdit && ((take.has_value() && !active)
             || lastExport != juce::File {} || lastReamp != juce::File {}));
     if (projectTransport && !exportingVideo)
@@ -2534,7 +2651,7 @@ void RecorderView::timerCallback()
         play.setEnabled(transport.canPlay);
         updateTransportButtons(transport.recording, transport.paused, transport.playing,
                                transport.canPause, transport.canStop, false);
-        elapsed.setText(transportTime(transport.seconds), juce::dontSendNotification);
+        elapsed.setText(projects->clockText(), juce::dontSendNotification);
     }
     else
     {
@@ -2793,7 +2910,7 @@ void RecorderView::resized()
         rightButton(transport, videoButton, 90);
     if (hasPreview && !narrow)
         rightButton(transport, previewToggle, 93);
-    elapsed.setBounds(transport.removeFromRight(narrow ? 80 : 98));
+    elapsed.setBounds(transport.removeFromRight(arrangementVisible ? 126 : narrow ? 80 : 98));
     leftButton(transport, record, 80);
     leftButton(transport, play, iconButtonWidth);
     leftButton(transport, pause, iconButtonWidth);

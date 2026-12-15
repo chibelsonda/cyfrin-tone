@@ -280,6 +280,26 @@ void savedTakeLibrary(const juce::File& folder)
     expect(takes[0].folder == newer.folder && takes[1].folder == older.folder, "The take library was not newest-first");
     expect(takes[0].frames == 512 && takes[1].frames == 256 && takes[0].sampleRate == 48000,
            "The scan returned incorrect recorded audio metadata");
+
+    expect(renameSavedTake(takes[0], "Lead guitar").wasOk()
+           && renameSavedTake(takes[0], "\n").failed(), "The take library did not validate its display name");
+    const auto named = scanSavedTakes(destination).front();
+    expect(named.displayName() == "Lead guitar" && named.folder == newer.folder,
+           "The renamed take lost its stable folder identity");
+    const auto copies = folder.getChildFile("Take copies");
+    expect(copies.createDirectory().wasOk(), "Could not create the take-copy library");
+    const auto duplicate = duplicateSavedTake(named, copies);
+    const auto copied = scanSavedTakes(copies);
+    expect(duplicate.status.wasOk() && copied.size() == 1 && copied.front().displayName() == "Lead guitar copy"
+           && copied.front().folder != named.folder && copied.front().frames == named.frames,
+           "The copied take did not publish as a separate recording");
+    const auto sameBytes = [](const juce::File& a, const juce::File& b)
+    {
+        juce::MemoryBlock original, copy;
+        return a.loadFileAsData(original) && b.loadFileAsData(copy) && original == copy;
+    };
+    expect(sameBytes(named.dryFile(), copied.front().dryFile()) && sameBytes(named.wetFile(), copied.front().wetFile()),
+           "Duplicating the take changed the audio files");
 }
 
 void configurableTakeExport(const juce::File& folder)

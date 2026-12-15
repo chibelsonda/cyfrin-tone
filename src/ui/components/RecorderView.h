@@ -39,6 +39,8 @@ public:
     bool isInterestedInFileDrag(const juce::StringArray& files) override;
     /// Import onto the project timeline or load into Practice, based on where the file was dropped.
     void filesDropped(const juce::StringArray& files, int x, int y) override;
+    /// Return to Studio after loading an arrangement track's saved rig for editing.
+    std::function<void()> onEditRigInStudio;
 
 private:
     class FullscreenCamera;
@@ -64,6 +66,9 @@ private:
     struct TimelineRange { double start, end; };
     struct AudioExportState
     {
+        /// The action owns the corresponding cancel button for the duration of the worker job.
+        explicit AudioExportState(OutputAction jobAction) : action(jobAction) {}
+        const OutputAction action;
         std::atomic<float> progress { 0.0f };
         std::atomic<bool> cancelRequested { false };
     };
@@ -117,12 +122,19 @@ private:
     void selectFolder();
     /// Offer library actions and copy the selected raw stem to the open project.
     void showTakeActions();
+    /// Edit the saved take's library label independently of its audio and path.
+    void renameTake(Recorder::Take selected);
+    /// Confirm a move to Trash for a saved take whose files are outside a project.
+    void trashTake(Recorder::Take selected);
+    /// Run a saved-take edit on the file worker and refresh selection after completion.
+    void editSavedTake(std::function<TakeFileResult()> edit, juce::String success);
     void showExportMenu();
     void showCustomVideoExport(Recorder::Take selected);
     void showCustomVideoExport(Recorder::Take selected, const VideoDelivery& previous);
     void chooseVideoOutput(const Recorder::Take& selected, const VideoDelivery& settings, const juce::String& name);
     void showReampMenu();
     /// Snapshot the selected source and rig, then queue an offline reamp.
+    /// Reamp with the current Studio rig or with the take's saved rig and recorded changes.
     void startReamp(bool replayAutomation = false);
     void chooseOutputFolder(const juce::File& takeFolder, OutputAction action, OutputJob job);
     void finishOutput(OutputAction action, const juce::File& takeFolder, TakeFileResult result);

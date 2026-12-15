@@ -30,8 +30,9 @@ struct TakeStemInput
 TakeStemInput openTakeInput(const Recorder::Take& take, const juce::File& source);
 /// Prepare an output folder for a take file operation.
 TakeFileResult createTakeOutputFolder(const juce::File& destination, const juce::String& name);
-/// Recover available incomplete WAV files to a destination without editing the originals.
-TakeFileResult recoverTakeAudio(const juce::File& sourceFolder, const juce::File& destination);
+/// Recover available incomplete WAV files without editing the originals.
+/// @param arrangementInputs Number of extra input stems named by a validated project journal.
+TakeFileResult recoverTakeAudio(const juce::File& sourceFolder, const juce::File& destination, int arrangementInputs = 0);
 /// Read the take's non-destructive edit sidecar.
 juce::Result loadTakeEdit(const Recorder::Take& take, TakeEdit& edit);
 /// Persist the current non-destructive edit sidecar.

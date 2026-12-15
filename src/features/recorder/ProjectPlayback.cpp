@@ -44,6 +44,7 @@ void ProjectPlayback::cueSource(std::unique_ptr<juce::AudioFormatReader> source,
     mixingTracks = mixer != nullptr;
     trackCount = mixer ? std::clamp(mixer->trackCount, 0, ProjectMixSettings::maximumTracks) : 0;
     projectTempo = mixer ? mixer->tempo : 120.0;
+    projectMeter = mixer ? mixer->meter : MusicalMeter {};
     const auto channels = mixingTracks ? std::max(1, trackCount) * ProjectTrackGains::sourceChannels : 2;
     if (mixingTracks && (!source || source->numChannels != static_cast<unsigned>(channels)))
     {
@@ -73,7 +74,7 @@ void ProjectPlayback::cueSource(std::unique_ptr<juce::AudioFormatReader> source,
             trackFaders[static_cast<std::size_t>(i)].prepare(sampleRate, gains.tracks[static_cast<std::size_t>(i)]);
         masterGain.reset(sampleRate, 0.010);
         masterGain.setCurrentAndTargetValue(gains.master);
-        masterLimiter.prepare(sampleRate, gains.masterProtection);
+        masterEffects.prepare(sampleRate, gains.masterProtection);
     }
     if (region && source && region->start >= 0 && region->end > region->start && region->end <= source->lengthInSamples)
     {
@@ -107,7 +108,7 @@ void ProjectPlayback::setMixerSettings(const ProjectMixSettings& settings) noexc
 
 void ProjectPlayback::prepareInputMonitor(double rate, int maximumBlockSize)
 {
-    rawMonitorInputs.setSize(2, std::max(maximumBlockSize, mixFrames));
+    rawMonitorInputs.setSize(maximumRecorderInputs, std::max(maximumBlockSize, mixFrames));
     const auto normal = ProjectInputMonitorMix {};
     for (std::size_t source = 0; source < inputMonitorGains.size(); ++source)
         for (std::size_t output = 0; output < inputMonitorGains[source].size(); ++output)
@@ -150,7 +151,7 @@ ProjectPlayback::InputMonitorBlock ProjectPlayback::stageInputMonitor(const juce
         if (rawMonitorReady[channel])
             rawMonitorInputs.copyFrom(static_cast<int>(channel), 0, input, static_cast<int>(channel), 0, frames);
     }
-    return { inputMonitorRouted, route.monoRig };
+    return { inputMonitorRouted, route.rigInput };
 }
 
 bool ProjectPlayback::mixInputMonitor(juce::AudioBuffer<float>& output, bool stereo) noexcept
@@ -161,18 +162,31 @@ bool ProjectPlayback::mixInputMonitor(juce::AudioBuffer<float>& output, bool ste
     auto* left = output.getWritePointer(0);
     auto* right = stereo && output.getNumChannels() > 1 ? output.getWritePointer(1) : nullptr;
     auto& rig = inputMonitorGains[ProjectInputMonitorMix::rig];
-    const auto* first = rawMonitorReady[0] ? rawMonitorInputs.getReadPointer(0) : nullptr;
-    const auto* second = rawMonitorReady[1] ? rawMonitorInputs.getReadPointer(1) : nullptr;
-    auto& firstGain = inputMonitorGains[ProjectInputMonitorMix::inputOne];
-    auto& secondGain = inputMonitorGains[ProjectInputMonitorMix::inputTwo];
+    struct Input { const float* samples; std::size_t index; };
+    std::array<Input, maximumRecorderInputs> inputs;
+    std::size_t count = 0;
+    for (std::size_t i = 0; i < rawMonitorReady.size(); ++i)
+    {
+        auto& gain = inputMonitorGains[ProjectInputMonitorMix::inputOne + i];
+        if (rawMonitorReady[i])
+            inputs[count++] = { rawMonitorInputs.getReadPointer(static_cast<int>(i)), i };
+        else
+            for (auto& leg : gain)
+                leg.skip(output.getNumSamples());
+    }
     for (int frame = 0; frame < output.getNumSamples(); ++frame)
     {
-        const auto one = first && std::isfinite(first[frame]) ? first[frame] : 0.0f;
-        const auto two = second && std::isfinite(second[frame]) ? second[frame] : 0.0f;
         const auto rigLeft = rig[0].getNextValue();
         const auto rigRight = rig[1].getNextValue();
-        const auto inputLeft = firstGain[0].getNextValue() * one + secondGain[0].getNextValue() * two;
-        const auto inputRight = firstGain[1].getNextValue() * one + secondGain[1].getNextValue() * two;
+        float inputLeft = 0.0f, inputRight = 0.0f;
+        for (std::size_t i = 0; i < count; ++i)
+        {
+            const auto& input = inputs[i];
+            const auto sample = std::isfinite(input.samples[frame]) ? input.samples[frame] : 0.0f;
+            auto& gain = inputMonitorGains[ProjectInputMonitorMix::inputOne + input.index];
+            inputLeft += gain[0].getNextValue() * sample;
+            inputRight += gain[1].getNextValue() * sample;
+        }
         if (right)
         {
             left[frame] = rigLeft * left[frame] + inputLeft;
@@ -198,15 +212,21 @@ ProjectPlayback::Meters ProjectPlayback::readMeters() noexcept
 bool ProjectPlayback::ready() const noexcept
 {
     const auto state = fill.load();
-    return state == Fill::complete || (state == Fill::active && fifo.getNumReady() >= 16384);
+    return state == Fill::complete || (state == Fill::active && fifo.getNumReady() >= readAheadFrames);
 }
 
 bool ProjectPlayback::failed() const noexcept { return fill.load() == Fill::failed; }
+
+bool ProjectPlayback::isBuffering() const noexcept
+{
+    return mode() == Mode::audition && buffering.load(std::memory_order_relaxed);
+}
 
 bool ProjectPlayback::start(Mode requested) noexcept
 {
     if (!ready() || (requested == Mode::audition && fifo.getNumReady() == 0))
         return false;
+    buffering.store(false, std::memory_order_relaxed);
     playback.store(requested);
     return true;
 }
@@ -273,10 +293,21 @@ ProjectPlayback::Mix ProjectPlayback::mix(juce::AudioBuffer<float>& output, int 
     const auto remaining = endFrame.load(std::memory_order_relaxed) - position();
     const auto needed = loop ? frames : static_cast<int>(std::clamp<std::int64_t>(remaining, 0, frames));
     const auto available = fifo.getNumReady();
-    if (state == Fill::failed || available < needed)
+    if (state == Fill::failed || (available < needed && (requested == Mode::overdub || state == Fill::complete)))
     {
         stop();
         return release(Mix::interrupted);
+    }
+    // During audition, retain the whole pending block and resume once read-ahead has caught up.
+    // A completed reader can resume with a short final span.
+    if (requested == Mode::audition)
+    {
+        if (available < needed || (state == Fill::active && buffering.load(std::memory_order_relaxed) && available < readAheadFrames))
+        {
+            buffering.store(true, std::memory_order_relaxed);
+            return release(Mix::buffering);
+        }
+        buffering.store(false, std::memory_order_relaxed);
     }
     const auto copy = needed;
     int start = 0, count = 0, wrap = 0, wrapped = 0;
@@ -299,7 +330,7 @@ ProjectPlayback::Mix ProjectPlayback::mix(juce::AudioBuffer<float>& output, int 
         {
             const auto span = loop ? static_cast<int>(std::min<std::int64_t>(length - emitted, loop->end - startFrame))
                                    : length - emitted;
-            click->mixTimeline(output, offset + emitted, span, startFrame, projectTempo);
+            click->mixTimeline(output, offset + emitted, span, startFrame, projectTempo, projectMeter);
             emitted += span;
             if (loop)
                 startFrame = loop->start;
@@ -388,8 +419,8 @@ void ProjectPlayback::mixTracks(juce::AudioBuffer<float>& output, int offset, in
     for (int i = 0; i < trackCount; ++i)
         trackFaders[static_cast<std::size_t>(i)].setTarget(gains.tracks[static_cast<std::size_t>(i)]);
     masterGain.setTargetValue(gains.master);
-    masterLimiter.setProtection(gains.masterProtection);
-    const auto protect = masterLimiter.isProcessing();
+    masterEffects.setSettings(gains.masterProtection);
+    const auto processEffects = masterEffects.isProcessing();
     auto* outputL = output.getWritePointer(0, offset);
     auto* outputR = output.getNumChannels() > 1 ? output.getWritePointer(1, offset) : nullptr;
     Meters measured;
@@ -405,7 +436,7 @@ void ProjectPlayback::mixTracks(juce::AudioBuffer<float>& output, int offset, in
             {
                 const auto gain = masterGain.getNextValue();
                 const Stereo frame { left[i] * gain, right[i] * gain };
-                const auto [l, r] = protect ? masterLimiter.process(frame) : frame;
+                const auto [l, r] = processEffects ? masterEffects.process(frame) : frame;
                 measured.master.peak[0] = std::max(measured.master.peak[0], std::abs(l));
                 measured.master.peak[1] = std::max(measured.master.peak[1], std::abs(r));
                 measured.master.rms[0] += l * l;
@@ -436,7 +467,7 @@ void ProjectPlayback::mixTracks(juce::AudioBuffer<float>& output, int offset, in
     for (int i = 0; i < trackCount; ++i)
         publish(measured.tracks[static_cast<std::size_t>(i)], static_cast<std::size_t>(i));
     publish(measured.master, clipHold.size() - 1);
-    measured.master.gainReductionDb = masterLimiter.gainReductionDb();
+    measured.master.gainReductionDb = masterEffects.gainReductionDb();
     meterOutput.publish(measured);
     meterReady.store(true, std::memory_order_release);
 }

@@ -98,6 +98,13 @@ public:
     MidiPresetPrograms* standaloneMidiPresets() noexcept { return midiPresets.get(); }
     /// Snapshot the parameters, routing, and external asset references for an independent offline engine.
     ReampRig snapshotReampRig(bool includeInactiveAssets = false) const;
+    /// Decode a saved rig for offline rendering without recalling it into Studio.
+    /// @param state Versioned snapshot with portable asset references already resolved.
+    /// @param replayAutomation Preserve dormant assets that recorded routing can activate later.
+    /// @return An independent offline rig, or an empty result if the state is incompatible.
+    std::optional<ReampRig> decodeReampRig(const juce::MemoryBlock& state, bool replayAutomation = false);
+    /// Check whether the current rack still has queued assets that can change captured sound or latency.
+    bool rigAssetsPreparing() const;
     /// Apply suggested controls only if the measured snapshot still matches the rig. Return false when the comparison is stale.
     bool applyToneCalibration(const ReampRig& measured, const Values& suggested);
     /// Apply the ranked amp or cabinet choices only to the rig that was measured.
@@ -169,6 +176,10 @@ public:
     double displayTempo() const noexcept;
     float displaySampleRate() const noexcept { return displayedRate.load(std::memory_order_relaxed); }
     int displayLatency() const noexcept { return displayedLatency.load(std::memory_order_relaxed); }
+    /// Publish standalone hardware loopback delay in device samples, excluding rig DSP. Zero invalidates it.
+    void setMeasuredLoopbackFrames(int frames, int sampleRate) noexcept;
+    /// Read the last hardware loopback measurement for the active project rate, or zero when unavailable.
+    int measuredLoopbackFrames(int sampleRate) const noexcept;
     /// Requested and active convolution modes with a preparation error when available.
     struct CabinetModeStatus
     {
@@ -245,6 +256,8 @@ public:
     juce::AudioProcessorValueTreeState& automation() noexcept { return state; }
 
 private:
+    /// Permit the standalone constructor to remove the host-only key bus before device negotiation.
+    bool canRemoveBus(bool isInput) const override;
     /// Build the host parameter layout in stable automation order, including duplicate-slot controls.
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameters();
     /// Convert an engineering-unit value to host normalization and notify listeners.
@@ -259,9 +272,11 @@ private:
     void timerCallback() override;
     /// Choose whether the common parser applies a state or only validates it.
     enum class StateUse { apply, validate };
-    /// Validate the serialized version, routing, and fields before mutating the rig.
+    /// Optional offline output of the preset parser and the scope of its saved asset references.
+    struct ReampDecode { ReampRig& rig; bool replayAutomation; };
+    /// Validate the serialized state before applying it or returning a preload plan or independent render rig.
     bool readState(const void* data, int bytes, StateUse use, std::optional<PresetReference> source = {},
-                   LivePresetPreload::Plan* plan = nullptr);
+                   LivePresetPreload::Plan* plan = nullptr, ReampDecode* decode = nullptr);
     /// Read a bounded preset file. Validation can return its asset plan without applying the rig.
     bool readPresetFile(const juce::File& file, StateUse use, LivePresetPreload::Plan* plan = nullptr);
     /// Resolve a factory cabinet or validate a saved asset plan on the preload worker.
@@ -320,6 +335,7 @@ private:
     std::optional<double> lastTempoTap;
     std::atomic<float> displayedRate { 48000.0f };
     std::atomic<int> displayedLatency { static_cast<int>(Engine::latency) };
+    std::atomic<int> hardwareLoopbackFrames { 0 };
     std::array<AtomicChannelMeter, 2> monitorMeters;
     std::atomic<bool> monitorMixActive { false };
     std::atomic<bool> muteMonitor { false };

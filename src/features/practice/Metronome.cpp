@@ -57,7 +57,7 @@ void Metronome::setLevel(float decibels) noexcept
         levelDb.store(std::clamp(decibels, minimumLevel, maximumLevel), std::memory_order_relaxed);
 }
 
-bool Metronome::mix(juce::AudioBuffer<float>& output, double bpm, bool countIn) noexcept
+bool Metronome::mix(juce::AudioBuffer<float>& output, double bpm, bool countIn, MusicalMeter meter) noexcept
 {
     if (!isEnabled() && !countIn)
     {
@@ -66,10 +66,10 @@ bool Metronome::mix(juce::AudioBuffer<float>& output, double bpm, bool countIn) 
         return false;
     }
     if (!isPrepared() || output.getNumChannels() == 0 || output.getNumSamples() == 0
-        || !std::isfinite(bpm) || bpm <= 0.0)
+        || !std::isfinite(bpm) || bpm <= 0.0 || !meter.valid())
         return false;
 
-    const auto period = 60.0 * sampleRate / bpm;
+    const auto period = meter.beatSeconds(bpm) * sampleRate;
     const auto targetGain = juce::Decibels::decibelsToGain(level(), minimumLevel);
     if (samplesPerBeat > 0.0)
     {
@@ -93,7 +93,7 @@ bool Metronome::mix(juce::AudioBuffer<float>& output, double bpm, bool countIn) 
             clickChannel = nextBeat == 0 ? 0 : 1;
             clickPosition = 0;
             beat.store(nextBeat + 1, std::memory_order_relaxed);
-            nextBeat = (nextBeat + 1) % beatsPerBar;
+            nextBeat = (nextBeat + 1) % meter.beats;
             samplesUntilBeat += period;
         }
         const auto volume = gain.getNextValue();
@@ -109,26 +109,31 @@ bool Metronome::mix(juce::AudioBuffer<float>& output, double bpm, bool countIn) 
     }
     return mixed;
 }
-void Metronome::mixTimeline(juce::AudioBuffer<float>& output, int offset, int frames, std::int64_t start, double bpm) noexcept
+void Metronome::mixTimeline(juce::AudioBuffer<float>& output, int offset, int frames, std::int64_t start, double bpm,
+                            MusicalMeter meter) noexcept
 {
-    if (!isEnabled() || !isPrepared() || frames <= 0 || output.getNumChannels() == 0 || !std::isfinite(bpm) || bpm <= 0.0)
+    if (!isEnabled() || !isPrepared() || frames <= 0 || output.getNumChannels() == 0 || !std::isfinite(bpm) || bpm <= 0.0
+        || !meter.valid())
         return;
 
-    const auto period = 60.0 * sampleRate / bpm;
+    const auto period = meter.beatSeconds(bpm) * sampleRate / meter.subdivisions;
     const auto volume = juce::Decibels::decibelsToGain(level(), minimumLevel);
     auto* left = output.getWritePointer(0, offset);
     auto* right = output.getNumChannels() > 1 ? output.getWritePointer(1, offset) : nullptr;
     const auto end = start + frames;
-    // Locate the preceding beat from the timeline origin. Rounding the full beat position limits drift to one sample.
-    auto beatIndex = static_cast<std::int64_t>(std::floor(static_cast<double>(start) / period));
-    for (auto onset = std::llround(beatIndex * period); onset < end; onset = std::llround(++beatIndex * period))
+    // Include preceding pulses whose tails overlap this callback. Round from the origin to avoid accumulated drift.
+    const auto earliest = std::max<std::int64_t>(0, start - click.getNumSamples());
+    auto pulse = static_cast<std::int64_t>(std::floor(static_cast<double>(earliest) / period));
+    const auto pulsesPerBar = meter.beats * meter.subdivisions;
+    for (auto onset = std::llround(pulse * period); onset < end; onset = std::llround(++pulse * period))
     {
-        const auto accent = beatIndex % beatsPerBar == 0;
+        const auto accent = pulse % pulsesPerBar == 0;
+        const auto pulseGain = pulse % meter.subdivisions == 0 ? volume : 0.5f * volume;
         const auto* samples = click.getReadPointer(accent ? 0 : 1);
         const auto stop = std::min<std::int64_t>(end, onset + click.getNumSamples());
         for (auto frame = std::max<std::int64_t>(start, onset); frame < stop; ++frame)
         {
-            const auto sample = samples[frame - onset] * volume;
+            const auto sample = samples[frame - onset] * pulseGain;
             left[frame - start] += sample;
             if (right)
                 right[frame - start] += sample;
