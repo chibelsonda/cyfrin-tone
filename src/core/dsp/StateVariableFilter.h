@@ -11,6 +11,7 @@ inline double prewarpFrequency(double rate, double frequency) noexcept
 }
 
 template<class Sample>
+/// State-variable filter that computes low-pass, band-pass, and high-pass taps from one recursive state.
 struct StateVariableFilter
 {
     struct Coefficients
@@ -23,11 +24,13 @@ struct StateVariableFilter
         Sample band, low;
     };
 
+    /// Derive the integrator coefficients from a prewarped frequency and damping term.
     static Coefficients design(Sample frequency, Sample damping) noexcept
     {
         return { frequency, damping, Sample { 1 } / (Sample { 1 } + frequency * (frequency + damping)) };
     }
 
+    /// Advance both filter integrators and return the available response taps for one sample.
     Output process(Sample input, Coefficients coefficients) noexcept
     {
         const auto band = coefficients.h * (first + coefficients.g * (input - second));

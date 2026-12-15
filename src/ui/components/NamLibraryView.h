@@ -10,13 +10,16 @@
 
 namespace cyfrin::ui
 {
+/// Browser for the local NAM catalog. Library reads and capture imports use a worker.
 class NamLibraryView final : public juce::Component, private juce::ListBoxModel
 {
 public:
     NamLibraryView();
     ~NamLibraryView() override;
 
+    /// Open the library view for the requested selection context.
     void open(Slot slot, double rate);
+    /// Refresh model compatibility indicators using the current processor rate in Hz.
     void updateSampleRate(double rate);
     void paint(juce::Graphics& graphics) override;
     void resized() override;
@@ -34,7 +37,9 @@ private:
     const NamLibraryEntry* entryAt(int row) const;
     void filter(const juce::File& selection);
     void updateControls();
+    /// Request that the selected library entry be loaded into the target rack slot.
     void loadSelected(int row);
+    /// Choose capture files and queue them for validation and import.
     void importCaptures();
     void refreshLibrary(std::function<juce::String()> change = {});
 

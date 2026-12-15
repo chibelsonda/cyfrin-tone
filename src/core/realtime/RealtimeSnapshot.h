@@ -6,7 +6,14 @@
 
 namespace cyfrin
 {
-// One serialized publisher and one real-time reader. Intermediate publications may be skipped.
+/**
+ * @brief Exchanges complete, trivially copyable snapshots across a real-time boundary.
+ *
+ * Use one serialized publisher and one reader. The reader gets the latest
+ * available snapshot and may skip intermediate publications. Carry revisions
+ * in the payload when an intermediate change must still be observable.
+ * @tparam Snapshot Value copied into the handoff buffers.
+ */
 template<typename Snapshot>
 class RealtimeSnapshot
 {
@@ -14,12 +21,14 @@ class RealtimeSnapshot
     static_assert(std::atomic<unsigned>::is_always_lock_free);
 
 public:
+    /// Copy into the publisher-owned buffer and make it available to the single consumer.
     void publish(const Snapshot& value) noexcept
     {
         buffers[writeSlot] = value;
         writeSlot = pending.exchange(writeSlot | updated, std::memory_order_acq_rel) & indexMask;
     }
 
+    /// Adopt a newer buffer if published, otherwise return a copy of the current snapshot. Only one consumer may call this function.
     Snapshot read() noexcept
     {
         if ((pending.load(std::memory_order_relaxed) & updated) != 0)

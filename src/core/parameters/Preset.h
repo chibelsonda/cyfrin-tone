@@ -9,6 +9,7 @@
 
 namespace cyfrin
 {
+/// Stable identifiers for DSP families and their corresponding rack devices.
 enum class Effect : unsigned
 {
     gate, compressor, drive, amp, cabinet, equalizer, delay, reverb, chorus, flanger, phaser, tremolo, harmonicTremolo,
@@ -72,6 +73,7 @@ inline constexpr std::array effectNames { "Gate", "Compressor", "Overdrive", "Am
                                           "Studio Noise Gate", "Keyed Noise Gate", "Continuous Noise Suppressor" };
 static_assert(effectNames.size() == effectCount);
 
+/// Stable parameter indices shared by saved presets, automation, and the DSP tables.
 enum class Param : unsigned
 {
     input, output, mix, bypass, protection,
@@ -226,6 +228,7 @@ inline constexpr std::array branchMixerControls {
     std::array { Param::branchBLevel, Param::branchBPan, Param::branchBMute }
 };
 
+/// Associates an effect with its control identifiers.
 struct EffectControls
 {
     Param first, last;
@@ -324,6 +327,7 @@ inline constexpr std::array<EffectControls, effectCount> effectControls {{
     { Param::spectralSuppressorReduction, Param::spectralSuppressorArtifact }
 }};
 
+/// Defines the stable host ID, range, default, and units of one portable control.
 struct Parameter
 {
     const char* id;
@@ -335,11 +339,13 @@ struct Parameter
     float step;
     bool toggle = false;
 };
+/// Full parameter bank in engineering units, indexed by @c Param.
 using Values = std::array<float, parameterCount>;
 
 extern const std::array<Parameter, parameterCount> parameters;
 extern const std::array<Param, effectCount> effectSwitches;
 
+/// Portable rig data with parameter settings, routing, and display metadata.
 struct Preset
 {
     const char* id;
@@ -351,10 +357,16 @@ struct Preset
     const char* artist = "";
 };
 
+/// Return the default engineering-unit values for a complete bank.
 Values defaults() noexcept;
+/// Clamp the supplied bank to the advertised parameter ranges.
 Values bounded(Values values) noexcept;
+/// Return a borrowed view over the built-in base preset catalog.
 std::span<const Preset> factoryPresets();
+/// Return the catalog presented by Studio, including the extended preset groups.
 std::span<const Preset> studioPresets();
+/// Map the supplied description to a portable parameter snapshot.
 Values recommendTone(std::string_view description);
+/// Validate the legacy order as a permutation of the supported effect identifiers.
 bool isValid(Order order) noexcept;
 } // namespace cyfrin

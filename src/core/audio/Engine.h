@@ -103,20 +103,24 @@
 
 namespace cyfrin
 {
+/// Borrowed host sidechain input for one block. A null left pointer marks the key unavailable.
 struct ExternalGateKey
 {
     const float* left = nullptr;
     const float* right = nullptr;
 };
 
+/// Optional recording destination after input gain. FIFO wrap can produce two writable spans.
 struct RigInputTap
 {
+    /// Borrowed writable stereo destination and capacity in sample frames for one portion of a recording tap.
     struct Span { float* left = nullptr; float* right = nullptr; std::size_t frames = 0; };
     Span first, second;
     std::size_t offset = 0;
 };
 struct RackPlayback;
 
+/// Peak and RMS in linear amplitude, measured per channel over the latest processed block.
 struct MeterReading
 {
     struct Channel { float peak = 0, rms = 0; };
@@ -124,6 +128,7 @@ struct MeterReading
     Channels input {}, output {};
 };
 
+/// Publishes independent relaxed peak and RMS readings. A reader may see updates from adjacent blocks.
 struct AtomicChannelMeter
 {
     void store(MeterReading::Channel level) noexcept
@@ -141,21 +146,31 @@ private:
     std::atomic<float> peak {}, rms {};
 };
 
+/**
+ * @brief Owns the portable DSP state shared by the host wrapper and offline renderer.
+ *
+ * Prepare storage before rendering. A single processing thread owns histories,
+ * smoothers, and the active route. Control threads publish prepared assets via
+ * the resource slots and read the atomic meter and detector values.
+ */
 class Engine
 {
 public:
     static constexpr double minimumSampleRate = 22050.0;
     static constexpr double maximumSampleRate = 192000.0;
+    /// Return the fixed base delay for the cabinet partition mode, in samples.
     static constexpr std::size_t latencyFor(CabinetConvolution mode) noexcept
     {
         return bankCount * (2 * OversampledWaveshaper::latency + cabinetConvolutionInfo(mode).partitionSize);
     }
     static constexpr std::size_t latency = bankCount * (2 * OversampledWaveshaper::latency + Convolver::partitionSize);
+    /// Calculate the base and inserted effect latency in samples for the given membership and sample rate.
     static std::size_t latencyFor(CabinetConvolution mode, SlotMask members, double sampleRate,
                                   bool studioLookahead = false, bool duplicateStudioLookahead = false) noexcept;
     static constexpr double tailSeconds = 90.0;
     Engine() = default;
 
+    /// Exclusive ownership bundle for prepared cabinets, neural models, and convolution reverbs.
     struct RigAssets
     {
         using Cabinets = std::array<std::unique_ptr<Cabinet>, bankCount>;
@@ -164,40 +179,75 @@ public:
         std::array<std::unique_ptr<ConvolutionReverb>, bankCount> reverbs;
     };
 
+    /**
+     * @brief Build the default rig assets and prepare processing storage.
+     * @param rate Sample rate in Hz.
+     * @param impulse Optional custom cabinet response at the processing rate.
+     * @param model Optional neural model to install in the primary slot.
+     * @param cabinet Factory voicing used when no impulse is supplied.
+     * @pre The engine is idle. This operation may allocate.
+     */
     void prepare(double rate, std::span<const float> impulse = {}, std::unique_ptr<NamModel> model = {},
                  CabinetModel cabinet = CabinetModel::foundry);
+    /** Takes ownership of prepared assets and sizes alignment storage.
+     *  @param rate Sampling rate in Hz.
+     *  @pre The engine has exclusive access. Preparation may allocate.
+     */
     void prepareRig(double rate, RigAssets assets, CabinetConvolution mode = CabinetConvolution::standard);
     // Requires exclusive access to the audio engine.
+    /// Replace prepared cabinet banks and update alignment for the new partition mode while rendering is excluded.
     void replaceCabinets(RigAssets::Cabinets cabinets, CabinetConvolution mode,
                          const std::array<Values, bankCount>& controls) noexcept;
+    /// Render a legacy serial order in place. Supply a left sample buffer and either a right buffer or null for mono.
     void process(float* left, float* right, std::size_t frames, const Values& values,
                  Order order = serialOrder, double bpm = 120.0, bool hostBypass = false) noexcept;
+    /// Render an explicit two-bank order and optional parallel section with the supplied tempo in beats per minute.
     void processRack(float* left, float* right, std::size_t frames, const Values& primary,
                      const Values& duplicates, RackOrder order, double bpm, bool hostBypass,
                      ParallelSection split = {}) noexcept;
+    /** Renders the published rack in place using one parameter snapshot per bank.
+     *  @param right Right output buffer, or nullptr for mono output.
+     *  @param frames Number of samples per channel.
+     *  @param meterStereoInput True when the right buffer contains a second guitar input.
+     *  @param key Optional sidechain buffers, valid for the duration of this call.
+     *  @pre Prepare the engine and supply buffers of at least frames samples.
+     */
     void processRack(float* left, float* right, std::size_t frames, const Values& primary,
                      const Values& duplicates, const RackPlayback& playback, double bpm, bool hostBypass,
                      RigInputTap tap = {}, bool meterStereoInput = true, ExternalGateKey key = {}) noexcept;
+    /// Read the latest callback peak and RMS values without reading the mutable DSP histories.
     MeterReading meters() const noexcept;
     Freeze::State freezeState(Slot slot) const noexcept { return banks[bankOf(slot)].freeze.state(); }
+    /// Return the latest dynamics meter value in dB for the given slot.
     float dynamicsMeterDb(Slot slot) const noexcept;
+    /// Read the published detector and attenuation values for a gate slot.
     GateReadings gateReadings(Slot slot) const noexcept;
     const std::atomic<float>& autoWahPosition(Slot slot) const noexcept { return autoWahPositions[bankOf(slot)]; }
     const std::atomic<float>& envelopeFilterCutoff(Slot slot) const noexcept { return envelopeFilterCutoffs[bankOf(slot)]; }
     unsigned cabinetOverrides() const noexcept { return keptCabinets.load(std::memory_order_relaxed); }
     void setCabinetOverrides(unsigned overrides) noexcept { keptCabinets.store(overrides, std::memory_order_relaxed); }
+    /// Set whether the paired cabinet stays active when a neural capture already includes one.
     void keepCabinetWithCapture(Slot slot, bool keep) noexcept;
+    /// Read whether the active model's built-in cabinet suppresses the corresponding cabinet slot.
     bool cabinetAutoBypassed(Slot slot) const noexcept;
 
+    /// Construct a cabinet response for the supplied rate in Hz and convolution mode on the control side.
     static std::unique_ptr<Cabinet> prepareCabinet(double rate, std::span<const float> impulse = {},
                                                   CabinetVoicing voicing = {},
                                                   CabinetConvolution mode = CabinetConvolution::standard);
+    /// Construct a prepared convolution reverb from the supplied impulse or built-in response.
     static std::unique_ptr<ConvolutionReverb> prepareReverb(double rate, const Wave& impulse = {});
+    /// Transfer a prepared cabinet from the serialized publisher for adoption by the processing thread.
     void publishCabinet(std::unique_ptr<Cabinet> cabinet, Slot slot = Slot::cabinet) noexcept;
+    /// Transfer a prepared capture from the serialized publisher for adoption by the processing thread.
     void publishModel(std::unique_ptr<NamModel> model, Slot slot = Slot::amp) noexcept;
+    /// Transfer a prepared convolution reverb from the serialized publisher for adoption by the processing thread.
     void publishReverb(std::unique_ptr<ConvolutionReverb> reverb, Slot slot = Slot::convolutionReverb) noexcept;
 
 private:
+    /** @brief Circular storage for stereo compensation taps.
+     * @tparam Length Capacity in sample frames, or zero for a runtime-sized history.
+     */
     template<std::size_t Length>
     struct Alignment
     {
@@ -227,6 +277,7 @@ private:
         std::size_t position = 0;
     };
 
+    /// Internal render route with slot membership and parallel compensation state.
     struct Route
     {
         RackOrder order = defaultRackOrder;
@@ -239,6 +290,7 @@ private:
     };
 
     template<class Resource, std::size_t Latency>
+    /// Prepared active and incoming DSP assets plus their transition and alignment state.
     struct AssetVoice
     {
         void reset(std::unique_ptr<Resource> initial) noexcept;
@@ -250,14 +302,23 @@ private:
         unsigned fade = 0;
     };
 
+    /// Install the requested rack, refresh delay compensation, and clear tails whose removal revisions changed.
     void applyRoute(const Route& route) noexcept;
+    /// Update cabinet gain targets when an upstream capture includes a cabinet or its override changes.
     void updateCabinetBypass(bool immediate = false) noexcept;
+    /// Clear the selected slot's retained tail after removing it from the route.
     void resetTail(Slot slot) noexcept;
+    /// Render the consecutive slot range [begin, end) for the current frame.
     Stereo processRange(Stereo signal, std::size_t begin, std::size_t end, bool stereoOutput) noexcept;
+    /// Render the serial prefix, parallel branches and join, and serial suffix where a split is active.
     Stereo processRoute(Stereo signal, bool stereoOutput) noexcept;
+    /// Advance the fade that separates outgoing and incoming routing snapshots.
     float transitionGain(const Route& requested) noexcept;
+    /// Dispatch one rack slot and apply its bypass, tail, and alignment rules to the frame.
     Stereo processEffect(Slot slot, Stereo input, bool stereoOutput) noexcept;
+    /// Map both banks' portable values to effect controls, using tempo in beats per minute for synchronized effects.
     void setTargets(const std::array<Values, bankCount>& values, double bpm, bool hostBypass, bool immediate) noexcept;
+    /// Render a block against the requested immutable route, updating meters and optional capture taps.
     void renderRack(float* left, float* right, std::size_t frames, const Values& primary, const Values& duplicates,
                     const Route& requested, double bpm, bool hostBypass, RigInputTap tap = {},
                     bool meterStereoInput = true, ExternalGateKey key = {}) noexcept;
@@ -268,17 +329,20 @@ private:
     bool externalKeyAvailable = false;
     std::array<Alignment<0>, bankCount> studioLookahead;
     Stereo currentGateKey {};
+    /// Compensation ages in samples for the upstream and split detector references of a gate.
     struct GateKeyPosition
     {
         std::size_t upstream = 0, fromSplit = 0;
         bool afterSplit = false;
     };
     std::array<GateKeyPosition, bankCount> studioKey {}, keyedKey {};
+    /// Read the aligned key frames at the supplied route position and report optional key availability.
     GateKeys gateKeys(const GateKeyPosition& position) const noexcept;
     std::array<Alignment<0>, 3> splitAlignment;
     std::array<std::size_t, 3> splitDelay {};
     // Each incoming path records the amp slots upstream of the cabinet.
     std::array<std::array<unsigned, 2>, bankCount> cabinetSources {};
+    /// Independent DSP histories for one primary or duplicate set of effect slots.
     struct ProcessingBank
     {
         Alignment<OversampledWaveshaper::latency> driveAlignment;
@@ -393,11 +457,13 @@ private:
     std::array<AtomicChannelMeter, 2> inputMeters, outputMeters;
     std::array<std::atomic<float>, bankCount> autoWahPositions {}, envelopeFilterCutoffs {};
     std::array<std::atomic<float>, slotCount> dynamicsMeters {};
+    /// Independently published detector fields. A reader may see values from neighboring callback updates.
     struct AtomicGateReadings
     {
         std::atomic<float> detector { -180.0f }, opening { -90.0f }, closing { -90.0f }, floor { -180.0f };
         std::atomic<bool> open { false }, keyAvailable { true };
         std::atomic<unsigned> source { 0 };
+        /// Publish the latest gate telemetry as independent atomic values for the UI.
         void publish(const GateReadings& reading) noexcept;
     };
     std::array<AtomicGateReadings, slotCount - stereoBalanceSlotCount> noiseReadings {};

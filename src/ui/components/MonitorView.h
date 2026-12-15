@@ -8,15 +8,18 @@ namespace cyfrin { class Processor; }
 
 namespace cyfrin::ui
 {
+/// Studio footer showing input and output levels, gain controls, standalone status, and analysis shortcuts.
 class MonitorView final : public juce::Component
 {
 public:
     explicit MonitorView(Processor& owner);
+    /// Read the latest processor telemetry and update the monitor controls.
     void refresh(MeterReading measured, int latencySamples);
     void setAnalysisVisible(bool spectrumVisible, bool oscilloscopeVisible, bool toneMatchVisible);
     void setTunerVisible(bool visible);
     int tunerCentreX() const noexcept { return getX() + tuner.getBounds().getCentreX(); }
     void setUiScale(int percentage);
+    /// Update the visible standalone input status and its related action.
     void setInputStatus(bool available, bool muted);
     void resized() override;
     void paint(juce::Graphics& graphics) override;

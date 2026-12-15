@@ -29,16 +29,39 @@ class MidiPresetPrograms;
 struct ReampRig;
 struct ToneRigCandidate;
 
+/**
+ * @brief Adapts the portable rig to JUCE audio, automation, and host state.
+ *
+ * Each callback snapshots parameters and pulls the published route. The
+ * control side parses presets, prepares external assets, and sends host
+ * notifications. Standalone instances also own the recorder and practice transports.
+ */
 class Processor final : public juce::AudioProcessor, private juce::AsyncUpdater, private juce::Timer
 {
 public:
+    /// Create the host-facing parameters and initial rig. Standalone instances can supply a local preset history.
     explicit Processor(std::optional<RecentPresets> recentPresets = {});
+    /// Stop control callbacks and wait for outstanding asset preparation before member destruction.
     ~Processor() override;
 
+    /**
+     * @brief Prepare the rig and host scratch storage for the new device or host format.
+     * @param sampleRate Processing sample rate in Hz.
+     * @note JUCE supplies the expected block size as the second argument.
+     */
     void prepareToPlay(double sampleRate, int) override;
+    /// Detach playback and clear state tied to the previous processing format.
     void releaseResources() override;
+    /// Check the requested main input, output, and optional gate-key bus arrangement.
     bool isBusesLayoutSupported(const BusesLayout& layout) const override;
+    /**
+     * @brief Render one host block in place using the current routing and parameter snapshots.
+     * @param buffer JUCE-owned sample buffers for the current bus layout.
+     * @param midi Incoming block-local MIDI events, consumed by the processor.
+     * @pre The host has prepared this processor at its active sample rate.
+     */
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
+    /// Render the latency-aligned bypass path while advancing the shared processing and transport state.
     void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
 
     const juce::String getName() const override { return "Cyfrin Tone"; }
@@ -46,16 +69,21 @@ public:
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
     bool hasEditor() const override { return true; }
+    /// Construct a Studio editor whose lifetime is managed by the host wrapper.
     juce::AudioProcessorEditor* createEditor() override;
     double getTailLengthSeconds() const override { return Engine::tailSeconds; }
+    /// Return the host-visible rig bypass parameter owned by this processor.
     juce::AudioProcessorParameter* getBypassParameter() const override;
+    /// Set global rig bypass through the host parameter notification path.
     void setRigBypassed(bool bypassed);
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
     void setCurrentProgram(int) override {}
     const juce::String getProgramName(int) override { return {}; }
     void changeProgramName(int, const juce::String&) override {}
+    /// Serialize the rig to a versioned JUCE binary XML payload in the destination block.
     void getStateInformation(juce::MemoryBlock& destination) override;
+    /// Restore a versioned state chunk and queue external asset preparation. The data remains owned by the caller during this call.
     void setStateInformation(const void* data, int bytes) override;
 
     Recorder* standaloneRecorder() noexcept { return recorder.get(); }
@@ -64,12 +92,18 @@ public:
     PerformanceLooper* standaloneLooper() noexcept { return looper.get(); }
     MidiSwitches* standaloneMidiSwitches() noexcept { return midiSwitches.get(); }
     MidiPresetPrograms* standaloneMidiPresets() noexcept { return midiPresets.get(); }
+    /// Snapshot the parameters, routing, and external asset references for an independent offline engine.
     ReampRig snapshotReampRig(bool includeInactiveAssets = false) const;
+    /// Apply suggested controls only if the measured snapshot still matches the rig. Return false when the comparison is stale.
     bool applyToneCalibration(const ReampRig& measured, const Values& suggested);
+    /// Apply the ranked amp or cabinet choices only to the rig that was measured.
     bool applyRankedToneRig(const ReampRig& measured, const ToneRigCandidate& candidate);
     ToneComparisonPlayback& toneComparison() noexcept { return comparisonPlayback; }
+    /// Read the primary parameter bank in engineering units.
     Values values() const noexcept;
+    /// Apply primary bank values through the host parameter notifications.
     void setValues(const Values& settings);
+    /// Return the latest linear-amplitude meter readings, using the monitor mix when it is active.
     MeterReading meters() const noexcept;
     SignalCapture& signalCapture() noexcept { return signals; }
     float dynamicsMeterDb(Slot slot) const noexcept { return engine.dynamicsMeterDb(slot); }
@@ -77,46 +111,75 @@ public:
     const std::atomic<float>& autoWahPosition(Slot slot) const noexcept { return engine.autoWahPosition(slot); }
     const std::atomic<float>& envelopeFilterCutoff(Slot slot) const noexcept { return engine.envelopeFilterCutoff(slot); }
     SignalRouting::State routingState() const { return routing.state(); }
+    /// Move an installed slot relative to another slot in the rack.
     void moveEffect(Slot source, Slot target);
+    /// Move the slot into the requested routing section while maintaining the route constraints.
     void moveEffectToSection(Slot slot, ChainSection section);
+    /// Create the parallel section with a boundary at the selected slot.
     void splitRoutingBefore(Slot slot);
+    /// Collapse the parallel section into the serial rack.
     void joinRouting();
+    /// Insert an available slot at the requested anchor and side. The sentinel anchor delegates placement to routing.
     bool insertEffect(Slot effect, Slot anchor = Slot::count,
                       SignalRouting::Placement placement = SignalRouting::Placement::after);
+    /// Exchange the installed slot for another effect without losing its position in the route.
     bool replaceEffect(Slot source, Slot target);
+    /// Add the second instance and copy the source controls when a duplicate is available.
     bool duplicateEffect(Slot source);
+    /// Remove the installed slot from the route and publish the updated membership.
     void removeEffect(Slot effect);
+    /// Set the slot's bypass parameter through the host.
     void setEffectEnabled(Slot effect, bool enabled);
+    /// Invoke the slot's footswitch action, including momentary hold devices.
     void triggerEffectFootswitch(Slot slot);
     Freeze::State freezeState(Slot slot) const noexcept { return engine.freezeState(slot); }
     bool effectEnabled(Slot effect) const noexcept;
+    /// Read the current set of stored scene snapshots.
     LiveScenes liveScenes() const;
+    /// Capture the current rig's scene controls for the selected scene index.
     bool storeLiveScene(std::size_t index);
+    /// Apply a stored scene when the installed slot set is compatible.
     bool recallLiveScene(std::size_t index);
+    /// Remove the scene at the given index.
     void clearLiveScene(std::size_t index);
+    /// Check whether the saved scene can be applied to the supplied slot membership.
     bool matchesLiveScene(const LiveScene& scene, SlotMask installed) const noexcept;
     AmpModel ampModel(Slot slot) const noexcept;
+    /// Change the circuit model selected in the specified amp slot.
     void selectAmpModel(Slot slot, AmpModel model);
+    /// Serialize the slot's editable controls as a portable effect preset.
     std::string exportEffectPreset(Slot effect) const;
+    /// Validate the effect identity and apply supported controls from a portable preset.
     bool importEffectPreset(Slot effect, std::string_view text);
+    /// Resolve a slot and portable parameter to the stable host parameter identifier.
     static juce::String parameterId(Slot slot, Param parameter);
+    /// Publish the previous rack edit if undo history is available.
     void undoRouting();
+    /// Publish the next rack edit if redo history is available.
     void redoRouting();
+    /// Set the fallback tempo in beats per minute for processing without a valid host tempo.
     void setLocalTempo(double bpm) noexcept;
+    /// Estimate fallback tempo from consecutive tap timestamps in milliseconds.
     void tapLocalTempo(double milliseconds) noexcept;
+    /// Return the current effective tempo in beats per minute.
     double displayTempo() const noexcept;
     float displaySampleRate() const noexcept { return displayedRate.load(std::memory_order_relaxed); }
     int displayLatency() const noexcept { return displayedLatency.load(std::memory_order_relaxed); }
+    /// Requested and active convolution modes with a preparation error when available.
     struct CabinetModeStatus
     {
         CabinetConvolution selected, active;
         juce::String error;
     };
+    /// Return the current convolution selection and the result of the latest preparation.
     CabinetModeStatus cabinetModeStatus() const;
+    /// Queue preparation for the requested convolution mode. The active mode changes when the replacement is ready.
     void selectCabinetConvolution(CabinetConvolution mode);
     bool keepsCabinetWithCapture(Slot slot) const noexcept;
+    /// Override automatic cabinet bypass for the paired neural model and cabinet.
     void setKeepCabinetWithCapture(Slot slot, bool keep);
     bool cabinetAutoBypassed(Slot slot) const noexcept { return engine.cabinetAutoBypassed(slot); }
+    /// Control-side snapshot of file or model preparation for one rack slot.
     struct AssetStatus
     {
         juce::String message;
@@ -127,44 +190,68 @@ public:
         bool loading = false;
         NamCalibration calibration;
     };
+    /// Queue an external asset load for the selected effect slot.
     void requestAsset(Slot slot, juce::File chosen);
+    /// Queue a factory cabinet change and optionally restore its factory microphone.
     void selectCabinetModel(Slot slot, CabinetModel model, bool resetMicrophone = false);
+    /// Select the primary microphone and prepare the updated response.
     void selectCabinetMicrophone(Slot slot, CabinetMicrophone microphone);
+    /// Select or remove the optional secondary microphone.
     void selectCabinetBlendMicrophone(Slot slot, std::optional<CabinetMicrophone> microphone);
+    /// Read a copy of the requested slot's asset state for the UI.
     AssetStatus assetStatus(Slot slot) const;
     juce::String presetName() const;
+    /// Update the displayed rig name and notify the host of the state change.
     void setPresetName(juce::String name);
     std::optional<PresetReference> activePresetReference() const;
+    /// Recall the factory preset at the supplied catalog index.
     bool selectFactoryPreset(std::size_t index);
+    /// Parse and apply a versioned binary rig payload.
     bool importState(const void* data, int bytes);
+    /// Read and apply a saved rig file on the control side.
     bool importPresetFile(const juce::File& file);
+    /// Check a saved rig with the state parser without applying it.
     bool validatePresetFile(const juce::File& file);
     const RecentPresets* recentPresets() const noexcept { return presetHistory ? &*presetHistory : nullptr; }
     unsigned recentPresetRevision() const noexcept { return historyRevision.load(std::memory_order_relaxed); }
+    /// Validate a saved rig before assigning it to the specified MIDI program.
     bool assignMidiPreset(int program, const juce::File& file);
+    /// Resolve and apply the rig associated with a MIDI program.
     bool recallMidiPreset(int program);
+    /// Remove the saved assignment for the specified MIDI program.
     void clearMidiPreset(int program);
     int activePresetProgram() const noexcept { return recalledProgram.load(std::memory_order_relaxed); }
+    /// Set the standalone monitor mute target independently of the recording taps.
     void setMonitorMuted(bool muted) noexcept;
     bool monitorMuted() const noexcept { return muteMonitor.load(std::memory_order_relaxed); }
     const juce::String& midiPresetError() const noexcept { return failedMidiPreset; }
     juce::AudioProcessorValueTreeState& automation() noexcept { return state; }
 
 private:
+    /// Build the host parameter layout in stable automation order, including duplicate-slot controls.
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameters();
+    /// Convert an engineering-unit value to host normalization and notify listeners.
     void setParameterValue(Param id, float value, bool duplicate = false);
     Values duplicateValues() const noexcept;
     void setDuplicateValues(const Values& settings);
+    /// Replace the route and reset its edit history.
     void resetRouting(const RackChain& chain);
+    /// Common callback path for audio, parameter capture, transport, and host bypass.
     void process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, bool bypassed);
+    /// Dispatch deferred MIDI actions and refresh host latency after a lookahead change.
     void timerCallback() override;
+    /// Choose whether the common parser applies a state or only validates it.
     enum class StateUse { apply, validate };
+    /// Validate the serialized version, routing, and fields before mutating the rig.
     bool readState(const void* data, int bytes, StateUse use, std::optional<PresetReference> source = {});
     bool readPresetFile(const juce::File& file, StateUse use);
     void rememberPreset(const RecentPresets::Entry& entry);
+    /// Update the name, metadata, reference, and scene data associated with the current rig.
     void setPresetIdentity(juce::String preset, PresetMetadata metadata, std::optional<PresetReference> source,
                            LiveScenes restoredScenes = {});
+    /// Capture scene controls normalized to the supplied installed slot membership.
     LiveScene captureLiveScene(SlotMask installed) const noexcept;
+    /// Mutable asset selection and request generation guarded by the control-side asset mutex.
     struct AssetState
     {
         juce::File file;
@@ -178,11 +265,17 @@ private:
     AssetState& assetFor(Slot slot) noexcept;
     const AssetState& assetFor(Slot slot) const noexcept;
     void loadAsset(Slot slot, juce::File file, bool restoring, CabinetVoicing cabinet = {});
+    /// Start the new slot request while the caller holds the asset mutex.
     void loadAssetLocked(Slot slot, juce::File file, bool restoring, CabinetVoicing cabinet);
+    /// Prepare the asset on the worker and publish only if the request is still current.
     void updateAsset(Slot slot, const juce::File& source, unsigned request, bool restoring, CabinetVoicing cabinet);
+    /// Record the pending mode under the asset mutex before scheduling preparation.
     void selectCabinetConvolutionLocked(CabinetConvolution mode);
+    /// Prepare replacement cabinets and commit them together with compensation state.
     void updateCabinetConvolution(CabinetConvolution mode);
+    /// Propagate a published routing edit to saved state and host latency reporting.
     void routingChanged();
+    /// Calculate and publish the current runtime latency to the host in samples.
     void reportLatency();
     std::array<bool, bankCount> lastStudioLookahead {};
     void handleAsyncUpdate() override;

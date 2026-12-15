@@ -6,6 +6,7 @@
 
 namespace cyfrin
 {
+/// Speaker grid dimensions and baffle geometry used for placement.
 struct SpeakerGrid
 {
     int columns, rows;
@@ -29,13 +30,16 @@ inline constexpr std::array cabinetSpeakerGrids {
 };
 static_assert(cabinetSpeakerGrids.size() == cabinetModels.size());
 
+/// Modeled pickup pattern used in cabinet microphone calculations.
 enum class MicPickup { omni, cardioid, figureEight };
+/// Geometry and pickup data corresponding to one factory mic position.
 struct MicPlacement
 {
     double depth, horizontalOffset, height, aimOffset;
     MicPickup pickup;
 };
 
+/// Return the placement geometry for a factory cabinet and microphone pair.
 constexpr MicPlacement cabinetMicPlacement(CabinetModel model, CabinetMicrophone mic) noexcept
 {
     if (model == CabinetModel::crossbeam && originalCabinetMicrophone(mic))

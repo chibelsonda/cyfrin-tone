@@ -6,6 +6,7 @@
 
 namespace cyfrin::ui
 {
+/// Button that exposes MIDI assignments without replacing its primary click action.
 class MidiMenuButton : public juce::TextButton
 {
 public:

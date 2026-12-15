@@ -6,6 +6,13 @@
 
 namespace cyfrin
 {
+/**
+ * @brief Mix an effect return while allowing a fading send to leave existing repeats audible.
+ * @param input Dry frame.
+ * @param tail Effect return for this frame.
+ * @param mix Normalized wet mix in [0, 1].
+ * @param sendGain Normalized send in [0, 1]. As it falls, dry gain returns to unity.
+ */
 inline Stereo mixWithTail(Stereo input, Stereo tail, float mix, float sendGain) noexcept
 {
     if (sendGain == 1.0f)

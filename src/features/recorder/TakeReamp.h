@@ -7,6 +7,7 @@
 
 namespace cyfrin
 {
+/// Offline snapshot of both parameter banks, routing, latency mode, and asset preparation callbacks.
 struct ReampRig
 {
     RackPlayback playback;
@@ -45,6 +46,7 @@ struct ReampRig
 };
 
 // Render the saved DI to a new, latency-compensated stereo WAV on a worker.
+/// Render the take's dry audio through an independent prepared rig. Optionally replay saved automation.
 TakeFileResult reampTake(const Recorder::Take& take, const juce::File& destination, const ReampRig& rig,
                          bool replayAutomation = false);
 } // namespace cyfrin

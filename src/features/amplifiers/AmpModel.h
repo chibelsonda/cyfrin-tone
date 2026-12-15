@@ -8,6 +8,7 @@
 
 namespace cyfrin
 {
+/// Stable amplifier choices shared by the rig state, editor, and host automation.
 enum class AmpModel
 {
     vesper, harbor, sterling, fieldnote, ironwake, crownline, rookwell, northwick,
@@ -32,6 +33,7 @@ inline constexpr std::array ampModelControls {
     std::pair { Param::ampDriveBlend, AmpModel::trestle }, std::pair { Param::ampDeep, AmpModel::trestle }
 };
 constexpr auto index(AmpModel model) noexcept { return static_cast<std::size_t>(model); }
+/// Snap the normalized host automation value to the closest supported amplifier choice.
 constexpr AmpModel ampModelFor(float value) noexcept
 {
     for (auto model = ampModelNames.size() - 1; model > 0; --model)

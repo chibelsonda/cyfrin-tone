@@ -8,6 +8,7 @@ namespace cyfrin { class Processor; }
 
 namespace cyfrin::ui
 {
+/// Small control surface for selecting the active parallel routing mode.
 class AbyControls final : public juce::Component
 {
 public:
@@ -19,6 +20,7 @@ public:
     std::function<void(AbyMode)> onModeChange;
 
 private:
+    /// Display the selected A/B/Y mode on the control row.
     void showMode(AbyMode mode);
 
     std::array<MidiMenuButton, abyModes.size()> buttons;

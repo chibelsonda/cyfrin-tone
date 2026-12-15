@@ -4,6 +4,7 @@
 
 namespace cyfrin
 {
+/// Five-band graphic equalizer with fixed center frequencies in Hz and independent gain controls in dB.
 class GraphicEqualizer final : public GraphicEqBank<5>
 {
 public:
@@ -13,6 +14,7 @@ public:
         GraphicEqBand { Param::graphicEqHigh, 4000.0f }
     };
     static constexpr float q = 1.1f;
+    /// Bind the configured band definitions to the shared EQ cascade.
     GraphicEqualizer() noexcept;
 };
 } // namespace cyfrin

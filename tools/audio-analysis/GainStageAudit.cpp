@@ -93,6 +93,7 @@ Wave probe(unsigned rate)
     return signal;
 }
 
+/// Render a known probe through the specified rig, compensating for its delay before measuring the result.
 ProbeReading measureProbe(const Preset& preset, unsigned rate, std::size_t latency)
 {
     Engine engine;
@@ -122,6 +123,7 @@ void writeLevels(std::ostream& out, const Levels& levels)
         << ',' << levels.dc << ',' << levels.fullScale;
 }
 
+/// Measure one effect between dry input and its output, keeping the other stages outside the comparison.
 void auditStage(std::ostream& out, std::string_view name, Effect stage, Values controls, const Wave& di)
 {
     const std::array chain { stage };

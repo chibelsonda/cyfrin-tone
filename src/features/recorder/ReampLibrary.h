@@ -9,8 +9,10 @@ namespace cyfrin
 {
 inline constexpr int reampTailSeconds = 4;
 
+/// Whether a reamp variant is saved, linked only for the session, or incompatible.
 enum class ReampLink { saved, sessionOnly, incompatible };
 
+/// Check that a candidate reamp matches the original take's audio format and duration.
 bool isReampForTake(const Recorder::Take& take, const juce::File& file);
 
 // Validate the render and remember its path beside the original take.

@@ -15,6 +15,7 @@ namespace cyfrin { class AudioFilePlayer; }
 
 namespace cyfrin::ui
 {
+/// Coordinates take selection, playback and export controls. Timers pull transport and waveform state.
 class RecorderView final : public juce::Component, private juce::MultiTimer, public juce::FileDragAndDropTarget
 {
 public:
@@ -32,11 +33,13 @@ public:
 
 private:
     class FullscreenCamera;
+    /// Identifies which saved-take action needs an output location.
     enum class OutputAction { exportStems, reamp };
     enum AuditionItem { dryItem = 1, processedItem, practiceMixItem, backingItem, microphoneItem, cameraMicItem,
                         inputGainItem, locateItem, firstReampItem };
     using OutputJob = std::function<TakeFileResult(const juce::File&, const ExportControl&)>;
     struct SessionReamp { juce::File takeFolder, file; };
+    /// Visible take interval used to map between timeline coordinates and playback position.
     struct TimelineRange { double start, end; };
     struct AudioExportState
     {
@@ -47,6 +50,7 @@ private:
     enum TimerId { transportTimer, cameraTimer };
     void timerCallback(int id) override;
     void timerCallback();
+    /// Collect the current capture options and submit a start request to the Recorder.
     void startTake();
     void showCaptureSettings();
     void saveCapturePreferences();
@@ -56,19 +60,28 @@ private:
     void showTakeEditDialog();
     void showTrackGainDialog();
     TakeTrack auditionTrack() const noexcept;
+    /// Apply edited timing or gain and refresh the affected playback and timeline state.
     void applyTakeEdit(const TakeEdit& edit, int historyStep = 0);
+    /// Load trim and gain data for the selected saved take.
     void loadSelectedEdit();
+    /// Queue decoding for the selected take's visible timeline.
     void requestTimelineThumbnails();
+    /// Open inline playback for a saved take and start the review timing updates.
     void startVideoReview();
     void closeVideoReview();
     void refreshVideoReview();
     void showVideoMenu();
     void showVideoMenu(const std::vector<VideoCamera>& cameras, const juce::String& diagnostic);
     void showCameraMicrophoneMenu();
+    /// Apply the selected camera and request its available preview modes.
     void selectVideoCamera(const VideoCamera& camera, VideoAudio audio);
+    /// Update the camera worker request from the current view and camera selection.
     void refreshCameraPreview();
+    /// Copy the latest camera snapshot to the preview display on the message thread.
     void updateCameraFrame();
+    /// Expand the camera panel within Recorder and make the exit controls available.
     void openCameraFullscreen();
+    /// Return to the timeline and restore the normal preview layout.
     void closeCameraFullscreen();
     void selectFolder();
     void showTakeActions();
@@ -77,9 +90,11 @@ private:
     void showCustomVideoExport(Recorder::Take selected, const VideoDelivery& previous);
     void chooseVideoOutput(const Recorder::Take& selected, const VideoDelivery& settings, const juce::String& name);
     void showReampMenu();
+    /// Snapshot the selected source and rig, then queue an offline reamp.
     void startReamp(bool replayAutomation = false);
     void chooseOutputFolder(const juce::File& takeFolder, OutputAction action, OutputJob job);
     void finishOutput(OutputAction action, const juce::File& takeFolder, TakeFileResult result);
+    /// Queue a recording-folder scan and discard stale results after folder or selection changes.
     void requestTakeScan();
     void updateSavedTakes(std::vector<Recorder::Take> takes);
     void setTake(std::optional<Recorder::Take> selected);
@@ -87,7 +102,9 @@ private:
     void noteReampVersion(const juce::File& takeFolder, const juce::File& file, bool sessionOnly);
     void requestReampScan();
     void scanReamps();
+    /// Refresh available original and alternate stems for the selected take.
     void rebuildAuditionChoices(const juce::File& preferred);
+    /// Replace the audition source with the currently selected take or alternate stem.
     void updateAuditionSource();
     juce::File auditionFile() const;
     juce::File selectedAlternate() const;

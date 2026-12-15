@@ -41,6 +41,7 @@ Stereo DuckingDelay::process(Stereo input, float sendGain) noexcept
 {
     const auto peak = std::max(std::abs(input[0]), std::abs(input[1])) * sendGain;
     const auto level = envelope.process(peak, peak > envelope.value ? attack : release);
+    // The detector knee is in linear amplitude. Dividing by level plus the knee gives a bounded attenuation curve that approaches its maximum only at higher levels.
     constexpr float detectorKnee = 0.04f;
     const auto duckGain = 1.0f - 0.97f * duck.next() * (level / (level + detectorKnee));
 

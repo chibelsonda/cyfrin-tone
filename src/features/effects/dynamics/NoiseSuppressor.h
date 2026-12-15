@@ -5,11 +5,31 @@
 
 namespace cyfrin
 {
+/**
+ * @brief Noise control with mains filtering and signal-dependent high-frequency attenuation.
+ *
+ * Prepare before processing. One processing owner advances the instance state.
+ */
 class NoiseSuppressor
 {
 public:
+    /**
+     * @brief Initialize rate-dependent state before the first processing call.
+     * @param rate Processing sample rate in Hz.
+     * @pre Stop processing this instance before preparing it.
+     */
     void prepare(double rate) noexcept;
+    /**
+     * @brief Update hum setting, hiss amount, detector cutoff, and floor.
+     * @param values Rack parameter snapshot in the units and ranges defined by @c parameters.
+     * @param immediate Snap smoothed controls when true. Otherwise use the configured transitions.
+     */
     void configure(const Values& values, bool immediate) noexcept;
+    /**
+     * @brief Apply the hum filter and smoothly attenuate the high-frequency component.
+     * @param samples One stereo frame in linear amplitude.
+     * @return The processed stereo frame.
+     */
     Stereo process(Stereo samples) noexcept;
     float hissReduction() const noexcept { return attenuation.value; }
 

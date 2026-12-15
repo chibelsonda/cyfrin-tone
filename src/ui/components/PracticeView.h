@@ -14,6 +14,7 @@ namespace cyfrin::ui
 {
 class TunerView;
 
+/// Shares the same backing transport in the standalone workspace and the embedded Recorder panel.
 class PracticeView final : public juce::Component, private juce::Timer, public juce::FileDragAndDropTarget
 {
 public:
@@ -27,18 +28,23 @@ public:
     void mouseDown(const juce::MouseEvent& event) override;
     void mouseDrag(const juce::MouseEvent& event) override;
     void mouseUp(const juce::MouseEvent& event) override;
+    /// Check whether a dropped file can be opened as a practice track.
     bool isInterestedInFileDrag(const juce::StringArray& files) override;
+    /// Start loading the candidate practice file outside the audio callback.
     void filesDropped(const juce::StringArray& files, int x, int y) override;
+    /// Open a chooser for a new backing track.
     void chooseTrack(bool relink = false);
     void setDetailsVisible(bool visible);
 
 private:
     void timerCallback() override;
     void refreshTuner();
+    /// Choose a saved practice session and apply its persisted controls.
     void chooseSession(bool forSave);
     bool transportLocked() const noexcept;
     bool transportReady() const noexcept;
     juce::Rectangle<int> waveformBounds() const noexcept;
+    /// Convert the horizontal waveform coordinate to playback seconds.
     double timeAt(int x) const noexcept;
 
     Processor& processor;

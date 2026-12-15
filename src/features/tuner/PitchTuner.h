@@ -8,11 +8,13 @@
 
 namespace cyfrin
 {
+/// Standalone tuner worker that estimates pitch from bounded audio blocks and publishes recent notes to interested views.
 class PitchTuner final : private juce::Thread
 {
 public:
     static constexpr double referenceAHz = 440.0;
 
+    /// Detected note and its frequency and tuning deviation.
     struct Note
     {
         int midiNote;
@@ -22,13 +24,19 @@ public:
     PitchTuner();
     ~PitchTuner() override;
 
+    /// Initialize the detector and worker for the processing sample rate in Hz.
     void prepare(double rate);
+    /// Stop the worker and release its resources outside the audio callback.
     void release();
     // Pair these calls on the UI thread for each visible tuner.
+    /// Register a display consumer so the callback can supply samples.
     void addReader() noexcept;
+    /// Remove a display consumer and allow acquisition to stop when none remain.
     void removeReader() noexcept;
     bool isPrepared() const noexcept { return prepared.load(std::memory_order_acquire); }
+    /// Read the latest valid pitch reading, if available.
     std::optional<Note> note() const noexcept;
+    /// Submit linear mono samples from the audio callback into preallocated analysis storage.
     void push(const float* samples, int frames) noexcept;
 
 private:
@@ -49,6 +57,7 @@ private:
 
     void enqueue(unsigned session) noexcept;
     void changeSession() noexcept;
+    /// Analyze queued audio frames and publish a pitch reading from the worker.
     void run() override;
 
     std::atomic<bool> prepared { false };

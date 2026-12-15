@@ -12,13 +12,16 @@ namespace cyfrin { class Processor; }
 
 namespace cyfrin::ui
 {
+/// Message-thread selector and editor for persisted live setlist entries.
 class LiveSetlistControls final : public juce::Component
 {
 public:
     explicit LiveSetlistControls(Processor& processor);
 
     const Setlist* active() const { return state.active(); }
+    /// Update displayed choices from the current setlist and active entry.
     void refresh();
+    /// Open actions for the current setlist entry.
     void showEntryMenu(std::size_t index, juce::Component& anchor);
     std::function<void(bool resetPosition)> onChange;
 
@@ -30,6 +33,7 @@ private:
     void showManageMenu();
     void requestName(std::optional<Setlist> list);
     void confirmDelete(const Setlist& list);
+    /// Ask for a saved rig and add the chosen reference when valid.
     void chooseSavedPreset(const Setlist& list);
     void append(const Setlist& list, PresetReference entry);
     void editCue(const Setlist& list, std::size_t index);

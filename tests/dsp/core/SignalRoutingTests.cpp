@@ -234,6 +234,7 @@ void parallelRoutingHistory()
             }
 }
 
+// With effect processing bypassed, aligned dry impulses should match exactly.
 void parallelRoutingAudio()
 {
     using namespace cyfrin;

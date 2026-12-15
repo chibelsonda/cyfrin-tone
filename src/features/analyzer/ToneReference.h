@@ -10,6 +10,7 @@ namespace cyfrin
 {
 struct Wave;
 
+/// Offline measurement of spectral balance, level, stereo energy, and note harmonics over a passage.
 struct ToneReferenceProfile
 {
     static constexpr unsigned maxDurationSeconds = 60;
@@ -25,7 +26,10 @@ struct ToneReferenceProfile
     ToneHarmonics harmonics {};
 };
 
+/// Decode a supported reference audio file to portable PCM for offline analysis.
 Wave readToneReferenceWave(const std::filesystem::path& file);
+/// Measure the complete supplied audio clip.
 ToneReferenceProfile analyzeToneReference(const Wave& audio);
+/// Measure a selected interval with start and end positions in seconds.
 ToneReferenceProfile analyzeToneReferenceRange(const Wave& audio, double startSeconds, double endSeconds);
 } // namespace cyfrin

@@ -846,6 +846,7 @@ bool runMediaTool(const juce::StringArray& arguments, juce::String& output)
 }
 
 #if JUCE_LINUX
+/// Exercise idle preview, recording handoff, recovery after camera loss, and final release using one exclusive synthetic device.
 void cameraPreviewHandoff(const juce::File& folder)
 {
     const auto path = juce::SystemStats::getEnvironmentVariable("PATH", {});

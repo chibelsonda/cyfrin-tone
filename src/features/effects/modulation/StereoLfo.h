@@ -22,9 +22,11 @@ inline float shapedLfoSample(float sine, float shape) noexcept
     return std::lerp(triangle, square, shape - 1.0f);
 }
 
+/// Shared sine oscillator with smoothed speed and inter-channel phase separation.
 class StereoLfo
 {
 public:
+    /// Reset the phase and derive smoothing and phase-increment scales from the rate in Hz and ramp time in ms.
     void prepare(double sampleRate, float speedRampMilliseconds = 20.0f) noexcept
     {
         phase = 0;
@@ -33,12 +35,14 @@ public:
         setSpeed(width, 20.0f, sampleRate);
     }
 
+    /// Set frequency in Hz and width in percent. Width maps to the phase difference between voices.
     void configure(float hertz, float widthPercent, bool immediate) noexcept
     {
         update(speed, hertz, immediate);
         update(width, widthPercent * (std::numbers::pi_v<float> / 200.0f), immediate);
     }
 
+    /// Return the two sine values in [-1, 1] and advance the shared phase once.
     Stereo next() noexcept
     {
         const auto angle = phase * (2.0 * std::numbers::pi);

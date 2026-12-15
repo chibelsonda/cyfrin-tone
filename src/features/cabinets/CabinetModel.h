@@ -8,13 +8,16 @@
 
 namespace cyfrin
 {
+/// Stable factory cabinet model identifiers stored in the rig.
 enum class CabinetModel { foundry, bedrock, bramble, anvil, windrow, kindling, lark, crossbeam };
+/// Stable factory microphone and placement choices for cabinet voicing.
 enum class CabinetMicrophone
 {
     factory, coilD1, coilD1OnAxis, weftR1, folioC1, room41, coilD1At25cm, coilD1EdgeAt25cm,
     weftR1OnAxis, folioC1OnAxis, room41Centered
 };
 
+/// Primary and optional blend microphone settings used to prepare cabinet responses.
 struct CabinetVoicing
 {
     CabinetModel model = CabinetModel::foundry;
@@ -24,6 +27,7 @@ struct CabinetVoicing
     bool operator==(const CabinetVoicing&) const = default;
 };
 
+/// Stable microphone metadata shared by model selection and rendering.
 struct CabinetMicrophoneInfo
 {
     CabinetMicrophone microphone;
@@ -52,6 +56,7 @@ constexpr bool originalCabinetMicrophone(CabinetMicrophone mic) noexcept
     return index(mic) <= index(CabinetMicrophone::coilD1EdgeAt25cm);
 }
 
+/// Resolve a serialized microphone ID or return no match.
 constexpr std::optional<CabinetMicrophone> cabinetMicrophoneForId(std::string_view id) noexcept
 {
     for (const auto& info : cabinetMicrophones)
@@ -60,6 +65,7 @@ constexpr std::optional<CabinetMicrophone> cabinetMicrophoneForId(std::string_vi
     return std::nullopt;
 }
 
+/// Stable cabinet metadata shared by factory selection and preset compatibility.
 struct CabinetModelInfo
 {
     CabinetModel model;
@@ -80,11 +86,13 @@ inline constexpr std::array cabinetModels {
 
 constexpr auto index(CabinetModel model) noexcept { return static_cast<std::size_t>(model); }
 
+/// Check whether the microphone is selectable for the specified factory cabinet.
 constexpr bool supportsCabinetMicrophone(CabinetModel model, CabinetMicrophone microphone) noexcept
 {
     return index(model) < cabinetModels.size() && index(microphone) < cabinetMicrophones.size();
 }
 
+/// Resolve a serialized cabinet model ID or return no match.
 constexpr std::optional<CabinetModel> cabinetModelForId(std::string_view id) noexcept
 {
     for (const auto& info : cabinetModels)
@@ -93,6 +101,7 @@ constexpr std::optional<CabinetModel> cabinetModelForId(std::string_view id) noe
     return std::nullopt;
 }
 
+/// Generate the requested factory cabinet response at the sample rate in Hz. Preparation allocates storage.
 std::vector<float> cabinetImpulse(double sampleRate, CabinetModel model = CabinetModel::foundry,
                                   CabinetMicrophone microphone = CabinetMicrophone::factory);
 } // namespace cyfrin

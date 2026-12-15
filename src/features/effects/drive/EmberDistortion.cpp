@@ -27,6 +27,7 @@ Stereo EmberDistortion::process(Stereo samples) noexcept
     return waveshaper.process(samples, outputLevel, [this, boost, toneCoefficient](std::size_t channel, float input)
     {
         const auto bassBand = low[channel].process(input, lowCoefficient);
+        // Keep part of the bass outside the clipping stage so hard drive retains the low notes.
         const auto edge = (input - 0.68f * bassBand) * boost;
         const auto shaped = saturate(edge * (edge >= 0 ? 1.15f : 0.82f)) + 0.25f * bassBand;
         return toneFilter[channel].process(shaped, toneCoefficient) * 0.62f;

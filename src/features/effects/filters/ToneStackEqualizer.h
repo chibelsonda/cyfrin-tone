@@ -5,6 +5,11 @@
 
 namespace cyfrin
 {
+/**
+ * @brief Low, mid, and high tone-shaping network with a separate response model.
+ *
+ * Prepare before processing. One processing owner advances the instance state.
+ */
 class ToneStackEqualizer
 {
 public:
@@ -23,8 +28,23 @@ public:
 
     static Response response(double rate, Controls controls) noexcept;
 
+    /**
+     * @brief Initialize rate-dependent state before the first processing call.
+     * @param rate Processing sample rate in Hz.
+     * @pre Stop processing this instance before preparing it.
+     */
     void prepare(double rate) noexcept;
+    /**
+     * @brief Update bass, middle, and treble.
+     * @param values Rack parameter snapshot in the units and ranges defined by @c parameters.
+     * @param immediate Snap smoothed controls when true. Otherwise use the configured transitions.
+     */
     void configure(const Values& values, bool immediate) noexcept;
+    /**
+     * @brief Apply the configured tone-stack stages to both channels.
+     * @param input One stereo frame in linear amplitude.
+     * @return The processed stereo frame.
+     */
     Stereo process(Stereo input) noexcept;
 
 private:

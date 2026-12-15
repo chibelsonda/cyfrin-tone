@@ -8,6 +8,7 @@
 
 namespace cyfrin::ui
 {
+/// Preset name and metadata row with separate favorite feedback and selection affordances.
 class PresetRow final : public juce::Button
 {
 public:

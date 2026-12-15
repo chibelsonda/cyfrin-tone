@@ -5,10 +5,12 @@
 
 namespace cyfrin
 {
+/// Early stereo reflection processor built from a bounded set of room image paths.
 class StereoRoomReflections
 {
 public:
     using Point = std::array<float, 3>;
+    /// Dimensions and positions used to generate normalized early reflection taps.
     struct Geometry
     {
         Point dimensions;
@@ -16,8 +18,11 @@ public:
         std::array<Point, 2> sources, microphones;
     };
 
+    /// Derive the room reflection paths and allocate history for the given rate in Hz and path count per channel pair.
     void prepare(double sampleRate, const Geometry& geometry, std::size_t pathsPerPair);
+    /// Discard early reflection history while retaining paths and allocated storage.
     void reset() noexcept;
+    /// Render one stereo frame with the room size applied as a relative path-length scale.
     Stereo process(Stereo input, float scale) noexcept;
 
 private:

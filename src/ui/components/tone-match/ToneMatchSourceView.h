@@ -12,9 +12,11 @@
 
 namespace cyfrin::ui
 {
+/// Lets the user select an audio file and analyze an explicitly selected passage.
 class ToneMatchSourceView final : public juce::Component
 {
 public:
+    /// Analyzed audio selection and its reference profile retained for a later match.
     struct AnalyzedPassage
     {
         std::shared_ptr<const Wave> audio;
@@ -40,8 +42,10 @@ private:
 
     void chooseFile();
     void importFile(const juce::File& path);
+    /// Start offline analysis for the current selection.
     void analyzeSelection();
     void clearSource();
+    /// Invalidate previous analysis when its source range changes.
     void selectionEdited();
     void finishAnalysis(std::optional<ToneReferenceProfile> result, const juce::String& error);
     void updateControls();

@@ -8,6 +8,7 @@ namespace cyfrin
 float dbToGain(float decibels) noexcept { return std::exp(decibels * 0.11512925465f); }
 float timeCoefficient(float milliseconds, double rate) noexcept
 {
+    // Use expm1 to keep precision when a long time constant makes the exponent small.
     return static_cast<float>(-std::expm1(-1000.0 / (milliseconds * rate)));
 }
 float lowpassCoefficient(float frequency, double rate) noexcept

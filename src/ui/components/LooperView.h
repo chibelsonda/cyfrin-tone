@@ -8,6 +8,7 @@ namespace cyfrin { class Processor; class AudioFilePlayer; class MidiSwitches; }
 
 namespace cyfrin::ui
 {
+/// Message-thread view of the standalone looper's transport and export commands.
 class LooperView final : public juce::Component, private juce::Timer
 {
 public:
@@ -21,7 +22,9 @@ private:
     void timerCallback() override;
     void send(PerformanceLooper::Command command);
     void showFootswitchMenu();
+    /// Start the save dialog for an exported loop.
     void chooseExportFile();
+    /// Report a worker's loop export result on the message thread.
     void finishExport(const juce::File& file, const juce::Result& result);
 
     PerformanceLooper& looper;

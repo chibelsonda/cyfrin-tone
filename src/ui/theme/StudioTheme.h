@@ -38,6 +38,7 @@ const juce::var& hardwareManifest();
 juce::var hardwareManifestEntry(const String& id);
 juce::Image assembledHardwareImage(const char* id);
 
+/// Shared JUCE rendering for Studio chrome and controls, including keyboard focus and tooltips.
 class StudioLook final : public juce::LookAndFeel_V4
 {
 public:

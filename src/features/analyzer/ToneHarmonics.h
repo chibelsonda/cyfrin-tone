@@ -6,17 +6,21 @@
 
 namespace cyfrin
 {
+/// Summary of measured overtone energy relative to the detected fundamental.
 struct OvertoneLevels
 {
     double evenDb, oddDb;
 };
 
+/// Accumulates observations for comparing dominant-note harmonics across passages.
 class ToneHarmonics
 {
 public:
+    /// Analyze a spectral power frame at the given bin width in Hz and accumulate the usable observations.
     void observe(std::span<const double> power, double binWidth);
     unsigned pitchedWindows() const { return pitched; }
     unsigned analyzedWindows() const { return analyzed; }
+    /// Return usable averaged overtone information when enough observations were captured.
     std::optional<OvertoneLevels> levels() const;
 
 private:
@@ -33,12 +37,14 @@ private:
     friend struct HarmonicComparison;
 };
 
+/// Comparison of harmonic observations for notes with usable measurements in both profiles.
 struct HarmonicComparison
 {
     double errorDb;
     OvertoneLevels changeDb;
     unsigned matchedWindows;
 
+    /// Compare overlapping note observations. Return no result if the profiles lack comparable notes.
     static std::optional<HarmonicComparison> between(const ToneHarmonics& reference, const ToneHarmonics& other);
 };
 } // namespace cyfrin

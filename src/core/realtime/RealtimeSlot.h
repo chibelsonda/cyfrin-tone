@@ -6,7 +6,14 @@
 
 namespace cyfrin
 {
-// One serialized publisher and one audio consumer. Reset requires the consumer to be stopped.
+/**
+ * @brief Transfers prepared resources to the audio thread for crossfading.
+ *
+ * One serialized publisher owns construction and reclamation. The audio
+ * consumer calls begin() and finish() to adopt a replacement, then leaves the
+ * previous resource in a retirement slot for the publisher to collect.
+ * @tparam Resource A prepared DSP resource owned by this slot after publication.
+ */
 template<class Resource>
 class RealtimeSlot
 {
@@ -16,6 +23,7 @@ public:
     RealtimeSlot(const RealtimeSlot&) = delete;
     RealtimeSlot& operator=(const RealtimeSlot&) = delete;
 
+    /// @pre Call on the publisher with the consumer stopped.
     void reset(std::unique_ptr<Resource> replacement) noexcept
     {
         collect();
@@ -27,6 +35,7 @@ public:
         nextRetirement = 0;
     }
 
+    /// Publisher thread only. Reclaims retired and superseded resources.
     void publish(std::unique_ptr<Resource> replacement) noexcept
     {
         if (replacement != nullptr)
@@ -36,6 +45,7 @@ public:
         }
     }
 
+    /// Audio thread only. Returns true when a replacement can begin its crossfade.
     bool begin() noexcept
     {
         if (incoming == nullptr && retired[nextRetirement].load(std::memory_order_acquire) == nullptr)
@@ -46,6 +56,7 @@ public:
         return false;
     }
 
+    /// Audio thread only. Complete the crossfade started by a successful begin().
     void finish() noexcept
     {
         retired[nextRetirement].store(active, std::memory_order_release);
@@ -58,6 +69,7 @@ public:
     Resource* replacement() const noexcept { return incoming; }
 
 private:
+    /// Destroy resources retired by the processing owner. Run on the serialized control publisher.
     void collect() noexcept
     {
         for (auto& resource : retired)

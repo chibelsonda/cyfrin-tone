@@ -11,6 +11,7 @@
 
 namespace cyfrin
 {
+/// Recorded parameter snapshot and sample-frame position for offline reamp.
 struct TakeAutomationEvent
 {
     int frame;
@@ -19,6 +20,7 @@ struct TakeAutomationEvent
     bool duplicate;
 };
 
+/// Recorded routing change at a sample-frame position in the take.
 struct TakeRoutingEvent
 {
     int frame = 0;
@@ -30,6 +32,7 @@ struct TakeRoutingEvent
 
 inline constexpr std::array takeAssetSlots { Slot::amp, Slot::cabinet, Slot::convolutionReverb,
                                              Slot::amp2, Slot::cabinet2, Slot::convolutionReverb2 };
+/// Recorded external asset change on the take's sample timeline.
 struct TakeAssetEvent
 {
     int frame = 0;
@@ -44,8 +47,10 @@ struct TakeAssetEvent
 inline constexpr std::size_t maximumTakeAutomationEvents = 32768;
 inline constexpr std::size_t maximumTakeRoutingEvents = 512;
 inline constexpr std::size_t maximumTakeAssetEvents = 128;
+/// Persist the recorded control, route, and asset changes in the take folder.
 juce::Result writeTakeAutomation(const juce::File& file, std::span<const TakeAutomationEvent> events,
                                 std::span<const TakeRoutingEvent> routing = {}, std::span<const TakeAssetEvent> assets = {});
+/// Load and validate automation and optional routing or asset event lists.
 juce::Result readTakeAutomation(const juce::File& file, std::int64_t frames, std::vector<TakeAutomationEvent>& events,
                                 std::vector<TakeRoutingEvent>* routing = nullptr, std::vector<TakeAssetEvent>* assets = nullptr);
 } // namespace cyfrin

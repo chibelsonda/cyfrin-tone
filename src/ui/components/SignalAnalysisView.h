@@ -6,6 +6,7 @@
 
 namespace cyfrin::ui
 {
+/// Base view that consumes published analysis frames on a message-thread timer.
 class SignalAnalysisView : public juce::Component, private juce::Timer
 {
 public:
@@ -16,10 +17,12 @@ public:
 protected:
     using Source = SignalCapture::Source;
     const SignalCapture::Frame& signal(Source source) const noexcept;
+    /// Control acquisition while keeping the current display data available.
     void setCapturePaused(bool paused);
     virtual void signalChanged(Source) {}
 
 private:
+    /// Update frame acquisition to match the view's visibility and pause state.
     void updateCapture();
     void timerCallback() override;
 

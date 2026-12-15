@@ -8,20 +8,22 @@ Cast metal, fasteners, machined sockets, Tolex, woven cloth and silkscreen marks
 
 The **Parameters** button adds named numeric controls while the hardware knobs remain active. The cabinet row shows the active impulse response and exposes its bypass and cut filters. The full-width footer groups each gain knob with its peak and RMS meter, with global output protection and DSP latency in the middle.
 
-The toolbar puts preset navigation to the right of the brand and groups rig actions and a standalone fullscreen icon at the far edge. Short layouts tighten the chain and monitor to leave more height for the two center panels. The studio scales up on large displays so labels, hardware knobs and their hit areas grow together.
+The toolbar puts preset navigation to the right of the brand and groups rig actions and a standalone maximize control at the far edge. Short layouts tighten the chain and monitor to leave more height for the two center panels. Studio applies UI scale to the content within the host editor bounds and caps it to fit the window. The Presets sidebar hides in compact widths and can be reopened from the toolbar.
 
 The studio uses Roboto when available, with a native sans-serif fallback. Buttons, parameter labels and readouts use regular weight. Headings and selected device names use medium where the family provides it. Signal-chain tiles use a brass outline to show the destination while dragging.
 
 ## Source layout
 
-`src/ui/screens/Editor.cpp` places the panels and coordinates preset changes, device selection, file dialogs and fullscreen. The studio uses separate component, hardware, control and theme folders under `src/ui/`.
+`src/ui/screens/Editor.cpp` places the panels and coordinates preset changes, device selection, and file dialogs. The standalone window implements maximize and settings actions through the editor's window interface.
 
-- `PresetLibrary` owns search, preset rows and the save and load buttons.
-- `HardwareStage` owns the Blender artwork, control coordinates and parameter attachments for each device.
-- `CabinetPanel` shows the active cabinet impulse response and binds the existing bypass and cut filters.
+- `PresetLibrary` owns search, preset rows and the header actions menu. It delegates rig capture and recall to Studio.
+- `HardwareStage` caches device views per rack slot. It maps hardware artwork and manifest coordinates to native controls and owns the active parameter bindings. The device header contains **Parameters**.
+- `CabinetPanel` shows the selected response and binds cabinet bypass and cut filters. Microphone placement requests go to the processor's asset worker.
 - `GearBrowser` and `SignalChain` use `GearTile` for selection and bypass feedback.
-- `StudioToolbar` owns preset navigation, parameters, bypass and fullscreen controls.
-- `MonitorView` owns the gain knobs, meters and protection control. `StudioTheme` and `StudioKnob` provide the shared rendering and controls.
+- `StudioToolbar` owns preset navigation, workspace navigation, rig bypass and the maximize control.
+- `MonitorView` owns the gain knobs, meters, input status, and protection control. `StudioLook` and the controls under `src/ui/controls` provide shared rendering and interaction.
+
+Parameter attachments send control changes through JUCE's parameter state and keep controls current with automation. Structural edits use processor routing commands. The Studio timer pulls snapshots for meters, presets, asset status and transport state, keeping painting on the message thread. [Studio editor](src/ui/screens/Editor.cpp) · [Hardware controls](src/ui/hardware/HardwareStage.cpp)
 
 ## Noise control
 

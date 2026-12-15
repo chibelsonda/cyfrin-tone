@@ -11,6 +11,7 @@ namespace cyfrin { class Processor; struct ReampRig; }
 
 namespace cyfrin::ui
 {
+/// Coordinates source analysis, cue playback, and applying a reviewed calibration to the current rig.
 class ToneMatchView final : public juce::Component, private juce::Timer
 {
 public:
@@ -26,7 +27,9 @@ private:
         std::atomic<unsigned> trial { 0 };
         bool ranking = false;
     };
+    /// Start measurement from the prepared passages or cancel the in-flight measurement.
     void startOrCancel(bool findRig);
+    /// Apply the reviewed controls when the processor still matches the measured rig.
     void applySuggestion(const ToneRigCandidate* candidate = nullptr);
     void showFiles();
     void updateControls();

@@ -5,11 +5,17 @@
 
 namespace cyfrin
 {
+/// Selects the modeled concert or jumbo response.
 enum class AcousticVoice { concert, jumbo };
 inline constexpr std::array acousticVoiceNames { "Concert", "Jumbo" };
 constexpr auto index(AcousticVoice voice) noexcept { return static_cast<std::size_t>(voice); }
 constexpr auto acousticVoice(float choice) noexcept { return choice >= 0.5f ? AcousticVoice::jumbo : AcousticVoice::concert; }
 
+/**
+ * @brief Filter-based guitar voicing with selectable acoustic body response.
+ *
+ * Prepare before processing. One processing owner advances the instance state.
+ */
 class AcousticSimulator
 {
     static constexpr std::size_t modeCount = 3;
@@ -37,8 +43,23 @@ public:
 
     static Response response(double rate, Controls controls) noexcept;
 
+    /**
+     * @brief Initialize rate-dependent state before the first processing call.
+     * @param rate Processing sample rate in Hz.
+     * @pre Stop processing this instance before preparing it.
+     */
     void prepare(double rate) noexcept;
+    /**
+     * @brief Update voice, air, body, and wet mix.
+     * @param values Rack parameter snapshot in the units and ranges defined by @c parameters.
+     * @param immediate Snap smoothed controls when true. Otherwise use the configured transitions.
+     */
     void configure(const Values& values, bool immediate) noexcept;
+    /**
+     * @brief Shape the guitar through the selected body response and mix with the input.
+     * @param input One stereo frame in linear amplitude.
+     * @return The processed stereo frame.
+     */
     Stereo process(Stereo input) noexcept;
 
 private:

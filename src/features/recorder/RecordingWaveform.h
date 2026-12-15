@@ -9,17 +9,21 @@
 
 namespace cyfrin
 {
-// The disk writer accumulates peaks from committed audio. The message thread takes copies for display.
+/// Collects bounded peak summaries for the live Recorder timeline. The file writer appends samples and the UI reads copies.
 class RecordingWaveform final
 {
 public:
+    /// Minimum and maximum amplitude for the available stem channels.
     struct Peaks
     {
         float minimum = 0, maximum = 0;
         void include(Peaks other) noexcept;
     };
+    /// Dry and processed waveform peaks covering the same interval.
     struct Bin { Peaks dry, processed; };
+    /// Channel slice identifying one audio stem in the writer buffer.
     struct Stem { int firstChannel, channels; };
+    /// Copied peak bins and timing data for a Recorder view.
     struct Preview
     {
         int rate = 0, framesPerBin = 0;
@@ -28,8 +32,11 @@ public:
     };
     static constexpr std::size_t capacity = 2048;
 
+    /// Clear existing waveform history and start a timeline at the sample rate in Hz.
     void reset(int sampleRate);
+    /// Accumulate peaks from a contiguous region of the writer buffer.
     void append(const juce::AudioBuffer<float>& audio, int start, int count, Stem dry, Stem processed);
+    /// Copy accumulated bins for display on the message thread under the waveform mutex.
     void copyTo(Preview& destination) const;
 
 private:

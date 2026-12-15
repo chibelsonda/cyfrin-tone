@@ -6,14 +6,34 @@
 
 namespace cyfrin
 {
+/**
+ * @brief Runs a nonlinear shape at four times the input sampling rate.
+ *
+ * Linearly place intermediate samples between input frames, apply the shape
+ * and DC blocker, then low-pass with a Blackman-windowed FIR before returning
+ * one frame. Its 24 oversampled samples of group delay equal six input frames.
+ */
 class OversampledWaveshaper
 {
 public:
     static constexpr std::size_t latency = 6;
+    /**
+     * @brief Build the decimation kernel and initialize the DC blocker.
+     * @param sampleRate Input sample rate in Hz.
+     * @param dcCutoff DC blocker cutoff in Hz.
+     * @pre Exclude processing during setup.
+     */
     void prepare(double sampleRate, float dcCutoff = 22.0f) noexcept;
+    /// Clear interpolator, filter, and decimation history while retaining the prepared kernel.
     void reset() noexcept { channels = {}; }
 
     template<typename Shape>
+    /**
+     * @brief Apply the nonlinear shape at four times the input rate and return one decimated stereo frame.
+     * @param samples Current input frame in linear amplitude.
+     * @param outputLevel Linear output gain after decimation.
+     * @param shape Audio-thread callback taking a channel index and an oversampled scalar.
+     */
     Stereo process(Stereo samples, float outputLevel, Shape shape) noexcept
     {
         for (std::size_t channel = 0; channel < channels.size(); ++channel)

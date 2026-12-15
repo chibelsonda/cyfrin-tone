@@ -7,11 +7,13 @@ namespace cyfrin { class Processor; }
 
 namespace cyfrin::ui
 {
+/// Displays the scene slots and routes scene save or recall commands to the processor.
 class LiveScenesPanel final : public juce::Component
 {
 public:
     explicit LiveScenesPanel(Processor& processor);
 
+    /// Refresh the scene labels and controls from the current rig and stored scenes.
     void refresh(SlotMask installed);
     void resized() override;
 

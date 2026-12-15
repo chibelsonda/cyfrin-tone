@@ -4,6 +4,7 @@
 
 namespace cyfrin
 {
+/// Ten octave-spaced graphic EQ bands with gain in dB at fixed center frequencies in Hz.
 class TenBandEqualizer final : public GraphicEqBank<10>
 {
 public:
@@ -16,6 +17,7 @@ public:
     };
     static constexpr float q = 1.41421356f;
 
+    /// Bind the octave-spaced band definitions to the shared EQ cascade.
     TenBandEqualizer() noexcept;
 };
 } // namespace cyfrin

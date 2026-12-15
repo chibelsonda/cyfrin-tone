@@ -95,6 +95,7 @@ Stereo Cabinet::process(Stereo samples, bool stereoOutput) noexcept
         auto filtered = convolve(convolvers[channel], input);
         if (pair)
         {
+            // Delay the first mic for negative offsets and the second for positive offsets.
             const auto first = alignedSample(pair->firstHistory[channel], filtered, pair->timing, -1.0f);
             const auto second = alignedSample(pair->secondHistory[channel], convolve(pair->second[channel], input),
                                               pair->timing, 1.0f);

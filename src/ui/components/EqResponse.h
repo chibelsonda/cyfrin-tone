@@ -19,6 +19,7 @@ namespace cyfrin { class Processor; enum class Slot : unsigned; }
 
 namespace cyfrin::ui
 {
+/// Message-thread graph of the selected effect's modeled frequency response.
 class EqResponse final : public juce::Component
 {
 public:
@@ -26,6 +27,7 @@ public:
 
     EqResponse(Processor& processor, Slot slot);
     EqResponse(Processor& processor, Slot slot, std::span<const GraphicEqBand> bands, float q, Axis axis);
+    /// Refresh the sampled response from the current effect settings.
     void update(double sampleRate, bool enabled);
     bool available(Param parameter) const noexcept;
     void paint(juce::Graphics& graphics) override;
@@ -102,6 +104,7 @@ private:
         ToneStackEqualizer::Response response {};
     };
 
+    /// Update the drawing settings used to map the response to graph coordinates.
     void setPlotProperties();
     std::variant<Graphic, Parametric, PassFilter, WahSweep, Resonant, Acoustic, ToneStack> model;
     Axis axis;

@@ -5,11 +5,31 @@
 
 namespace cyfrin
 {
+/**
+ * @brief Noise gate that can estimate a changing noise floor.
+ *
+ * Prepare before processing. One processing owner advances the instance state.
+ */
 class AdaptiveGate
 {
 public:
+    /**
+     * @brief Initialize rate-dependent state before the first processing call.
+     * @param sampleRate Processing sample rate in Hz.
+     * @pre Stop processing this instance before preparing it.
+     */
     void prepare(double sampleRate) noexcept;
+    /**
+     * @brief Update floor bounds, learning behavior, detector, hysteresis, attenuation range, and release.
+     * @param values Rack parameter snapshot in the units and ranges defined by @c parameters.
+     * @param immediate Apply initial settings immediately when true. Otherwise use the configured transitions.
+     */
     void configure(const Values& values, bool immediate) noexcept;
+    /**
+     * @brief Update the floor estimate and apply gain from the gate state.
+     * @param input One stereo frame in linear amplitude.
+     * @return The processed stereo frame.
+     */
     Stereo process(Stereo input) noexcept;
     GateReadings readings() const noexcept;
 

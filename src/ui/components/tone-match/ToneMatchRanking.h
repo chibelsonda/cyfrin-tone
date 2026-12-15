@@ -5,13 +5,16 @@
 
 namespace cyfrin::ui
 {
+/// Shows ranked rig suggestions and exposes the selected comparison for audition.
 class ToneMatchRanking final : public juce::Component
 {
 public:
     using Preview = std::function<ToneMatchAudition::Render(ToneRigCandidate)>;
 
     ToneMatchRanking(Processor& processor, juce::ThreadPool& worker);
+    /// Present available candidates and initialize their selection.
     void showResult(ToneRigRanking result, ToneRigCandidate currentRig, Preview preview);
+    /// Display that the measured rig no longer matches the current processor state.
     void showStale(const juce::String& error);
     void dismiss();
     void stopPlayback() { audition.stop(); }

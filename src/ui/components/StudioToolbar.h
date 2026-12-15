@@ -16,6 +16,7 @@ class MidiSwitches;
 
 namespace cyfrin::ui
 {
+/// Studio workspace navigation and preset selection controls with standalone window actions.
 class StudioToolbar final : public juce::Component
 {
 public:
@@ -25,6 +26,7 @@ public:
     ~StudioToolbar() override;
 
     int selectedPreset() const;
+    /// Show the loaded preset's display name without recalling another preset.
     void setPresetName(const juce::String& name);
     bool supportsWindowMaximize() const noexcept;
     void setWindowMaximized(bool enabled);
@@ -34,6 +36,7 @@ public:
     void setPracticeState(bool visible, bool playing);
     void setLooperState(bool visible, bool running);
     void setLiveState(bool visible, bool muted);
+    /// Update navigation state and controls from the current Studio context.
     void refresh();
 
     void paint(juce::Graphics& graphics) override;

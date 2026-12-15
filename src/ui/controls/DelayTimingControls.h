@@ -14,12 +14,14 @@ class Processor;
 
 namespace cyfrin::ui
 {
+/// Displays the selected delay's free-time or synchronized timing controls.
 class DelayTimingControls final : public juce::Component
 {
 public:
     DelayTimingControls(Processor& processor, Slot slot, DelayTiming timing);
 
     int preferredWidth() const noexcept;
+    /// Update time, sync, and division controls from the active effect slot.
     void refresh();
     void resized() override;
 

@@ -17,6 +17,7 @@ struct ReferenceEffectEstimates
     std::optional<double> reverbDecaySeconds;
 };
 
+/// Print the reference ranges and measured before and after changes for the calibration result.
 void printToneCalibrationReport(const cyfrin::Preset& base, const cyfrin::Preset& calibrated,
                                 const cyfrin::ToneReferenceProfile& reference, const cyfrin::ToneReferenceProfile& dry,
                                 const cyfrin::ToneCalibration& calibration, const ReferenceEffectEstimates& effects);

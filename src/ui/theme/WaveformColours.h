@@ -6,6 +6,7 @@
 
 namespace cyfrin::ui
 {
+/// Named waveform color option shared by Recorder and Practice.
 struct WaveformColour
 {
     const char* name;

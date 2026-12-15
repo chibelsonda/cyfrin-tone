@@ -4,11 +4,31 @@
 
 namespace cyfrin
 {
+/**
+ * @brief Oversampled fuzz with temperature-dependent voicing.
+ *
+ * Prepare before processing. One processing owner advances the instance state.
+ */
 class GermaniumFuzz
 {
 public:
+    /**
+     * @brief Initialize rate-dependent state before the first processing call.
+     * @param rate Processing sample rate in Hz.
+     * @pre Stop processing this instance before preparing it.
+     */
     void prepare(double rate) noexcept;
+    /**
+     * @brief Update drive, temperature, tone, and output level.
+     * @param values Rack parameter snapshot in the units and ranges defined by @c parameters.
+     * @param immediate Snap smoothed controls when true. Otherwise use the configured transitions.
+     */
     void configure(const Values& values, bool immediate) noexcept;
+    /**
+     * @brief Use the thermal control to shape the modeled clipping and tone.
+     * @param samples One stereo frame in linear amplitude.
+     * @return The processed stereo frame.
+     */
     Stereo process(Stereo samples) noexcept;
 
 private:

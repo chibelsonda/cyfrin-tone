@@ -18,6 +18,18 @@ The desktop build pins JUCE 8.0.12 and NAM Core v0.5.4 with archive hashes. Supp
 
 Build an unsigned Linux archive with `cpack --config build/desktop/CPackConfig.cmake -C Release -B out/packages`. CPack selects DragNDrop on macOS and ZIP on Windows. The macOS and Windows package definitions require native validation.
 
+## Add a new rack effect
+
+1. Implement the processor under the appropriate family in `src/features/effects`. Prepare delay lines, convolution partitions, and scratch memory before processing. Specify input units and smoothing in the parameter definition or DSP contract as appropriate.
+2. Register the controls in `src/core/parameters` and the primary and duplicate slots in `src/core/graph/Rack.h`. Preserve existing stable host IDs, slot identities, parameter order, and the historical preset layout limits. Update state version handling in `Processor.cpp` when a new layout must be distinguished.
+3. Add the processor to each `Engine` bank and wire preparation, configuration, and sample processing. Check effect-preset serialization, routing latency, tail behavior, and both slots where those concerns apply.
+4. Register the device in `src/ui/hardware/StudioDevices.h` and map its artwork and controls in the hardware manifest. Add new source files and assets to the appropriate CMake target. [Hardware asset pipeline](HARDWARE_ASSET_PIPELINE.md)
+5. Exercise the signal behavior in the portable DSP suite and use the desktop suite for host parameter IDs and rig recall. State the units for test inputs and tolerances. [DSP design](DSP_DESIGN.md) · [Verification](TESTING.md)
+
+## Commenting conventions
+
+Use short inline comments for invariants, timing, ownership, compatibility, or the reason for a non-obvious operation. For public interfaces with constraints, use Doxygen-compatible comments and add tags such as `@param`, `@pre`, or `@throws` where callers need the contract. Describe thread ownership explicitly when an interface spans the audio callback, message thread, or a worker. Keep detailed algorithm derivations and development workflows in the corresponding design documents. [Architecture](ARCHITECTURE.md)
+
 ## Verification
 
 ```sh

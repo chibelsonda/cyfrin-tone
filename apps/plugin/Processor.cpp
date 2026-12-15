@@ -309,6 +309,7 @@ struct PreparedAsset
     }
 };
 
+/// Prepare an asset at the rig's sample rate in Hz before publishing it to the audio engine.
 PreparedAsset prepareAsset(Slot slot, const juce::File& source, double rate, CabinetVoicing cabinet,
                            CabinetConvolution mode)
 {
@@ -478,6 +479,8 @@ StateLayout layoutForVersion(int version) noexcept
     }
 }
 
+// Each historical schema has its own slot count and split width. Decode with
+// that layout before expanding to today's rack to preserve old edits.
 std::optional<RackChain> readRouting(const juce::XmlElement& document, int version)
 {
     auto members = legacyEffectMask;
@@ -960,6 +963,8 @@ bool Processor::isBusesLayoutSupported(const BusesLayout& layout) const
 void Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) { process(buffer, midi, false); }
 void Processor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) { process(buffer, midi, true); }
 
+// Audio callback path. Preset recall and host notifications are deferred to the
+// message-thread timer. Recorder taps copy into prepared storage.
 void Processor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, bool bypassed)
 {
     juce::ScopedNoDenormals noDenormals;
@@ -1748,6 +1753,8 @@ bool Processor::importState(const void* data, int bytes)
     return readState(data, bytes, StateUse::apply);
 }
 
+// Validate the supported layout and payload before applying it. Validation-only
+// requests use the same parser and return before changing the rig or assets.
 bool Processor::readState(const void* data, int bytes, StateUse use, std::optional<PresetReference> source)
 {
     if (data == nullptr || bytes < 8 || bytes > rigPresetByteLimit)
@@ -2089,6 +2096,8 @@ void Processor::updateCabinetConvolution(CabinetConvolution mode)
             error = juce::String::fromUTF8(failure.what());
         }
 
+        // A partition change also changes alignment. Swap both prepared cabinets
+        // together while callbacks are excluded, then report the new latency.
         const juce::ScopedLock callbackLock(getCallbackLock());
         {
             const std::scoped_lock lock(assets);

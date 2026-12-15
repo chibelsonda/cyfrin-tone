@@ -81,6 +81,7 @@ void Plate::configure(const Values& values, bool immediate) noexcept
                      param(values, Param::plateWidth), param(values, Param::plateMix), immediate);
 }
 
+// The caller can close the send while this network keeps circulating its existing tail.
 Stereo Plate::process(Stereo input, float sendGain) noexcept
 {
     // Writing first allows the minimum tap of one sample to play the current input.

@@ -7,6 +7,7 @@ function(cyfrin_prepare_nam source_dir output)
     set(source "${destination}/NAM/lstm.cpp")
     file(READ "${source_dir}/NAM/lstm.h" header_text)
     file(READ "${source_dir}/NAM/lstm.cpp" source_text)
+    # Detect incompatible Eigen signatures before applying the substitutions.
     if(NOT header_text MATCHES "Eigen::VectorXf get_hidden_state" OR NOT source_text MATCHES "const Eigen::VectorXf& hidden_state")
         message(FATAL_ERROR "Cyfrin Tone's NAM real-time adaptation requires Neural Amp Modeler Core v0.5.4")
     endif()

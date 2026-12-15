@@ -21,15 +21,26 @@
 
 namespace cyfrin
 {
+/**
+ * @brief Holds all circuit models for a single amplifier slot.
+ *
+ * Model changes ramp weights for the old and new circuits. A dormant circuit
+ * resets before it is brought back into the mix, so stale filter and supply
+ * history cannot affect its initial response.
+ */
 class CircuitAmplifier
 {
 public:
+    /// Prepare every circuit at the engine sample rate in Hz so future model changes need no allocation.
     void prepare(double rate) noexcept;
+    /// Update the selected model and parameter ramps. A dormant model is reset before its weight increases.
     void configure(const Values& values, bool immediate) noexcept;
+    /// Evaluate the contributing circuits and sum their weighted outputs for one stereo frame.
     Stereo process(Stereo input) noexcept;
 
 private:
     template<class Visit>
+    /// Visit circuits in model identifier order so each model can use its associated crossfade weight.
     void forEachCircuit(Visit visit) noexcept
     {
         std::apply([&](auto&... circuit)

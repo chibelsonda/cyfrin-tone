@@ -8,6 +8,7 @@
 
 namespace cyfrin
 {
+/// UI label and duration expressed in quarter-note beats.
 struct DelayDivision
 {
     const char* name;
@@ -19,6 +20,7 @@ inline constexpr std::array delayDivisions {
     DelayDivision { "Dotted eighth", 0.75f }, DelayDivision { "Eighth triplet", 1.0f / 3.0f }
 };
 
+/// Identifies a delay's time in milliseconds, sync switch, and rhythmic division in the rig snapshot.
 struct DelayTiming
 {
     Param time, sync, division;
@@ -43,6 +45,7 @@ inline constexpr std::array delayTimings {
     std::pair { Effect::shimmerDelay, shimmerDelayTiming }, std::pair { Effect::digitalDelay, digitalDelayTiming }
 };
 
+/// Return the parameter mapping for tempo-capable delays, or no value for other effects.
 constexpr std::optional<DelayTiming> delayTimingFor(Effect effect) noexcept
 {
     for (const auto& [device, timing] : delayTimings)
@@ -51,11 +54,18 @@ constexpr std::optional<DelayTiming> delayTimingFor(Effect effect) noexcept
     return std::nullopt;
 }
 
+/// Identify parameters whose numeric values select a tempo division.
 constexpr bool isDelayDivision(Param id) noexcept
 {
     return std::ranges::any_of(delayTimings, [id](const auto& entry) { return entry.second.division == id; });
 }
 
+/**
+ * @brief Resolve the delay time in milliseconds at the current tempo.
+ * @param values Snapshot with a division index in range when sync is enabled.
+ * @param timing Parameter IDs for the effect.
+ * @param bpm Positive finite tempo in beats per minute.
+ */
 inline float delayMilliseconds(const Values& values, DelayTiming timing, double bpm) noexcept
 {
     if (param(values, timing.sync) <= 0.5f)

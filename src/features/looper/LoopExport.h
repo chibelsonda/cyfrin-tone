@@ -6,5 +6,6 @@
 
 namespace cyfrin
 {
+/// Write a stable loop snapshot to the chosen destination outside audio processing.
 juce::Result exportLoop(const PerformanceLooper::Recording& loop, const juce::File& destination);
 } // namespace cyfrin

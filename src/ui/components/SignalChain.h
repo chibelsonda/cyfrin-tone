@@ -18,6 +18,13 @@ namespace cyfrin::ui
 {
 class BranchMixerView;
 
+/**
+ * @brief Displays and edits the published rack on the message thread.
+ *
+ * Drag and menu actions use slot IDs. The processor validates edits and
+ * publishes the new route, while this component rebuilds its visual lanes
+ * from the control-side state.
+ */
 class SignalChain final : public juce::Component,
                           public juce::DragAndDropContainer,
                           public juce::DragAndDropTarget
@@ -25,6 +32,7 @@ class SignalChain final : public juce::Component,
 public:
     explicit SignalChain(Processor& owner);
     ~SignalChain() override;
+    /// Reconcile the visible signal chain with the processor's current route.
     void refresh();
     void setSelected(Slot slot);
     void setActive(Slot slot, bool active);
@@ -67,8 +75,10 @@ private:
 
     enum class CatalogAction { append, insertBefore, insertAfter, replace };
     bool isInterestedInDragSource(const SourceDetails& details) override;
+    /// Preview where a dragged device would land in the rack or parallel lane.
     void itemDragMove(const SourceDetails& details) override;
     void itemDragExit(const SourceDetails& details) override;
+    /// Translate a drag target into a named rack edit.
     void itemDropped(const SourceDetails& details) override;
     GearTile* tileAt(juce::Point<int> point) const;
     std::optional<ChainSection> emptyBranchAt(juce::Point<int> point) const;
@@ -80,7 +90,9 @@ private:
     void showActions(GearTile& tile);
     void revealSelection();
     void showMixer();
+    /// Draw the route through a lane and connect its visible devices.
     void paintLane(juce::Graphics& graphics);
+    /// Position the gear tiles for the current serial or split layout.
     void layoutTiles(int width, int height);
     juce::Rectangle<int> emptyBranchBounds(ChainSection section) const;
 

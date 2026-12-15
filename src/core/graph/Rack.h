@@ -9,6 +9,7 @@
 
 namespace cyfrin
 {
+/// Stable rack slot identifiers shared by automation, presets, and the render order.
 enum class Slot : unsigned
 {
     gate, compressor, drive, amp, cabinet, equalizer, delay, reverb,
@@ -119,6 +120,7 @@ constexpr auto stereoBalanceSlotCount = static_cast<std::size_t>(Slot::standardG
 constexpr std::size_t bankCount = 2;
 using RackOrder = std::array<Slot, slotCount>;
 
+/// Fixed-width membership mask for all supported primary and duplicate rack slots.
 class SlotMask
 {
 public:
@@ -194,6 +196,7 @@ constexpr auto slotBit(Slot slot) noexcept
         words[index(slot) / SlotMask::bitsPerWord] = SlotMask::Word { 1 } << (index(slot) % SlotMask::bitsPerWord);
     return SlotMask { words };
 }
+/// Stable primary and duplicate slots assigned to an effect family.
 struct EffectSlots { Slot primary, duplicate; };
 
 // Effect order and rack IDs are both persisted. Append new entries to keep existing IDs stable.
@@ -309,6 +312,7 @@ constexpr Effect effectOf(Slot slot) noexcept
     return index(slot) < slotCount ? effectsBySlot[index(slot)] : Effect::count;
 }
 
+/// Expand the legacy effect order into a full stable slot permutation.
 constexpr RackOrder rackOrder(const Order& base) noexcept
 {
     RackOrder order {};
@@ -322,6 +326,7 @@ constexpr RackOrder rackOrder(const Order& base) noexcept
 inline constexpr RackOrder defaultRackOrder = rackOrder(serialOrder);
 inline constexpr SlotMask allSlots = slotMaskFor(slotCount);
 
+/// Check that the rack order contains each supported slot exactly once.
 constexpr bool isValid(const RackOrder& order) noexcept
 {
     SlotMask seen = 0;

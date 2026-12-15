@@ -312,6 +312,8 @@ public:
     const juce::String getApplicationName() override { return "Cyfrin Tone"; }
     const juce::String getApplicationVersion() override { return JucePlugin_VersionString; }
 
+    // The holder restores the device and plug-in state before the window creates
+    // the editor. MIDI assignments live in the standalone application settings.
     void initialise(const juce::String&) override
     {
         juce::PropertiesFile::Options storage;

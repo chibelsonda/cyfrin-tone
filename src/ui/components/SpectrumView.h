@@ -5,6 +5,7 @@
 
 namespace cyfrin::ui
 {
+/// Plots spectrum data from analysis frames delivered to the message thread.
 class SpectrumView final : public SignalAnalysisView
 {
 public:
@@ -13,6 +14,7 @@ public:
     void resized() override;
 
 private:
+    /// Update spectrum readings from the latest analysis frame.
     void signalChanged(Source source) override;
     bool shows(std::size_t source) const noexcept;
     void drawChart(juce::Graphics& graphics) const;

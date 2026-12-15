@@ -5,9 +5,17 @@
 namespace cyfrin
 {
 class Processor;
+/**
+ * @brief Owns the shared JUCE studio UI for plug-in and standalone hosts.
+ *
+ * Studio components live on the message thread. The processor outlives them
+ * and provides parameter attachments, rack commands, and audio telemetry.
+ * WindowControls is implemented by the standalone host.
+ */
 class Editor final : public juce::AudioProcessorEditor
 {
 public:
+    /// Standalone window operations provided to the editor by its owning wrapper.
     struct WindowControls
     {
         virtual ~WindowControls() = default;
@@ -18,8 +26,10 @@ public:
 
     explicit Editor(Processor&);
     ~Editor() override;
+    /// Update the monitor status and access to standalone audio configuration from the message thread.
     void setStandaloneInputStatus(bool available, bool muted);
     void paint(juce::Graphics&) override;
+    /// Choose the active workspace and lay out the scaled editor content within the current host bounds.
     void resized() override;
 private:
     struct Studio;

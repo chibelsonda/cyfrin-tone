@@ -40,6 +40,7 @@ std::size_t parseBlockSize(std::string_view argument)
         throw std::runtime_error("Block size must be an integer from 32 to 2048");
     return size;
 }
+/// Parse a command-line override and apply a range-checked value using the portable parameter ID.
 void applyParameterOverride(cyfrin::Values& values, std::string_view argument)
 {
     const auto separator = argument.find('=');
@@ -59,6 +60,7 @@ void applyParameterOverride(cyfrin::Values& values, std::string_view argument)
     values[static_cast<std::size_t>(parameter - cyfrin::parameters.begin())] = value;
 }
 
+/// Resolve rendering options, updating the chosen rig and returning an optional impulse response.
 std::vector<float> renderOptions(cyfrin::Preset& selected, std::span<char*> arguments, unsigned rate)
 {
     std::vector<float> impulse;
@@ -117,6 +119,7 @@ void analyze(const cyfrin::Wave& audio)
               << "\nStereo correlation: " << (denominator > 0 ? cross / denominator : 0)
               << "\nFrames at or above full scale: " << clipped << '\n';
 }
+/// Measure processing cost for the chosen rig and block size in frames.
 void benchmark(const cyfrin::Preset& selected, std::size_t blockSize)
 {
     constexpr auto sampleRate = 48000.0;

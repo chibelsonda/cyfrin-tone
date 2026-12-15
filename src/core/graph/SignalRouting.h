@@ -15,6 +15,12 @@ inline constexpr auto legacyEffectCount = index(Slot::gate2);
 inline constexpr SlotMask legacyEffectMask = slotMaskFor(legacyEffectCount);
 inline constexpr SlotMask studioEffects = slotBit(Slot::drive) | slotBit(Slot::amp) | slotBit(Slot::cabinet);
 
+/**
+ * @brief Stores the stable slot permutation, visible membership, and parallel split.
+ *
+ * Bypassing a member changes its enable parameter. Removing it changes
+ * membership while preserving its slot identity and saved settings.
+ */
 struct RackChain
 {
     RackOrder order = defaultRackOrder;
@@ -28,13 +34,18 @@ struct RackChain
 
     bool contains(Slot slot) const noexcept { return included.test(index(slot)); }
     bool contains(Effect effect) const noexcept { return contains(primarySlot(effect)); }
+    /// Return the position among installed slots, excluding hidden entries in the stable permutation.
     std::size_t visiblePosition(Slot slot) const noexcept;
+    /// Translate the visible split into the section boundaries used by the renderer.
     ParallelSection renderSection() const noexcept;
+    /// Check slot order, membership, and split boundaries before publishing the route.
     bool valid() const noexcept;
+    /// Mask processing for removed slots while retaining parameter values for installed effects.
     Values renderValues(Values values, bool duplicates = false) const noexcept;
     bool operator==(const RackChain&) const = default;
 };
 
+/// Immutable route with removal revisions so the audio reader can discard tails after skipped edits.
 struct RackPlayback
 {
     RackChain chain;
@@ -42,13 +53,23 @@ struct RackPlayback
     std::array<unsigned, slotCount> removalRevisions {};
 };
 
+/// Translate the preset's saved membership and route into the current rack representation.
 RackChain presetRack(const Preset& preset) noexcept;
 
+/**
+ * @brief Validates rack edits and maintains the bounded undo history.
+ *
+ * Control-side edits and state() serialize through the history mutex.
+ * audioPlayback() is the single audio reader of the published snapshot and
+ * may skip edits. The removal revisions let DSP still discard removed tails.
+ */
 class SignalRouting final
 {
 public:
+    /// Select the side of an insertion anchor.
     enum class Placement { before, after };
 
+    /// Control-side route snapshot with the current undo and redo availability.
     struct State
     {
         RackChain chain;
@@ -56,30 +77,51 @@ public:
         bool canRedo;
     };
 
+    /// Read the latest immutable playback state on the single audio consumer.
     RackPlayback audioPlayback() noexcept { return livePlayback.read(); }
     RackChain audioChain() noexcept { return audioPlayback().chain; }
+    /// Copy the editable route and history availability under the control-side mutex.
     State state() const;
+    /// Replace the control-side route, clear edit history, and publish playback state.
     void restore(const RackChain& chain);
+    /// Reorder an installed slot at a target position. Return whether a valid route was committed.
     bool move(Slot source, Slot target);
+    /// Install an available slot before or after an anchor. The sentinel anchor selects default placement.
     bool insert(Slot slot, Slot anchor = Slot::count, Placement placement = Placement::after);
+    /// Remove membership and publish a removal revision for the audio reader.
     bool remove(Slot slot);
+    /// Install a replacement in the original slot's routing position.
     bool replace(Slot source, Slot target);
+    /// Start the parallel region at the specified member, when the resulting route is valid.
     bool splitBefore(Slot slot);
+    /// Collapse the parallel layout into the current serial order.
     bool makeSerial();
+    /// Move an installed slot into the chosen routing lane.
     bool moveToSection(Slot slot, ChainSection section);
+    /// Publish the preceding edit when available.
     bool undo();
+    /// Publish the following undone edit when available.
     bool redo();
 
+    /// Serialize a supported prefix of the slot permutation as two hex digits per slot.
     static std::string encodeRack(const RackOrder& order, std::size_t encodedSlots = slotCount);
+    /// Decode and validate the encoded slot permutation, supplying defaults for slots introduced later.
     static std::optional<RackOrder> decodeRack(std::string_view text, std::size_t encodedSlots = slotCount) noexcept;
+    /// Restore a route from the historical hexadecimal representation.
     static std::optional<RackOrder> decodeLegacyRack(std::string_view text, std::size_t encodedSlots) noexcept;
+    /// Serialize the membership mask as unsigned decimal words.
     static std::string encodeMembership(SlotMask mask);
+    /// Parse legacy or multiword membership and validate it against the supported slots.
     static std::optional<SlotMask> decodeMembership(std::string_view text, SlotMask supportedSlots) noexcept;
+    /// Decode the earlier packed effect-order representation.
     static Order decodeLegacyOrder(unsigned bits) noexcept;
+    /// Decode a historical packed rack order and restore the slots absent from that version.
     static RackOrder decodeLegacyRack(std::uint64_t bits, std::size_t encodedSlots) noexcept;
 
 private:
+    /// Record a valid control-side route as a new undo entry and publish it. The edit mutex is held by the caller.
     void commit(const RackChain& chain);
+    /// Increment removal revisions and hand the new immutable playback state to the audio reader.
     void publish(const RackChain& chain) noexcept;
     static constexpr std::size_t historyCapacity = 33;
     RealtimeSnapshot<RackPlayback> livePlayback;

@@ -1,6 +1,16 @@
 # DSP design
 
-The stereo processor uses single-precision samples and limits imported data before preparation. Mono input is expanded to independent stereo processing channels. Gains, blends and effect bypasses are smoothed. Invalid buffer samples are zeroed. Output protection uses a zero-lookahead soft ceiling.
+The stereo processor uses single-precision samples and limits imported data before preparation. Mono input is expanded to independent stereo processing channels. Gains, blends and effect bypasses are smoothed. Invalid buffer samples are zeroed. A zero-lookahead soft ceiling protects the processed signal before the global wet/dry blend. [Engine processing](src/core/audio/Engine.cpp)
+
+## DSP units and timing
+
+Audio samples, peak values, and RMS values use linear full scale, where an amplitude of 1.0 is 0 dBFS. Amplitude gain converts from decibels as `10^(dB/20)`. The one-pole time constant uses `1 - exp(-1 / (rate * seconds))` as the per-sample update weight. The low-pass coefficient uses `1 - exp(-2π * frequency / rate)` with both frequency and rate in Hz. `expm1` keeps the update weight precise close to zero. Percentage controls can become normalized gains or mixes before entering the DSP. [Shared DSP primitives](src/core/dsp/DspPrimitives.cpp)
+
+Ember's waveshaper approximates the input between samples, runs the nonlinear stage and DC blocker at 4×, then low-passes before decimation. The 49-tap symmetric FIR has a 24-sample group delay at the oversampled rate, or six input samples. Other drive devices use different antialiasing paths. [Ember](src/features/effects/drive/EmberDistortion.cpp) · [Oversampled waveshaper](src/core/dsp/OversampledWaveshaper.cpp)
+
+Reported latency is in samples. The engine combines the base rig latency with the delays of inserted latency-bearing stages. The split compensates the shorter path at the join and adds the residual delay needed to match the serial latency. Global bypass and the wet/dry blend use aligned dry taps. Speaker response, modulation sweeps, intentional delay taps, and reverb tails describe other timing in the sound. [Engine latency and routing](src/core/audio/Engine.cpp)
+
+## Device implementations
 
 | Module | Implementation |
 | --- | --- |

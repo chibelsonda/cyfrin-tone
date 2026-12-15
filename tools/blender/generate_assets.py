@@ -1,4 +1,7 @@
 """Render original Cyfrin Tone equipment with Blender 4.5 LTS."""
+
+# The manifest carries normalized camera projections for native controls.
+# Photos registered as imagegen are preserved by regeneration.
 import argparse
 import json
 import math

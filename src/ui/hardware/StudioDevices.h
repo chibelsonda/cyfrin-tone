@@ -7,6 +7,7 @@
 
 namespace cyfrin::ui
 {
+/// Grouping used by the gear catalog and search filters.
 enum class DeviceCategory { amps, cabinets, dynamics, distortion, eq, delay, reverb, modulation, pitch, utility };
 inline constexpr std::array deviceCategoryNames { "Amps", "Cabinets", "Dynamics", "Distortion",
                                                   "EQ", "Delay", "Reverb", "Modulation", "Pitch", "Utility" };
@@ -17,6 +18,7 @@ constexpr bool isPedalCategory(DeviceCategory category) noexcept
     return category != DeviceCategory::amps && category != DeviceCategory::cabinets;
 }
 
+/// Presentation metadata for an amp, pedal, cabinet, or another supported rack device.
 struct StudioDevice
 {
     Effect effect;

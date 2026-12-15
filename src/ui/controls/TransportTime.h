@@ -6,6 +6,7 @@
 
 namespace cyfrin::ui
 {
+/// Format playback or recording time in seconds for display in the transport.
 inline juce::String transportTime(double seconds, bool hundredths = false)
 {
     const auto scale = hundredths ? 100 : 10;

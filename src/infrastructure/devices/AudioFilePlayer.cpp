@@ -278,7 +278,8 @@ void AudioFilePlayer::render(juce::AudioBuffer<float>& output, int frames, Playb
 {
     if (!isPlaying(mode))
         return;
-    // Opening or seeking a file on the control thread never blocks the audio callback.
+    // Skip this block if a control operation owns our mutex. The JUCE transport
+    // has separate synchronization around its read-ahead source.
     const std::unique_lock lock(control, std::try_to_lock);
     if (!lock.owns_lock())
     {

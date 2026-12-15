@@ -32,6 +32,7 @@ void Hall::prepare(double sampleRate)
 void Hall::configure(const Values& values, bool immediate) noexcept
 {
     const auto rt60 = param(values, Param::reverbDecay);
+    // Each line gets a different round-trip gain so the common RT60 target still represents a 60 dB decay in the same time.
     for (std::size_t i = 0; i < decay.size(); ++i)
         update(decay[i], std::pow(0.001f, lengths[i] / (static_cast<float>(rate) * rt60)), immediate);
     update(dampingCoefficient, lowpassCoefficient(param(values, Param::reverbDamping), rate), immediate);
@@ -68,6 +69,7 @@ Stereo Hall::process(Stereo samples) noexcept
     Stereo output {};
     for (std::size_t i = 0; i < lines.size(); ++i)
     {
+        // Subtracting twice the mean of the eight taps forms an energy-preserving reflection before feedback damping.
         const auto reflected = wet[i] - sum * 0.25f;
         const auto filtered = damping[i].process(reflected - dc[i].process(reflected, lowCoefficient), damp);
         const auto injected = 0.34f * (leftSigns[i] * diffuse[0] + rightSigns[i] * diffuse[1]);

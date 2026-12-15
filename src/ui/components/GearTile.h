@@ -8,11 +8,13 @@
 
 namespace cyfrin::ui
 {
+/// Interactive gear artwork for the catalog or signal chain, with selection and bypass feedback.
 class GearTile final : public juce::Button
 {
     static constexpr int chainArtworkPadding = 7, chainLabelMargin = 5, chainLabelHeight = 22;
 
 public:
+    /// Controls how the tile paints and handles interaction in its owning view.
     enum class Style { browserList, browserGrid, chain };
     static constexpr float chainArtworkCentreOffset = (chainArtworkPadding - 2 * chainLabelMargin - chainLabelHeight) * 0.5f;
 
@@ -36,10 +38,13 @@ private:
     void mouseDrag(const juce::MouseEvent& event) override;
     bool keyPressed(const juce::KeyPress& key) override;
     void refreshDescription();
+    /// Update the hardware represented by the tile and refresh its description and preview.
     void setDevice(const StudioDevice& device);
+    /// Prepare the device's preview for the tile's current size and presentation.
     void prepareArtwork();
     juce::Rectangle<int> chainLabelBounds() const;
     juce::Rectangle<float> chainArtworkBounds() const;
+    /// Draw the signal-chain variant with hardware art and status label.
     void paintChainButton(juce::Graphics& graphics, bool hovered, bool pressed);
     void drawPreview(juce::Graphics& graphics, juce::Rectangle<int> bounds) const;
     void drawStatus(juce::Graphics& graphics, juce::Rectangle<int> area) const;

@@ -276,6 +276,8 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
 
     void setInputStatus(bool available, bool muted) { monitor.setInputStatus(available, muted); }
 
+    // Layout children in logical units after applying user scale. The fit cap
+    // reserves enough space for the minimum supported editor layout.
     void layoutEditor()
     {
         const auto fit = std::max(1.0f, std::min(static_cast<float>(editor.getWidth()) / minimumEditorWidth,
@@ -658,6 +660,7 @@ private:
         resized();
     }
 
+    /// Open the selected slot's asset actions.
     void showAssetMenu(Slot slot, juce::Component& target)
     {
         const auto effect = effectOf(slot);
@@ -775,6 +778,8 @@ private:
         library.setCurrent(current);
     }
 
+    // Pull current processor state here rather than sending repaint or layout
+    // requests from the audio callback.
     void timerCallback() override
     {
         refreshWindowControls();

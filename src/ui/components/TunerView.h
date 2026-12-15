@@ -6,11 +6,13 @@
 
 namespace cyfrin::ui
 {
+/// Displays the latest pitch estimate and its deviation from the nearest note in cents.
 class TunerView final : public juce::Component
 {
 public:
     explicit TunerView(PitchTuner& tuner);
     ~TunerView() override;
+    /// Read the tuner snapshot and update the note and tuning indicator.
     void refresh();
     void paint(juce::Graphics& graphics) override;
     void resized() override;

@@ -17,12 +17,14 @@ namespace cyfrin::ui
 {
 class LivePerformanceButton;
 
+/// Performance workspace that combines preset navigation, scene recall, and assigned footswitches.
 class LiveView final : public juce::Component, private juce::Timer
 {
 public:
     explicit LiveView(Processor& processor);
     ~LiveView() override;
 
+    /// Reload the visible controls from the current routing and preset selection.
     void refresh(const RackChain& chain);
     void visibilityChanged() override;
     void paint(juce::Graphics& graphics) override;
@@ -48,11 +50,14 @@ private:
     void refreshPresets();
     void layoutPresets();
     void revealPreset(const juce::Component& item);
+    /// Recreate the live switch controls for the current rig.
     void rebuildFootswitches(const RackChain& chain);
     void recallPreset(int program);
     void recallSetlistPreset(int position);
+    /// Move through the active list in the requested direction.
     void stepPreset(int direction);
     void refreshNavigationButtons(bool canGoBack, bool canGoForward);
+    /// Consume pending live navigation commands on the message thread.
     void updateMidiNavigation();
     void timerCallback() override;
     void layoutLists();

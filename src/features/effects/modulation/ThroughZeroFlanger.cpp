@@ -30,6 +30,7 @@ void ThroughZeroFlanger::configure(const Values& values, bool immediate) noexcep
     update(mix, param(values, Param::throughZeroFlangerMix) * 0.01f, immediate);
 }
 
+// A delayed dry reference lets the moving wet tap pass to either side of it.
 Stereo ThroughZeroFlanger::process(Stereo input, float enabled) noexcept
 {
     const auto modulation = lfo.next();

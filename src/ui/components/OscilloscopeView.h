@@ -5,6 +5,7 @@
 
 namespace cyfrin::ui
 {
+/// Draws a time-domain view of copied audio frames on the message thread.
 class OscilloscopeView final : public SignalAnalysisView
 {
 public:

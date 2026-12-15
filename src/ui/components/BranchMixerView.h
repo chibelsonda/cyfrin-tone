@@ -10,6 +10,7 @@ namespace cyfrin { class Processor; }
 
 namespace cyfrin::ui
 {
+/// Binds the parallel branches' level, pan, and mute controls to the rig.
 class BranchMixerView final : public juce::Component
 {
 public:

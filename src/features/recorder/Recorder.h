@@ -18,13 +18,21 @@
 namespace cyfrin
 {
 struct RigInputTap;
-// One audio producer and one disk writer. Public transport commands run on the message thread.
+/**
+ * @brief Captures aligned stems and the starting rig for standalone takes.
+ *
+ * Transport commands run on the message thread. The audio producer reserves
+ * sample ranges in a preallocated FIFO. A disk writer drains it, checkpoints
+ * WAV headers, and manages camera and export work.
+ */
 class Recorder final
 {
 public:
+    /// Recorder transport and file writer states, including recoverable stop reasons.
     enum class State { idle, opening, countingIn, recording, paused, stopping, limit, overrun, lowStorage, deviceChanged,
                        exportingVideo, saved, failed };
 
+    /// Starting snapshot of take options and the optional backing-track cue operation.
     struct StartOptions
     {
         std::function<juce::Result()> cueBacking {};
@@ -41,6 +49,7 @@ public:
         bool saveInputGainDI = false;
     };
 
+    /// Audio callback handoff describing the part of a device block included in the take.
     struct Block
     {
         int countInFrames = 0;
@@ -51,6 +60,7 @@ public:
         bool capturesBackingTrack = false;
     };
 
+    /// Saved recording identity, sample count, sample rate in Hz, and available stems.
     struct Take
     {
         juce::File folder;
@@ -82,17 +92,27 @@ public:
     Recorder() = default;
     ~Recorder();
 
+    /// Publish the new capture sample rate in Hz and input and output channel counts.
     void prepare(double rate, int dryChannels, int wetChannels) noexcept;
+    /// End affected capture when audio stops or its format changes.
     void deviceStopped() noexcept;
     bool start(const juce::File& parent) { return start(parent, {}); }
+    /// Queue creation of a take under the parent directory. Return whether the request was accepted, before file creation completes.
     bool start(const juce::File& parent, StartOptions options);
+    /// Pause or resume capture. The video timeline maps the resulting spans to contiguous WAV sample frames.
     void togglePause() noexcept;
+    /// Request a writer stop and finalize queued audio asynchronously.
     void stop() noexcept;
+    /// Queue MP4 recovery from existing source footage and the take timeline.
     bool retryVideoExport(const Take& take);
+    /// Queue extraction of a missing camera microphone WAV from the retained capture.
     bool retryCameraMicrophone(const Take& take);
+    /// Build a new soundtrack from the chosen reamp and optional stem gains in dB while reusing the take's picture.
     bool exportReampedVideo(const Take& take, const juce::File& reamp, std::optional<float> backingLevelDb = {},
                              std::optional<float> microphoneLevelDb = {}, std::optional<float> cameraMicLevelDb = {});
+    /// Queue a delivery encode to the specified destination with the supplied edit and encoding settings.
     bool deliverVideo(const Take& take, const juce::File& destination, VideoDelivery settings);
+    /// Signal the active export worker to cancel and discard its unfinished output.
     void cancelVideoExport() noexcept;
     bool isCancelingVideoExport() const noexcept { return exportCanceled.load(std::memory_order_relaxed); }
     float videoExportProgress() const noexcept { return exportProgress.load(std::memory_order_relaxed); }
@@ -108,20 +128,32 @@ public:
     }
     int countInBeatsRemaining() const noexcept { return remainingBeats.load(std::memory_order_relaxed); }
     static bool busy(State state) noexcept;
+    /// Return the current take length expressed in seconds.
     double elapsedSeconds() const noexcept;
     void copyWaveformTo(RecordingWaveform::Preview& destination) const { waveform.copyTo(destination); }
+    /// Copy the latest finalized take when one is available.
     std::optional<Take> latestTake() const;
+    /// Copy the latest transport or file error message for display.
     juce::String notice() const;
 
+    /** Audio callback only. Capture the pre-rig input and reserve the block for later taps.
+     *  @return The count-in boundary and flags used by the caller to route backing and monitor taps.
+     */
     Block beginBlock(const juce::AudioBuffer<float>& buffer) noexcept;
+    /// Borrow writable FIFO spans for the post-input-gain tap of the current callback block.
     RigInputTap inputGainTap() noexcept;
+    /// Store a bounded automation snapshot at the audio block's capture position.
     void captureRigAutomation(const Values& primary, const Values& duplicates, const RackPlayback& playback,
                               double tempo, bool bypass) noexcept;
+    /// Queue a control-side asset change for the take timeline.
     void noteRigAsset(Slot slot, const juce::File& source, CabinetVoicing cabinet);
     // Copy the rig output. Monitor taps extend the lifetime of the current FIFO reservation.
+    /// Copy processed frames and commit the block when no monitor taps remain.
     void endBlock(const juce::AudioBuffer<float>& buffer) noexcept;
+    /// Copy the backing track region into an active capture reservation.
     void copyBacking(const juce::AudioBuffer<float>& buffer, int offset, int frames) noexcept;
     // Finish after backing playback and before the click.
+    /// Copy the practice mix after the monitor stage and commit the current capture reservation.
     void endMonitorBlock(const juce::AudioBuffer<float>& buffer) noexcept;
 
 private:
@@ -134,15 +166,22 @@ private:
     static constexpr int maximumCountInBeats = 8;
     static bool processesAudio(State state) noexcept { return state == State::countingIn || state == State::recording; }
     static bool accepting(State state) noexcept;
+    /// Publish the stop reason and wake the writer to drain the queue.
     void requestStop(State reason) noexcept;
+    /// Run the take writer and video handoff until capture ends. Publishes the final take or error state.
     void saveTake(juce::File parent, const std::optional<VideoOptions>& video,
                   const juce::MemoryBlock& rigState, int bitsPerSample, const juce::String& mixerState);
+    /// Start an offline export only when Recorder can take ownership of another worker job.
     bool startSavedVideoExport(std::function<juce::Result()> job, juce::String outputName);
+    /// Build cancellation and progress callbacks tied to the Recorder export state.
     ExportControl videoExportControl();
+    /// Export the completed take from retained camera footage and the selected audio stem.
     juce::Result exportVideo(const Take& take);
     void complete(State finalState, juce::String message, std::optional<Take> take = {});
     void copy(const juce::AudioBuffer<float>& buffer, int firstChannel, int channels, int inputChannel = 0) noexcept;
+    /// Publish the reserved frame range to the writer after all enabled taps are complete.
     void commitBlock() noexcept;
+    /// Map the current captured audio block to the monotonic camera clock.
     void stampVideoBlock(int bufferFrames, int offset, int frames, unsigned revision) noexcept;
 
     juce::AudioBuffer<float> samples { inputGainChannel + 2, fifoFrames };

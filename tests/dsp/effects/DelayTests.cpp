@@ -544,6 +544,7 @@ void reverseDelayRack()
 }
 } // namespace
 
+/// Run the delay family regressions for repeat timing, stability, and stereo behavior.
 void runDelayTests()
 {
     delayTiming();

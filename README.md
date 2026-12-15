@@ -19,3 +19,5 @@ ctest --preset desktop
 Linux outputs are in `build/desktop/CyfrinTone_artefacts/Release/`. Launch **Standalone/Cyfrin Tone** or install the VST3 or LV2 bundle. See [development setup](DEVELOPMENT.md) for dependencies and [the user guide](docs/USER_GUIDE.md) for controls.
 
 See the [feature tracker](docs/FEATURE_STATUS.md) for implemented features and remaining work, and [implementation status](IMPLEMENTATION_STATUS.md) for detailed verification results.
+
+For source navigation, see the [application entry points and signal path](ARCHITECTURE.md#entry-points-and-lifecycle), [DSP design](DSP_DESIGN.md), and [Studio components](UI_DESIGN_SYSTEM.md#source-layout).

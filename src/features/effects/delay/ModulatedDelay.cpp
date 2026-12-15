@@ -40,6 +40,7 @@ void ModulatedDelay::configure(const Values& values, double bpm, bool immediate)
 Stereo ModulatedDelay::process(Stereo input, float sendGain) noexcept
 {
     const auto lfo = motion.next();
+    // The sweep depth is measured in samples. Both moving reads share the same base-tap transition, so changing tempo does not restart the LFO.
     const auto excursion = depth.next();
     const auto echoes = delay.read({ excursion * lfo[0], excursion * lfo[1] });
     const auto regeneration = feedback.next();

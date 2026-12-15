@@ -12,6 +12,7 @@
 
 namespace cyfrin
 {
+/// Standalone levels and diagnostics pages that read the current device and measurement state on the message thread.
 class AudioDeviceStatus final : public juce::Component, private juce::Timer
 {
 public:

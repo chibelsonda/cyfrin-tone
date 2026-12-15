@@ -78,6 +78,7 @@ float sanitized(float sample) noexcept
 {
     return std::isfinite(sample) ? std::clamp(sample, -32.0f, 32.0f) : 0.0f;
 }
+// The rational knee leaves quiet samples alone and approaches the ceiling without a hard corner.
 float protect(float sample) noexcept
 {
     constexpr float knee = 0.80f;
@@ -562,6 +563,8 @@ void Engine::applyRoute(const Route& route) noexcept
         }
         return sources;
     };
+    // Measure upstream latency before adding each stage. A gate listens at the
+    // same sample time as the signal entering its gain stage.
     const auto trackKeys = [&](std::size_t start, std::size_t end, std::size_t latency,
                                std::optional<std::size_t> splitInput = {})
     {
@@ -716,6 +719,8 @@ Stereo Engine::processRoute(Stereo signal, bool stereoOutput) noexcept
     return output;
 }
 
+// Switch routes at the zero-wet point, then let the new alignment buffers fill
+// while output stays on the dry tap.
 float Engine::transitionGain(const Route& requested) noexcept
 {
     if (orderFade == 0)

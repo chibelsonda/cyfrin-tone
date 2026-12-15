@@ -7,6 +7,7 @@
 
 namespace cyfrin::ui
 {
+/// Shows the measurements and controls for reviewing a proposed tone adjustment.
 class ToneMatchReview final : public juce::Component
 {
 public:

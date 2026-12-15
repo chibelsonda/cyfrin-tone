@@ -7,11 +7,13 @@
 namespace cyfrin
 {
 template<unsigned Factor>
+/// Fixed-ratio stereo oversampler for nonlinear functions, with separate interpolation and decimation state.
 class CausalOversamplerAt
 {
 public:
     static constexpr unsigned factor = Factor;
 
+    /// Reset filter histories for the base processing rate in Hz.
     void prepare(double rate) noexcept
     {
         previous = {};
@@ -19,6 +21,7 @@ public:
     }
 
     template<class Shape>
+    /// Interpolate a frame, apply the shaping callback at the oversampled rate for each channel, then decimate to one stereo frame.
     Stereo process(Stereo input, Shape shape) noexcept
     {
         Stereo result {};

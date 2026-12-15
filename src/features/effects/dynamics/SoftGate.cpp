@@ -34,6 +34,8 @@ Stereo SoftGate::process(Stereo input) noexcept
     const auto kneeWidth = knee.next();
     const auto depth = range.next();
     const auto active = hold.update(levelDb >= opening, levelDb < closing, holdSamples);
+    // Hysteresis and hold keep a decaying note open. After it closes, the knee
+    // smooths the transition to bounded downward expansion.
     const auto reduction = active ? 0.0f : expansionReduction(closing - levelDb, ratioValue, kneeWidth, depth);
     const auto scale = gain.process(dbToGain(-reduction), attack, release);
     return { input[0] * scale, input[1] * scale };

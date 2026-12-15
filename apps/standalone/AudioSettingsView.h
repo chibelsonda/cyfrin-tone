@@ -4,6 +4,7 @@
 
 namespace cyfrin
 {
+/// Hosts JUCE device selection, input mute, monitoring, and diagnostic views for the same device manager.
 class AudioSettingsView final : public juce::Component
 {
 public:

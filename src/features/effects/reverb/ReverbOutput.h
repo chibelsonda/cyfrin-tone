@@ -4,9 +4,11 @@
 
 namespace cyfrin
 {
+/// Shared stereo width, filtering, and tail-preserving blend for reverb returns.
 class ReverbOutput
 {
 public:
+    /// Initialize return filtering and smoothing for a sample rate in Hz.
     void prepare(double sampleRate) noexcept
     {
         rate = sampleRate;
@@ -17,6 +19,7 @@ public:
 
     void reset() noexcept { lowState = highState = {}; }
 
+    /// Update high and low cutoffs in Hz, stereo width and mix in percent, and optionally snap the controls.
     void configure(float lowHz, float highHz, float widthPercent, float mixPercent, bool immediate) noexcept
     {
         update(lowCut, lowpassCoefficient(lowHz, rate), immediate);
@@ -25,6 +28,7 @@ public:
         update(mix, mixPercent * 0.01f, immediate);
     }
 
+    /// Filter and pan the wet return, then blend it with dry audio without abruptly cutting an existing tail.
     Stereo process(Stereo dry, Stereo wet, float sendGain) noexcept
     {
         const auto low = lowCut.next();

@@ -4,6 +4,7 @@
 
 namespace cyfrin::ui
 {
+/// Large live workspace control with footswitch-style feedback and MIDI assignment access.
 class LivePerformanceButton final : public MidiMenuButton
 {
 public:

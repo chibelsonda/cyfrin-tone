@@ -28,6 +28,7 @@ def check_anchor(anchor, maximum=0.3):
 
 def main():
     presets = (ROOT / "src" / "core" / "parameters" / "Preset.cpp").read_text()
+    # Use the portable parameter table so stale artwork bindings fail without launching Blender or JUCE.
     parameter_ids = set(re.findall(r'\{\s*"([a-z][a-z0-9_]+)"\s*,\s*"[^"]+"\s*,\s*"', presets))
     manifest = json.loads((ASSETS / "manifest.json").read_text())
     assert manifest["version"] == 2

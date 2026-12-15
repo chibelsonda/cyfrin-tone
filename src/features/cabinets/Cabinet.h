@@ -11,18 +11,38 @@
 
 namespace cyfrin
 {
+/**
+ * @brief Convolves each channel with a prepared cabinet or microphone response.
+ *
+ * The optional second microphone adds another convolution path with relative
+ * timing, polarity and blend. Prepare impulse responses at the render rate
+ * before publication. process() uses already allocated histories.
+ */
 class Cabinet
 {
 public:
+    /**
+     * @brief Prepare partitioned convolution for the supplied microphone responses.
+     * @param rate Processing sample rate in Hz.
+     * @param impulse Primary response at the processing rate.
+     * @param blendImpulse Optional secondary response at the processing rate.
+     * @param mode Partition and response-length selection.
+     * @pre Allocate off the audio callback before publishing the cabinet.
+     */
     void prepare(double rate, std::span<const float> impulse, std::span<const float> blendImpulse = {},
                  CabinetConvolution mode = CabinetConvolution::standard);
+    /// Set cutoff, pan, level, and microphone blend parameters from the rig snapshot.
     void configure(const Values& values, bool immediate) noexcept;
+    /// Convolve one stereo frame, apply the return filters, and respect the selected output channel layout.
     Stereo process(Stereo samples, bool stereoOutput = true) noexcept;
 private:
     using Convolution = std::variant<Convolver, LowLatencyConvolver>;
+    /// Construct the convolution variant for the selected partition mode and prepare the impulse.
     static void prepareConvolution(Convolution& convolution, std::span<const float> impulse, CabinetConvolution mode);
+    /// Dispatch one mono sample through the currently prepared convolution variant.
     static float convolve(Convolution& convolution, float input) noexcept;
 
+    /// Prepared primary and secondary microphone paths for a cabinet bank.
     struct MicrophonePair
     {
         std::array<Convolution, 2> second;

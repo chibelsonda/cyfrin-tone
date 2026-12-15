@@ -5,12 +5,16 @@
 
 namespace cyfrin
 {
+/// Select whether the filter passes low or high frequencies.
 enum class PassBand { low, high };
 
+/// Coefficient model shared between the Butterworth processor and response plotting.
 struct ButterworthResponse
 {
     static constexpr int slopeDbPerOctave(bool steep) noexcept { return steep ? 24 : 12; }
+    /// Design a 12 or 24 dB/octave response at the given sample rate and cutoff in Hz.
     static ButterworthResponse design(double rate, float cutoff, bool steep, PassBand pass) noexcept;
+    /// Return amplitude in dB at a prewarped digital frequency.
     double magnitudeDb(double warpedFrequency) const noexcept;
 
     double warpedCutoff;
@@ -19,11 +23,15 @@ struct ButterworthResponse
 };
 
 template<PassBand Pass>
+/// Stereo Butterworth cascade with variable cutoff and a smoothed slope transition.
 class ButterworthFilter
 {
 public:
+    /// Initialize the filter at the sample rate and cutoff in Hz with the chosen slope.
     void prepare(double rate, float initialCutoff, bool initialSteep) noexcept;
+    /// Set the cutoff in Hz and steep slope flag. Immediate changes bypass the parameter transition.
     void configure(float frequency, bool steep, bool immediate) noexcept;
+    /// Filter one stereo frame with the current interpolated response.
     Stereo process(Stereo input) noexcept;
 
 private:

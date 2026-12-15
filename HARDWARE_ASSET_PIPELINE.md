@@ -14,6 +14,8 @@ The built-in image generator produces the front-facing amp, cabinet, and pedal e
 
 Blender 4.5 LTS still provides knob, lever, treadle, and microphone layers. The generator preserves manifest entries marked `imagegen` and skips their files. A distinct output directory can be used to render older reference scenes. The validator checks image dimensions, control registration metadata, and the Crossbeam overlay aspect ratio.
 
+Each registered control uses a parameter ID from the portable parameter table. Its normalized anchor is relative to the stage image, with the origin at the upper left. The native editor maps the anchor to the image's fitted bounds so the control moves with the art when the window resizes. Keep stage and preview assets separate when a preview crops away cables. Register new image resources in the desktop CMake image list. [Native anchor mapping](src/ui/hardware/HardwareStage.cpp) · [Asset validator](tools/blender/validate_assets.py)
+
 ```sh
 blender -b -t 8 --python-exit-code 1 --python tools/blender/generate_assets.py -- \
   --samples 48 --resolution 1440 --sources out/blender

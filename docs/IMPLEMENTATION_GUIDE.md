@@ -201,6 +201,8 @@ Use one shared audio processing engine across the standalone application and plu
 
 ## 5. Software architecture
 
+The layout below describes the implementation requirements. For the current source layout, entry points, and thread boundaries, see [Architecture](../ARCHITECTURE.md). For adding a rack effect and preserving preset compatibility, see [Development](../DEVELOPMENT.md#add-a-new-rack-effect).
+
 Follow:
 
 - SOLID
