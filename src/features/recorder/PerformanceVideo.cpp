@@ -1630,24 +1630,51 @@ Result exportVideoDelivery(const File& source, const File& destination, int rate
     const auto dimensions = String(width) + ":" + String(height);
     const auto filter = (sync.isEmpty() ? String {} : sync + ",") + "scale=" + dimensions + ":force_original_aspect_ratio=increase,crop=" + dimensions
         + ",setsar=1,fps=" + String(settings.frameRate);
-    arguments.addArray({ "-filter_threads", "1", "-vf", filter, "-pix_fmt", "yuv420p", "-ar", String(settings.sampleRate) });
+    const auto encode = [&](const juce::StringArray& command)
+    {
+        return encodePerformance(command, destination, duration, 1, control, settings.audioBitrate);
+    };
+    const auto tryAnotherEncoder = [&](const Result& result)
+    {
+        if (result.wasOk() || (control.canceled && control.canceled()) || destination.exists())
+            return false;
+        if (control.progress)
+            control.progress(0.0f);
+        return true;
+    };
+    auto softwareFrames = arguments;
+    softwareFrames.addArray({ "-filter_threads", "1", "-vf", filter, "-pix_fmt", "yuv420p", "-ar", String(settings.sampleRate) });
     if (settings.preferHardware)
     {
-        auto hardware = arguments;
+        auto hardware = softwareFrames;
        #if JUCE_MAC
         const auto targetKbps = std::clamp(width * height * settings.frameRate / 9000 * (36 - settings.quality) / 16, 1000, 65000);
         hardware.addArray({ "-c:v", "h264_videotoolbox", "-allow_sw", "0", "-b:v", String(targetKbps) + "k" });
        #else
         hardware.addArray({ "-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr", "-cq", String(settings.quality), "-b:v", "0" });
        #endif
-        const auto result = encodePerformance(hardware, destination, duration, 1, control, settings.audioBitrate);
-        if (result.wasOk() || (control.canceled && control.canceled()) || destination.exists())
+        const auto result = encode(hardware);
+        if (!tryAnotherEncoder(result))
             return result;
-        if (control.progress)
-            control.progress(0.0f);
+       #if JUCE_LINUX
+        // The resize, crop, and frame-rate filters run in software. Upload their NV12 result to the selected render node.
+        for (const auto& device : File("/dev/dri").findChildFiles(File::findFiles, false, "renderD*"))
+        {
+            const auto number = device.getFileName().substring(7);
+            if (number.isEmpty() || !number.containsOnly("0123456789"))
+                continue;
+            juce::StringArray vaapi { "-vaapi_device", device.getFullPathName() };
+            vaapi.addArray(arguments);
+            vaapi.addArray({ "-filter_threads", "1", "-vf", filter + ",format=nv12,hwupload", "-ar", String(settings.sampleRate),
+                             "-c:v", "h264_vaapi", "-rc_mode", "CQP", "-qp", String(settings.quality) });
+            const auto vaapiResult = encode(vaapi);
+            if (!tryAnotherEncoder(vaapiResult))
+                return vaapiResult;
+        }
+       #endif
     }
-    arguments.addArray({ "-c:v", "libx264", "-crf", String(settings.quality), "-preset", "veryfast", "-threads", "2" });
-    return encodePerformance(arguments, destination, duration, 1, control, settings.audioBitrate);
+    softwareFrames.addArray({ "-c:v", "libx264", "-crf", String(settings.quality), "-preset", "veryfast", "-threads", "2" });
+    return encode(softwareFrames);
 #else
     juce::ignoreUnused(source, destination, rate, frames, settings, control);
     return Result::fail("Performance video export is unavailable on this platform.");

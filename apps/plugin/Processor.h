@@ -92,6 +92,8 @@ public:
     /// Return the standalone arrangement playback service, or nullptr in plug-in hosts.
     ProjectPlayback* standaloneProjectPlayback() noexcept { return projectPlayback.get(); }
     AudioFilePlayer* standalonePlayback() noexcept { return takePlayback.get(); }
+    /// Return the standalone audition transport feeding a recorded DI into the editable Studio rig.
+    AudioFilePlayer* standaloneDIPlayback() noexcept { return diPlayback.get(); }
     PracticeSession* standalonePractice() noexcept { return practice.get(); }
     PerformanceLooper* standaloneLooper() noexcept { return looper.get(); }
     MidiSwitches* standaloneMidiSwitches() noexcept { return midiSwitches.get(); }
@@ -206,6 +208,7 @@ public:
         NamCalibration calibration;
         NamA2Size a2Size = NamA2Size::standard;
         bool canSelectA2Size = false;
+        CabinetMicAdjustment primaryAdjustment {}, secondaryAdjustment {};
     };
     /// Queue an external asset load for the selected effect slot.
     void requestAsset(Slot slot, juce::File chosen);
@@ -217,6 +220,9 @@ public:
     void selectCabinetMicrophone(Slot slot, CabinetMicrophone microphone);
     /// Select or remove the optional secondary microphone.
     void selectCabinetBlendMicrophone(Slot slot, std::optional<CabinetMicrophone> microphone);
+    /// Queue precise offsets while the expected cabinet and microphone are still selected.
+    void selectCabinetMicAdjustment(Slot slot, CabinetMic target, CabinetModel model, CabinetMicrophone microphone,
+                                    CabinetMicAdjustment adjustment);
     /// Read a copy of the requested slot's asset state for the UI.
     AssetStatus assetStatus(Slot slot) const;
     juce::String presetName() const;
@@ -281,9 +287,14 @@ private:
     bool readPresetFile(const juce::File& file, StateUse use, LivePresetPreload::Plan* plan = nullptr);
     /// Resolve a factory cabinet or validate a saved asset plan on the preload worker.
     LivePresetPreload::Plan resolveLivePreset(const LivePresetPreload::Request& request);
-    /// Find shared delay and reverb slots whose histories should reset on a Live preset recall.
-    SlotMask livePresetTailResets(const RackChain& incoming, const std::array<Values, bankCount>& targets,
-                                  double incomingTempo) const;
+    /// Shared histories to reset and matching common IR assets the callback will continue using.
+    struct LivePresetTailPlan
+    {
+        SlotMask reset, keepReverbAssets;
+    };
+    /// Match shared tails against the new route, controls, tempo in BPM, and saved reverb sources.
+    LivePresetTailPlan planLivePresetTails(const RackChain& incoming, const std::array<Values, bankCount>& targets,
+                                          double incomingTempo, SlotMask changingReverbs = {}) const;
     /// Select the outgoing tail policy for a preset recalled from Studio or Live.
     TailRecall presetTailRecall() const noexcept;
     void rememberPreset(const RecentPresets::Entry& entry);
@@ -363,7 +374,7 @@ private:
     std::atomic<unsigned> sceneRevision { 0 };
     SignalCapture signals;
     ToneComparisonPlayback comparisonPlayback;
-    std::unique_ptr<AudioFilePlayer> takePlayback;
+    std::unique_ptr<AudioFilePlayer> takePlayback, diPlayback;
     std::unique_ptr<ProjectPlayback> projectPlayback;
     std::unique_ptr<PracticeSession> practice;
     std::unique_ptr<PerformanceLooper> looper;

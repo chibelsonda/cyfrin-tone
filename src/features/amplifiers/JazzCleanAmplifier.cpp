@@ -2,11 +2,11 @@
 
 namespace cyfrin
 {
-void JazzCleanAmplifier::prepare(double rate) noexcept
+void JazzCleanAmplifier::prepare(double rate, OversamplingMode mode) noexcept
 {
     reset();
-    oversampling.prepare(rate);
-    const auto innerRate = 4.0 * rate;
+    oversampling.prepare(rate, mode);
+    const auto innerRate = rate * oversamplingFactor(mode);
     couplingCorner = lowpassCoefficient(32.0f, innerRate);
     bandwidthCorner = lowpassCoefficient(9400.0f, innerRate);
     bassCorner = lowpassCoefficient(145.0f, innerRate);

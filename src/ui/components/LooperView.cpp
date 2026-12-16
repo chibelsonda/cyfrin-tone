@@ -268,13 +268,19 @@ void LooperView::timerCallback()
     clear.setEnabled(recording || playing || stored);
     exportButton.setEnabled(!exporting && !recording && !overdubbing && status.length > 0);
     if (isShowing())
-        repaint(panel);
+    {
+        repaint(heading);
+        repaint(timeline);
+    }
 }
 
+/// Draw the looper as a transport strip, recording lane and lower settings strip.
 void LooperView::paint(juce::Graphics& graphics)
 {
-    graphics.fillAll(background);
-    drawPanel(graphics, panel);
+    graphics.fillAll(recessed);
+    drawChrome(graphics, getLocalBounds().withHeight(timeline.getY()), false);
+    auto dock = getLocalBounds().withTop(level.getY() - 6);
+    drawChrome(graphics, dock, true);
     drawText(graphics, "Looper", heading, 22.0f, foreground, juce::Justification::centredLeft, true);
     const auto active = status.state == State::recording || status.state == State::playing || status.state == State::overdubbing;
     drawText(graphics, statusText(status), heading, 13.0f, active ? accent : secondary, juce::Justification::centredRight);
@@ -288,26 +294,25 @@ void LooperView::paint(juce::Graphics& graphics)
     else if (status.state == State::recording)
         total = status.queuedEnd > 0 ? status.queuedEnd : status.recordingLimit;
     const auto current = layingDownLoop ? status.length : status.position;
-    auto rail = timeline;
+    auto rail = timeline.reduced(0, 12);
     const auto times = rail.removeFromTop(36);
     const auto effectiveRate = status.sampleRate * status.playbackSpeed;
     drawText(graphics, transportTime(current / effectiveRate) + "  /  " + transportTime(total / effectiveRate),
              times, 17.0f, foreground);
-    const auto track = rail.withSizeKeepingCentre(rail.getWidth(), 6).toFloat();
-    graphics.setColour(recessed);
-    graphics.fillRoundedRectangle(track, 3.0f);
+    const auto track = rail.removeFromTop(12).toFloat();
+    graphics.setColour(raised);
+    graphics.fillRect(track);
     if (total > 0 && current > 0)
     {
         graphics.setColour(accent);
-        graphics.fillRoundedRectangle(track.withWidth(track.getWidth() * static_cast<float>(current) / static_cast<float>(total)), 3.0f);
+        graphics.fillRect(track.withWidth(track.getWidth() * static_cast<float>(current) / static_cast<float>(total)));
     }
 }
 
+/// Fit transport controls near the heading and leave the center width for loop progress.
 void LooperView::resized()
 {
-    auto body = getLocalBounds().reduced(16);
-    panel = body.withSizeKeepingCentre(std::min(720, body.getWidth()), std::min(290, body.getHeight()));
-    body = panel.reduced(20);
+    auto body = getLocalBounds().reduced(16, 8);
     heading = body.removeFromTop(34);
     midiButton.setBounds(heading.withSizeKeepingCentre(126, compactButtonHeight));
     exportNotice.setBounds(body.removeFromBottom(22));
@@ -317,11 +322,12 @@ void LooperView::resized()
     quantize.setBounds(levelRow.removeFromRight(116).reduced(0, 2));
     levelRow.removeFromRight(14);
     levelLabel.setBounds(levelRow.removeFromLeft(85));
-    level.setBounds(levelRow);
-    body.removeFromBottom(12);
-    auto controls = body.removeFromBottom(desktopButtonHeight);
-    body.removeFromBottom(14);
-    timeline = body.withSizeKeepingCentre(body.getWidth(), 60);
+    level.setBounds(levelRow.removeFromLeft(std::min(340, levelRow.getWidth())));
+    body.removeFromTop(5);
+    auto controls = body.removeFromTop(desktopButtonHeight);
+    controls = controls.withWidth(std::min(760, controls.getWidth()));
+    body.removeFromTop(7);
+    timeline = body;
     constexpr int gap = 8;
     const std::array buttons { &record, &play, &overdub, &stop, &undo, &redo, &clear, &exportButton };
     const auto buttonCount = static_cast<int>(buttons.size());

@@ -99,7 +99,7 @@ struct VideoDelivery
     int sampleRate = 48000;
     int audioBitrate = 192; // kbps
     TakeEdit edit;
-    bool preferHardware = true;
+    bool preferHardware = true; // Try available hardware encoders before falling back to software for a resized delivery.
 };
 
 /// Read validated delivery settings saved with the selected take.
@@ -187,6 +187,7 @@ juce::Result replacePerformanceSoundtrack(const juce::File& video, const juce::F
                                           const ExportControl& control = {}, std::span<const VideoMixStem> stems = {},
                                           const TakeEdit& edit = {});
 /// Encode the saved video with delivery timing, geometry, quality, and codec settings.
+/// @note Run off the audio and message threads. Resized exports may retry hardware encoders and fall back to software.
 juce::Result exportVideoDelivery(const juce::File& source, const juce::File& destination, int rate, std::int64_t frames,
                                  const VideoDelivery& settings, const ExportControl& control = {});
 /// Encode the edited WAV content as an MP3 on an offline worker.

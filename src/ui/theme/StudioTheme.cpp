@@ -28,13 +28,6 @@ StudioTypeface findStudioTypeface()
     return { juce::Font::getDefaultSansSerifFontName(), "Regular" };
 }
 
-void fillStudioSurface(Graphics& graphics, Rectangle<float> bounds, float radius, Colour base, float warmth)
-{
-    graphics.setGradientFill(juce::ColourGradient(base.interpolatedWith(accent, warmth), bounds.getTopLeft(),
-                                                 base, bounds.getBottomLeft(), false));
-    graphics.fillRoundedRectangle(bounds, radius);
-}
-
 constexpr int tooltipPaddingX = 7;
 constexpr int tooltipPaddingY = 3;
 
@@ -132,15 +125,20 @@ juce::Image assembledHardwareImage(const char* id)
 
 void drawPanel(Graphics& graphics, Rectangle<int> bounds)
 {
-    const auto surface = bounds.toFloat();
-    fillStudioSurface(graphics, surface, panelRadius, panel, 0.026f);
-    drawOutline(graphics, surface, panelRadius, foreground.withAlpha(0.09f));
+    graphics.setColour(panel);
+    graphics.fillRect(bounds);
 }
 
 void drawDivider(Graphics& graphics, float left, float right, float y)
 {
     graphics.setColour(border);
     graphics.fillRect(left, y, std::max(0.0f, right - left), dividerThickness);
+}
+
+void drawVerticalDivider(Graphics& graphics, float x, float top, float bottom)
+{
+    graphics.setColour(border);
+    graphics.fillRect(x, top, dividerThickness, std::max(0.0f, bottom - top));
 }
 
 void drawOutline(Graphics& graphics, Rectangle<float> bounds, float radius, Colour colour, float thickness)
@@ -151,28 +149,22 @@ void drawOutline(Graphics& graphics, Rectangle<float> bounds, float radius, Colo
 
 void drawChrome(Graphics& graphics, Rectangle<int> bounds, bool dividerAtTop)
 {
+    graphics.setColour(raised);
+    graphics.fillRect(bounds);
     const auto strip = bounds.toFloat();
-    fillStudioSurface(graphics, strip, 0.0f, panel, 0.038f);
-    const auto y = dividerAtTop ? strip.getY() : strip.getBottom() - dividerThickness;
-    drawDivider(graphics, strip.getX(), strip.getRight(), y);
+    drawDivider(graphics, strip.getX(), strip.getRight(), dividerAtTop ? strip.getY() : strip.getBottom() - dividerThickness);
 }
 
 void drawHardwareBackdrop(Graphics& graphics, Rectangle<float> bounds)
 {
     graphics.setColour(stageBackdrop);
-    graphics.fillRoundedRectangle(bounds, controlRadius);
+    graphics.fillRect(bounds);
     static const auto backdrop = hardwareImage("studio_stage_png");
     if (!backdrop.isValid())
         return;
-    {
-        const Graphics::ScopedSaveState saved(graphics);
-        juce::Path clip;
-        clip.addRoundedRectangle(bounds, controlRadius);
-        graphics.reduceClipRegion(clip);
-        graphics.setOpacity(0.76f);
-        graphics.drawImage(backdrop, bounds, juce::RectanglePlacement::stretchToFit);
-    }
-    drawOutline(graphics, bounds, controlRadius, foreground.withAlpha(0.09f));
+    const Graphics::ScopedSaveState saved(graphics);
+    graphics.setOpacity(0.76f);
+    graphics.drawImage(backdrop, bounds, juce::RectanglePlacement::stretchToFit);
 }
 
 void drawHardwareFocus(Graphics& graphics, Rectangle<float> bounds)
@@ -182,7 +174,23 @@ void drawHardwareFocus(Graphics& graphics, Rectangle<float> bounds)
     graphics.fillRoundedRectangle(bounds.getCentreX() - width * 0.5f, bounds.getBottom() - 1.8f, width, 1.2f, 0.6f);
 }
 
-StudioLook::StudioLook() : knob(hardwareImage("knob_png")), brassKnob(hardwareImage("knob_brass_png"))
+juce::LookAndFeel& modalLook()
+{
+    static StudioLook look;
+    return look;
+}
+
+StudioAlertWindow::StudioAlertWindow(const String& title, const String& message, juce::MessageBoxIconType icon,
+                                     juce::Component* associatedComponent)
+    : AlertWindow(title, message, icon, associatedComponent)
+{
+    setLookAndFeel(&modalLook());
+}
+
+/// Install the Studio palette for JUCE defaults and apply the shared control colors.
+StudioLook::StudioLook()
+    : LookAndFeel_V4(ColourScheme(background, panel, raised, border, foreground, accent, foreground, amberDark, foreground)),
+      knob(hardwareImage("knob_png")), brassKnob(hardwareImage("knob_brass_png"))
 {
     setColour(juce::TextButton::buttonColourId, raised);
     setColour(juce::TextButton::buttonOnColourId, amberDark);
@@ -204,11 +212,25 @@ StudioLook::StudioLook() : knob(hardwareImage("knob_png")), brassKnob(hardwareIm
     setColour(juce::Slider::textBoxTextColourId, foreground);
     setColour(juce::Slider::textBoxBackgroundColourId, background);
     setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+    setColour(juce::Slider::backgroundColourId, inactive);
+    setColour(juce::Slider::trackColourId, copperEdge);
+    setColour(juce::Slider::thumbColourId, accent);
     setColour(juce::AlertWindow::backgroundColourId, panel);
     setColour(juce::AlertWindow::textColourId, foreground);
     setColour(juce::AlertWindow::outlineColourId, border);
 }
 
+juce::AlertWindow* StudioLook::createAlertWindow(const String& title, const String& message, const String& button1,
+                                               const String& button2, const String& button3, juce::MessageBoxIconType icon,
+                                               int buttonCount, juce::Component* associatedComponent)
+{
+    auto* alert = LookAndFeel_V2::createAlertWindow(title, message, button1, button2, button3, icon, buttonCount,
+                                                  associatedComponent);
+    alert->setLookAndFeel(&modalLook());
+    return alert;
+}
+
+/// Keep control faces flat, with a separate high-contrast keyboard focus outline.
 void StudioLook::drawButtonBackground(Graphics& graphics, juce::Button& button, const Colour& colour,
                           bool highlighted, bool down)
 {
@@ -224,7 +246,8 @@ void StudioLook::drawButtonBackground(Graphics& graphics, juce::Button& button, 
     else
     {
         const auto base = down ? colour.brighter(0.13f) : highlighted ? colour.brighter(0.08f) : colour;
-        fillStudioSurface(graphics, bounds, controlRadius, base, button.getToggleState() ? 0.055f : 0.018f);
+        graphics.setColour(base);
+        graphics.fillRoundedRectangle(bounds, controlRadius);
     }
     if (button.hasKeyboardFocus(true))
         drawOutline(graphics, bounds, controlRadius, accent, focusThickness);

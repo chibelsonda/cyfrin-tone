@@ -42,6 +42,7 @@ const std::array<TimeEffects::Operations, effectCount>& TimeEffects::operations(
         result[static_cast<std::size_t>(Effect::shimmerDelay)] = forProcessor<&TimeEffects::shimmerDelay>();
         result[static_cast<std::size_t>(Effect::delay)] = forProcessor<&TimeEffects::delay>();
         result[static_cast<std::size_t>(Effect::digitalDelay)] = forProcessor<&TimeEffects::digitalDelay>();
+        result[static_cast<std::size_t>(Effect::reverb)] = forProcessor<&TimeEffects::hall>();
         result[static_cast<std::size_t>(Effect::roomReverb)] = forProcessor<&TimeEffects::room>();
         result[static_cast<std::size_t>(Effect::plateReverb)] = forProcessor<&TimeEffects::plate>();
         result[static_cast<std::size_t>(Effect::springReverb)] = forProcessor<&TimeEffects::spring>();

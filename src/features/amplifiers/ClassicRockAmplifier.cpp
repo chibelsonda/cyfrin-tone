@@ -2,11 +2,11 @@
 
 namespace cyfrin
 {
-void ClassicRockAmplifier::prepare(double rate) noexcept
+void ClassicRockAmplifier::prepare(double rate, OversamplingMode mode) noexcept
 {
     reset();
-    oversampling.prepare(rate);
-    const auto innerRate = 4.0 * rate;
+    oversampling.prepare(rate, mode);
+    const auto innerRate = rate * oversamplingFactor(mode);
     couplingCorner = lowpassCoefficient(67.0f, innerRate);
     leadCorner = lowpassCoefficient(210.0f, innerRate);
     interstageCorner = lowpassCoefficient(102.0f, innerRate);

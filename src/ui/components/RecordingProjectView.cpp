@@ -48,6 +48,35 @@ juce::String stemPath(const juce::File& file)
 {
     return "takes/" + file.getParentDirectory().getFileName() + "/" + file.getFileName();
 }
+
+/// Prepared secondary engine and archived state shared between monitor and capture setup.
+struct SecondaryRigSetup
+{
+    juce::Result result = juce::Result::ok();
+    juce::MemoryBlock state;
+    std::shared_ptr<PreparedRecordingRig> rig;
+};
+
+/// Decode portable assets and allocate independent DSP storage on the file worker.
+SecondaryRigSetup loadSecondaryRig(Processor& processor, const juce::File& file, int rate)
+{
+    SecondaryRigSetup setup;
+    setup.result = readRigSnapshot(file, setup.state);
+    if (setup.result.failed())
+        return setup;
+    try
+    {
+        if (const auto rig = processor.decodeReampRig(setup.state))
+            setup.rig = std::make_shared<PreparedRecordingRig>(*rig, rate);
+        else
+            setup.result = juce::Result::fail("The second track's saved rig is missing an asset or is incompatible.");
+    }
+    catch (const std::exception& error)
+    {
+        setup.result = juce::Result::fail("Could not prepare the second rig. " + juce::String::fromUTF8(error.what()));
+    }
+    return setup;
+}
 } // namespace
 
 /// Draws cached source waveforms against integer project frames, and hosts one set of native controls per track.
@@ -55,6 +84,16 @@ class RecordingProjectView::Timeline final : public juce::Component
 {
 public:
     explicit Timeline(RecordingProjectView& view) : owner(view) {}
+
+    /// Bring a manually moved playhead into view without changing the vertical track scroll.
+    void revealPlayhead()
+    {
+        auto& viewport = owner.viewport;
+        const auto view = viewport.getViewArea();
+        const auto x = xAt(owner.cursor);
+        if (x < view.getX() || x >= view.getRight())
+            viewport.setViewPosition(x - view.getWidth() / 2, view.getY());
+    }
 
     void rebuild()
     {
@@ -193,16 +232,36 @@ public:
             graphics.setFont(font(10));
             graphics.drawText(marker.name, x + 3, 15, 80, 13, juce::Justification::centredLeft, true);
         }
-        const auto capturing = owner.pending && owner.cursor >= owner.pending->placement.start;
+        const auto capturing = owner.pending && owner.recordingPreview.frames > 0;
         if (capturing)
         {
             const auto& take = *owner.pending;
-            const auto left = xAt(take.placement.start);
-            const auto y = rulerHeight + take.track * laneHeight;
-            const auto width = std::max(2, xAt(owner.cursor) - left);
-            graphics.setColour(juce::Colours::tomato.withAlpha(0.35f));
-            graphics.fillRect(left, y + 3, width, laneHeight - 6);
-            paintRecordingPeaks(graphics, take.placement.start, y, take.placement.dual);
+            const auto range = take.placement.loopFrames;
+            const auto frames = owner.recordingPreview.frames;
+            const auto passStart = range > 0 ? ((frames - 1) / range) * range : 0;
+            const auto draw = [&](int track, auto peaks)
+            {
+                const auto start = take.placement.start;
+                const auto y = rulerHeight + track * laneHeight;
+                const auto left = xAt(start);
+                const auto width = std::max(2, xAt(start + frames - passStart) - left);
+                graphics.setColour(juce::Colours::tomato.withAlpha(0.24f));
+                graphics.fillRect(left, y + 3, width, laneHeight - 6);
+                paintRecordingPeaks(graphics, start, passStart, y, peaks);
+            };
+            const auto rig = take.placement.dual;
+            draw(take.track, [rig](const auto& bin) { return rig ? bin.processed : bin.dry; });
+            for (std::size_t index = 0; index < owner.project.tracks.size(); ++index)
+            {
+                const auto& lane = owner.project.tracks[index];
+                const auto& inputs = take.placement.additionalTracks;
+                const auto stem = std::ranges::find(inputs, lane.id);
+                if (stem != inputs.end())
+                    draw(static_cast<int>(index), [slot = static_cast<int>(stem - inputs.begin()), other = take.placement.secondRigStem](const auto& bin)
+                    {
+                        return slot == other ? bin.secondRig : bin.additional[static_cast<std::size_t>(slot)];
+                    });
+            }
         }
         graphics.setColour(capturing ? juce::Colours::tomato : accent);
         graphics.drawVerticalLine(xAt(owner.cursor), 0.0f, static_cast<float>(getHeight()));
@@ -389,20 +448,22 @@ private:
         }
     }
 
-    /// Draw bounded peak bins from the completed portion of the current project take.
-    void paintRecordingPeaks(juce::Graphics& graphics, std::int64_t start, int y, bool processed) const
+    /// Draw the requested input's peak bins from the disk writer at the current pass position.
+    void paintRecordingPeaks(juce::Graphics& graphics, std::int64_t start, std::int64_t passStart, int y, auto peaksFor) const
     {
         const auto& preview = owner.recordingPreview;
         const auto area = graphics.getClipBounds();
         const auto height = (owner.project.timeline.laneHeight - 10) * 0.5f;
         const auto centre = y + owner.project.timeline.laneHeight * 0.5f;
         graphics.setColour(juce::Colours::tomato.brighter(0.3f));
-        for (std::size_t i = 0; i < preview.bins.size(); ++i)
+        const auto first = static_cast<std::size_t>(passStart / preview.framesPerBin);
+        for (std::size_t i = first; i < preview.bins.size(); ++i)
         {
-            const auto x = xAt(start + static_cast<std::int64_t>(i) * preview.framesPerBin);
+            const auto position = std::max<std::int64_t>(0, static_cast<std::int64_t>(i) * preview.framesPerBin - passStart);
+            const auto x = xAt(start + position);
             if (x < area.getX() || x >= area.getRight())
                 continue;
-            const auto& peaks = processed ? preview.bins[i].processed : preview.bins[i].dry;
+            const auto peaks = peaksFor(preview.bins[i]);
             const auto top = centre - height * std::clamp(peaks.maximum, -1.0f, 1.0f);
             const auto bottom = centre - height * std::clamp(peaks.minimum, -1.0f, 1.0f);
             graphics.drawVerticalLine(x, top, std::max(top + 1.0f, bottom));
@@ -469,20 +530,22 @@ public:
         master.syncProtection(mixer.masterProtection, editable);
     }
 
+    /// Dock adjacent channel strips and pin the master to the right edge.
     void resized() override
     {
-        auto area = getLocalBounds().reduced(6);
+        auto area = getLocalBounds().withTrimmedTop(1);
         master.setBounds(area.removeFromRight(stripWidth));
-        area.removeFromRight(6);
         viewport.setBounds(area);
         channelBank.setSize(std::max(area.getWidth(), static_cast<int>(strips.size()) * stripWidth), viewport.getMaximumVisibleHeight());
         for (std::size_t i = 0; i < strips.size(); ++i)
-            strips[i]->setBounds(static_cast<int>(i) * stripWidth, 0, stripWidth - 4, channelBank.getHeight());
+            strips[i]->setBounds(static_cast<int>(i) * stripWidth, 0, stripWidth, channelBank.getHeight());
     }
 
+    /// Give the mixer one continuous surface with a boundary along the timeline.
     void paint(juce::Graphics& graphics) override
     {
-        graphics.fillAll(recessed);
+        drawPanel(graphics, getLocalBounds());
+        drawDivider(graphics, 0.0f, static_cast<float>(getWidth()), 0.0f);
     }
 
 private:
@@ -638,10 +701,18 @@ private:
             protect.setTooltip("Limit arrangement peaks at " + juce::String(protection.ceilingDb, 1) + " dBFS");
         }
 
+        /// Separate consecutive mixer channels by a fine rule and distinguish the fixed master strip.
         void paint(juce::Graphics& graphics) override
         {
-            graphics.setColour(raised);
-            graphics.fillRoundedRectangle(getLocalBounds().toFloat(), 4.0f);
+            auto area = getLocalBounds().toFloat();
+            if (index < 0)
+            {
+                graphics.setColour(raised);
+                graphics.fillRect(area);
+                drawVerticalDivider(graphics, area.getX(), area.getY(), area.getBottom());
+            }
+            else
+                drawVerticalDivider(graphics, area.getRight() - dividerThickness, area.getY(), area.getBottom());
         }
 
         void resized() override
@@ -751,6 +822,10 @@ RecordingProjectView::~RecordingProjectView()
     if (exportJob)
         exportJob->canceled.store(true, std::memory_order_relaxed);
     jobs.removeAllJobs(true, -1);
+    stopRigAudition();
+    playback.setSecondaryRig({});
+    if (reampComparison)
+        processor.toneComparison().clear(reampComparison.get());
     if (mixBefore)
         project.save();
     playback.setInputMonitor({});
@@ -759,12 +834,14 @@ RecordingProjectView::~RecordingProjectView()
         recorder.stop();
 }
 
-void RecordingProjectView::paint(juce::Graphics& graphics) { graphics.fillAll(raised); }
+/// Keep arrangement controls and the timeline on connected, flat surfaces.
+void RecordingProjectView::paint(juce::Graphics& graphics) { drawPanel(graphics, getLocalBounds()); }
 
+/// Let the ruler and mixer reach both edges while insetting editing controls for readability.
 void RecordingProjectView::resized()
 {
     auto area = getLocalBounds();
-    auto toolbar = hasProject() ? area.removeFromTop(compactHeight + 4) : juce::Rectangle<int> {};
+    auto toolbar = hasProject() ? area.removeFromTop(compactHeight + 4).reduced(12, 0) : juce::Rectangle<int> {};
     const auto place = [](auto& row, juce::Component& component, int width)
     {
         component.setBounds(row.removeFromLeft(width).reduced(0, 2));
@@ -778,7 +855,6 @@ void RecordingProjectView::resized()
     place(toolbar, zoom, 30);
     place(toolbar, exportButton, 100);
     title.setBounds(toolbar);
-    area.removeFromTop(3);
     if (mixer && mixer->isVisible())
         mixer->setBounds(area.removeFromBottom(std::clamp(area.getHeight() / 2, 134, 212)));
     viewport.setBounds(area);
@@ -984,6 +1060,7 @@ void RecordingProjectView::openProject(const juce::File& manifest)
 
 void RecordingProjectView::installProject(RecordingProject next, const juce::String& message)
 {
+    stopRigAudition();
     suspendPreview();
     project = std::move(next);
     cursor = 0;
@@ -1028,6 +1105,7 @@ void RecordingProjectView::closeProject()
 {
     if (!canChangeProject() || !flushMixerEdits())
         return;
+    stopRigAudition();
     suspendPreview();
     project = {};
     cursor = 0;
@@ -1146,7 +1224,7 @@ void RecordingProjectView::showTrackSettings(int index)
     if (!canEdit())
         return;
     const auto& track = project.tracks.at(static_cast<std::size_t>(index));
-    auto* dialog = new juce::AlertWindow("Track settings", "Pan and gain are applied to playback and mixdown.", juce::MessageBoxIconType::NoIcon, this);
+    auto* dialog = new StudioAlertWindow("Track settings", "Pan and gain are applied to playback and mixdown.", juce::MessageBoxIconType::NoIcon, this);
     dialog->addTextEditor("name", track.name, "Track name");
     dialog->addTextEditor("gain", juce::String(track.gainDb, 1), "Gain (dB, -60 to +12)");
     dialog->addTextEditor("pan", juce::String(track.pan, 2), "Pan (-1 left to +1 right)");
@@ -1209,6 +1287,7 @@ void RecordingProjectView::showTrackSettings(int index)
     }), true);
 }
 
+/// Build the lane's take history with shared management actions for its linked clips.
 void RecordingProjectView::showTrackTakes(int index)
 {
     if (!canEdit() || index < 0 || static_cast<std::size_t>(index) >= project.tracks.size())
@@ -1245,15 +1324,70 @@ void RecordingProjectView::showTrackTakes(int index)
             safe->scrollToTrack(index);
         });
         take.addItem("Audition this clip", [safe, id = clip.id] { if (safe) safe->cue(Start::play, id); });
+        take.addSubMenu("Linked take", linkedTakeActions(clip.take, name));
         menu.addSubMenu(title, take);
     }
     if (menu.getNumItems() != 0)
         menu.showMenuAsync(juce::PopupMenu::Options().withDeletionCheck(*this));
 }
 
+juce::PopupMenu RecordingProjectView::linkedTakeActions(const juce::String& take, const juce::String& name)
+{
+    const auto safe = juce::Component::SafePointer(this);
+    juce::PopupMenu menu;
+    menu.addItem("Rename take...", [safe, take, name] { if (safe) safe->showLinkedTakeEdit(take, name, false); });
+    menu.addItem("Duplicate take after original", [safe, take]
+    {
+        if (!safe || !safe->canEdit())
+            return;
+        auto next = safe->project;
+        if (next.duplicateTake(take).isNotEmpty())
+            safe->change(std::move(next), "Duplicated linked take");
+        else
+            safe->report("The take no longer exists or the copy would exceed the project limits.");
+    });
+    menu.addItem("Remove take from project...", [safe, take, name] { if (safe) safe->showLinkedTakeEdit(take, name, true); });
+    return menu;
+}
+
+void RecordingProjectView::showLinkedTakeEdit(const juce::String& take, const juce::String& name, bool remove)
+{
+    if (!canEdit())
+        return;
+    auto* dialog = new StudioAlertWindow(remove ? "Remove linked take" : "Rename linked take",
+        remove ? "Remove all linked clips and loop passes from this project? You can undo this edit. Take files remain on disk."
+               : "The name applies to every linked clip and loop pass.",
+        remove ? juce::MessageBoxIconType::WarningIcon : juce::MessageBoxIconType::NoIcon, this);
+    if (!remove)
+        addTextInput(*dialog, "name", name.upToFirstOccurrenceOf(" | ", false, false).substring(0, 80), "Take name (1 to 80 characters)");
+    dialog->addButton(remove ? "Remove take" : "Rename", 1, juce::KeyPress(juce::KeyPress::returnKey));
+    dialog->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+    dialog->enterModalState(true, juce::ModalCallbackFunction::create(
+        [safe = juce::Component::SafePointer(this), dialog, projectId = project.id, take, remove](int result)
+    {
+        if (!safe || result != 1 || !safe->canEdit() || safe->project.id != projectId)
+            return;
+        auto next = safe->project;
+        const auto changed = remove ? next.removeTake(take) : next.renameTake(take, dialog->getTextEditorContents("name"));
+        if (!changed)
+        {
+            safe->report(remove ? "Could not remove this take." : "Enter a take name between 1 and 80 characters.");
+            return;
+        }
+        if (safe->change(std::move(next), remove ? "Removed linked take" : "Renamed linked take") && remove)
+            safe->selectTrack(safe->selectedTrack);
+    }), true);
+}
+
+/// Edit the saved project clock, capture stems, and input alignment settings.
 void RecordingProjectView::showProjectSettings()
 {
-    auto* dialog = new juce::AlertWindow("Project settings", "Positive offset places new recordings later. Use a measured device offset.", juce::MessageBoxIconType::NoIcon, this);
+    if (!canEdit())
+    {
+        report("Stop the project transport before changing capture settings.");
+        return;
+    }
+    auto* dialog = new StudioAlertWindow("Project settings", "Positive offset places new recordings later. Use a measured device offset.", juce::MessageBoxIconType::NoIcon, this);
     dialog->addTextEditor("name", project.name, "Project name");
     dialog->addTextEditor("offset", juce::String(project.recordingOffset), "Recording offset (sample frames)");
     const auto measuredOffset = processor.measuredLoopbackFrames(project.sampleRate);
@@ -1275,6 +1409,10 @@ void RecordingProjectView::showProjectSettings()
     dialog->getComboBoxComponent("countIn")->setSelectedId(project.countInBars + 1);
     dialog->addComboBox("punchPreRoll", { "Off", "One bar", "Two bars", "Three bars", "Four bars" }, "Punch pre-roll");
     dialog->getComboBoxComponent("punchPreRoll")->setSelectedId(project.punchPreRollBars + 1);
+    dialog->addComboBox("captureFormat", { "24-bit PCM WAV", "32-bit float WAV" }, "Capture format");
+    dialog->getComboBoxComponent("captureFormat")->setSelectedId(project.captureBits == 32 ? 2 : 1);
+    dialog->addComboBox("captureRig", { "Processed and Dry DI", "Processed only" }, "Guitar and bass capture");
+    dialog->getComboBoxComponent("captureRig")->setSelectedId(project.captureRigDI ? 1 : 2);
     dialog->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
     dialog->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
     dialog->enterModalState(true, juce::ModalCallbackFunction::create(
@@ -1302,6 +1440,8 @@ void RecordingProjectView::showProjectSettings()
         next.meter.subdivisions = dialog->getComboBoxComponent("subdivisions")->getSelectedId();
         next.countInBars = std::max(0, dialog->getComboBoxComponent("countIn")->getSelectedId() - 1);
         next.punchPreRollBars = std::max(0, dialog->getComboBoxComponent("punchPreRoll")->getSelectedId() - 1);
+        next.captureBits = dialog->getComboBoxComponent("captureFormat")->getSelectedId() == 2 ? 32 : 24;
+        next.captureRigDI = dialog->getComboBoxComponent("captureRig")->getSelectedId() == 1;
         safe->change(std::move(next), "Project settings saved");
     }), true);
 }
@@ -1310,7 +1450,7 @@ void RecordingProjectView::showMasterEffects()
 {
     if (!canEdit())
         return;
-    auto* dialog = new juce::AlertWindow("Master effects", {}, juce::MessageBoxIconType::NoIcon, this);
+    auto* dialog = new StudioAlertWindow("Master effects", {}, juce::MessageBoxIconType::NoIcon, this);
     dialog->addTextEditor("gain", juce::String(project.masterGainDb, 1), "Master gain (dB, -60 to +12)");
     dialog->addTextEditor("lowCut", juce::String(project.masterProtection.lowCutHz, 0), "Low cut (0 or 20 to 400 Hz)");
     dialog->addTextEditor("highCut", juce::String(project.masterProtection.highCutHz, 0), "High cut (0 or 2000 to 20000 Hz)");
@@ -1339,7 +1479,7 @@ void RecordingProjectView::showGroupSettings(int group)
         return;
     const auto index = static_cast<std::size_t>(group - 1);
     const auto& mix = project.groups[index];
-    auto* dialog = new juce::AlertWindow(outputNames[group], "This group feeds the project master.", juce::MessageBoxIconType::NoIcon, this);
+    auto* dialog = new StudioAlertWindow(outputNames[group], "This group feeds the project master.", juce::MessageBoxIconType::NoIcon, this);
     dialog->addTextEditor("gain", juce::String(mix.gainDb, 1), "Gain (dB, -60 to +12)");
     dialog->addTextEditor("balance", juce::String(mix.balance, 2), "Balance (-1 left to +1 right)");
     dialog->addComboBox("mute", { "Off", "On" }, "Mute");
@@ -1613,7 +1753,7 @@ void RecordingProjectView::choosePortableProjectExport()
     if (!canEdit())
         return;
 
-    auto* dialog = new juce::AlertWindow("Export portable project",
+    auto* dialog = new StudioAlertWindow("Export portable project",
         "Choose whether to include external NAM models and impulse responses.",
         juce::MessageBoxIconType::NoIcon, this);
     dialog->addComboBox("assets", { "Already bundled assets only", "Include external files I may share" }, "Rig assets");
@@ -1682,7 +1822,7 @@ void RecordingProjectView::chooseMixdownOptions(std::optional<ProjectLoop> range
     if (!canEdit())
         return;
     auto tracks = selectedExportTracks();
-    auto* dialog = new juce::AlertWindow("Project mixdown", {}, juce::MessageBoxIconType::NoIcon, this);
+    auto* dialog = new StudioAlertWindow("Project mixdown", {}, juce::MessageBoxIconType::NoIcon, this);
     dialog->addComboBox("format", { "WAV 16-bit", "WAV 24-bit", "WAV 32-bit float", "FLAC 24-bit", "MP3" }, "Format");
     dialog->getComboBoxComponent("format")->setSelectedId(2);
     dialog->addComboBox("rate", { "Project rate", "44.1 kHz", "48 kHz", "88.2 kHz", "96 kHz" }, "Sample rate");
@@ -1954,7 +2094,7 @@ void RecordingProjectView::chooseStemOptions(std::optional<ProjectLoop> range)
     if (!canEdit())
         return;
     auto tracks = selectedExportTracks();
-    auto* dialog = new juce::AlertWindow("Aligned WAV stems", "Stems share a start time and exclude the master fader and effects.",
+    auto* dialog = new StudioAlertWindow("Aligned WAV stems", "Stems share a start time and exclude the master fader and effects.",
                                          juce::MessageBoxIconType::NoIcon, this);
     dialog->addComboBox("mix", { "Apply track fader and pan", "Center pan and use unity gain" }, "Track mix");
     dialog->getComboBoxComponent("mix")->setSelectedId(1);
@@ -2086,18 +2226,36 @@ void RecordingProjectView::showClipMenu()
     {
         juce::PopupMenu reamp;
         const auto safe = juce::Component::SafePointer(this);
+        const auto* linkedWet = linkedProcessedClip(original);
+        reamp.addItem(processor.standaloneDIPlayback()->isPlaying() ? "Stop live DI preview" : "Loop DI through Studio",
+                      [safe] { if (safe) safe->previewDI(); });
+        if (linkedWet != nullptr)
+            reamp.addItem("Compare with original at matched level...", [safe] { if (safe) safe->compareReamp(); });
+        if (reampComparison && comparisonClip == original.id)
+        {
+            for (const auto side : { ToneComparisonSide::before, ToneComparisonSide::after })
+                reamp.addItem(side == ToneComparisonSide::before ? "Play matched original" : "Play matched reamp",
+                    [safe, side]
+                {
+                    if (!safe || !safe->canEdit())
+                        return;
+                    safe->processor.standaloneDIPlayback()->pause();
+                    if (safe->processor.toneComparison().play(safe->reampComparison, side))
+                        safe->report(side == ToneComparisonSide::before ? "Auditioning matched original" : "Auditioning matched reamp");
+                });
+        }
+        reamp.addSeparator();
         reamp.addItem("Current Studio rig", [safe] { if (safe) safe->reampClip(); });
         if (const auto file = savedClipRig(); file.existsAsFile())
             reamp.addItem("Saved track rig", [safe, file] { if (safe) safe->reampClip(file); });
-        if (originalDI)
+        const Recorder::Take take { source.getParentDirectory() };
+        const auto archivedRig = originalDI ? take.rigFile()
+            : linkedWet != nullptr && linkedWet->asset.endsWith("/Second Processed.wav") ? take.secondRigSnapshot() : juce::File {};
+        if (archivedRig.existsAsFile() && !archivedRig.isSymbolicLink())
         {
-            const Recorder::Take take { source.getParentDirectory() };
-            if (const auto file = take.rigFile(); file.existsAsFile() && !file.isSymbolicLink())
-            {
-                reamp.addItem("Original take rig", [safe, file] { if (safe) safe->reampClip(file); });
-                if (take.automationFile().existsAsFile() && !take.automationFile().isSymbolicLink())
-                    reamp.addItem("Original rig with recorded changes", [safe, file] { if (safe) safe->reampClip(file, true); });
-            }
+            reamp.addItem("Original take rig", [safe, archivedRig] { if (safe) safe->reampClip(archivedRig); });
+            if (originalDI && take.automationFile().existsAsFile() && !take.automationFile().isSymbolicLink())
+                reamp.addItem("Original rig with recorded changes", [safe, archivedRig] { if (safe) safe->reampClip(archivedRig, true); });
         }
         menu.addSubMenu("Reamp DI", reamp);
     }
@@ -2106,6 +2264,8 @@ void RecordingProjectView::showClipMenu()
     menu.addItem(10, "Crop to time selection", timeSelection && timeSelection->start < original.start + original.length
         && timeSelection->end > original.start);
     const auto recording = original.take;
+    if (recording.isNotEmpty())
+        menu.addSubMenu("Linked take", linkedTakeActions(recording, original.name));
     if (original.pass > 0)
     {
         juce::PopupMenu passes;
@@ -2186,7 +2346,7 @@ void RecordingProjectView::showClipMenu()
 void RecordingProjectView::showClipSettings()
 {
     const auto& clip = project.tracks[static_cast<std::size_t>(selectedTrack)].clips[static_cast<std::size_t>(selectedClip)];
-    auto* dialog = new juce::AlertWindow("Clip settings", {}, juce::MessageBoxIconType::NoIcon, this);
+    auto* dialog = new StudioAlertWindow("Clip settings", {}, juce::MessageBoxIconType::NoIcon, this);
     const auto rate = project.sampleRate;
     dialog->addTextEditor("gain", juce::String(clip.gainDb, 1), "Gain (dB, -60 to +12)");
     dialog->addTextEditor("in", juce::String(clip.fadeIn * 1000.0 / rate, 1), "Fade in (milliseconds)");
@@ -2218,6 +2378,142 @@ juce::File RecordingProjectView::savedClipRig() const
         return project.resolveAsset(track.rig);
     const auto linked = std::ranges::find(project.tracks, track.linkedTrack, &ProjectTrack::id);
     return linked != project.tracks.end() ? project.resolveAsset(linked->rig) : juce::File {};
+}
+
+void RecordingProjectView::previewDI()
+{
+    if (!canEdit())
+        return;
+    auto& player = *processor.standaloneDIPlayback();
+    if (player.isPlaying())
+    {
+        stopRigAudition();
+        report("Live DI preview stopped");
+        return;
+    }
+    const auto* clip = selectedProjectClip();
+    if (clip == nullptr)
+        return;
+    auto source = AudioFilePlayer::openReader(project.resolveAsset(clip->asset));
+    if (!source)
+    {
+        report("Could not open the selected DI.");
+        return;
+    }
+    const auto sourceFrames = static_cast<std::int64_t>(source->lengthInSamples);
+    TakeEdit edit;
+    edit.start = clip->offset;
+    edit.end = std::min(sourceFrames, clip->offset + clip->length);
+    auto reader = openEditedTakeReader(std::move(source), edit, sourceFrames);
+    AudioFilePlayer::LoadSettings preview;
+    if (reader)
+    {
+        const auto duration = static_cast<double>(reader->lengthInSamples) / reader->sampleRate;
+        if (duration > AudioFilePlayer::minimumLoopSeconds)
+            preview.loop = AudioFilePlayer::LoopRegion{ 0.0, duration };
+    }
+    stopRigAudition();
+    processor.standalonePlayback()->pause();
+    processor.standalonePractice()->backingTrack().pause();
+    if (!reader || player.load(std::move(reader), preview).failed() || !player.play())
+    {
+        report("Could not audition the DI. Check the audio output device.");
+        return;
+    }
+    report("Playing DI through Studio. Use Stop DI in Studio or Stop in Recorder to end the preview.");
+    if (onEditRigInStudio)
+        onEditRigInStudio();
+}
+
+void RecordingProjectView::stopRigAudition()
+{
+    ++auditionRevision;
+    processor.standaloneDIPlayback()->pause();
+    if (reampComparison)
+        processor.toneComparison().stop(reampComparison.get());
+}
+
+const ProjectClip* RecordingProjectView::linkedProcessedClip(const ProjectClip& dry) const
+{
+    const auto& lane = project.tracks[static_cast<std::size_t>(selectedTrack)];
+    const auto match = std::ranges::find(project.tracks, lane.linkedTrack, &ProjectTrack::id);
+    const ProjectClip* original = nullptr;
+    std::int64_t overlap = 0;
+    if (match != project.tracks.end())
+        for (const auto& candidate : match->clips)
+            if (candidate.take == dry.take && candidate.pass == dry.pass
+                && (candidate.asset.endsWith("/Processed.wav") || candidate.asset.endsWith("/Second Processed.wav")))
+            {
+                const auto length = std::min(dry.start + dry.length, candidate.start + candidate.length)
+                    - std::max(dry.start, candidate.start);
+                if (length > overlap)
+                {
+                    overlap = length;
+                    original = &candidate;
+                }
+            }
+    return original;
+}
+
+void RecordingProjectView::compareReamp()
+{
+    const auto* clip = selectedProjectClip();
+    if (!canEdit() || clip == nullptr)
+        return;
+    const auto* original = linkedProcessedClip(*clip);
+    if (original == nullptr || project.sampleRate != juce::roundToInt(processor.displaySampleRate()))
+    {
+        report("Select an overlapping DI and original guitar take, and set the device to the project rate.");
+        return;
+    }
+    ReampRig rig;
+    try { rig = processor.snapshotReampRig(); }
+    catch (const std::exception& error)
+    {
+        report(juce::String::fromUTF8(error.what()));
+        return;
+    }
+    const auto begin = std::max(clip->start, original->start);
+    const auto overlap = std::min(clip->start + clip->length, original->start + original->length) - begin;
+    const auto dry = project.resolveAsset(clip->asset);
+    const auto wet = project.resolveAsset(original->asset);
+    stopRigAudition();
+    processor.standalonePlayback()->pause();
+    processor.standalonePractice()->backingTrack().pause();
+    const auto revision = auditionRevision;
+    working = true;
+    report("Preparing matched reamp comparison...");
+    refresh();
+    jobs.addJob([safe = juce::Component::SafePointer(this), id = clip->id, revision, dry, wet,
+                 dryStart = clip->offset + begin - clip->start, wetStart = original->offset + begin - original->start,
+                 overlap, rig = std::move(rig)]
+    {
+        std::shared_ptr<const ToneComparison> pair;
+        juce::String error;
+        try { pair = std::make_shared<ToneComparison>(makeReampComparison(dry, wet, dryStart, wetStart, overlap, rig)); }
+        catch (const std::exception& failure) { error = juce::String::fromUTF8(failure.what()); }
+        juce::MessageManager::callAsync([safe, id, revision, pair = std::move(pair), error]
+        {
+            if (!safe)
+                return;
+            safe->working = false;
+            if (revision != safe->auditionRevision)
+            {
+                safe->report("Reamp comparison canceled");
+                safe->refresh();
+                return;
+            }
+            if (pair && safe->processor.toneComparison().play(pair, ToneComparisonSide::before))
+            {
+                safe->reampComparison = pair;
+                safe->comparisonClip = id;
+                safe->report("Playing matched original. Use Reamp DI to switch to the matched reamp.");
+            }
+            else
+                safe->report(error.isNotEmpty() ? error : "The audio output changed. Try the comparison again.");
+            safe->refresh();
+        });
+    });
 }
 
 void RecordingProjectView::reampClip(juce::File savedRig, bool replayAutomation)
@@ -2678,6 +2974,7 @@ void RecordingProjectView::stepMarker(int direction)
         seek(*nearest);
 }
 
+/// Arm disjoint inputs and bound concurrent rig processing to two instances.
 void RecordingProjectView::toggleArm(int index)
 {
     if (!canEdit() || index < 0 || static_cast<std::size_t>(index) >= project.tracks.size()
@@ -2685,6 +2982,16 @@ void RecordingProjectView::toggleArm(int index)
         return;
     if (std::erase(armedTracks, index) == 0)
     {
+        const auto& requested = project.tracks[static_cast<std::size_t>(index)];
+        if (isProjectRigTrack(requested.role) && std::ranges::count_if(armedTracks, [&](int armed)
+        {
+            const auto& existing = project.tracks[static_cast<std::size_t>(armed)];
+            return isProjectRigTrack(existing.role) && !requested.inputRange().overlaps(existing.inputRange());
+        }) >= 2)
+        {
+            report("Two rig tracks are already armed. Disarm one or use a raw input track.");
+            return;
+        }
         disarmOverlaps(index);
         armedTracks.push_back(index);
     }
@@ -2697,8 +3004,7 @@ void RecordingProjectView::disarmOverlaps(int index)
     std::erase_if(armedTracks, [&](int track)
     {
         const auto& other = project.tracks[static_cast<std::size_t>(track)];
-        return index != track && (armedTrack.inputRange().overlaps(other.inputRange())
-            || (isProjectRigTrack(armedTrack.role) && isProjectRigTrack(other.role)));
+        return index != track && armedTrack.inputRange().overlaps(other.inputRange());
     });
 }
 
@@ -2716,6 +3022,16 @@ int RecordingProjectView::primaryArmedTrack() const noexcept
         return isProjectRigTrack(project.tracks[static_cast<std::size_t>(track)].role);
     });
     return rig == armedTracks.end() ? armedTracks.front() : *rig;
+}
+
+int RecordingProjectView::secondArmedRig() const noexcept
+{
+    const auto primary = primaryArmedTrack();
+    const auto second = std::ranges::find_if(armedTracks, [&](int lane)
+    {
+        return lane != primary && isProjectRigTrack(project.tracks[static_cast<std::size_t>(lane)].role);
+    });
+    return second == armedTracks.end() ? -1 : *second;
 }
 
 bool RecordingProjectView::inputAvailable(int index) const
@@ -2747,11 +3063,52 @@ void RecordingProjectView::updateInputMonitor()
             if (inputAvailable(track))
                 monitoring[count++] = track;
     const auto route = project.inputMonitorMix(std::span<const int> { monitoring.data(), count });
+    if (!pending)
+        updateSecondMonitor(route.secondRigInput);
     if (route != publishedInputMonitor)
     {
         playback.setInputMonitor(route);
         publishedInputMonitor = route;
     }
+}
+
+void RecordingProjectView::updateSecondMonitor(int input)
+{
+    const auto lane = input >= 0 ? secondArmedRig() : -1;
+    const auto file = lane >= 0 ? project.resolveAsset(project.tracks[static_cast<std::size_t>(lane)].rig) : juce::File {};
+    const auto modified = file != juce::File {} ? file.getLastModificationTime() : juce::Time {};
+    const auto rate = file != juce::File {} ? juce::roundToInt(processor.displaySampleRate()) : 0;
+    if (file == monitorSecondFile && modified == monitorSecondModified && rate == monitorSecondRate)
+        return;
+    monitorSecondFile = file;
+    monitorSecondModified = modified;
+    monitorSecondRate = rate;
+    const auto revision = ++monitorSecondRevision;
+    playback.setSecondaryRig({});
+    monitorSecondRig.reset();
+    monitorSecondState.reset();
+    if (file == juce::File {} || rate != project.sampleRate)
+        return;
+    jobs.addJob([safe = juce::Component::SafePointer(this), file, rate, revision]
+    {
+        if (!safe)
+            return;
+        auto setup = loadSecondaryRig(safe->processor, file, rate);
+        juce::MessageManager::callAsync([safe, revision, setup = std::move(setup)]() mutable
+        {
+            if (!safe || revision != safe->monitorSecondRevision)
+                return;
+            if (setup.result.failed())
+            {
+                if (safe->canEdit())
+                    safe->report(setup.result.getErrorMessage());
+                return;
+            }
+            safe->monitorSecondRig = std::move(setup.rig);
+            safe->monitorSecondState = std::move(setup.state);
+            safe->playback.setSecondaryRig(safe->monitorSecondRig);
+        });
+    });
 }
 
 void RecordingProjectView::seek(std::int64_t frame)
@@ -2769,6 +3126,7 @@ void RecordingProjectView::cue(Start action, const juce::String& auditionClip)
         report("Set the audio device to the project rate of " + juce::String(project.sampleRate) + " Hz.");
         return;
     }
+    juce::File secondRigFile;
     if (action == Start::record || action == Start::punch || action == Start::loopRecord)
     {
         if (armedTracks.empty() || !recorder.ready())
@@ -2784,13 +3142,26 @@ void RecordingProjectView::cue(Start action, const juce::String& auditionClip)
                 return;
             }
         const auto& track = project.tracks[static_cast<std::size_t>(primaryArmedTrack())];
+        const auto second = secondArmedRig();
+        auto newLanes = project.captureRigDI && isProjectRigTrack(track.role) && track.linkedTrack.isEmpty() ? 1 : 0;
+        if (second >= 0)
+        {
+            const auto& lane = project.tracks[static_cast<std::size_t>(second)];
+            secondRigFile = project.resolveAsset(lane.rig);
+            if (secondRigFile == juce::File {})
+            {
+                report("Save a Studio rig to " + lane.name + " before recording two rigs.");
+                return;
+            }
+            if (project.captureRigDI && lane.linkedTrack.isEmpty())
+                ++newLanes;
+        }
         if (isProjectRigTrack(track.role) && processor.rigAssetsPreparing())
         {
             report("Wait for the Studio rig's audio assets to finish loading.");
             return;
         }
-        if (isProjectRigTrack(track.role) && track.linkedTrack.isEmpty()
-            && project.tracks.size() >= static_cast<std::size_t>(project.trackLimit))
+        if (project.tracks.size() + static_cast<std::size_t>(newLanes) > static_cast<std::size_t>(project.trackLimit))
         {
             report("Leave room for the linked DI track or raise the project track limit.");
             return;
@@ -2837,28 +3208,48 @@ void RecordingProjectView::cue(Start action, const juce::String& auditionClip)
     const auto startFrame = action == Start::punch ? project.punchPreRollStart() : cursor;
     starting = action;
     cueLoading = true;
+    stopRigAudition();
+    preparedSecondRig.reset();
+    preparedSecondState.reset();
     processor.standalonePlayback()->pause();
     processor.standalonePractice()->backingTrack().pause();
     report("Buffering project audio...");
     refresh();
-    jobs.addJob([safe = juce::Component::SafePointer(this), snapshot = std::move(snapshot), revision, startFrame, looping, pad, auditioning]
+    SecondaryRigSetup cached;
+    if (secondRigFile != juce::File {} && secondRigFile == monitorSecondFile
+        && secondRigFile.getLastModificationTime() == monitorSecondModified && project.sampleRate == monitorSecondRate)
+    {
+        cached.rig = monitorSecondRig;
+        cached.state = monitorSecondState;
+    }
+    jobs.addJob([safe = juce::Component::SafePointer(this), snapshot = std::move(snapshot), revision, startFrame, looping, pad,
+                 auditioning, secondRigFile, setup = std::move(cached)]() mutable
     {
         auto result = juce::Result::ok();
         auto reader = openProjectTracks(snapshot, result, pad);
+        if (reader && secondRigFile != juce::File {} && safe)
+        {
+            if (!setup.rig || !setup.rig->assetsUnchanged())
+                setup = loadSecondaryRig(safe->processor, secondRigFile, snapshot.sampleRate);
+            result = setup.result;
+        }
         const auto region = looping ? std::optional { snapshot.loop } : std::nullopt;
         const auto auditionMix = auditioning ? std::optional { snapshot.mixSettings() } : std::nullopt;
-        juce::MessageManager::callAsync([safe, result, reader = std::move(reader), revision, startFrame, region, auditionMix]() mutable
+        juce::MessageManager::callAsync([safe, result, reader = std::move(reader), revision, startFrame, region, auditionMix,
+                                         setup = std::move(setup)]() mutable
         {
             if (!safe || safe->cueRevision != revision)
                 return;
             safe->cueLoading = false;
-            if (!reader)
+            if (!reader || result.failed())
             {
                 safe->starting = Start::none;
                 safe->report(result.getErrorMessage());
                 safe->refresh();
                 return;
             }
+            safe->preparedSecondRig = std::move(setup.rig);
+            safe->preparedSecondState = std::move(setup.state);
             safe->playback.cueTracks(std::move(reader), auditionMix.value_or(safe->project.mixSettings()), startFrame, region);
         });
     });
@@ -2899,6 +3290,14 @@ void RecordingProjectView::beginTake(Start action)
     placement.offset = project.recordingOffset;
     placement.wetLatency = processor.getLatencySamples();
     placement.dual = isProjectRigTrack(track.role);
+    placement.saveDry = !placement.dual || project.captureRigDI;
+    const auto second = secondArmedRig();
+    if (second >= 0 && !preparedSecondRig)
+    {
+        playback.stop();
+        report("Could not prepare the second input rig.");
+        return;
+    }
 
     auto used = std::size_t {};
     juce::StringArray sources;
@@ -2908,7 +3307,8 @@ void RecordingProjectView::beginTake(Start action)
         for (const auto& clip : lane.clips)
             sources.addIfNotAlreadyThere(clip.asset);
     }
-    const auto stems = static_cast<std::int64_t>(armedTracks.size()) + (placement.dual ? 1 : 0);
+    const auto rigDIStems = placement.saveDry ? static_cast<int>(placement.dual) + static_cast<int>(second >= 0) : 0;
+    const auto stems = static_cast<std::int64_t>(armedTracks.size()) + rigDIStems;
     if (sources.size() + stems > RecordingProject::maximumSources)
     {
         playback.stop();
@@ -2925,6 +3325,8 @@ void RecordingProjectView::beginTake(Start action)
     }
     Recorder::StartOptions options;
     options.saveProcessed = placement.dual;
+    options.saveDry = placement.saveDry;
+    options.bitsPerSample = project.captureBits;
     options.projectInput = track.inputRange();
     options.projectOverdub = true;
     for (const auto index : armedTracks)
@@ -2932,12 +3334,21 @@ void RecordingProjectView::beginTake(Start action)
         if (index == primary)
             continue;
         const auto& additional = project.tracks[static_cast<std::size_t>(index)];
+        if (index == second)
+        {
+            placement.secondRigStem = static_cast<int>(options.additionalInputs.size());
+            placement.secondRigLatency = preparedSecondRig->latency();
+            options.secondRigStem = placement.secondRigStem;
+            options.secondRig = std::move(preparedSecondRig);
+            options.secondRigState = std::move(preparedSecondState);
+        }
         placement.additionalTracks.push_back(additional.id);
         options.additionalInputs.push_back(additional.inputRange());
     }
     options.projectJournal = placement.serialize();
     pending = PendingTake { previous ? previous->folder : juce::File {}, placement, primary, action == Start::punch };
     recordingPreview.bins.clear();
+    recordingPreview.frames = 0;
     if (action == Start::punch)
     {
         options.projectFrameLimit = static_cast<int>(range);
@@ -2996,8 +3407,12 @@ void RecordingProjectView::finishTake()
         scanRecoveries();
 }
 
+/// Stop audition or apply the requested transport action to the active recording.
 void RecordingProjectView::stopTransport(bool rewind)
 {
+    const auto wasAuditioning = processor.standaloneDIPlayback()->isPlaying()
+        || (reampComparison && processor.toneComparison().playing(reampComparison.get()).has_value());
+    stopRigAudition();
     if (pending)
     {
         if (rewind)
@@ -3014,6 +3429,8 @@ void RecordingProjectView::stopTransport(bool rewind)
     else
     {
         suspendPreview();
+        if (wasAuditioning)
+            report("Reamp audition stopped");
         if (rewind)
             seek(0);
     }
@@ -3023,6 +3440,9 @@ void RecordingProjectView::stopTransport(bool rewind)
 void RecordingProjectView::suspendPreview()
 {
     flushMixerEdits();
+    ++auditionRevision;
+    if (reampComparison)
+        processor.toneComparison().stop(reampComparison.get());
     if (!pending)
     {
         const auto playing = playback.mode() == ProjectPlayback::Mode::audition;
@@ -3031,6 +3451,8 @@ void RecordingProjectView::suspendPreview()
         playback.stop();
         ++cueRevision;
         cueLoading = false;
+        preparedSecondRig.reset();
+        preparedSecondState.reset();
         if (starting != Start::none || playing)
             report("Transport stopped");
         starting = Start::none;
@@ -3273,7 +3695,8 @@ void RecordingProjectView::reloadThumbnails()
 RecordingProjectView::Transport RecordingProjectView::transport() const
 {
     const auto editable = canEdit();
-    const auto playing = playback.mode() == ProjectPlayback::Mode::audition;
+    const auto playing = playback.mode() == ProjectPlayback::Mode::audition || processor.standaloneDIPlayback()->isPlaying()
+        || (reampComparison && processor.toneComparison().playing(reampComparison.get()).has_value());
     const auto state = recorder.state();
     const auto paused = pending.has_value() && state == Recorder::State::paused;
     const auto capturing = pending.has_value() && state == Recorder::State::recording;
@@ -3327,6 +3750,21 @@ void RecordingProjectView::recordAtPlayhead()
     cue(Start::record);
 }
 void RecordingProjectView::playFromPlayhead() { cue(Start::play); }
+
+bool RecordingProjectView::canMovePlayhead() const
+{
+    return hasProject() && canChangeProject() && playback.mode() != ProjectPlayback::Mode::overdub;
+}
+
+void RecordingProjectView::jumpToBoundary(bool toEnd)
+{
+    if (!canMovePlayhead())
+        return;
+    stopTransport(false);
+    seek(toEnd ? project.end() : 0);
+    timeline->revealPlayhead();
+}
+
 void RecordingProjectView::pauseTransport() { stopTransport(false); }
 void RecordingProjectView::stopAndRewind() { stopTransport(true); }
 
@@ -3447,7 +3885,7 @@ void RecordingProjectView::tick()
         }
         else if (recorder.state() == Recorder::State::recording)
         {
-            if (isShowing() && pending->placement.loopFrames == 0)
+            if (isShowing())
                 recorder.copyWaveformTo(recordingPreview);
             seek(playback.position());
             if (const auto loopFrames = pending->placement.loopFrames; loopFrames > 0)

@@ -310,7 +310,7 @@ void PracticeView::chooseSession(bool forSave)
             if (file != chosen && file.exists())
             {
                 juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "Practice session already exists",
-                    "Select " + file.getFileName() + " to confirm replacing it.");
+                    "Select " + file.getFileName() + " to confirm replacing it.", {}, self);
                 return;
             }
             self->practice.saveSession(file);
@@ -479,17 +479,18 @@ void PracticeView::timerCallback()
         repaint(waveArea);
 }
 
+/// Draw the backing waveform in a flat lane with controls above and level controls below.
 void PracticeView::paint(Graphics& graphics)
 {
-    if (layout == Layout::workspace)
-        graphics.fillAll(background);
-    drawPanel(graphics, panel);
+    drawPanel(graphics, getLocalBounds());
+    drawChrome(graphics, getLocalBounds().withHeight(heading.getBottom()), layout == Layout::embedded);
     const auto compact = layout == Layout::embedded;
     drawText(graphics, compact ? "Backing track" : "Practice", heading, compact ? 15.0f : 22.0f, foreground,
              juce::Justification::centredLeft, true);
 
     graphics.setColour(recessed);
-    graphics.fillRoundedRectangle(waveArea.toFloat(), panelRadius);
+    graphics.fillRect(waveArea);
+    drawDivider(graphics, 0.0f, static_cast<float>(getWidth()), static_cast<float>(waveArea.getY()));
     const auto plot = waveformBounds();
     graphics.setColour(inactive);
     graphics.drawHorizontalLine(plot.getCentreY(), static_cast<float>(plot.getX()), static_cast<float>(plot.getRight()));
@@ -578,12 +579,11 @@ void PracticeView::mouseUp(const juce::MouseEvent& event)
     repaint(waveArea);
 }
 
+/// Use the available width for the backing track in both Practice and Review take.
 void PracticeView::resized()
 {
     const auto compact = layout == Layout::embedded;
-    auto body = compact ? getLocalBounds() : getLocalBounds().reduced(14);
-    panel = compact ? body : body.withSizeKeepingCentre(std::min(1050, body.getWidth()), body.getHeight());
-    body = panel.reduced(compact ? 12 : 16, compact ? 7 : 16);
+    auto body = getLocalBounds().reduced(compact ? 12 : 16, compact ? 7 : 10);
     heading = body.removeFromTop(compact ? 23 : 38);
     if (compact)
         message.setBounds(heading.removeFromRight(std::min(480, heading.getWidth() / 2)));
@@ -629,7 +629,7 @@ void PracticeView::resized()
     if (!detailsVisible)
     {
         position.setBounds(body.removeFromBottom(18));
-        waveArea = body.reduced(0, 2);
+        waveArea = body.reduced(0, 2).withX(0).withWidth(getWidth());
         return;
     }
     auto loopControls = body.removeFromTop(compact ? 25 : 30);
@@ -667,6 +667,6 @@ void PracticeView::resized()
     body.removeFromBottom(compact ? 2 : 6);
     position.setBounds(body.removeFromBottom(compact ? 20 : 26));
     body.removeFromBottom(3);
-    waveArea = body;
+    waveArea = body.withX(0).withWidth(getWidth());
 }
 } // namespace cyfrin::ui

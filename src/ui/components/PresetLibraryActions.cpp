@@ -68,7 +68,7 @@ void PresetLibrary::showUserActions(const UserPresets::Entry& entry, juce::Compo
 void PresetLibrary::requestName(const String& title, const String& name, const String& action,
                                 std::function<juce::Result(const String&)> apply)
 {
-    auto* prompt = new juce::AlertWindow(title, {}, juce::MessageBoxIconType::NoIcon, this);
+    auto* prompt = new StudioAlertWindow(title, {}, juce::MessageBoxIconType::NoIcon, this);
     addTextInput(*prompt, "name", name, "Preset name");
     prompt->addButton(action, 1, juce::KeyPress(juce::KeyPress::returnKey));
     prompt->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
@@ -90,7 +90,7 @@ void PresetLibrary::requestName(const String& title, const String& name, const S
 
 void PresetLibrary::editMetadata(const UserPresets::Entry& entry)
 {
-    auto* dialog = new juce::AlertWindow("Edit preset details", entry.name, juce::MessageBoxIconType::NoIcon, this);
+    auto* dialog = new StudioAlertWindow("Edit preset details", entry.name, juce::MessageBoxIconType::NoIcon, this);
     addTextInput(*dialog, "category", entry.metadata.category, "Category");
     addTextInput(*dialog, "tags", entry.metadata.tags.joinIntoString(", "), "Tags (comma separated)");
     dialog->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));

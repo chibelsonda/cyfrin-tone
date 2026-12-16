@@ -4,12 +4,14 @@
 
 namespace cyfrin
 {
-void OversampledWaveshaper::prepare(double sampleRate, float dcCutoff) noexcept
+template<unsigned Factor>
+void OversampledWaveshaperAt<Factor>::prepare(double sampleRate, float dcCutoff) noexcept
 {
     channels = {};
-    dcCoefficient = lowpassCoefficient(dcCutoff, sampleRate * 4);
+    dcCoefficient = lowpassCoefficient(dcCutoff, sampleRate * factor);
     constexpr auto pi = std::numbers::pi_v<float>;
-    constexpr auto cutoff = 0.107f;
+    // Preserve the original cutoff of 0.428 times the input rate in every mode.
+    constexpr auto cutoff = 0.428f / factor;
     float sum = 0;
     for (std::size_t i = 0; i < taps; ++i)
     {
@@ -21,5 +23,24 @@ void OversampledWaveshaper::prepare(double sampleRate, float dcCutoff) noexcept
     }
     for (auto& coefficient : kernel)
         coefficient /= sum;
+}
+
+template class OversampledWaveshaperAt<2>;
+template class OversampledWaveshaperAt<4>;
+template class OversampledWaveshaperAt<8>;
+
+void SelectableWaveshaper::prepare(double sampleRate, OversamplingMode mode, float dcCutoff) noexcept
+{
+    switch (mode)
+    {
+        case OversamplingMode::eco: active.emplace<OversampledWaveshaperAt<2>>().prepare(sampleRate, dcCutoff); break;
+        case OversamplingMode::standard: active.emplace<OversampledWaveshaper>().prepare(sampleRate, dcCutoff); break;
+        case OversamplingMode::high: active.emplace<OversampledWaveshaperAt<8>>().prepare(sampleRate, dcCutoff); break;
+    }
+}
+
+void SelectableWaveshaper::reset() noexcept
+{
+    std::visit([](auto& waveshaper) { waveshaper.reset(); }, active);
 }
 } // namespace cyfrin

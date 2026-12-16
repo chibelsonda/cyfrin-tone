@@ -7,7 +7,8 @@
 #include <juce_audio_plugin_client/detail/juce_PluginUtilities.h>
 #include <juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h>
 
-// JUCE's plug-in client defines Point on macOS. Keep it from rewriting project types.
+// JUCE's plug-in client defines type aliases as macros. Keep them inside its headers.
+#undef Component
 #undef Point
 
 #include "apps/plugin/Processor.h"
@@ -343,6 +344,7 @@ public:
     // the editor. MIDI assignments live in the standalone application settings.
     void initialise(const juce::String&) override
     {
+        juce::LookAndFeel::setDefaultLookAndFeel(&ui::modalLook());
         juce::PropertiesFile::Options storage;
         storage.applicationName = getApplicationName();
         storage.filenameSuffix = ".settings";
@@ -409,6 +411,7 @@ public:
                 settings->setValue(clearLiveTails, processor->liveTailMode() == Processor::LiveTailMode::clear);
             }
         window.reset();
+        juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
         properties.saveIfNeeded();
     }
 

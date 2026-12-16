@@ -621,7 +621,16 @@ const std::array<Parameter, parameterCount> parameters {{
     { "spectral_suppressor_freeze", "Freeze", "", 0, 1, 0, 1, true },
     { "spectral_suppressor_minimum", "Minimum Gain", "dB", -40, 0, -24, 0.1f },
     { "spectral_suppressor_artifact", "Artifact Control", "%", 0, 100, 55, 1 },
-    { "expander_knee", "Knee", "dB", 0, 24, 6, 0.1f }
+    { "expander_knee", "Knee", "dB", 0, 24, 6, 0.1f },
+    { "drive_oversampling", "Oversampling", "", 0, 2, 1, 1 },
+    { "amp_oversampling", "Oversampling", "", 0, 2, 1, 1 },
+    { "british_oversampling", "Oversampling", "", 0, 1, 1, 1 },
+    { "modern_oversampling", "Oversampling", "", 0, 1, 1, 1 },
+    { "metal_oversampling", "Oversampling", "", 0, 1, 1, 1 },
+    { "silicon_fuzz_oversampling", "Oversampling", "", 0, 1, 1, 1 },
+    { "germanium_fuzz_oversampling", "Oversampling", "", 0, 1, 0, 1 },
+    { "octave_fuzz_oversampling", "Oversampling", "", 0, 1, 0, 1 },
+    { "cab_room", "Room", "%", 0, 100, 0, 1 }
 }};
 
 const std::array<Param, effectCount> effectSwitches { Param::gateOn, Param::compOn, Param::driveOn, Param::ampOn,
@@ -656,8 +665,9 @@ Values bounded(Values values) noexcept
     {
         const auto& p = parameters[i];
         const auto safe = std::isfinite(values[i]) ? std::clamp(values[i], p.minimum, p.maximum) : p.initial;
+        const auto id = static_cast<Param>(i);
         values[i] = p.toggle ? (safe >= 0.5f ? 1.0f : 0.0f)
-            : noiseParameterChoices(static_cast<Param>(i)).empty() ? safe : std::round(safe);
+            : (isOversamplingParameter(id) || !noiseParameterChoices(id).empty()) ? std::round(safe) : safe;
     }
     return values;
 }

@@ -15,16 +15,16 @@ float rectify(float input) noexcept
 }
 } // namespace
 
-void OctaveFuzz::prepare(double rate) noexcept
+void OctaveFuzz::prepare(double rate, OversamplingMode mode) noexcept
 {
     sampleRate = rate;
     channels = {};
-    const auto internalRate = rate * CausalOversampler::factor;
+    oversampler.prepare(rate, mode);
+    const auto internalRate = rate * oversampler.factor();
     inputCoefficient = lowpassCoefficient(57.0f, internalRate);
     rectifierCoefficient = lowpassCoefficient(1800.0f, internalRate);
     rectifierDcCoefficient = lowpassCoefficient(42.0f, internalRate);
     outputCoefficient = lowpassCoefficient(16.0f, rate);
-    oversampler.prepare(rate);
     for (auto* control : { &fuzz, &octave, &tone, &level })
         setSpeed(*control, 12.0f, rate);
     configure(defaults(), true);

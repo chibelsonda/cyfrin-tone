@@ -107,8 +107,10 @@ StudioToolbar::StudioToolbar(Processor& processor) : midiSwitches(processor.stan
     returnToStudio.onClick = [this] { if (onReturnToStudio) onReturnToStudio(); };
     addChildComponent(returnToStudio);
     presetsPanel.onClick = [this] { if (onPresetsPanelToggle) onPresetsPanelToggle(); };
+    gearPanel.onClick = [this] { if (onGearPanelToggle) onGearPanelToggle(); };
     setPresetsPanelVisible(true);
     addAndMakeVisible(presetsPanel);
+    addAndMakeVisible(gearPanel);
 
     if (processor.standaloneRecorder() != nullptr)
     {
@@ -151,6 +153,7 @@ void StudioToolbar::setWindowMaximized(bool enabled)
         maximize->setStateLabel(enabled);
 }
 
+/// Swap sidebar controls for the Studio return action when a secondary workspace opens.
 void StudioToolbar::setStudioReturnVisible(bool visible)
 {
     if (returnToStudio.isVisible() == visible)
@@ -159,6 +162,8 @@ void StudioToolbar::setStudioReturnVisible(bool visible)
         preset.grabKeyboardFocus();
     returnToStudio.setVisible(visible);
     presetsPanel.setVisible(!visible);
+    gearPanel.setVisible(!visible);
+    resized();
     repaint(59, 0, 140, height);
 }
 
@@ -170,11 +175,26 @@ void StudioToolbar::setPresetsPanelVisible(bool visible)
     presetsPanel.setTooltip(label);
 }
 
-void StudioToolbar::setRecorderState(bool visible, bool recording, juce::StringRef leadIn)
+void StudioToolbar::setGearPanelVisible(bool visible)
+{
+    gearPanel.setToggleState(visible, juce::dontSendNotification);
+    const auto label = visible ? "Hide Gear panel" : "Show Gear panel";
+    gearPanel.setTitle(label);
+    gearPanel.setTooltip(label);
+}
+
+void StudioToolbar::setRecorderState(bool visible, bool recording, juce::StringRef leadIn, bool previewingDI)
 {
     const auto leading = leadIn.isNotEmpty();
-    recorder.setToggleState(visible || recording || leading, juce::dontSendNotification);
-    recorder.setButtonText(leading ? juce::String(leadIn) : recording ? "Recording" : "Recorder");
+    const auto stopDI = previewingDI && !visible;
+    recorder.setToggleState(visible || recording || leading || stopDI, juce::dontSendNotification);
+    recorder.setButtonText(leading ? juce::String(leadIn) : recording ? "Recording" : stopDI ? "Stop DI" : "Recorder");
+    const auto title = stopDI ? "Stop live DI preview" : "Open recorder";
+    if (recorder.getTitle() != title)
+    {
+        recorder.setTitle(title);
+        recorder.setTooltip(stopDI ? "Stop the recorded DI playing through the Studio rig" : "Open or close the Recorder workspace");
+    }
 }
 
 void StudioToolbar::setPracticeState(bool visible, bool playing)
@@ -207,15 +227,16 @@ void StudioToolbar::refresh()
     }
 }
 
+/// Draw one toolbar strip around a recessed, three-part preset selector.
 void StudioToolbar::paint(Graphics& graphics)
 {
     drawChrome(graphics, getLocalBounds(), false);
     if (!presetFrame.isEmpty())
     {
         const auto frame = presetFrame.toFloat();
-        graphics.setGradientFill(juce::ColourGradient(raised, frame.getTopLeft(), recessed, frame.getBottomLeft(), false));
-        graphics.fillRoundedRectangle(frame, controlRadius + 1.0f);
-        drawOutline(graphics, frame, controlRadius + 1.0f, border);
+        graphics.setColour(recessed);
+        graphics.fillRect(frame);
+        drawOutline(graphics, frame, 0.0f, border);
         graphics.setColour(border);
         const auto dividerTop = frame.getY() + 5.0f;
         const auto dividerBottom = frame.getBottom() - 5.0f;
@@ -245,6 +266,7 @@ void StudioToolbar::paint(Graphics& graphics)
     }
 }
 
+/// Fit the preset selector between brand controls and the available navigation buttons.
 void StudioToolbar::resized()
 {
     const auto compact = getWidth() < compactToolbarWidth;
@@ -258,6 +280,11 @@ void StudioToolbar::resized()
         maximize->setBounds(area.removeFromRight(iconButtonWidth));
         area.removeFromRight(10);
     }
+    if (gearPanel.isVisible())
+    {
+        gearPanel.setBounds(area.removeFromRight(iconButtonWidth));
+        area.removeFromRight(6);
+    }
     bypass.setBounds(area.removeFromRight(compact ? 79 : 88));
     if (recorder.isVisible())
     {
@@ -270,7 +297,8 @@ void StudioToolbar::resized()
         area.removeFromRight(6);
         live.setBounds(area.removeFromRight(compact ? 60 : 68));
     }
-    const auto presetStart = std::max(presetsPanel.getRight() + 6, getWidth() * 23 / 100);
+    const auto leading = returnToStudio.isVisible() ? returnToStudio.getRight() : presetsPanel.getRight();
+    const auto presetStart = std::max(leading + 6, getWidth() * 23 / 100);
     area.removeFromLeft(presetStart - area.getX());
     area.removeFromRight(10);
     presetFrame = area.removeFromLeft(std::min(getWidth() * 31 / 100, area.getWidth()));

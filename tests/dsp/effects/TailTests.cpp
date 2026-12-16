@@ -420,6 +420,10 @@ void spillover()
     room[index(Param::roomMix)] = 50;
     checkSpillover(Effect::roomReverb, room);
 
+    auto hall = defaults();
+    hall[index(Param::reverbMix)] = 60.0f;
+    checkSpillover(Effect::reverb, hall);
+
     auto plate = defaults();
     plate[index(Param::platePreDelay)] = 50;
     plate[index(Param::plateMix)] = 50;

@@ -13,11 +13,12 @@ class ModernGainAmplifier
 {
 public:
     /**
-     * @brief Prepare the 4× nonlinear stage and rate-dependent filters.
+     * @brief Prepare the nonlinear stage and rate-dependent filters.
      * @param rate Base sample rate in Hz.
+     * @param mode Ratio for the prepared nonlinear stage.
      * @pre Exclude processing during preparation.
      */
-    void prepare(double rate) noexcept;
+    void prepare(double rate, OversamplingMode mode = OversamplingMode::standard) noexcept;
     /// Clear the circuit and oversampling histories before the inactive model returns to the mix.
     void reset() noexcept;
     /**
@@ -40,7 +41,7 @@ private:
         OnePole inputCoupling, tightShelf, interstageCoupling, interstageTone;
         OnePole bass, treble, supply, presence, resonanceUpper, resonanceLower;
     };
-    OversampledWaveshaper oversampling;
+    SelectableWaveshaper oversampling;
     std::array<Channel, 2> channels {};
     Smoother firstGain, secondGain, bass, middle, treble, presence, sag, master, resonance, tight;
     float inputCoupling = 0, tightShelf = 0, interstageCoupling = 0, interstageTone = 0;

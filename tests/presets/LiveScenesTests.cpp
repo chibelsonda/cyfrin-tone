@@ -202,6 +202,28 @@ void checkPresetTailPolicy(const juce::File& folder)
     expect(!processor->routingState().chain.contains(Slot::digitalDelay), "Could not remove the Live delay fixture");
     const auto removed = save("Live Removed");
 
+    expect(processor->importPresetFile(outgoing)
+        && processor->insertEffect(Slot::cleanBoost, Slot::digitalDelay, SignalRouting::Placement::before)
+        && processor->insertEffect(Slot::reverb, Slot::digitalDelay, SignalRouting::Placement::after),
+        "Could not prepare the serial Atrium and Daymark rig");
+    settings = processor->values();
+    settings[index(Param::reverbOn)] = 1.0f;
+    settings[index(Param::reverbMix)] = parameters[index(Param::reverbMix)].maximum;
+    settings[index(Param::digitalDelayMix)] = 100.0f;
+    settings[index(Param::reverbDecay)] = 2.0f;
+    processor->setValues(settings);
+    const auto serialHall = save("Live Serial Daymark and Atrium");
+    processor->moveEffect(Slot::reverb, Slot::digitalDelay);
+    const auto hallBeforeDelay = processor->routingState().chain;
+    expect(hallBeforeDelay.visiblePosition(Slot::reverb) < hallBeforeDelay.visiblePosition(Slot::digitalDelay),
+           "Could not place Atrium before Daymark for a serial preset recall");
+    const auto serialHallFirst = save("Live Serial Atrium and Daymark");
+    processor->removeEffect(Slot::digitalDelay);
+    const auto retainedHall = save("Live Retained Atrium");
+    settings[index(Param::reverbDecay)] = 3.0f;
+    processor->setValues(settings);
+    const auto changedHall = save("Live Changed Atrium");
+
     expect(processor->importPresetFile(outgoing) && processor->insertEffect(Slot::equalizer, Slot::digitalDelay, SignalRouting::Placement::before),
            "Could not install the parallel Live fixture");
     processor->splitRoutingBefore(Slot::equalizer);
@@ -267,12 +289,14 @@ void checkPresetTailPolicy(const juce::File& folder)
         expect(!asset.loading && asset.custom, "Could not prepare the convolution test IR");
     };
     const auto peakAfterRecall = [&](const juce::File& seed, const juce::File& destination, Processor::LiveTailMode mode, bool inLive,
-                                    bool waitForIr = false)
+                                    bool waitForIr = false, std::array<int, 2> window = { 0, 128 })
     {
         auto& switches = *processor->standaloneMidiSwitches();
         switches.setLiveEnabled(false);
         expect(processor->importPresetFile(seed), "Could not recall the Live seed");
         processor->prepareToPlay(48000, 128);
+        if (waitForIr)
+            waitForReverb();
         processor->setLiveTailMode(mode);
         switches.setLiveEnabled(inLive);
 
@@ -294,8 +318,12 @@ void checkPresetTailPolicy(const juce::File& folder)
             waitForReverb();
 
         float peak = 0;
-        for (auto block = 0; block < 128; ++block)
-            peak = std::max(peak, render(0.0f));
+        for (auto block = 0; block < window[1]; ++block)
+        {
+            const auto level = render(0.0f);
+            if (block >= window[0])
+                peak = std::max(peak, level);
+        }
         processor->releaseResources();
         return peak;
     };
@@ -316,6 +344,18 @@ void checkPresetTailPolicy(const juce::File& folder)
     expect(peakAfterRecall(outgoing, removed, Mode::clear, true) < 1.0e-6f
         && peakAfterRecall(outgoing, removed, Mode::keepMatching, false) < 1.0e-6f,
         "Clear tails or Studio recall enabled removed-slot spillover");
+    for (const auto& serial : { serialHall, serialHallFirst })
+    {
+        // Atrium has a dry component at maximum Mix. Observe its late field between the two Daymark repeats.
+        constexpr std::array betweenRepeats { 45, 65 };
+        const auto matchingTail = peakAfterRecall(serial, retainedHall, Mode::keepMatching, true, false, betweenRepeats);
+        const auto clearedTail = peakAfterRecall(serial, retainedHall, Mode::clear, true, false, betweenRepeats);
+        const auto changedTail = peakAfterRecall(serial, changedHall, Mode::keepMatching, true, false, betweenRepeats);
+        if (matchingTail <= 0.005f || clearedTail >= 1.0e-6f || changedTail >= 1.0e-6f)
+            throw std::runtime_error(serial.getFileName().toStdString() + " produced unexpected Atrium peaks. Matching "
+                + std::to_string(matchingTail) + ", cleared " + std::to_string(clearedTail)
+                + ", edited " + std::to_string(changedTail));
+    }
     expect(peakAfterRecall(afterJoin, removed, Mode::keepMatching, true) > 0.03f
         && peakAfterRecall(afterJoin, removed, Mode::clear, true) < 1.0e-6f
         && peakAfterRecall(inBranch, removed, Mode::keepMatching, true) > 0.03f
@@ -365,6 +405,38 @@ void checkPresetTailPolicy(const juce::File& folder)
     expect(peakAfterRecall(longIr, shortIr, Mode::keepMatching, true, true) > 0.03f
         && peakAfterRecall(longIr, shortIr, Mode::clear, true, true) < 1.0e-6f,
         "The Live policy lost the old IR reflection or kept it with Clear tails selected");
+
+    processor->standaloneMidiSwitches()->setLiveEnabled(false);
+    expect(processor->importPresetFile(mixedCommon), "Could not prepare the mixed Stonefield preset");
+    processor->removeEffect(Slot::plateReverb);
+    expect(processor->insertEffect(Slot::convolutionReverb, Slot::roomReverb, SignalRouting::Placement::before),
+           "Could not place Stonefield upstream of the removed common stage");
+    settings = processor->values();
+    settings[index(Param::convolutionReverbOn)] = 1.0f;
+    settings[index(Param::convolutionReverbMix)] = settings[index(Param::convolutionReverbDecay)] = 100.0f;
+    settings[index(Param::convolutionReverbPreDelay)] = settings[index(Param::convolutionReverbDiffusion)] = 0.0f;
+    processor->setValues(settings);
+    processor->prepareToPlay(48000, 128);
+    processor->requestAsset(Slot::convolutionReverb, folder.getChildFile("Live Long Convolution.wav"));
+    waitForReverb();
+    const auto stonefieldBefore = save("Live Stonefield Before Room");
+    processor->removeEffect(Slot::roomReverb);
+    expect(processor->insertEffect(Slot::roomReverb, Slot::convolutionReverb, SignalRouting::Placement::before),
+           "Could not place Stonefield after the removed common stage");
+    processor->setValues(settings);
+    const auto stonefieldAfter = save("Live Stonefield After Room");
+    processor->removeEffect(Slot::roomReverb);
+    processor->removeEffect(Slot::digitalDelay);
+    const auto stonefieldOnly = save("Live Retained Stonefield");
+    processor->requestAsset(Slot::convolutionReverb, folder.getChildFile("Live Short Convolution.wav"));
+    waitForReverb();
+    const auto changedIr = save("Live Retained Stonefield With Different IR");
+    processor->releaseResources();
+    for (const auto& source : { stonefieldBefore, stonefieldAfter })
+        expect(peakAfterRecall(source, stonefieldOnly, Mode::keepMatching, true, true) > 1.0e-4f
+            && peakAfterRecall(source, stonefieldOnly, Mode::clear, true, true) < 1.0e-6f
+            && peakAfterRecall(source, changedIr, Mode::keepMatching, true, true) < 1.0e-6f,
+            "Live lost the branch return through a matching Stonefield or accepted a changed IR");
 }
 } // namespace
 

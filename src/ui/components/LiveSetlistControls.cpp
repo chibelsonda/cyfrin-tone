@@ -133,7 +133,7 @@ void LiveSetlistControls::showManageMenu()
 
 void LiveSetlistControls::requestName(std::optional<Setlist> list)
 {
-    auto* dialog = new juce::AlertWindow(list ? "Rename setlist" : "New setlist", {},
+    auto* dialog = new StudioAlertWindow(list ? "Rename setlist" : "New setlist", {},
         juce::MessageBoxIconType::NoIcon, this);
     addTextInput(*dialog, "name", list ? list->name : juce::String {}, "Setlist name");
     dialog->addButton(list ? "Save" : "Create", 1, juce::KeyPress(juce::KeyPress::returnKey));
@@ -201,7 +201,7 @@ void LiveSetlistControls::append(const Setlist& list, PresetReference entry)
 void LiveSetlistControls::editCue(const Setlist& list, std::size_t index)
 {
     const auto& cue = list.entries[index];
-    auto* dialog = new juce::AlertWindow("Edit song and section", {}, juce::MessageBoxIconType::NoIcon, this);
+    auto* dialog = new StudioAlertWindow("Edit song and section", {}, juce::MessageBoxIconType::NoIcon, this);
     addTextInput(*dialog, "song", cue.song, "Song");
     addTextInput(*dialog, "section", cue.section, "Section");
     dialog->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));

@@ -162,6 +162,7 @@ juce::Rectangle<float> GearTile::chainArtworkBounds() const
     return juce::RectanglePlacement().appliedTo(image.getBounds().toFloat(), area);
 }
 
+/// Place hardware artwork directly on the routing lane with feedback anchored to the selected device.
 void GearTile::paintChainButton(Graphics& graphics, bool hovered, bool pressed)
 {
     const auto art = chainArtworkBounds();
@@ -174,8 +175,8 @@ void GearTile::paintChainButton(Graphics& graphics, bool hovered, bool pressed)
     else
     {
         graphics.setColour(recessed);
-        graphics.fillRoundedRectangle(art, controlRadius);
-        drawOutline(graphics, art, controlRadius, border);
+        graphics.fillRect(art);
+        drawOutline(graphics, art, 0.0f, border);
     }
 
     const auto labelSize = getWidth() >= 108 ? 13.0f : 12.0f;
@@ -185,13 +186,15 @@ void GearTile::paintChainButton(Graphics& graphics, bool hovered, bool pressed)
     name = name.withSizeKeepingCentre(std::min(name.getWidth(), labelWidth + 24), name.getHeight());
     const auto selected = getToggleState();
     const auto focused = hasKeyboardFocus(true);
-    if (selected || focused || hovered || pressed)
+    if (selected || hovered || pressed)
     {
         graphics.setColour(selected ? amberDark : raised);
-        graphics.fillRoundedRectangle(name.toFloat(), controlRadius);
-        if (selected || focused)
-            drawOutline(graphics, name.toFloat(), controlRadius, accent, focused ? focusThickness : dividerThickness);
+        graphics.fillRect(name);
     }
+    if (focused)
+        drawOutline(graphics, name.toFloat(), 0.0f, accent, focusThickness);
+    else if (selected)
+        drawOutline(graphics, art.expanded(2.0f), 0.0f, accent.withAlpha(0.8f));
     auto text = name.reduced(5, 0);
     const auto status = text.removeFromLeft(9).withSizeKeepingCentre(5, 5).toFloat();
     graphics.setColour(active ? green : muted);
@@ -202,6 +205,7 @@ void GearTile::paintChainButton(Graphics& graphics, bool hovered, bool pressed)
     drawText(graphics, label, text, labelSize, active ? foreground : secondary, juce::Justification::centred, true);
 }
 
+/// Draw both catalog layouts on the browser surface, preserving a separate keyboard focus indicator.
 void GearTile::paintButton(Graphics& graphics, bool hovered, bool pressed)
 {
     prepareArtwork();
@@ -215,34 +219,32 @@ void GearTile::paintButton(Graphics& graphics, bool hovered, bool pressed)
     const auto outer = getLocalBounds().toFloat();
     const auto selected = getToggleState();
     const auto focused = hasKeyboardFocus(true);
-    if (pressed || selected || hovered || style != Style::browserList)
+    if (selected || hovered || pressed)
     {
-        if (selected)
-        {
-            const auto highlight = pressed ? amberDark.brighter(0.15f) : amberDark.brighter(0.06f);
-            graphics.setGradientFill(juce::ColourGradient(highlight, outer.getTopLeft(), amberDark, outer.getBottomLeft(), false));
-        }
-        else
-            graphics.setColour(pressed || hovered ? raised : recessed);
-        graphics.fillRoundedRectangle(outer, controlRadius);
+        graphics.setColour(selected ? amberDark : raised);
+        graphics.fillRect(outer);
     }
-    if (focused || selected)
-        drawOutline(graphics, outer, controlRadius, accent.withAlpha(focused ? 1.0f : 0.7f),
-                    focused ? focusThickness : dividerThickness);
-    else if (style == Style::browserList && !hovered && !pressed)
+    if (selected)
+    {
+        graphics.setColour(accent);
+        graphics.fillRect(outer.withWidth(2.0f));
+    }
+    if (focused)
+        drawOutline(graphics, outer, 0.0f, accent, focusThickness);
+    else if (!grid && !selected)
         drawDivider(graphics, outer.getX() + 8.0f, outer.getRight() - 8.0f, outer.getBottom() - dividerThickness);
 
-    auto area = getLocalBounds().reduced(getWidth() < 66 ? 3 : 8, 6);
+    auto area = getLocalBounds().reduced(getWidth() < 66 ? 3 : 6, grid ? 4 : 6);
     if (grid)
     {
         drawStatus(graphics, area.removeFromBottom(17));
-        drawText(graphics, getName(), area.removeFromBottom(23), 14, foreground,
+        drawText(graphics, getName(), area.removeFromBottom(20), 14, selected ? accent : foreground,
                  juce::Justification::centredLeft, true);
         drawPreview(graphics, area.withTrimmedBottom(4));
     }
     else
     {
-        auto preview = area.removeFromLeft(std::clamp(area.getWidth() * 47 / 100, 46, 144));
+        auto preview = area.removeFromLeft(std::clamp(area.getWidth() * 49 / 100, 46, 154));
         drawPreview(graphics, preview);
         area.removeFromLeft(8);
         area = area.withSizeKeepingCentre(area.getWidth(), 55);

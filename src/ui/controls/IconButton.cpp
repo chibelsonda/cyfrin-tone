@@ -33,11 +33,12 @@ std::unique_ptr<juce::Drawable> iconArtwork(Icon icon)
     }
 }
 
+/// Identify icons painted directly from logical coordinates.
 bool isBuiltInIcon(Icon icon)
 {
     return icon == Icon::record || icon == Icon::play || icon == Icon::pause || icon == Icon::stop
-        || icon == Icon::panelLeft || icon == Icon::spectrum || icon == Icon::scope || icon == Icon::tuner
-        || icon == Icon::chevronLeft || icon == Icon::chevronRight;
+        || icon == Icon::panelLeft || icon == Icon::panelRight || icon == Icon::spectrum || icon == Icon::scope || icon == Icon::tuner
+        || icon == Icon::chevronLeft || icon == Icon::chevronRight || icon == Icon::skipToStart || icon == Icon::skipToEnd;
 }
 
 void drawAnalysisIcon(juce::Graphics& graphics, Icon icon, juce::Rectangle<float> bounds)
@@ -77,6 +78,7 @@ void drawAnalysisIcon(juce::Graphics& graphics, Icon icon, juce::Rectangle<float
                         transform);
 }
 
+/// Paint the glyph inside the same logical bounds used for embedded artwork.
 void drawBuiltInIcon(juce::Graphics& graphics, Icon icon, juce::Rectangle<float> bounds)
 {
     const auto shape = bounds.reduced(bounds.getWidth() * 0.17f);
@@ -90,10 +92,10 @@ void drawBuiltInIcon(juce::Graphics& graphics, Icon icon, juce::Rectangle<float>
         graphics.fillRoundedRectangle(bar, 0.6f);
         graphics.fillRoundedRectangle(bar.withRightX(shape.getRight()), 0.6f);
     }
-    else if (icon == Icon::panelLeft)
+    else if (icon == Icon::panelLeft || icon == Icon::panelRight)
     {
         const auto frame = bounds.reduced(1.5f, 2.5f);
-        const auto divider = frame.getX() + frame.getWidth() * 0.32f;
+        const auto divider = frame.getX() + frame.getWidth() * (icon == Icon::panelLeft ? 0.32f : 0.68f);
         graphics.drawRoundedRectangle(frame, 1.5f, 1.25f);
         graphics.drawLine(divider, frame.getY(), divider, frame.getBottom(), 1.25f);
     }
@@ -104,10 +106,23 @@ void drawBuiltInIcon(juce::Graphics& graphics, Icon icon, juce::Rectangle<float>
                              shape.getX() + 1.0f, shape.getBottom());
         graphics.fillPath(triangle);
     }
+    else if (icon == Icon::skipToStart || icon == Icon::skipToEnd)
+    {
+        const auto left = icon == Icon::skipToStart;
+        const auto barWidth = shape.getWidth() * 0.16f;
+        const auto bar = shape.withWidth(barWidth);
+        graphics.fillRoundedRectangle(left ? bar : bar.withRightX(shape.getRight()), 0.45f);
+        const auto tip = left ? shape.getX() + barWidth + 1.0f : shape.getRight() - barWidth - 1.0f;
+        const auto base = left ? shape.getRight() : shape.getX();
+        juce::Path triangle;
+        triangle.addTriangle(tip, shape.getCentreY(), base, shape.getY(), base, shape.getBottom());
+        graphics.fillPath(triangle);
+    }
     else if (icon == Icon::chevronLeft || icon == Icon::chevronRight)
     {
         const auto centre = bounds.getCentre();
-        const auto offset = bounds.getWidth() * (icon == Icon::chevronLeft ? 0.15f : -0.15f);
+        const auto left = icon == Icon::chevronLeft;
+        const auto offset = bounds.getWidth() * (left ? 0.15f : -0.15f);
         const auto halfHeight = bounds.getHeight() * 0.23f;
         juce::Path chevron;
         chevron.startNewSubPath(centre.x + offset, centre.y - halfHeight);

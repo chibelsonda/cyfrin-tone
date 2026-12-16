@@ -16,27 +16,6 @@ namespace
 {
 constexpr int branchGutter = 32;
 
-void drawBoard(Graphics& graphics, juce::Rectangle<float> bounds)
-{
-    juce::Path surface;
-    surface.addRoundedRectangle(bounds, 7.0f);
-    {
-        const Graphics::ScopedSaveState save(graphics);
-        graphics.reduceClipRegion(surface);
-        graphics.setGradientFill(juce::ColourGradient(Colour(0xff34302e), bounds.getTopLeft(),
-                                                      Colour(0xff252221), bounds.getBottomLeft(), false));
-        graphics.fillAll();
-        for (auto y = bounds.getY() + 15.0f; y < bounds.getBottom(); y += 14.0f)
-        {
-            graphics.setColour(juce::Colours::black.withAlpha(0.13f));
-            graphics.drawLine(bounds.getX(), y, bounds.getRight(), y);
-            graphics.setColour(juce::Colours::white.withAlpha(0.022f));
-            graphics.drawLine(bounds.getX(), y + 1.0f, bounds.getRight(), y + 1.0f);
-        }
-    }
-    drawOutline(graphics, bounds, 7.0f, Colour(0xff49413e));
-}
-
 void drawEndpoint(Graphics& graphics, Rectangle<int> bounds, const char* name)
 {
     graphics.setColour(raised);
@@ -464,15 +443,17 @@ void SignalChain::showActions(GearTile& tile)
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&tile).withDeletionCheck(*this));
 }
 
+/// Draw a continuous routing surface below the chain controls and shared Studio divider.
 void SignalChain::paint(Graphics& graphics)
 {
-    drawPanel(graphics, getLocalBounds());
+    auto area = getLocalBounds();
+    drawChrome(graphics, area.removeFromTop(27), true);
+    graphics.setColour(recessed);
+    graphics.fillRect(area);
     if (!aby.isVisible() || aby.getX() >= 78)
         drawText(graphics, "Signal chain", getLocalBounds().reduced(12, 5).removeFromTop(19), 11.0f, secondary);
     if (activeChain.parallel.active() && blend.getX() - aby.getRight() >= 44)
         drawText(graphics, "Blend", blend.getBounds().translated(-42, 0).withWidth(40), 11.0f, secondary);
-    if (!lane.isEmpty())
-        drawBoard(graphics, input.getUnion(lane).getUnion(output).toFloat().expanded(4.0f, 2.0f));
     const auto visibleLeft = scroller.getViewPositionX();
     if (visibleLeft == 0)
         drawEndpoint(graphics, input, "Input");
@@ -539,6 +520,7 @@ juce::Rectangle<int> SignalChain::emptyBranchBounds(ChainSection section) const
         .withSizeKeepingCentre(std::min(68, width), 26);
 }
 
+/// Mark the drop target above the hardware without obscuring the route or adjacent docks.
 void SignalChain::paintOverChildren(Graphics& graphics)
 {
     if (dropTarget == nullptr && !dropBranch)
@@ -547,8 +529,7 @@ void SignalChain::paintOverChildren(Graphics& graphics)
     const auto target = dropTarget != nullptr ? getLocalArea(dropTarget, dropTarget->getLocalBounds())
                                               : getLocalArea(&laneContent, emptyBranchBounds(*dropBranch));
     const auto outline = target.toFloat().expanded(2.0f);
-    graphics.setColour(accent);
-    graphics.drawRoundedRectangle(outline, 7.0f, 1.5f);
+    drawOutline(graphics, outline, 0.0f, accent, 1.5f);
 }
 
 void SignalChain::resized()

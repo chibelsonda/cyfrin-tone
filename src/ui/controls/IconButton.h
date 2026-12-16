@@ -11,8 +11,8 @@ public:
     /// Available glyphs for icon buttons across the Studio.
     enum class Icon
     {
-        none, record, play, pause, stop, settings, video, videoOff, folder, panelLeft, spectrum, scope, tuner,
-        chevronLeft, chevronRight
+        none, record, play, pause, stop, settings, video, videoOff, folder, panelLeft, panelRight, spectrum, scope, tuner,
+        chevronLeft, chevronRight, skipToStart, skipToEnd
     };
 
     IconButton(const juce::String& label, Icon icon = Icon::none, bool showLabel = false);

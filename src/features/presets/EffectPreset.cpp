@@ -46,6 +46,9 @@ constexpr auto presetParameters = []
         for (auto parameter = index(effectControls[i].first); parameter <= index(effectControls[i].last); ++parameter)
             lists[i].add(static_cast<Param>(parameter));
     }
+    for (const auto& [effect, control] : selectableDriveOversampling)
+        lists[static_cast<std::size_t>(effect)].add(control);
+    lists[static_cast<std::size_t>(Effect::drive)].add(Param::driveOversampling);
     lists[static_cast<std::size_t>(Effect::expander)].add(Param::expanderKnee);
     auto& amp = lists[static_cast<std::size_t>(Effect::amp)];
     for (const auto id : ampPresetExtras)
@@ -60,6 +63,7 @@ constexpr auto presetParameters = []
     cabinet.add(Param::cabMicDelay);
     cabinet.add(Param::cabLevel);
     cabinet.add(Param::cabPan);
+    cabinet.add(Param::cabRoom);
     for (std::size_t i = 0; i < lists.size(); ++i)
         if (const auto timing = delayTimingFor(static_cast<Effect>(i)))
         {
@@ -89,7 +93,8 @@ bool validValue(Param id, float value) noexcept
         || id == Param::ampPad || id == Param::ampNotch || id == Param::ampDeep || id == Param::pitchShiftSemitones
         || id == Param::pitchShiftFine || id == Param::harmonyKey || id == Param::harmonyScale || id == Param::harmonyInterval
         || id == Param::expressionPitchHeel || id == Param::expressionPitchToe || id == Param::polyPitchShift
-        || id == Param::feedbackHarmonic || id == Param::guitarSynthWave || !noiseParameterChoices(id).empty();
+        || id == Param::feedbackHarmonic || id == Param::guitarSynthWave || isOversamplingParameter(id)
+        || !noiseParameterChoices(id).empty();
     return std::isfinite(value) && value >= parameter.minimum && value <= parameter.maximum
         && (!parameter.toggle || value == 0.0f || value == 1.0f)
         && (!discrete || value == std::trunc(value));
@@ -128,7 +133,9 @@ std::string encodeEffectPreset(const EffectPreset& preset)
     for (std::size_t i = 0; i < ids.size(); ++i)
     {
         const auto& control = parameters[index(ids[i])];
-        if (preset.settings[i] != control.initial || std::ranges::find(namCalibrationParams, ids[i]) == namCalibrationParams.end())
+        const auto optional = isOversamplingParameter(ids[i]) || ids[i] == Param::cabRoom
+            || std::ranges::find(namCalibrationParams, ids[i]) != namCalibrationParams.end();
+        if (preset.settings[i] != control.initial || !optional)
             output << control.id << '=' << preset.settings[i] << '\n';
     }
     return output.str();
@@ -200,8 +207,8 @@ std::optional<EffectPreset> decodeEffectPreset(std::string_view text)
         const auto control = ids[i];
         const auto optionalCabinetControl = control == Param::cabMicBlend || control == Param::cabMicInvert
                                          || control == Param::cabMicDelay || control == Param::cabLevel
-                                         || control == Param::cabPan;
-        if (!optionalCabinetControl && control != Param::expanderKnee
+                                         || control == Param::cabPan || control == Param::cabRoom;
+        if (!optionalCabinetControl && control != Param::expanderKnee && !isOversamplingParameter(control)
             && (!isAmp || (control < Param::namCalibrateInput && !optionalAmpControl(control))))
             return std::nullopt;
         preset.settings[i] = parameters[index(control)].initial;

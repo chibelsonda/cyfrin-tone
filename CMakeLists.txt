@@ -290,6 +290,7 @@ if(BUILD_TESTING)
         tests/dsp/effects/DynamicsTests.cpp
         tests/dsp/effects/NoiseControlTests.cpp
         tests/dsp/effects/TailTests.cpp
+        tests/dsp/effects/SerialTailTests.cpp
         tests/dsp/effects/BranchTailTests.cpp
         tests/dsp/effects/ConvolutionTailTests.cpp
         tests/dsp/effects/ChorusAndFlangerTests.cpp
@@ -297,6 +298,7 @@ if(BUILD_TESTING)
         tests/dsp/effects/OtherModulationTests.cpp
         tests/dsp/cabinets/CabinetTests.cpp
         tests/dsp/cabinets/MicrophoneTests.cpp
+        tests/dsp/cabinets/RoomAmbienceTests.cpp
         tests/dsp/core/NeuralModelTests.cpp
         tests/dsp/core/NamRateConversionTests.cpp
         tests/dsp/core/SignalRoutingTests.cpp
@@ -524,6 +526,7 @@ if(CYFRIN_BUILD_DESKTOP)
         src/ui/components/NamTrainingPanel.cpp
         src/ui/components/NamLibraryView.cpp
         src/ui/hardware/CabinetPanel.cpp
+        src/ui/hardware/CabinetMicPositionEditor.cpp
         src/ui/components/GearBrowser.cpp
         src/ui/components/EqResponse.cpp
         src/ui/components/GearTile.cpp
@@ -632,6 +635,9 @@ if(CYFRIN_BUILD_DESKTOP)
             tests/presets/AbyRecallTests.cpp
             tests/presets/StereoBalanceRecallTests.cpp
             tests/presets/DigitalDelayRecallTests.cpp
+            tests/presets/OversamplingRecallTests.cpp
+            tests/presets/CabinetRoomRecallTests.cpp
+            tests/presets/CabinetMicPositionTests.cpp
             tests/presets/OctaverRecallTests.cpp
             tests/presets/PitchShifterRecallTests.cpp
             tests/presets/ToneStackEqualizerRecallTests.cpp
@@ -676,6 +682,8 @@ if(CYFRIN_BUILD_DESKTOP)
         endif()
         add_test(NAME oscilloscope COMMAND cyfrin-recorder-tests --oscilloscope)
         add_test(NAME gear-browser COMMAND cyfrin-recorder-tests --gear-browser)
+        add_test(NAME cabinet-room COMMAND cyfrin-recorder-tests --cabinet-room)
+        add_test(NAME cabinet-mic-position COMMAND cyfrin-recorder-tests --cabinet-mic-position)
         add_test(NAME audio-device-recovery COMMAND cyfrin-recorder-tests --audio-device-recovery)
         add_test(NAME input-noise-measurement COMMAND cyfrin-recorder-tests --input-noise-measurement)
         add_test(NAME preset-favorites COMMAND cyfrin-recorder-tests --preset-favorites)

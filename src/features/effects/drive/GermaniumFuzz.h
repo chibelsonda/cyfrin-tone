@@ -15,9 +15,10 @@ public:
     /**
      * @brief Initialize rate-dependent state before the first processing call.
      * @param rate Processing sample rate in Hz.
+     * @param mode Prepared ratio for the nonlinear stage.
      * @pre Stop processing this instance before preparing it.
      */
-    void prepare(double rate) noexcept;
+    void prepare(double rate, OversamplingMode mode = OversamplingMode::standard) noexcept;
     /**
      * @brief Update drive, temperature, tone, and output level.
      * @param values Rack parameter snapshot in the units and ranges defined by @c parameters.

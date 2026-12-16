@@ -20,6 +20,7 @@
 namespace cyfrin
 {
 struct RigInputTap;
+class PreparedRecordingRig;
 /**
  * @brief Captures aligned stems and the starting rig for standalone takes.
  *
@@ -53,6 +54,9 @@ public:
         int minimumInputs = 1; // Required enabled hardware inputs at capture start.
         std::optional<RecorderInputRange> projectInput; // Overrides the legacy DI channel layout for an arrangement take.
         std::vector<RecorderInputRange> additionalInputs; // Additional arrangement stems in journal order.
+        int secondRigStem = -1; // Index in additionalInputs when the second rig is configured.
+        std::shared_ptr<PreparedRecordingRig> secondRig;
+        juce::MemoryBlock secondRigState;
         bool projectOverdub = false;
         int projectFrameLimit = 0; // Zero uses the normal Recorder duration limit.
         int projectPreRollFrames = 0; // Device frames to play before a bounded overdub, in place of a count-in.
@@ -73,6 +77,7 @@ public:
         bool capturesBackingTrack = false;
         int projectRigInput = -1; // Enabled device slot for a mono project rig, or -1 for the ordinary rig layout.
         int projectFrames = 0; // Accepted capture frames to advance the arrangement in this callback.
+        int secondRigInput = -1; // Assigned secondary rig input for the current callback.
     };
 
     /// Saved recording identity, sample count, sample rate in Hz, and available stems.
@@ -90,6 +95,7 @@ public:
         bool canRecoverCameraMicrophone = false;
         juce::String label {}; // Optional library display name; audio and take paths retain their identity.
         std::array<bool, maximumRecorderInputs - 1> additionalInputs {}; // Available arrangement stems in journal order.
+        bool hasSecondRig = false;
 
         /// Return the project placement journal beside the original checkpoint WAVs.
         juce::File projectJournalFile() const { return folder.getChildFile("Project Recording.json"); }
@@ -97,6 +103,13 @@ public:
         juce::File additionalInputFile(int slot, bool checkpoint = false) const;
         juce::File dryFile() const { return folder.getChildFile("Dry DI.wav"); }
         juce::File wetFile() const { return folder.getChildFile("Processed.wav"); }
+        /// Return the independent second processed stem or its recoverable WAV checkpoint.
+        juce::File secondRigFile(bool checkpoint = false) const
+        {
+            return folder.getChildFile(checkpoint ? "Second Processed.partial.wav" : "Second Processed.wav");
+        }
+        /// Return the archived configuration that produced the second processed stem.
+        juce::File secondRigSnapshot() const { return folder.getChildFile("Second Rig.ct"); }
         juce::File practiceMixFile() const { return folder.getChildFile("Practice Mix.wav"); }
         juce::File backingFile() const { return folder.getChildFile("Backing Track.wav"); }
         juce::File microphoneFile() const { return folder.getChildFile("Microphone.wav"); }
@@ -120,6 +133,7 @@ public:
     void deviceStopped() noexcept;
     bool start(const juce::File& parent) { return start(parent, {}); }
     /// Queue creation of a take under the parent directory. Return whether the request was accepted, before file creation completes.
+    /// @note Call off the audio thread. Starting a take can join the previous writer and resize the capture FIFO.
     bool start(const juce::File& parent, StartOptions options);
     /// Pause or resume capture. The video timeline maps the resulting spans to contiguous WAV sample frames.
     void togglePause() noexcept;
@@ -167,6 +181,8 @@ public:
      *  @return Lead-in boundaries and flags used by the caller to route arrangement, backing, and monitor taps.
      */
     Block beginBlock(const juce::AudioBuffer<float>& buffer) noexcept;
+    /// Render and capture the second rig before the primary rig overwrites hardware input samples.
+    const juce::AudioBuffer<float>* renderSecondRig(const juce::AudioBuffer<float>& input, const Block& block) noexcept;
     /// Borrow writable FIFO spans for the post-input-gain tap of the current callback block.
     RigInputTap inputGainTap() noexcept;
     /// Store changed controls, routing, and preset tail decisions at the current captured frame.
@@ -184,18 +200,21 @@ public:
     void endMonitorBlock(const juce::AudioBuffer<float>& buffer) noexcept;
 
 private:
-    static constexpr int fifoFrames = 65536;
+    static constexpr int minimumFifoFrames = 65536;
     static constexpr int processedChannel = 2, practiceMixChannel = 4, practiceMixChannels = 2;
     static constexpr int backingChannel = 6, backingChannels = 2;
     static constexpr int microphoneChannel = 8;
     static constexpr int inputGainChannel = 9;
     static constexpr int additionalInputChannel = inputGainChannel + 2;
+    static constexpr int secondRigChannel = additionalInputChannel + maximumRecorderInputs - 1;
     static constexpr unsigned inputBits = 5, inputMask = (1u << inputBits) - 1u, rateShift = inputBits + 2;
     static constexpr int maximumMinutes = 30;
     static constexpr int maximumCountInBeats = 4 * MusicalMeter::maximumBeatsPerBar;
     int dryInputOffset = 0, requiredInputs = 0;
     int projectRigInput = -1;
     std::vector<RecorderInputRange> additionalInputs; // Immutable from the first writer state through the last callback.
+    int secondRigStem = -1;
+    std::shared_ptr<PreparedRecordingRig> secondRig;
     bool projectOverdub = false;
     int projectFrameLimit = 0;
     static bool processesAudio(State state) noexcept
@@ -207,7 +226,8 @@ private:
     void requestStop(State reason) noexcept;
     /// Write project placement metadata before opening audio, then drain and finalize the take on the writer thread.
     void saveTake(juce::File parent, const std::optional<VideoOptions>& video,
-                  const juce::MemoryBlock& rigState, int bitsPerSample, const juce::String& mixerState, const juce::String& projectJournal);
+                  const juce::MemoryBlock& rigState, int bitsPerSample, const juce::String& mixerState, const juce::String& projectJournal,
+                  const juce::MemoryBlock& secondRigState);
     /// Start an offline export only when Recorder can take ownership of another worker job.
     bool startSavedVideoExport(std::function<juce::Result()> job, juce::String outputName);
     /// Build cancellation and progress callbacks tied to the Recorder export state.
@@ -221,8 +241,9 @@ private:
     /// Map the current captured audio block to the monotonic camera clock.
     void stampVideoBlock(int bufferFrames, int offset, int frames, unsigned revision) noexcept;
 
-    juce::AudioBuffer<float> samples { additionalInputChannel + maximumRecorderInputs - 1, fifoFrames };
-    juce::AbstractFifo fifo { fifoFrames };
+    /// Capture storage is sized before publication of a new take and stays fixed until the writer has finished.
+    juce::AudioBuffer<float> samples;
+    juce::AbstractFifo fifo { minimumFifoFrames };
     RecordingWaveform waveform;
     std::thread writer;
     std::atomic<State> status { State::idle };

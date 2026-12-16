@@ -8,7 +8,7 @@
 namespace cyfrin
 {
 inline constexpr std::size_t effectPresetByteLimit = 4096;
-inline constexpr std::array ampPresetExtras { Param::namInput, Param::namOutput, Param::ampModel };
+inline constexpr std::array ampPresetExtras { Param::namInput, Param::namOutput, Param::ampModel, Param::ampOversampling };
 inline constexpr std::size_t maxEffectSettings = []
 {
     const auto range = effectControls[static_cast<std::size_t>(Effect::amp)];

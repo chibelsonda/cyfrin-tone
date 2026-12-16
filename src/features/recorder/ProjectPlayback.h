@@ -11,6 +11,7 @@
 namespace cyfrin
 {
 class Metronome;
+class PreparedRecordingRig;
 
 /// Standalone disk read-ahead and sample-clocked project mixer at the device sample rate.
 class ProjectPlayback final
@@ -26,6 +27,7 @@ public:
     {
         bool routed = false;
         int rigInput = -1;
+        int secondRigInput = -1;
     };
 
     /// Post-fader stereo peaks and RMS in linear amplitude, with a latched full-scale peak indicator.
@@ -57,6 +59,10 @@ public:
     void prepareInputMonitor(double rate, int maximumBlockSize);
     /// Publish the armed lanes' monitor gains from the message thread. A default mix restores normal rig monitoring.
     void setInputMonitor(const ProjectInputMonitorMix& mix) noexcept;
+    /// Publish a worker-prepared rig from the message thread and retire the previous context off the callback.
+    void setSecondaryRig(std::shared_ptr<PreparedRecordingRig> rig);
+    /// Render the second armed input outside active capture, returning borrowed callback scratch.
+    const juce::AudioBuffer<float>* renderIdleSecondary(const juce::AudioBuffer<float>& input, int channel) noexcept;
     /// Adopt monitor settings and preserve enabled raw inputs before the callback processes the rig in place.
     /// @param input Callback buffer containing raw inputs at the first @p channels indices.
     /// @param channels Number of enabled hardware input channels.
@@ -66,8 +72,9 @@ public:
     /// Route the post-rig monitor output after the recording taps. Uses only prepared scratch and 10 ms ramps.
     /// @param output Callback buffer containing the rendered rig.
     /// @param stereo Whether the main output has two channels.
+    /// @param second Optional processed secondary input, borrowed for this callback only.
     /// @return Whether the project monitor changed the callback buffer.
-    bool mixInputMonitor(juce::AudioBuffer<float>& output, bool stereo) noexcept;
+    bool mixInputMonitor(juce::AudioBuffer<float>& output, bool stereo, const juce::AudioBuffer<float>* second = nullptr) noexcept;
     /// Read meters from the single message-thread consumer. The master excludes the live guitar and count-in.
     Meters readMeters() noexcept;
     /// Activate a cued stream once its initial block is buffered.
@@ -114,6 +121,10 @@ private:
     RealtimeSnapshot<ProjectInputMonitorMix> inputMonitorTarget;
     std::array<std::array<juce::LinearSmoothedValue<float>, 2>, ProjectInputMonitorMix::sourceCount> inputMonitorGains;
     juce::AudioBuffer<float> rawMonitorInputs;
+    juce::AudioBuffer<float> idleSecondaryOutput;
+    std::shared_ptr<PreparedRecordingRig> secondaryOwner; // Message-thread ownership.
+    std::atomic<PreparedRecordingRig*> publishedSecondary { nullptr }, borrowedSecondary { nullptr };
+    int inputMonitorRate = 0; // Set before starting the callback.
     std::array<bool, maximumRecorderInputs> rawMonitorReady {};
     bool inputMonitorRouted = false;
 

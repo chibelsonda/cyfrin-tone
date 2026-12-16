@@ -36,6 +36,7 @@ int main()
         cyfrin::test::runDynamicsTests();
         cyfrin::test::runNoiseControlTests();
         cyfrin::test::runTailTests();
+        cyfrin::test::runSerialTailTests();
         cyfrin::test::runBranchTailTests();
         cyfrin::test::runConvolutionTailTests();
         cyfrin::test::runChorusAndFlangerTests();
@@ -43,6 +44,7 @@ int main()
         cyfrin::test::runOtherModulationTests();
         cyfrin::test::runCabinetTests();
         cyfrin::test::runMicrophoneTests();
+        cyfrin::test::runCabinetRoomTests();
         cyfrin::test::runNeuralModelTests();
         cyfrin::test::runNamRateConversionTests();
         cyfrin::test::runSignalRoutingTests();

@@ -2,11 +2,11 @@
 
 namespace cyfrin
 {
-void TweedAmplifier::prepare(double rate) noexcept
+void TweedAmplifier::prepare(double rate, OversamplingMode mode) noexcept
 {
     reset();
-    oversampling.prepare(rate);
-    const auto innerRate = 4.0 * rate;
+    oversampling.prepare(rate, mode);
+    const auto innerRate = rate * oversamplingFactor(mode);
     couplingCoefficient = lowpassCoefficient(53.0f, innerRate);
     bassCoefficient = lowpassCoefficient(198.0f, innerRate);
     trebleCoefficient = lowpassCoefficient(2060.0f, innerRate);

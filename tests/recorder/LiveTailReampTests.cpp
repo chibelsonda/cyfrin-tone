@@ -95,7 +95,8 @@ void runLiveTailReampTests(const juce::File& folder)
     {
         const std::array automation { TakeAutomationEvent { recallFrame, static_cast<int>(Param::digitalDelayTime), 600.0f, false } };
         const auto removed = rig.playback.chain.included & ~keep;
-        const std::array routing { TakeRoutingEvent { recallFrame, RackChain { rig.playback.chain.order, keep }, removed, rig.tempo,
+        const auto resets = carry ? removed : removed | keep;
+        const std::array routing { TakeRoutingEvent { recallFrame, RackChain { rig.playback.chain.order, keep }, resets, rig.tempo,
             false, true, carry ? removed : SlotMask {}, removedTwice ? delay : SlotMask {} } };
         if (writeTakeAutomation(take.automationFile(), automation, routing).failed())
             throw std::runtime_error("Could not write the Live recall automation fixture");
@@ -114,6 +115,27 @@ void runLiveTailReampTests(const juce::File& folder)
     };
     if (render(true, false)[0] < 0.05f || render(false, false)[0] > 1.0e-6f || render(true, true)[0] > 1.0e-6f)
         throw std::runtime_error("Reamping lost the Live repeat or revived a cleared delay history");
+
+    constexpr auto hall = slotBit(Slot::reverb);
+    auto serialOrder = defaultRackOrder;
+    const auto serialFirst = serialOrder.begin();
+    std::iter_swap(serialFirst, std::ranges::find(serialOrder, Slot::digitalDelay));
+    std::iter_swap(serialFirst + 1, std::ranges::find(serialOrder, Slot::reverb));
+    rig.primary[index(Param::reverbOn)] = 1.0f;
+    rig.primary[index(Param::reverbMix)] = parameters[index(Param::reverbMix)].maximum;
+    rig.primary[index(Param::reverbDecay)] = 2.0f;
+    for (const auto hallFirst : { false, true })
+    {
+        if (hallFirst)
+            std::iter_swap(serialFirst, serialFirst + 1);
+        rig.playback.chain = RackChain { serialOrder, delay | hall };
+        const auto detached = render(true, false, 7000, {}, 1150);
+        const auto retainedHall = render(true, false, 7000, hall, 1150);
+        const auto cleared = render(false, false, 7000, hall, 1150);
+        if (detached[0] < 0.01f || std::abs(retainedHall[0] - detached[0]) > 1.0e-6f
+            || std::abs(retainedHall[1] - detached[1]) > 1.0e-6f || cleared[0] > 1.0e-6f)
+            throw std::runtime_error("Reamping changed or lost the serial Atrium return");
+    }
 
     auto order = defaultRackOrder;
     const auto delayPosition = std::ranges::find(order, Slot::digitalDelay);
@@ -175,5 +197,35 @@ void runLiveTailReampTests(const juce::File& folder)
         || std::abs(interleaved[0] - sharedSuffix[0]) > 1.0e-6f
         || std::abs(interleaved[1] - sharedSuffix[1]) > 1.0e-6f)
         throw std::runtime_error("Reamping lost the outgoing decay when removed and retained common effects alternated");
+
+    constexpr auto stonefield = slotBit(Slot::convolutionReverb);
+    const auto stonefieldPosition = std::ranges::find(order, Slot::convolutionReverb);
+    std::rotate(stonefieldPosition, stonefieldPosition + 1, order.end());
+    rig.playback.chain = RackChain { order, branches | delay | slotBit(Slot::digitalDelay2) | stonefield, { 0, 1, 2 } };
+    rig.primary[index(Param::convolutionReverbOn)] = 1.0f;
+    rig.primary[index(Param::convolutionReverbDecay)] = rig.primary[index(Param::convolutionReverbMix)] = 100.0f;
+    rig.primary[index(Param::convolutionReverbPreDelay)] = rig.primary[index(Param::convolutionReverbDiffusion)] = 0.0f;
+    rig.primary[index(Param::convolutionReverbModulation)] = 0.0f;
+    rig.primary[index(Param::convolutionReverbWidth)] = 100.0f;
+    rig.prepareAssets = [](int sampleRate)
+    {
+        Wave response { static_cast<unsigned>(sampleRate), std::vector<float>(2201), {} };
+        response.left.back() = 0.8f;
+        Engine::RigAssets assets;
+        assets.reverbs[0] = Engine::prepareReverb(sampleRate, response);
+        return assets;
+    };
+    const auto sharedStonefield = render(true, false, 8400, stonefield, 400);
+    std::iter_swap(std::ranges::find(rig.playback.chain.order, Slot::convolutionReverb),
+                   std::ranges::find(rig.playback.chain.order, Slot::digitalDelay2));
+    const auto detachedStonefield = render(true, false, 8400, stonefield, 400);
+    // Leave room for the width and pan smoothers' residuals and for the 24-bit WAV round trip.
+    constexpr float tolerance = 2.0e-6f;
+    if (sharedStonefield[0] > tolerance || sharedStonefield[1] < 0.04f
+        || std::abs(detachedStonefield[0] - sharedStonefield[0]) > tolerance
+        || std::abs(detachedStonefield[1] - sharedStonefield[1]) > tolerance)
+        throw std::runtime_error("Reamping changed the panned Stonefield reflection. Shared L/R "
+            + std::to_string(sharedStonefield[0]) + "/" + std::to_string(sharedStonefield[1])
+            + ", detached L/R " + std::to_string(detachedStonefield[0]) + "/" + std::to_string(detachedStonefield[1]));
     checkConvolutionReplacement(folder);
 }

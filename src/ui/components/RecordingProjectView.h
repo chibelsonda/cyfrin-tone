@@ -10,7 +10,7 @@
 #include <functional>
 #include <map>
 
-namespace cyfrin { class Processor; class ProjectPlayback; struct ReampRig; }
+namespace cyfrin { class Processor; class ProjectPlayback; struct ReampRig; struct ToneComparison; }
 
 namespace cyfrin::ui
 {
@@ -39,6 +39,8 @@ public:
 
     /// Open project creation, loading, and editing actions from the Recorder toolbar.
     void showProjectMenu(juce::Component& anchor);
+    /// Edit the saved capture format, stems, and timing settings of the open arrangement.
+    void showProjectSettings();
     /// Open a dated, automatically saved session in the library with an armed Guitar track.
     /// @return Whether the new project was saved and installed in the arrangement.
     bool createNewProject();
@@ -61,6 +63,10 @@ public:
     void recordAtPlayhead();
     /// Start arrangement playback at the playhead without arming capture.
     void playFromPlayhead();
+    /// Whether the shared transport can move the arrangement playhead without interrupting capture or a pending cue.
+    bool canMovePlayhead() const;
+    /// Stop audition and move the playhead to the project start or the end of its last clip on the message thread.
+    void jumpToBoundary(bool toEnd);
     /// Pause or resume an overdub, or hold arrangement playback at the current sample.
     void pauseTransport();
     /// Finalize capture or stop playback and return to the project start.
@@ -82,8 +88,10 @@ public:
     void chooseBacking();
     /// Add the source on its own backing lane at the playhead, creating a session if needed.
     void addBacking(const juce::File& source);
-    /// Pause an audition when leaving Recorder. An in-progress take keeps its transport.
+    /// Pause the arrangement when leaving Recorder. An active take or explicit Studio DI loop keeps its transport.
     void suspendPreview();
+    /// Stop a live DI or matched reamp audition before switching to a conflicting transport.
+    void stopRigAudition();
 
 private:
     class Timeline;
@@ -123,7 +131,10 @@ private:
     void showTrackSettings(int track);
     /// List edits from recorded takes on the lane and audition individual clips without saving a mix change.
     void showTrackTakes(int index);
-    void showProjectSettings();
+    /// Offer linked edits in either a track's history or the clip menu.
+    juce::PopupMenu linkedTakeActions(const juce::String& take, const juce::String& name);
+    /// Prompt before renaming or dropping a take from all Arrangement lanes.
+    void showLinkedTakeEdit(const juce::String& take, const juce::String& name, bool remove);
     /// Edit the arrangement master gain, cut filters, and limiter ceiling as one saved setting change.
     void showMasterEffects();
     /// Edit a stereo subgroup's gain, balance, mute, and solo, with the same save debounce as track faders.
@@ -171,6 +182,12 @@ private:
     juce::File savedClipRig() const;
     /// Resolve the DI source and optionally read an archived rig before rendering on the file worker.
     void reampClip(juce::File savedRig = {}, bool replayAutomation = false);
+    /// Audition the selected DI through the live Studio controls, or stop the Recorder audition.
+    void previewDI();
+    /// Prepare a bounded, loudness-matched comparison with the linked processed source.
+    void compareReamp();
+    /// Find the processed edit on the linked lane with the greatest overlap with the selected DI.
+    const ProjectClip* linkedProcessedClip(const ProjectClip& dry) const;
     /// Render a new arrangement lane from the selected DI and snapshot without modifying the active rig.
     void renderReamp(ProjectClip clip, juce::File source, ReampRig rig, juce::MemoryBlock rigState, bool replayAutomation);
     /// Show the available recall and save actions for the track's editable rig.
@@ -223,12 +240,16 @@ private:
     bool isTrackArmed(int track) const noexcept;
     /// Prefer the armed rig lane as the take's main stem, or use the first armed raw lane.
     int primaryArmedTrack() const noexcept;
+    /// Return the other armed rig track, or -1 when the primary rig is the only one.
+    int secondArmedRig() const noexcept;
     /// Check whether the track's hardware input is currently enabled.
     bool inputAvailable(int track) const;
     /// Toggle software monitoring without changing arming, capture gain, or the recording source.
     void toggleInputMonitor(int track);
     /// Publish only the armed project lanes while the arrangement is visible or capturing.
     void updateInputMonitor();
+    /// Prepare the second saved rig on the file worker when its active monitor source changes.
+    void updateSecondMonitor(int input);
     void seek(std::int64_t frame);
     /// Open an arrangement snapshot on the worker, with punch pre-roll or an isolated clip for take audition.
     void cue(Start action, const juce::String& auditionClip = {});
@@ -282,6 +303,17 @@ private:
     std::shared_ptr<ExportJob> exportJob;
     Start starting = Start::none;
     std::optional<PendingTake> pending;
+    std::shared_ptr<PreparedRecordingRig> preparedSecondRig;
+    juce::MemoryBlock preparedSecondState;
+    std::shared_ptr<PreparedRecordingRig> monitorSecondRig;
+    juce::MemoryBlock monitorSecondState;
+    juce::File monitorSecondFile;
+    juce::Time monitorSecondModified;
+    int monitorSecondRate = 0;
+    unsigned monitorSecondRevision = 0;
+    std::shared_ptr<const ToneComparison> reampComparison;
+    juce::String comparisonClip;
+    unsigned auditionRevision = 0;
     RecordingWaveform::Preview recordingPreview; // Peak bins copied from the writer on the message thread.
     std::optional<double> lastTempoTap;
     std::vector<ClipCopy> clipClipboard; // Source paths are relative to the currently open project.

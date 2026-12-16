@@ -13,11 +13,12 @@ class ValveAmplifier
 {
 public:
     /**
-     * @brief Prepare the 4× nonlinear stage and rate-dependent filters.
+     * @brief Prepare the nonlinear stage and rate-dependent filters.
      * @param sampleRate Base sample rate in Hz.
+     * @param mode Ratio for the prepared nonlinear stage.
      * @pre Exclude processing during preparation.
      */
-    void prepare(double sampleRate) noexcept;
+    void prepare(double sampleRate, OversamplingMode mode = OversamplingMode::standard) noexcept;
     /// Clear the circuit and oversampling histories before the inactive model returns to the mix.
     void reset() noexcept
     {
@@ -43,7 +44,7 @@ private:
     {
         OnePole low, high, tone, sag, depth;
     };
-    OversampledWaveshaper waveshaper;
+    SelectableWaveshaper waveshaper;
     std::array<Channel, 2> channels {};
     Smoother gain, bass, middle, treble, presence, sag, level, depth;
     float lowCoefficient = 0, highCoefficient = 0, sagCoefficient = 0, guitarCut = 0, depthCoefficient = 0;

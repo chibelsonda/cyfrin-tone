@@ -262,9 +262,11 @@ void GearBrowser::setCabinetTarget(CabinetModel model, bool installed, bool acti
     updateCatalog(cabinetTiles, index(model), installed, active);
 }
 
+/// Paint the right dock and the edge shared with the hardware stage and signal chain.
 void GearBrowser::paint(Graphics& graphics)
 {
     drawPanel(graphics, getLocalBounds());
+    drawVerticalDivider(graphics, 0.0f, 0.0f, static_cast<float>(getHeight()));
     auto header = getLocalBounds().reduced(12, 8).removeFromTop(30);
     drawText(graphics, "Gear", header, 19, foreground,
              juce::Justification::centredLeft, true);

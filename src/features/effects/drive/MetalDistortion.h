@@ -16,9 +16,10 @@ public:
     /**
      * @brief Initialize rate-dependent state before the first processing call.
      * @param sampleRate Processing sample rate in Hz.
+     * @param mode Prepared ratio for the nonlinear stage.
      * @pre Stop processing this instance before preparing it.
      */
-    void prepare(double sampleRate) noexcept;
+    void prepare(double sampleRate, OversamplingMode mode = OversamplingMode::high) noexcept;
     /**
      * @brief Update drive, tightness, edge, scoop gain and frequency, and output level.
      * @param values Rack parameter snapshot in the units and ranges defined by @c parameters.
@@ -41,7 +42,7 @@ private:
     };
 
     std::array<Channel, 2> channels {};
-    CausalOversamplerAt<8> oversampler;
+    CausalOversampler oversampler;
     PeakingFilter scoop;
     Smoother drive, tight, edge, level;
     double rate = 48000.0;

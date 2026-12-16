@@ -32,8 +32,10 @@ public:
     void setWindowMaximized(bool enabled);
     void setStudioReturnVisible(bool visible);
     void setPresetsPanelVisible(bool visible);
+    /// Reflect Gear dock visibility in the right-sidebar button and its accessible label.
+    void setGearPanelVisible(bool visible);
     /// Reflect the shared Recorder's visibility, capture, and lead-in state in the navigation button.
-    void setRecorderState(bool visible, bool recording, juce::StringRef leadIn);
+    void setRecorderState(bool visible, bool recording, juce::StringRef leadIn, bool previewingDI = false);
     void setPracticeState(bool visible, bool playing);
     void setLooperState(bool visible, bool running);
     void setLiveState(bool visible, bool muted);
@@ -45,7 +47,7 @@ public:
 
     std::function<void(int)> onPresetSelect, onPresetStep;
     std::function<void()> onReturnToStudio;
-    std::function<void()> onPresetsPanelToggle;
+    std::function<void()> onPresetsPanelToggle, onGearPanelToggle;
     std::function<void()> onMaximizeToggle, onRecorderToggle, onPracticeToggle, onLooperToggle, onLiveToggle;
 
 private:
@@ -55,6 +57,7 @@ private:
     juce::Rectangle<int> presetFrame;
     juce::TextButton returnToStudio { "Back to Studio" };
     IconButton presetsPanel { "Presets panel", IconButton::Icon::panelLeft };
+    IconButton gearPanel { "Gear panel", IconButton::Icon::panelRight };
     juce::TextButton recorder { "Recorder" }, practice { "Practice" };
     MidiMenuButton bypass { "Bypass" };
     juce::TextButton looper { "Looper" }, live { "Live" };

@@ -4,17 +4,31 @@
 
 namespace cyfrin
 {
+std::unique_ptr<Engine::ConvolutionAsset> Engine::makeConvolutionAsset(std::unique_ptr<ConvolutionReverb> active,
+                                                                     std::size_t bank, bool reserve)
+{
+    active->staggerPartitions(bank, bankCount);
+    auto spare = reserve ? std::make_unique<ConvolutionReverb>(*active) : nullptr;
+    return std::make_unique<ConvolutionAsset>(ConvolutionAsset { std::move(active), std::move(spare) });
+}
+
 void Engine::updateConvolution(Slot slot, const Values& values, bool immediate) noexcept
 {
     auto& voice = banks[bankOf(slot)].convolution;
     const auto began = voice.resource.begin();
-    if (began && voice.remaining != 0 && voice.releaseRemaining == 0)
-        voice.releaseRemaining = orderFadeLength;
+    const auto forked = retiringTail.forked.test(index(slot));
     if (auto* replacement = voice.resource.replacement())
-        replacement->configure(values, began || immediate);
-
-    adoptConvolution(slot, voice);
-    voice.resource.current().configure(values, immediate);
+    {
+        replacement->active->configure(values, began || immediate);
+        // The detached route owns the spare and any previous IR until its release finishes.
+        if (forked && retiringTail.releaseRemaining == 0)
+            retiringTail.releaseRemaining = orderFadeLength;
+        else if (!forked && began && voice.remaining != 0 && voice.releaseRemaining == 0)
+            voice.releaseRemaining = orderFadeLength;
+    }
+    if (!forked)
+        adoptConvolution(slot, voice);
+    voice.resource.current().active->configure(values, immediate);
 }
 
 void Engine::adoptConvolution(Slot slot, ConvolutionVoice& voice) noexcept
@@ -42,11 +56,26 @@ Stereo Engine::renderConvolution(Slot slot, Stereo input) noexcept
         && !pendingSpillover.test(stage) && !retiringTail.members.test(stage))
         adoptConvolution(slot, voice);
 
-    auto output = voice.resource.current().process(input, enabled[stage].next());
+    auto output = voice.resource.current().active->process(input, enabled[stage].next());
+    if (!retiringTail.forked.test(stage))
+        mixPreviousConvolution(voice, output);
+    return output;
+}
+
+Stereo Engine::renderForkedConvolution(Slot slot, Stereo input, float send) noexcept
+{
+    auto& voice = banks[bankOf(slot)].convolution;
+    auto output = voice.resource.current().spare->process(input, send);
+    mixPreviousConvolution(voice, output);
+    return output;
+}
+
+void Engine::mixPreviousConvolution(ConvolutionVoice& voice, Stereo& output) noexcept
+{
     if (voice.remaining != 0)
     {
         // The previous response takes silence, so the dry signal and new notes reach only the current processor.
-        const auto tail = voice.resource.previous()->process({}, 0.0f);
+        const auto tail = voice.resource.previous()->active->process({}, 0.0f);
         const auto fade = static_cast<float>(std::min(voice.remaining - 1, voice.fadeOutFrames))
             / static_cast<float>(voice.fadeOutFrames);
         const auto releasing = voice.releaseRemaining != 0;
@@ -59,6 +88,13 @@ Stereo Engine::renderConvolution(Slot slot, Stereo input) noexcept
             voice.resource.retireDraining();
         }
     }
-    return output;
+}
+
+void Engine::clearForkedConvolution(Slot slot) noexcept
+{
+    auto& voice = banks[bankOf(slot)].convolution;
+    voice.resource.current().spare->reset();
+    voice.remaining = voice.releaseRemaining = 0;
+    voice.resource.retireDraining();
 }
 } // namespace cyfrin

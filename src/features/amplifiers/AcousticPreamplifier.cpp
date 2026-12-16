@@ -2,11 +2,11 @@
 
 namespace cyfrin
 {
-void AcousticPreamplifier::prepare(double rate) noexcept
+void AcousticPreamplifier::prepare(double rate, OversamplingMode mode) noexcept
 {
     reset();
-    oversampling.prepare(rate);
-    oversampledRate = 4.0 * rate;
+    oversampling.prepare(rate, mode);
+    oversampledRate = rate * oversamplingFactor(mode);
     couplingCorner = lowpassCoefficient(42.0f, oversampledRate);
     bandwidthCorner = lowpassCoefficient(14600.0f, oversampledRate);
     bassCorner = lowpassCoefficient(152.0f, oversampledRate);

@@ -2,11 +2,11 @@
 
 namespace cyfrin
 {
-void BoutiqueMelodicLeadAmplifier::prepare(double rate) noexcept
+void BoutiqueMelodicLeadAmplifier::prepare(double rate, OversamplingMode mode) noexcept
 {
     reset();
-    oversampling.prepare(rate);
-    const auto innerRate = 4.0 * rate;
+    oversampling.prepare(rate, mode);
+    const auto innerRate = rate * oversamplingFactor(mode);
     couplingCorner = lowpassCoefficient(67.0f, innerRate);
     envelopeAttack = timeCoefficient(6.0f, innerRate);
     envelopeRelease = timeCoefficient(145.0f, innerRate);

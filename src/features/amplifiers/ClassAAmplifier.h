@@ -13,11 +13,12 @@ class ClassAAmplifier
 {
 public:
     /**
-     * @brief Prepare the 4× nonlinear stage and rate-dependent filters.
+     * @brief Prepare the nonlinear stage and rate-dependent filters.
      * @param rate Base sample rate in Hz.
+     * @param mode Ratio for the prepared nonlinear stage.
      * @pre Exclude processing during preparation.
      */
-    void prepare(double rate) noexcept;
+    void prepare(double rate, OversamplingMode mode = OversamplingMode::standard) noexcept;
     /// Clear the circuit and oversampling histories before the inactive model returns to the mix.
     void reset() noexcept;
     /**
@@ -41,7 +42,7 @@ private:
         float cutReflectedWave = 0.0f;
     };
 
-    OversampledWaveshaper oversampling;
+    SelectableWaveshaper oversampling;
     std::array<Channel, 2> channels {};
     Smoother gain, bass, middle, treble, presence, sag, master, cut, chime;
     float couplingCorner = 0, chimeCorner = 0, bassCorner = 0, trebleCorner = 0;

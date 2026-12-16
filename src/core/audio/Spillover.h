@@ -11,7 +11,7 @@ namespace cyfrin
 inline constexpr auto spilloverSlots = []
 {
     constexpr std::array reverbs {
-        Effect::roomReverb, Effect::plateReverb, Effect::springReverb, Effect::chamberReverb, Effect::cathedralReverb,
+        Effect::reverb, Effect::roomReverb, Effect::plateReverb, Effect::springReverb, Effect::chamberReverb, Effect::cathedralReverb,
         Effect::ambientReverb, Effect::shimmerReverb, Effect::reverseReverb, Effect::convolutionReverb
     };
     SlotMask slots;
@@ -63,7 +63,7 @@ inline SharedSpilloverOutput sharedSpilloverOutput(std::span<const Slot> outgoin
             result.removed |= slotBit(slot);
             continue;
         }
-        if (++retained > SharedSpilloverOutput::capacity || !algorithmicSpilloverSlots.test(stage))
+        if (++retained > SharedSpilloverOutput::capacity)
             return {};
         while (next != incoming.rend() && !incomingMembers.test(index(*next)))
             ++next;
@@ -77,5 +77,21 @@ inline SharedSpilloverOutput sharedSpilloverOutput(std::span<const Slot> outgoin
             result.firstShared = slot;
     }
     return retained != 0 ? result : SharedSpilloverOutput {};
+}
+
+/// Match the serial time-effect suffix after the last installed stage that can only process the live signal.
+inline SharedSpilloverOutput serialSpilloverOutput(std::span<const Slot> outgoing, SlotMask outgoingMembers,
+                                                  std::span<const Slot> incoming, SlotMask incomingMembers) noexcept
+{
+    auto first = outgoing.size();
+    while (first > 0)
+    {
+        const auto stage = index(outgoing[first - 1]);
+        if (outgoingMembers.test(stage) && !spilloverSlots.test(stage))
+            break;
+        --first;
+    }
+    // Earlier stages cannot be fed by this suffix. Unlike a branch return, its signal starts after that boundary.
+    return sharedSpilloverOutput(outgoing.subspan(first), outgoingMembers, incoming, incomingMembers);
 }
 } // namespace cyfrin

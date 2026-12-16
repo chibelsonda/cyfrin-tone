@@ -11,8 +11,8 @@ namespace cyfrin
 {
 namespace
 {
-constexpr std::array<const char*, 3> stemNames { "Dry DI", "Processed", "Microphone" };
-constexpr std::array<const char*, 6> recoverableStems { "Dry DI", "Processed", "Practice Mix", "Backing Track", "Microphone", "Input Gain DI" };
+constexpr std::array stemNames { "Dry DI", "Processed", "Second Processed", "Microphone" };
+constexpr std::array recoverableStems { "Dry DI", "Processed", "Second Processed", "Practice Mix", "Backing Track", "Microphone", "Input Gain DI" };
 
 bool validId(const juce::String& text)
 {
@@ -36,13 +36,17 @@ bool validPlacement(const RecordingProject& project, const ProjectRecording& rec
         && validId(recording.primaryTrack) && (recording.secondaryTrack.isEmpty() || validId(recording.secondaryTrack))
         && recording.primaryTrack != recording.secondaryTrack && recording.start >= 0 && recording.start < limit
         && recording.offset >= -rate && recording.offset <= rate
+        && (recording.saveDry || recording.dual)
+        && (recording.secondRigStem == -1 || (recording.dual && recording.secondRigStem >= 0
+            && static_cast<std::size_t>(recording.secondRigStem) < recording.additionalTracks.size()))
+        && recording.secondRigLatency >= 0 && recording.secondRigLatency <= 10 * rate
         && recording.wetLatency >= 0 && recording.wetLatency <= 10 * rate
         && (recording.loopFrames == 0 || (recording.loopFrames >= rate / 20 && recording.loopFrames <= limit - recording.start));
 }
 
 bool hasPlacement(const RecordingProject& project, const juce::String& id)
 {
-    return project.activePasses.contains(id) || std::any_of(project.tracks.begin(), project.tracks.end(),
+    return project.discardedTakes.contains(id) || project.activePasses.contains(id) || std::any_of(project.tracks.begin(), project.tracks.end(),
         [&](const auto& track) { return std::any_of(track.clips.begin(), track.clips.end(), [&](const auto& clip) { return clip.take == id; }); });
 }
 
@@ -65,13 +69,28 @@ std::optional<ProjectRecording> readJournal(const RecordingProject& project, con
     const auto offset = juce::int64(data["offset"]);
     const auto latency = juce::int64(data["wetLatency"]);
     const auto version = juce::int64(data["schema"]);
-    if ((version != 1 && version != 2) || rate != project.sampleRate || offset < -rate || offset > rate
+    if (version < 1 || version > 4 || rate != project.sampleRate || offset < -rate || offset > rate
         || latency < 0 || latency > 10 * rate || !data["dual"].isBool())
         return {};
     ProjectRecording recording { data["id"].toString(), data["project"].toString(), data["primary"].toString(),
         data["secondary"].toString(), juce::int64(data["start"]), juce::int64(data["loopFrames"]),
         static_cast<int>(rate), static_cast<int>(offset), static_cast<int>(latency), bool(data["dual"]) };
-    if (version == 2)
+    if (version >= 3)
+    {
+        if (!data["saveDry"].isBool())
+            return {};
+        recording.saveDry = bool(data["saveDry"]);
+    }
+    if (version == 4)
+    {
+        if (!data["secondRigStem"].isInt() || !data["secondRigLatency"].isInt())
+            return {};
+        recording.secondRigStem = int(data["secondRigStem"]);
+        recording.secondRigLatency = int(data["secondRigLatency"]);
+        if (recording.secondRigStem < 0)
+            return {};
+    }
+    if (version == 2 || data.hasProperty("inputs"))
     {
         const auto* tracks = data["inputs"].getArray();
         if (!tracks || tracks->isEmpty() || tracks->size() >= maximumRecorderInputs)
@@ -112,6 +131,7 @@ Recorder::Take readStems(const juce::File& folder, int sampleRate, int additiona
     };
     take.hasDry = read(take.dryFile());
     take.hasProcessed = read(take.wetFile());
+    take.hasSecondRig = read(take.secondRigFile());
     take.hasMicrophone = read(take.microphoneFile());
     for (int i = 0; i < additionalCount; ++i)
         take.additionalInputs[static_cast<std::size_t>(i)] = read(take.additionalInputFile(i));
@@ -122,7 +142,7 @@ Recorder::Take readStems(const juce::File& folder, int sampleRate, int additiona
 juce::String ProjectRecording::serialize() const
 {
     auto data = std::make_unique<juce::DynamicObject>();
-    data->setProperty("schema", additionalTracks.empty() ? 1 : 2);
+    data->setProperty("schema", secondRigStem >= 0 ? 4 : !saveDry ? 3 : additionalTracks.empty() ? 1 : 2);
     data->setProperty("id", id);
     data->setProperty("project", projectId);
     data->setProperty("primary", primaryTrack);
@@ -133,6 +153,13 @@ juce::String ProjectRecording::serialize() const
     data->setProperty("offset", offset);
     data->setProperty("wetLatency", wetLatency);
     data->setProperty("dual", dual);
+    if (secondRigStem >= 0 || !saveDry)
+        data->setProperty("saveDry", saveDry);
+    if (secondRigStem >= 0)
+    {
+        data->setProperty("secondRigStem", secondRigStem);
+        data->setProperty("secondRigLatency", secondRigLatency);
+    }
     if (!additionalTracks.empty())
     {
         juce::Array<juce::var> tracks;
@@ -177,23 +204,30 @@ juce::Result placeProjectRecording(RecordingProject& project, const ProjectRecor
     const auto duration = recording.loopFrames > 0 ? recording.loopFrames : take.frames;
     const auto wetUsable = recording.dual && take.hasProcessed && skip < duration && remaining > 0
         && take.frames > skip + recording.wetLatency;
-    auto dryTrack = primary;
-    if (wetUsable && take.hasDry)
+    const auto attachDryTrack = [&](std::size_t wet) -> std::optional<std::size_t>
     {
-        dryTrack = findTrack(next.tracks[primary].linkedTrack);
-        if (dryTrack == next.tracks.size())
-        {
-            if (next.tracks.size() >= static_cast<std::size_t>(next.trackLimit))
-                return juce::Result::fail("Raise the project track limit to restore the linked DI track.");
-            ProjectTrack dry;
-            dry.name = next.tracks[primary].name.substring(0, 95) + " DI";
-            dry.role = ProjectTrackRole::dry;
-            dry.mute = true;
-            dry.linkedTrack = next.tracks[primary].id;
-            next.tracks[primary].linkedTrack = dry.id;
-            next.tracks.push_back(std::move(dry));
-        }
-    }
+        const auto linked = findTrack(next.tracks[wet].linkedTrack);
+        if (linked < next.tracks.size())
+            return linked;
+        if (next.tracks.size() >= static_cast<std::size_t>(next.trackLimit))
+            return {};
+        ProjectTrack dry;
+        dry.name = next.tracks[wet].name.substring(0, 95) + " DI";
+        dry.role = ProjectTrackRole::dry;
+        dry.mute = true;
+        dry.linkedTrack = next.tracks[wet].id;
+        next.tracks[wet].linkedTrack = dry.id;
+        next.tracks.push_back(std::move(dry));
+        return linked;
+    };
+    const auto dryTrack = wetUsable && take.hasDry ? attachDryTrack(primary) : std::optional { primary };
+    const auto secondSlot = static_cast<std::size_t>(recording.secondRigStem);
+    const auto secondWetUsable = secondSlot < extraLanes.size() && take.hasSecondRig && skip < duration && remaining > 0
+        && take.frames > skip + recording.secondRigLatency;
+    const auto secondDryTrack = secondWetUsable && take.additionalInputs[secondSlot]
+        ? attachDryTrack(extraLanes[secondSlot]) : std::optional<std::size_t> {};
+    if (!dryTrack || (secondWetUsable && take.additionalInputs[secondSlot] && !secondDryTrack))
+        return juce::Result::fail("Raise the project track limit to restore the linked DI tracks.");
 
     const auto nextTakeNumber = [](const ProjectTrack& track)
     {
@@ -246,12 +280,15 @@ juce::Result placeProjectRecording(RecordingProject& project, const ProjectRecor
                 lastFullWetPass = lastPass;
         }
         if (take.hasDry)
-            addClip(dryTrack, take.dryFile(), 0, number);
+            addClip(*dryTrack, take.dryFile(), 0, number);
         if (recording.secondaryTrack.isNotEmpty() && take.hasMicrophone)
             addClip(secondary, take.microphoneFile(), 0, secondaryNumber);
+        if (secondWetUsable)
+            addClip(extraLanes[secondSlot], take.secondRigFile(), recording.secondRigLatency, extraTakeNumbers[secondSlot]);
         for (std::size_t i = 0; i < extraLanes.size(); ++i)
             if (take.additionalInputs[i])
-                addClip(extraLanes[i], take.additionalInputFile(static_cast<int>(i)), 0, extraTakeNumbers[i]);
+                addClip(i == secondSlot ? secondDryTrack.value_or(extraLanes[i]) : extraLanes[i],
+                        take.additionalInputFile(static_cast<int>(i)), 0, extraTakeNumbers[i]);
         if (lastPass != before && captured == duration)
             lastFullPass = lastPass;
     }
@@ -266,6 +303,9 @@ juce::Result placeProjectRecording(RecordingProject& project, const ProjectRecor
     if (const auto rig = take.rigFile(); recording.dual && !next.tracks[primary].rigPinned
         && rig.getFileName() == "Rig.ct" && !rig.isSymbolicLink() && rig.existsAsFile())
         next.tracks[primary].rig = stemPath(rig);
+    if (const auto rig = take.secondRigSnapshot(); secondWetUsable && !next.tracks[extraLanes[secondSlot]].rigPinned
+        && !rig.isSymbolicLink() && rig.existsAsFile())
+        next.tracks[extraLanes[secondSlot]].rig = stemPath(rig);
     if (const auto result = next.validate(); result.failed())
         return result;
     project = std::move(next);
@@ -344,7 +384,7 @@ juce::Result recoverProjectRecording(RecordingProject& project, const ProjectRec
             return juce::Result::fail("The recovery folder contains redirected input stems.");
         partial |= checkpoint.existsAsFile();
     }
-    if (original.rigFile().isSymbolicLink() || original.mixerFile().isSymbolicLink())
+    if (original.rigFile().isSymbolicLink() || original.secondRigSnapshot().isSymbolicLink() || original.mixerFile().isSymbolicLink())
         return juce::Result::fail("The recovery folder contains redirected rig or mixer files.");
     if (partial)
     {
@@ -355,8 +395,11 @@ juce::Result recoverProjectRecording(RecordingProject& project, const ProjectRec
         warning = recovered.warning;
     }
     auto take = readStems(source, project.sampleRate, extraCount);
-    if (!take.hasDry || (journal->dual && !take.hasProcessed) || (journal->secondaryTrack.isNotEmpty() && !take.hasMicrophone)
-        || std::any_of(take.additionalInputs.begin(), take.additionalInputs.begin() + extraCount, [](bool available) { return !available; }))
+    bool missingInput = false;
+    for (int slot = 0; slot < extraCount; ++slot)
+        missingInput |= (slot != journal->secondRigStem || journal->saveDry) && !take.additionalInputs[static_cast<std::size_t>(slot)];
+    if ((journal->saveDry && !take.hasDry) || (journal->dual && !take.hasProcessed) || (journal->secondaryTrack.isNotEmpty() && !take.hasMicrophone)
+        || (journal->secondRigStem >= 0 && !take.hasSecondRig) || missingInput)
         warning = "Some requested stems were unavailable. Usable audio was restored.";
     return placeProjectRecording(project, *journal, take);
 }

@@ -276,12 +276,14 @@ void LiveView::refresh(const RackChain& chain)
     }
 }
 
+/// Draw the Live setlist and footswitch areas as adjoining regions under the performance toolbar.
 void LiveView::paint(Graphics& graphics)
 {
-    graphics.fillAll(background);
-    drawPanel(graphics, header);
+    graphics.fillAll(recessed);
+    drawChrome(graphics, header, false);
     drawPanel(graphics, presetPanel);
-    drawPanel(graphics, switchPanel);
+    drawVerticalDivider(graphics, static_cast<float>(switchPanel.getX()), static_cast<float>(switchPanel.getY()),
+                        static_cast<float>(switchPanel.getBottom()));
     drawText(graphics, "Presets", presetPanel.reduced(15, 9).removeFromTop(26), 18.0f, foreground);
     if (setlists.active() != nullptr && presets.empty())
         drawText(graphics, "Use Manage to add presets", presetScroll.getBounds().withHeight(34).reduced(5, 0),
@@ -320,9 +322,7 @@ void LiveView::resized()
     notice.setBounds(controls.removeFromBottom(16));
     presetName.setBounds(controls);
 
-    area.removeFromTop(gap);
     presetPanel = area.removeFromLeft(std::clamp(area.getWidth() / 4, 224, 360));
-    area.removeFromLeft(gap);
     switchPanel = area;
     auto list = presetPanel.reduced(gap);
     list.removeFromTop(31);

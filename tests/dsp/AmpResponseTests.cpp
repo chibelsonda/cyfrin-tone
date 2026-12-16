@@ -173,6 +173,75 @@ void pitchAndVoicing(const ResponseTest& test)
     test.expect(test.component(phrase, 0.09, vibrato) > 2.5 * test.tone(phrase, 440.0),
                 "vibrato modulation was lost");
 }
+
+/// Verify all circuit and ratio combinations beyond the default-rate response suite.
+void oversampledResponse(const ResponseTest& test)
+{
+    CircuitAmplifier amp;
+    amp.prepare(test.rate);
+    auto values = defaults();
+    values[index(Param::ampModel)] = static_cast<float>(index(test.model));
+    values[index(Param::ampGain)] = 85.0f;
+    values[index(Param::ampMaster)] = -6.0f;
+    std::array<float, oversamplingChoices.size()> impulsePeaks {};
+    for (std::size_t mode = 0; mode < impulsePeaks.size(); ++mode)
+    {
+        values[index(Param::ampOversampling)] = static_cast<float>(mode);
+        amp.configure(values, true);
+        std::size_t peakFrame = 0;
+        for (std::size_t frame = 0; frame < 48; ++frame)
+        {
+            const auto sample = amp.process({ frame == 0 ? 0.1f : 0.0f, 0.0f });
+            test.expect(std::abs(sample[0]) < 1.0f && sample[1] == 0.0f, "invalid oversampled impulse or channel leakage");
+            if (std::abs(sample[0]) > impulsePeaks[mode])
+            {
+                impulsePeaks[mode] = std::abs(sample[0]);
+                peakFrame = frame;
+            }
+        }
+        test.expect(impulsePeaks[mode] > 0.01f, "oversampling muted the circuit");
+        // Vesper has a broadband impulse peak. Other voicings can peak later because of their tone filters.
+        if (test.model == AmpModel::vesper)
+            test.expect(peakFrame == OversampledWaveshaper::latency, "oversampling moved Vesper's impulse peak");
+    }
+    test.expect(impulsePeaks.front() != impulsePeaks.back(), "the circuit ignored its oversampling choice");
+}
+
+/// Change the circuit and ratio together, then choose a third ratio before the first fade settles.
+void oversamplingTransitions(unsigned rate)
+{
+    const ResponseTest test { AmpModel::vesper, rate };
+    CircuitAmplifier switching, previous, destination;
+    for (auto* amp : { &switching, &previous, &destination })
+        amp->prepare(rate);
+
+    auto values = defaults();
+    switching.configure(values, true);
+    previous.configure(values, true);
+    values[index(Param::ampModel)] = static_cast<float>(index(AmpModel::ironwake));
+    values[index(Param::ampOversampling)] = 2.0f;
+    destination.configure(values, true);
+
+    const auto firstChange = rate / 10;
+    const auto secondChange = firstChange + rate / 400;
+    for (unsigned frame = 0; frame < rate / 2; ++frame)
+    {
+        if (frame == firstChange || frame == secondChange)
+        {
+            values[index(Param::ampOversampling)] = frame == firstChange ? 0.0f : 2.0f;
+            switching.configure(values, false);
+        }
+        const Stereo input { 0.15f * static_cast<float>(std::sin(turn * 220.0 * frame / rate)), 0.0f };
+        const auto actual = switching.process(input);
+        const auto outgoing = previous.process(input);
+        const auto incoming = destination.process(input);
+        test.expect(std::abs(actual[0]) < 1.0f && actual[1] == 0.0f, "oversampling transition produced invalid stereo audio");
+        if (frame == firstChange)
+            test.expect(std::abs(actual[0] - outgoing[0]) < 0.002f, "the outgoing circuit was replaced abruptly");
+        if (frame > 2 * rate / 5)
+            test.expect(std::abs(actual[0] - incoming[0]) < 0.0001f, "oversampling did not settle on the last circuit and ratio");
+    }
+}
 } // namespace
 
 int main()
@@ -187,8 +256,12 @@ int main()
                 playingDynamics(test);
                 pitchAndVoicing(test);
             }
-            std::cout << ampModelNames[i] << " passed at 44.1, 48, and 96 kHz\n";
+            for (const auto rate : { 48000u, 192000u })
+                oversampledResponse({ static_cast<AmpModel>(i), rate });
+            std::cout << ampModelNames[i] << " passed response and oversampling checks\n";
         }
+        oversamplingTransitions(48000);
+        oversamplingTransitions(192000);
     }
     catch (const std::exception& error)
     {

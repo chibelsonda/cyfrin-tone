@@ -283,7 +283,7 @@ Use the menu beside **Previous** in Live. **Keep matching tails** lets a compati
 
 On a Live recall, the last one or two consecutive compatible delays or reverbs, including Stonefield, can ring for up to four seconds if the new preset removes them. This works at the end of a serial rack, under **After join**, or at the end of **Branch A** or **Branch B**. Both branches can ring together using their outgoing level, pan, mute, Blend, and ABY settings.
 
-Their tails can feed compatible delays or reverbs after the join. A recall can remove up to two effects and retain up to two in any order. Keep the retained algorithmic effects in their original relative order at the end of the incoming rack. This also works when both branches stay in the rack.
+At the end of a serial rack or after a parallel join, a recall can remove up to two compatible delays or reverbs and retain up to two, including Atrium and Stonefield. Keep the retained effects in their original relative order at the end of the incoming rack. For Stonefield, keep the same IR in both presets. In a parallel rig, this also works when both branches stay in the rack.
 
 Any retained effect ahead of a removed one drains on a separate voice. Retained effects after the last removal receive both the old repeats and the new notes. For example, if you keep a delay and a plate but remove the room reverb between them, the outgoing delay still feeds that room reverb. Its decay joins new notes at the retained plate. New notes reach the plate through a fresh delay.
 
@@ -396,6 +396,14 @@ Find Latch under **Gear → Pedals → Dynamics**. Start with **Threshold** −2
 
 Find Longleaf under **Gear → Pedals → Dynamics**. Start with **Sustain** 55%, **Bloom** 95 ms, **Floor** −66 dB, and **Level** 0 dB. Turn up Sustain to lift the tail of a note. Shorten Bloom to bring that lift in sooner. Raise Floor if quiet pickup noise is being boosted, or lower Floor to follow notes as they fade more quietly. The **Boost** meter shows the lift before Level.
 
+### Ember oversampling
+
+Select **Ember** in the signal chain and use **Oversampling** beside **Parameters**. **Standard (4×)** keeps Ember's original voicing. **Eco (2×)** reduces processing cost. **High (8×)** uses more processing to reduce aliasing. Each Ember slot saves its own setting in rig and effect presets. Earlier presets recall Standard. All three modes have the same latency.
+
+### Oversampling on high-gain and fuzz pedals
+
+Select **Redcrest**, **Gravemark**, **Slagline**, **Quill**, **Patina**, or **Halation** in the signal chain and use the quality selector beside **Parameters**. Choose **Standard (4×)** for lower CPU use or **High (8×)** for lower aliasing. Rig and effect presets save each slot independently. Existing Redcrest, Gravemark, Slagline, and Quill presets open at High. Existing Patina and Halation presets open at Standard.
+
 ### Lucent transparent overdrive
 
 Find Lucent under **Gear → Pedals → Distortion**. For a light breakup, place it before a clean amp and start at **Drive** 9 dB, **Treble** 0 dB, **Blend** 80%, and **Level** 0 dB. Raise Drive to make notes break up at a lower picking level. Lower Blend to let more of the clean attack through. Adjust Treble for the guitar and Level to match the bypassed volume.
@@ -451,6 +459,8 @@ Find Daybreak under **Gear → Pedals → Distortion**. Start before a clean amp
 ## Choose an amplifier
 
 Open **Gear → Amps** to choose an amplifier. The catalog changes the selected amp slot and opens its controls. If the rig has no amp, choosing a model adds one. Select an amp tile first to change its model in a dual-amp rig. Each amp slot retains its own model and controls.
+
+Use the quality selector beside **Parameters** for a circuit amp. **Standard (4×)** keeps the original response and is the default for older presets. **Eco (2×)** lowers CPU use. **High (8×)** uses more CPU to reduce aliasing, with the largest benefit depending on the amp, input and sample rate. Switching modes keeps the same latency. Each circuit amp slot saves its own setting in rig and effect presets. The selector is hidden while a NAM capture is loaded.
 
 - **Vesper 50** is voiced for sustained lead tones. Raise **Depth** to add up to 9 dB of low-frequency weight. Its knobs sit in one row below the grille.
 - **Harbor 40** is an American vintage clean model that breaks up gently. Lower **Headroom** for earlier power-stage breakup or raise it for more room on hard-picked notes. Its eight controls sit in two straight rows on the right.
@@ -629,14 +639,16 @@ Choose **Low Latency** for a shorter monitoring delay. Choose **Extended IR** to
 
 ### Choose a cabinet microphone
 
-Select any factory cabinet in Gear. Open **Factory mic** in the Cabinet header and choose a microphone. Drag the mic capsule sideways and release to hear the nearest modeled position. You can also choose the exact position from the microphone menu. Choose **Factory mic** to restore the cabinet’s original response. Imported WAVs use the response in the file.
+Select any factory cabinet in Gear. Open **Factory mic** in the Cabinet header and choose a microphone and starting position. Drag the capsule sideways and release to hear the new position. Choose **Factory mic** to restore the cabinet’s original response. Imported WAVs use the response in the file.
 
-| Microphone | Drag between |
+| Microphone | Starting positions |
 | --- | --- |
 | Coil D1 | Angled and on-axis at 8.5 cm, or on-axis and cone edge at 25 cm. Use **Distance** to switch. |
 | Weft R1 ribbon | Angled and on-axis at 18 cm. Its figure-eight response includes a reflection arriving behind the mic. |
 | Folio C1 condenser | Angled and on-axis at 18 cm. The cardioid condenser has a brighter upper range. |
 | Room 41 omni | Off-center and centered room positions, 1.10 m from the baffle. Both include modeled room reflections. |
+
+Click **Position** for exact values. **Offset** moves the capsule up to 10 cm either side of its starting point. **Distance** sets the gap from the baffle in 1 mm steps, from 5 to 35 cm for close mics and 75 to 150 cm for Room 41. **Aim offset** turns a directional mic up to 35° either way from its starting aim. Click **Apply** to audition the new position. **Reset**, then **Apply**, restores that mic's starting geometry. Room 41 is omnidirectional and has offset and distance controls.
 
 To blend two microphones, choose the first mic and click **Add second mic**. **Mic Blend** sets the balance from 0% for the first mic to 100% for the second. Choose **Mic 1** or **Mic 2** to position one when the capsules overlap. Each cabinet slot recalls its own mic positions and blend. Choose **Off** in the second mic menu to return to one mic. Both cut filters shape the combined sound.
 
@@ -644,7 +656,13 @@ Click **Ø** next to the second mic selector to invert that mic's polarity. The 
 
 Use **Mic Delay** to shift the timing between the two mics by up to 5 ms. Positive values delay **Mic 2**, negative values delay **Mic 1**, and zero aligns their first arrivals. Type a value below the knob for finer adjustment. Double-click the knob to return to zero.
 
-Each cabinet slot saves its mic choices, blend, polarity, and delay. You can automate **Mic Blend**, **Invert Second Mic**, and **Mic Delay** independently for both cabinet slots in a DAW. Loading a factory preset uses its factory voicing.
+Each cabinet slot saves its mic choices, fine positions, blend, polarity, and delay. Recorder preserves placement changes for reamping. You can automate **Mic Blend**, **Invert Second Mic**, and **Mic Delay** independently for both cabinet slots in a DAW. Loading a factory preset uses its factory voicing.
+
+### Add cabinet room ambience
+
+With a factory cabinet selected, turn **Room** up beside **Low cut** and **High cut**. It adds modeled Room 41 reflections while keeping your selected microphone blend. Start around **30%** for a subtle room. **0%** gives the original cabinet sound, and both cut filters, Level, and Pan shape the combined output.
+
+Each cabinet slot has its own automatable **Room** setting, saved with the rig or cabinet effect preset. Earlier rigs open at **0%**. Imported IRs use the room sound already in the WAV, and the modeled Room control is hidden.
 
 ## Edit the signal chain
 
@@ -656,7 +674,7 @@ Choose **Duplicate** on a pedal, amp or cabinet to place a second instance immed
 
 Selecting a module opens its hardware controls. Other new insertions and replacements start enabled. Removed modules retain their settings, and bypassed modules stay in the chain. **Undo** and **Redo** cover the most recent 32 routing edits. Presets and DAW sessions save module membership, order and settings. Older sessions retain their original automation mappings.
 
-Bypass a delay pedal or a reverb with spillover to let its tail decay while new notes pass dry. Stillroom, Silverline, Twangline, Glasshouse, Highvault, Nightbloom, Prismveil, Backwash, and Stonefield support reverb spillover. Remove the pedal from the chain to clear its tail. The effect setting and footswitch use the same bypass behavior.
+Bypass a delay or reverb pedal to let its tail decay while new notes pass dry. Removing the pedal with a regular chain edit clears its tail. Live preset recall uses the tail policy selected in Live. The effect setting and footswitch use the same bypass behavior.
 
 ### Use Tidelight stereo chorus
 

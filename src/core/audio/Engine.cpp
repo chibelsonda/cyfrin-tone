@@ -173,10 +173,11 @@ std::unique_ptr<Cabinet> Engine::prepareCabinet(double rate, std::span<const flo
     auto result = std::make_unique<Cabinet>();
     if (impulse.empty())
     {
-        const auto primary = cabinetImpulse(rate, voicing.model, voicing.microphone);
+        const auto primary = cabinetImpulse(rate, voicing.model, voicing.microphone, voicing.primaryAdjustment);
         const auto secondary = voicing.blendMicrophone && supportsCabinetMicrophone(voicing.model, *voicing.blendMicrophone)
-            ? cabinetImpulse(rate, voicing.model, *voicing.blendMicrophone) : std::vector<float>{};
-        result->prepare(rate, primary, secondary, mode);
+            ? cabinetImpulse(rate, voicing.model, *voicing.blendMicrophone, voicing.secondaryAdjustment) : std::vector<float>{};
+        const auto room = cabinetRoomImpulse(rate, voicing.model);
+        result->prepare(rate, primary, secondary, mode, room);
     }
     else
         result->prepare(rate, impulse, {}, mode);
@@ -236,13 +237,13 @@ bool Engine::cabinetAutoBypassed(Slot slot) const noexcept
     return effectOf(slot) == Effect::cabinet && (autoBypassedCabinets.load(std::memory_order_relaxed) & bankBit(slot)) != 0;
 }
 
-void Engine::publishReverb(std::unique_ptr<ConvolutionReverb> replacement, Slot slot) noexcept
+void Engine::publishReverb(std::unique_ptr<ConvolutionReverb> replacement, Slot slot)
 {
     if (replacement != nullptr && effectOf(slot) == Effect::convolutionReverb)
     {
         const auto bank = bankOf(slot);
-        replacement->staggerPartitions(bank, bankCount);
-        banks[bank].convolution.resource.publish(std::move(replacement));
+        banks[bank].convolution.resource.publish(makeConvolutionAsset(std::move(replacement), bank,
+                                                                      retainedSpillover != nullptr));
     }
 }
 
@@ -291,8 +292,7 @@ void Engine::prepareRig(double rate, RigAssets assets, CabinetConvolution mode, 
         bank.configureModelImmediately = false;
         if (reverb == nullptr)
             reverb = prepareReverb(sampleRate, factoryRoom);
-        reverb->staggerPartitions(i, banks.size());
-        bank.convolution.resource.reset(std::move(reverb));
+        bank.convolution.resource.reset(makeConvolutionAsset(std::move(reverb), i, reserveRetainedSpillover));
         bank.convolution.remaining = bank.convolution.fadeOutFrames = bank.convolution.releaseRemaining = 0;
         bank.amp.prepare(sampleRate);
         bank.driveAlignment = {};
@@ -365,7 +365,6 @@ void Engine::prepareRig(double rate, RigAssets assets, CabinetConvolution mode, 
         bank.phaseInverter.prepare(sampleRate);
         bank.stereoBalance.prepare(sampleRate);
         bank.timeEffects.prepare(sampleRate);
-        bank.hall.prepare(sampleRate);
     }
     if (reserveRetainedSpillover)
     {
@@ -504,7 +503,6 @@ void Engine::setTargets(const std::array<Values, bankCount>& settings, double bp
         bank.phaseInverter.configure(controls, immediate);
         bank.stereoBalance.configure(controls, immediate);
         bank.timeEffects.configure(controls, bpm, immediate, heldTails, i != 0);
-        bank.hall.configure(controls, immediate);
         bank.amp.configure(controls, immediate);
         const auto configureCabinet = [&controls](Cabinet& cabinet, bool reset) { cabinet.configure(controls, reset); };
         const auto configureModel = [this, &controls](NamModel& model, bool reset) { model.configure(controls, sampleRate, reset); };
@@ -551,6 +549,7 @@ void Engine::applyRoute(const Route& route) noexcept
             studioLookahead[bankOf(slot)].reset();
     }
     activeRoute = route;
+    rebuildRenderOrder();
     rigLatency = baseRigLatency + pedalLatency(route.latencyMembers, sampleRate);
     const auto& split = route.split;
     const auto track = [&](std::size_t begin, std::size_t end, std::array<unsigned, 2> sources)
@@ -693,18 +692,32 @@ void Engine::resetTail(Slot slot) noexcept
         case Effect::convolutionReverb:
             bank.convolution.remaining = bank.convolution.releaseRemaining = 0;
             bank.convolution.resource.retireDraining();
-            bank.convolution.resource.current().reset();
+            bank.convolution.resource.current().active->reset();
             if (auto* replacement = bank.convolution.resource.replacement())
-                replacement->reset();
+                replacement->active->reset();
             break;
         default: break;
     }
 }
 
+void Engine::rebuildRenderOrder() noexcept
+{
+    std::size_t count = 0;
+    for (std::size_t position = 0; position < activeRoute.order.size(); ++position)
+    {
+        const auto slot = activeRoute.order[position];
+        // A dormant latency-bearing stage still advances its dry alignment.
+        if (started[index(slot)] || rackStageLatency(slot, activeRoute.latencyMembers) != 0)
+            renderSlots[count++] = slot;
+        renderOffsets[position + 1] = count;
+    }
+}
+
 Stereo Engine::processRange(Stereo signal, std::size_t begin, std::size_t end, bool stereoOutput) noexcept
 {
-    for (auto i = begin; i < end; ++i)
-        signal = processEffect(activeRoute.order[i], signal, stereoOutput);
+    const auto limit = renderOffsets[end];
+    for (auto i = renderOffsets[begin]; i < limit; ++i)
+        signal = processEffect(renderSlots[i], signal, stereoOutput);
     return signal;
 }
 
@@ -915,6 +928,7 @@ Stereo Engine::processEffect(Slot slot, Stereo input, bool stereoOutput) noexcep
         case Effect::shimmerDelay:
         case Effect::delay:
         case Effect::digitalDelay:
+        case Effect::reverb:
         case Effect::roomReverb:
         case Effect::plateReverb:
         case Effect::springReverb:
@@ -926,7 +940,6 @@ Stereo Engine::processEffect(Slot slot, Stereo input, bool stereoOutput) noexcep
             return activeRoute.tailMembers.test(stage) ? processSpilloverEffect(slot, input) : input;
         case Effect::convolutionReverb:
             return activeRoute.tailMembers.test(stage) ? renderConvolution(slot, input) : input;
-        case Effect::reverb: processed = bank.hall.process(input); break;
         case Effect::throughZeroFlanger:
         case Effect::polyphonicPitch:
         case Effect::count: break;
@@ -989,6 +1002,8 @@ void Engine::renderRack(float* left, float* right, std::size_t frames, const Val
 
     if (initial)
         applyRoute(requested);
+    else
+        rebuildRenderOrder();
     if (requested == activeRoute)
     {
         activeRoute.installed = requested.installed;

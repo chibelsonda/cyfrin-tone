@@ -11,14 +11,16 @@ namespace cyfrin
  * @brief Impulse-response reverb with a synthesized chamber tail.
  *
  * Prepare before processing. One processing owner advances the instance state.
+ * An idle copy shares immutable impulse spectra and owns independent processing storage.
  */
 class ConvolutionReverb
 {
+    using EarlyConvolver = PartitionedConvolver<128, true>;
     using LateConvolver = PartitionedConvolver<1024>;
 
 public:
     static constexpr unsigned maximumSeconds = 2;
-    static constexpr std::size_t latency = Convolver::partitionSize;
+    static constexpr std::size_t latency = EarlyConvolver::partitionSize;
     static constexpr std::size_t earlySamples = LateConvolver::partitionSize - latency;
 
     /**
@@ -50,7 +52,7 @@ private:
     /// Map decay to per-partition gains while keeping the prepared impulse unchanged.
     void updateDecay(float amount) noexcept;
 
-    std::array<Convolver, 2> early;
+    std::array<EarlyConvolver, 2> early;
     std::array<LateConvolver, 2> late;
     CrossfadingStereoDelay preDelay;
     std::array<DelayLine, 2> diffusers;

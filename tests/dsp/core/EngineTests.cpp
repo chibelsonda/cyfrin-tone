@@ -35,6 +35,47 @@ void convolver()
         expect(std::abs(convolution.process(i == 0 ? 1.0f : 0.0f) - required) < 1.0e-5f, "FFT convolution differs from impulse");
     }
 }
+
+/// Check the real FFT path against a direct FIR across silent input and filter partitions and a wrapping history.
+template<std::size_t PartitionSize>
+void realConvolverMatchesFir()
+{
+    constexpr auto delay = PartitionSize;
+    constexpr auto phase = 173 * delay / 1024;
+    constexpr float firstGain = 0.8f, step = 0.7f;
+    std::vector<float> impulse(3 * delay + 19), input(5 * delay + 31);
+    for (std::size_t i = 0; i < impulse.size(); ++i)
+        impulse[i] = 0.001f * (2.0f + static_cast<float>(std::sin(0.021 * static_cast<double>(i)))
+                             + (i % 2 == 0 ? 0.5f : -0.5f));
+    for (std::size_t i = 0; i < input.size(); ++i)
+        input[i] = 0.045f * (1.0f + static_cast<float>(std::cos(0.19 * static_cast<double>(i)))
+                           + (i % 2 == 0 ? -0.6f : 0.6f));
+    std::fill_n(input.begin() + (2 * delay - phase), delay, 0.0f);
+    std::fill_n(impulse.begin() + 2 * delay, delay, 0.0f);
+
+    std::vector<double> expected(input.size() + impulse.size() - 1);
+    auto gain = firstGain;
+    for (std::size_t partition = 0; partition < impulse.size(); partition += delay)
+    {
+        const auto end = std::min(partition + delay, impulse.size());
+        for (std::size_t tap = partition; tap < end; ++tap)
+            for (std::size_t i = 0; i < input.size(); ++i)
+                expected[tap + i] += static_cast<double>(input[i]) * impulse[tap] * gain;
+        gain *= step;
+    }
+
+    PartitionedConvolver<delay, true> convolution;
+    convolution.prepare(impulse);
+    convolution.reset(phase);
+    convolution.setDecay(firstGain, step);
+    for (std::size_t frame = 0; frame < expected.size() + delay; ++frame)
+    {
+        const auto output = convolution.process(frame < input.size() ? input[frame] : 0.0f);
+        const auto reference = frame < delay ? 0.0 : expected[frame - delay];
+        expect(std::abs(output - reference) < 2.0e-6, "Real FFT convolution differs from the direct FIR");
+    }
+}
+
 void bypassAndMeters()
 {
     auto values = cyfrin::defaults();
@@ -158,6 +199,8 @@ void engineDefaultsAndOrder()
 void runEngineTests()
 {
     convolver();
+    realConvolverMatchesFir<128>();
+    realConvolverMatchesFir<1024>();
     bypassAndMeters();
     referenceRigs();
     waveRoundTrip();

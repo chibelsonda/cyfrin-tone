@@ -747,9 +747,9 @@ Implement high-quality speaker cabinet simulation using impulse response convolu
 
 Use efficient partitioned FFT convolution.
 
-The current core implementation uses uniform 128-sample partitions with 256-point FFTs and reports 128 samples of
-algorithmic latency. Additional quality modes, microphone-position modeling, and licensed measured IR coverage remain
-separate validation and product milestones.
+The core offers 64- and 128-sample partition modes. All eight modeled cabinets offer draggable lateral placement,
+numeric distance and directional aim, and an independent modeled room return at the selected partition latency.
+Licensed measured IR coverage and physical validation remain open.
 
 Provide selectable convolution quality and latency modes where meaningful.
 
@@ -806,10 +806,10 @@ Provide Eco, Standard, High, and Ultra quality modes where useful.
 
 Quality modes must make measurable tradeoffs rather than simply being cosmetic labels.
 
-All 15 built-in circuit amplifiers currently use fixed 4× oversampling with preallocated anti-alias decimation.
-Drive pedals use stage-specific techniques, including fixed 4× or 8× oversampling and antiderivative anti-aliasing.
-Selectable nonlinear quality modes remain planned. Establish CPU, latency, alias-rejection, and listening
-targets before exposing additional modes. Cabinet convolution modes already provide independent IR quality and latency choices.
+All 15 built-in circuit amplifiers and Ember offer 2× Eco, 4× Standard and 8× High per slot with preallocated anti-alias decimation and six frames of latency at every ratio.
+Older amp and Ember presets use Standard. Redcrest, Gravemark, Slagline, Quill, Patina, and Halation also offer 4× Standard and 8× High per slot. Earlier presets for those pedals recall their original ratios. The remaining drive pedals use stage-specific fixed oversampling and antiderivative anti-aliasing.
+Use CPU, latency, alias-rejection, and listening targets to evaluate additional nonlinear quality modes.
+Cabinet convolution modes provide independent IR quality and latency choices.
 
 High-quality mode should be suitable for studio recording.
 

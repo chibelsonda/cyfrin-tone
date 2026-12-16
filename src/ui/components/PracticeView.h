@@ -72,7 +72,7 @@ private:
     juce::AudioThumbnail waveform { 512, formats, cache };
     juce::File displayedFile;
     std::unique_ptr<juce::FileChooser> chooser;
-    juce::Rectangle<int> panel, heading, waveArea;
+    juce::Rectangle<int> heading, waveArea;
     unsigned displayedRevision = 0;
     bool seeking = false, chooserOpen = false, detailsVisible = true;
     std::optional<double> selectionStart, selectionEnd;

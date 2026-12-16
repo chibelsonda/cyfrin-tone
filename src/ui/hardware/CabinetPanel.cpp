@@ -2,6 +2,7 @@
 
 #include "apps/plugin/Processor.h"
 #include "features/cabinets/CabinetGeometry.h"
+#include "ui/hardware/CabinetMicPositionEditor.h"
 #include "ui/hardware/StudioDevices.h"
 #include "ui/theme/StudioTheme.h"
 
@@ -152,10 +153,10 @@ CabinetPanel::CabinetPanel(Processor& owner)
     : processor(owner), lowCut(parameters[index(Param::cabLowCut)]),
       highCut(parameters[index(Param::cabHighCut)]), micBlend(parameters[index(Param::cabMicBlend)]),
       micDelay(parameters[index(Param::cabMicDelay)]), level(parameters[index(Param::cabLevel)]),
-      pan(parameters[index(Param::cabPan)]),
+      pan(parameters[index(Param::cabPan)]), roomMix(parameters[index(Param::cabRoom)]),
       image(hardwareImage("cabinet_png"))
 {
-    for (auto* knob : { &lowCut, &highCut, &micBlend, &micDelay, &level, &pan })
+    for (auto* knob : { &lowCut, &highCut, &micBlend, &micDelay, &level, &pan, &roomMix })
     {
         knob->slider.getProperties().set("hardwareDial", true);
         addAndMakeVisible(knob->title);
@@ -163,6 +164,9 @@ CabinetPanel::CabinetPanel(Processor& owner)
     }
     lowCut.slider.setTextValueSuffix(" Hz");
     highCut.slider.setTextValueSuffix(" Hz");
+    roomMix.slider.setTitle("Cabinet room ambience");
+    roomMix.slider.setTextValueSuffix("%");
+    roomMix.slider.setTooltip("Add modeled Room 41 reflections while keeping the selected microphone blend.");
     micBlend.slider.setTextValueSuffix("%");
     micBlend.slider.setTooltip("0% uses the first mic. 100% uses the second mic.");
     micBlend.show(false);
@@ -227,7 +231,7 @@ CabinetPanel::CabinetPanel(Processor& owner)
     distanceLabel.setInterceptsMouseClicks(false, false);
     addChildComponent(distanceLabel);
     distance.setTitle("Distance from the cabinet baffle");
-    distance.setTooltip("Set the Coil D1 distance. Drag its capsule across the speaker to move it sideways.");
+    distance.setTooltip("Choose a Coil D1 starting distance. Use Position for finer adjustments.");
     for (std::size_t i = 0; i < positionGroups.size(); ++i)
         if (positionGroups[i].distance != nullptr)
             distance.addItem(positionGroups[i].distance, static_cast<int>(i + 1));
@@ -237,7 +241,7 @@ CabinetPanel::CabinetPanel(Processor& owner)
         const auto group = distance.getSelectedItemIndex();
         if (previous && juce::isPositiveAndBelow(group, distance.getNumItems()))
         {
-            const auto x = capsuleBounds(*previous).getCentreX();
+            const auto x = capsuleBounds(*previous, shownAdjustment(positionMic)).getCentreX();
             const auto& positions = positionGroups[static_cast<std::size_t>(group)].positions;
             const auto nearest = std::ranges::min_element(positions, {}, [this, x](CabinetMicrophone position)
             {
@@ -258,14 +262,22 @@ CabinetPanel::CabinetPanel(Processor& owner)
         repaint(preview);
     };
     addChildComponent(positionTarget);
+    precisePosition.setTitle("Fine microphone placement");
+    precisePosition.setTooltip("Set the selected microphone's offset, distance, and aim.");
+    precisePosition.onClick = [this] { openPositionEditor(); };
+    addChildComponent(precisePosition);
     show(Slot::cabinet);
 }
+
+CabinetPanel::~CabinetPanel() = default;
 
 void CabinetPanel::show(Slot next)
 {
     if (next == slot || effectOf(next) != Effect::cabinet)
         return;
     micDrag.reset();
+    if (positionPopup)
+        positionPopup->dismiss();
     positionMic = Mic::first;
     slot = next;
     setTitle(slotTitle(slot));
@@ -276,7 +288,8 @@ void CabinetPanel::show(Slot next)
                                          std::pair { &micBlend, Param::cabMicBlend },
                                          std::pair { &micDelay, Param::cabMicDelay },
                                          std::pair { &level, Param::cabLevel },
-                                         std::pair { &pan, Param::cabPan } })
+                                         std::pair { &pan, Param::cabPan },
+                                         std::pair { &roomMix, Param::cabRoom } })
     {
         knob->attachment.reset();
         knob->attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
@@ -306,10 +319,11 @@ void CabinetPanel::refresh()
     const auto asset = processor.assetStatus(slot);
     loadingMic = asset.loading;
     const auto showMicrophone = !asset.custom;
-    if (microphone.isVisible() != showMicrophone)
+    if (microphone.isVisible() != showMicrophone || roomMix.slider.isVisible() != showMicrophone)
     {
         microphone.setVisible(showMicrophone);
         blendMicrophone.setVisible(showMicrophone);
+        roomMix.show(showMicrophone);
         resized();
         repaint();
     }
@@ -334,19 +348,23 @@ void CabinetPanel::refresh()
         resized();
         repaint();
     }
-    if (shownMicrophone != asset.microphone)
+    if (shownMicrophone != asset.microphone || shownPrimaryAdjustment != asset.primaryAdjustment)
     {
         shownMicrophone = asset.microphone;
+        shownPrimaryAdjustment = asset.primaryAdjustment;
         microphoneImage = microphoneOverlay(shownMicrophone);
-        microphone.setTooltip(micTooltip(shownMicrophone));
+        microphone.setTooltip(shownPrimaryAdjustment == CabinetMicAdjustment {} ? micTooltip(shownMicrophone)
+                                                                               : "First mic with adjusted placement");
         repaint(preview);
     }
-    if (shownBlendMicrophone != asset.blendMicrophone)
+    if (shownBlendMicrophone != asset.blendMicrophone || shownSecondaryAdjustment != asset.secondaryAdjustment)
     {
         shownBlendMicrophone = asset.blendMicrophone;
+        shownSecondaryAdjustment = asset.secondaryAdjustment;
         blendMicrophoneImage = microphoneOverlay(shownBlendMicrophone);
-        blendMicrophone.setTooltip(shownBlendMicrophone ? micTooltip(*shownBlendMicrophone)
-                                                        : "Add a second microphone to this cabinet");
+        blendMicrophone.setTooltip(!shownBlendMicrophone ? "Add a second microphone to this cabinet"
+            : shownSecondaryAdjustment == CabinetMicAdjustment {} ? micTooltip(*shownBlendMicrophone)
+                                                                  : "Second mic with adjusted placement");
         repaint(preview);
     }
     if (status.getText() != asset.message)
@@ -357,13 +375,16 @@ void CabinetPanel::refresh()
     if (shownModel != asset.cabinet || showingCustom != asset.custom)
     {
         micDrag.reset();
+        if (positionPopup)
+            positionPopup->dismiss();
         shownModel = asset.cabinet;
         showingCustom = asset.custom;
         const auto id = String(cabinetDevices[index(shownModel)].assetId) + "_png";
         image = showingCustom ? juce::Image() : hardwareImage(id.toRawUTF8());
         repaint(preview);
     }
-    if (micDrag && (loadingMic || shownPosition(micDrag->target) != micDrag->original))
+    if (micDrag && (loadingMic || shownPosition(micDrag->target) != micDrag->microphone
+                    || shownAdjustment(micDrag->target) != micDrag->original))
     {
         micDrag.reset();
         repaint(preview);
@@ -397,6 +418,12 @@ std::optional<CabinetMicrophone> CabinetPanel::shownPosition(Mic target) const n
     return target == Mic::first ? std::optional{shownMicrophone} : shownBlendMicrophone;
 }
 
+CabinetMicAdjustment CabinetPanel::shownAdjustment(Mic target) const noexcept
+{
+    return target == Mic::first ? shownPrimaryAdjustment : shownSecondaryAdjustment;
+}
+
+/// Keep the rail scoped to the selected modeled microphone and its supported placement controls.
 void CabinetPanel::refreshPositionControls()
 {
     const auto canPositionFirst = positionGroup(shownPosition(Mic::first)) != nullptr;
@@ -406,15 +433,28 @@ void CabinetPanel::refreshPositionControls()
     const auto* group = positionGroup(shownPosition(positionMic));
     const auto visible = group != nullptr && group->distance != nullptr;
     const auto both = canPositionFirst && canPositionSecond;
-    const auto visibilityChanged = visible != distance.isVisible() || both != positionTarget.isVisible();
+    const auto canAdjust = group != nullptr;
+    const auto visibilityChanged = visible != distance.isVisible() || both != positionTarget.isVisible()
+        || canAdjust != precisePosition.isVisible();
     distanceLabel.setVisible(visible);
     distance.setVisible(visible);
     distance.setEnabled(!loadingMic);
     positionTarget.setVisible(both);
     positionTarget.setEnabled(!loadingMic);
+    precisePosition.setVisible(canAdjust);
+    precisePosition.setEnabled(!loadingMic);
     positionTarget.setSelectedId(positionMic == Mic::first ? 1 : 2, juce::dontSendNotification);
     if (visible)
-        distance.setSelectedId(static_cast<int>(group - positionGroups.data() + 1), juce::dontSendNotification);
+    {
+        const auto adjustment = shownAdjustment(positionMic);
+        if (adjustment.depthMm != 0)
+        {
+            const auto placement = adjustedCabinetMicPlacement(shownModel, *shownPosition(positionMic), adjustment);
+            distance.setText(String(placement.depth * 100.0, 1) + " cm", juce::dontSendNotification);
+        }
+        else
+            distance.setSelectedId(static_cast<int>(group - positionGroups.data() + 1), juce::dontSendNotification);
+    }
     if (visibilityChanged)
     {
         resized();
@@ -422,9 +462,35 @@ void CabinetPanel::refreshPositionControls()
     }
 }
 
+void CabinetPanel::openPositionEditor()
+{
+    auto* parent = getParentComponent();
+    const auto target = positionMic;
+    const auto microphone = shownPosition(target);
+    if (parent == nullptr || loadingMic || !microphone || !positionGroup(microphone)
+        || (positionPopup && positionPopup->isVisible()))
+        return;
+    positionPopup.reset();
+    const auto model = shownModel;
+    const auto original = shownAdjustment(target);
+    positionEditor = std::make_unique<CabinetMicPositionEditor>(model, *microphone, original);
+    positionEditor->onApply = [this, slot = slot, target, model, microphone = *microphone, original](CabinetMicAdjustment adjustment)
+    {
+        const auto asset = processor.assetStatus(slot);
+        const auto current = target == Mic::first ? asset.primaryAdjustment : asset.secondaryAdjustment;
+        if (slot == this->slot && current == original)
+            processor.selectCabinetMicAdjustment(slot, target, model, microphone, adjustment);
+        positionPopup->dismiss();
+        refresh();
+    };
+    positionPopup = std::make_unique<juce::CallOutBox>(*positionEditor,
+        parent->getLocalArea(&precisePosition, precisePosition.getLocalBounds()), parent);
+    positionPopup->enterModalState();
+}
+
 void CabinetPanel::selectPosition(Mic target, CabinetMicrophone previous, CabinetMicrophone next)
 {
-    if (previous == next)
+    if (previous == next && shownAdjustment(target) == CabinetMicAdjustment {})
         return;
     const auto asset = processor.assetStatus(slot);
     if (asset.custom || asset.loading)
@@ -436,10 +502,16 @@ void CabinetPanel::selectPosition(Mic target, CabinetMicrophone previous, Cabine
     refresh();
 }
 
+void CabinetPanel::visibilityChanged()
+{
+    if (!isVisible() && positionPopup)
+        positionPopup->dismiss();
+}
+
 juce::Rectangle<float> CabinetPanel::previewDestination() const
 {
     auto destination = preview.toFloat().reduced(5.0f);
-    if (distance.isVisible() || positionTarget.isVisible())
+    if (precisePosition.isVisible())
         destination.removeFromLeft(static_cast<float>(positionRailWidth));
     return destination;
 }
@@ -450,14 +522,14 @@ juce::Rectangle<float> CabinetPanel::cabinetArtBounds() const
         .appliedTo(image.getBounds().toFloat(), previewDestination());
 }
 
-juce::Rectangle<float> CabinetPanel::microphoneArtBounds(CabinetMicrophone position) const
+juce::Rectangle<float> CabinetPanel::microphoneArtBounds(CabinetMicrophone position, CabinetMicAdjustment adjustment) const
 {
     const auto art = cabinetArtBounds();
-    if (shownModel == CabinetModel::crossbeam && originalCabinetMicrophone(position))
-        return art;
-
-    const auto placement = cabinetMicPlacement(shownModel, position);
     const auto& projection = cabinetProjections[index(shownModel)];
+    if (shownModel == CabinetModel::crossbeam && originalCabinetMicrophone(position))
+        return art.translated(-0.001f * static_cast<float>(adjustment.lateralMm) * art.getWidth() * projection.horizontalScale, 0.0f);
+
+    const auto placement = adjustedCabinetMicPlacement(shownModel, position, adjustment);
     const auto& anchor = capsule(position);
     const auto width = art.getWidth() * (projection.horizontalScale / cabinetProjections.back().horizontalScale);
     const auto height = width * anchor.aspect;
@@ -468,12 +540,12 @@ juce::Rectangle<float> CabinetPanel::microphoneArtBounds(CabinetMicrophone posit
     return { x - anchor.centre.x * width, y - anchor.centre.y * height, width, height };
 }
 
-juce::Rectangle<float> CabinetPanel::capsuleBounds(CabinetMicrophone position) const
+juce::Rectangle<float> CabinetPanel::capsuleBounds(CabinetMicrophone position, CabinetMicAdjustment adjustment) const
 {
     const auto& anchor = capsule(position);
     if (!image.isValid() || anchor.diameter <= 0.0f)
         return {};
-    const auto art = microphoneArtBounds(position);
+    const auto art = microphoneArtBounds(position, adjustment);
     const auto diameter = anchor.diameter * art.getWidth();
     return juce::Rectangle<float>(diameter, diameter).withCentre({ art.getX() + anchor.centre.x * art.getWidth(),
                                                                   art.getY() + anchor.centre.y * art.getHeight() });
@@ -487,7 +559,7 @@ std::optional<CabinetPanel::Mic> CabinetPanel::micAt(juce::Point<float> point) c
     for (const auto target : { positionMic, other })
         if (const auto position = shownPosition(target); position && positionGroup(position) != nullptr)
         {
-            const auto bounds = capsuleBounds(*position);
+            const auto bounds = capsuleBounds(*position, shownAdjustment(target));
             if (!bounds.isEmpty() && bounds.getCentre().getDistanceFrom(point) <= std::max(9.0f, bounds.getWidth() * 0.5f + 3.0f))
                 return target;
         }
@@ -510,7 +582,8 @@ void CabinetPanel::mouseDown(const juce::MouseEvent& event)
         return;
     positionMic = *target;
     const auto position = *shownPosition(positionMic);
-    micDrag = MicDrag { positionMic, position, position, event.position.x - capsuleBounds(position).getCentreX() };
+    const auto original = shownAdjustment(positionMic);
+    micDrag = MicDrag { positionMic, position, original, original, event.position.x };
     refreshPositionControls();
     repaint(preview);
 }
@@ -519,12 +592,15 @@ void CabinetPanel::mouseDrag(const juce::MouseEvent& event)
 {
     if (!micDrag)
         return;
-    const auto* group = positionGroup(micDrag->original);
-    const auto x = event.position.x - micDrag->grabOffset;
-    const auto candidate = *std::ranges::min_element(group->positions, {}, [this, x](auto position)
-    {
-        return std::abs(x - capsuleBounds(position).getCentreX());
-    });
+    const auto width = cabinetArtBounds().getWidth() * cabinetProjections[index(shownModel)].horizontalScale;
+    if (width <= 0.0f)
+        return;
+    auto candidate = micDrag->original;
+    // The cabinet projection uses positive physical offsets toward the left side of the artwork.
+    const auto delta = 1000.0f * (micDrag->grabX - event.position.x) / width;
+    candidate.lateralMm = juce::roundToInt(std::clamp(static_cast<float>(candidate.lateralMm) + delta,
+                                                    -static_cast<float>(maximumMicLateralMm),
+                                                    static_cast<float>(maximumMicLateralMm)));
     if (candidate != micDrag->candidate)
     {
         micDrag->candidate = candidate;
@@ -539,15 +615,24 @@ void CabinetPanel::mouseUp(const juce::MouseEvent& event)
     mouseDrag(event);
     const auto drag = *std::exchange(micDrag, std::nullopt);
     if (preview.toFloat().contains(event.position))
-        selectPosition(drag.target, drag.original, drag.candidate);
+    {
+        processor.selectCabinetMicAdjustment(slot, drag.target, shownModel, drag.microphone, drag.candidate);
+        refresh();
+    }
     repaint(preview);
 }
 
+/// Separate the cabinet row from the main device with a header strip and a small selection rail.
 void CabinetPanel::paint(Graphics& graphics)
 {
     drawPanel(graphics, getLocalBounds());
+    const auto toolbar = getLocalBounds().withHeight(preview.getY());
+    drawChrome(graphics, toolbar, true);
     if (selected)
-        drawOutline(graphics, getLocalBounds().toFloat(), panelRadius, accent.withAlpha(0.75f));
+    {
+        graphics.setColour(accent);
+        graphics.fillRect(toolbar.withWidth(2).reduced(0, 5));
+    }
 
     drawText(graphics, slotTitle(slot), getLocalBounds().reduced(12, 5).removeFromTop(28).removeFromLeft(89),
              15.0f, foreground, juce::Justification::centredLeft, true);
@@ -556,13 +641,13 @@ void CabinetPanel::paint(Graphics& graphics)
     if (image.isValid())
     {
         const Graphics::ScopedSaveState scoped(graphics);
-        graphics.reduceClipRegion(preview.reduced(1));
+        graphics.reduceClipRegion(preview);
         graphics.setOpacity(active ? 1.0f : 0.58f);
         graphics.drawImage(image, cabinetArtBounds(), juce::RectanglePlacement::stretchToFit);
         if (!showingCustom)
         {
-            auto first = shownMicrophone;
-            auto second = shownBlendMicrophone;
+            auto first = shownPrimaryAdjustment;
+            auto second = shownSecondaryAdjustment;
             if (micDrag)
             {
                 if (micDrag->target == Mic::first)
@@ -570,20 +655,20 @@ void CabinetPanel::paint(Graphics& graphics)
                 else
                     second = micDrag->candidate;
             }
-            const auto firstImage = first == shownMicrophone ? microphoneImage : microphoneOverlay(first);
-            const auto secondImage = second == shownBlendMicrophone ? blendMicrophoneImage : microphoneOverlay(second);
-            if (firstImage.isValid())
-                graphics.drawImage(firstImage, microphoneArtBounds(first), juce::RectanglePlacement::stretchToFit);
-            if (secondImage.isValid() && second != first)
-                graphics.drawImage(secondImage, microphoneArtBounds(*second), juce::RectanglePlacement::stretchToFit);
+            if (microphoneImage.isValid())
+                graphics.drawImage(microphoneImage, microphoneArtBounds(shownMicrophone, first), juce::RectanglePlacement::stretchToFit);
+            if (shownBlendMicrophone && blendMicrophoneImage.isValid() && (*shownBlendMicrophone != shownMicrophone || second != first))
+                graphics.drawImage(blendMicrophoneImage, microphoneArtBounds(*shownBlendMicrophone, second),
+                                   juce::RectanglePlacement::stretchToFit);
         }
     }
 }
 
+/// Align cabinet artwork with the center stage edge and keep microphone and filter controls in the same row.
 void CabinetPanel::resized()
 {
-    auto body = getLocalBounds().reduced(7, 6);
-    auto header = body.removeFromTop(28);
+    auto body = getLocalBounds();
+    auto header = body.removeFromTop(35).reduced(7, 3);
     header.removeFromLeft(91);
     enable.setBounds(header.removeFromRight(84).reduced(0, 1));
     header.removeFromRight(5);
@@ -597,7 +682,6 @@ void CabinetPanel::resized()
     pan.title.setBounds(panRow.removeFromLeft(29));
     pan.slider.setBounds(panRow);
     status.setBounds(header.reduced(3, 0));
-    body.removeFromTop(5);
 
     const auto showMics = blendMicrophone.isVisible();
     const auto showBlend = micDelay.slider.isVisible();
@@ -611,8 +695,14 @@ void CabinetPanel::resized()
         distance.setBounds(positionRail.removeFromTop(26));
         positionRail.removeFromTop(5);
     }
-    positionTarget.setBounds(positionRail.removeFromTop(25));
+    if (positionTarget.isVisible())
+    {
+        positionTarget.setBounds(positionRail.removeFromTop(25));
+        positionRail.removeFromTop(4);
+    }
+    precisePosition.setBounds(positionRail.removeFromTop(24));
     body.removeFromLeft(6);
+    body.removeFromRight(8);
     if (showMics)
     {
         auto blendBay = body.removeFromRight(blendWidth);
@@ -633,10 +723,21 @@ void CabinetPanel::resized()
     levelRow = levelRow.withSizeKeepingCentre(juce::jmin(levelRow.getWidth(), 141), levelRow.getHeight());
     level.title.setBounds(levelRow.removeFromLeft(35));
     level.slider.setBounds(levelRow.reduced(1));
-    const auto lowBay = body.removeFromLeft((body.getWidth() - 6) / 2);
-    body.removeFromLeft(6);
-    for (const auto [control, bounds] : { std::pair { &lowCut, lowBay }, std::pair { &highCut, body } })
-        control->place(bounds.withSizeKeepingCentre(juce::jmin(bounds.getWidth() - 4, 94),
-                                                    juce::jmin(bounds.getHeight() - 8, 114)));
+    const std::array filters { &lowCut, &highCut, &roomMix };
+    const auto count = roomMix.slider.isVisible() ? filters.size() : filters.size() - 1;
+    const auto bays = body;
+    for (std::size_t i = 0; i < count; ++i)
+    {
+        const auto start = static_cast<int>(i) * bays.getWidth() / static_cast<int>(count);
+        const auto end = static_cast<int>(i + 1) * bays.getWidth() / static_cast<int>(count);
+        const auto bounds = bays.withTrimmedLeft(start).withWidth(end - start);
+        auto& control = *filters[i];
+        control.place(bounds.withSizeKeepingCentre(std::clamp(bounds.getWidth() - 6, 0, 94),
+                                                    std::clamp(bounds.getHeight() - 8, 0, 114)));
+        // Keep the value field inside its own column even with both microphones selected at compact widths.
+        const auto textWidth = std::clamp(control.slider.getWidth(), 0, 68);
+        if (control.slider.getTextBoxWidth() != textWidth)
+            control.slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, textWidth, 20);
+    }
 }
 } // namespace cyfrin::ui

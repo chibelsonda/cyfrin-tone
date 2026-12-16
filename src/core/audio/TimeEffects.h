@@ -14,6 +14,7 @@
 #include "features/effects/reverb/Ambient.h"
 #include "features/effects/reverb/Cathedral.h"
 #include "features/effects/reverb/Chamber.h"
+#include "features/effects/reverb/Hall.h"
 #include "features/effects/reverb/Plate.h"
 #include "features/effects/reverb/ReverseReverb.h"
 #include "features/effects/reverb/Room.h"
@@ -65,6 +66,7 @@ private:
     ShimmerDelay shimmerDelay;
     StereoEcho delay;
     DigitalDelay digitalDelay;
+    Hall hall;
     Room room;
     Plate plate;
     Spring spring;

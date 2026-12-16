@@ -17,6 +17,7 @@
 #include <numbers>
 #include <stdexcept>
 #include <string>
+#include <source_location>
 #include <thread>
 #include <vector>
 
@@ -31,13 +32,18 @@ void expect(bool condition, const char* message)
         throw std::runtime_error(message);
 }
 
-void waitFor(const Recorder& recorder, Recorder::State state)
+/// Wait for the writer transition and identify the assertion if the transport stalls.
+void waitFor(const Recorder& recorder, Recorder::State state,
+             std::source_location caller = std::source_location::current())
 {
     const auto deadline = std::chrono::steady_clock::now() + 3s;
     while (recorder.state() != state && std::chrono::steady_clock::now() < deadline)
         std::this_thread::sleep_for(2ms);
     if (recorder.state() != state)
-        throw std::runtime_error("Recording transport timed out. " + recorder.notice().toStdString());
+        throw std::runtime_error("Recording transport timed out at line " + std::to_string(caller.line())
+                                 + " waiting for state " + std::to_string(static_cast<int>(state))
+                                 + " from " + std::to_string(static_cast<int>(recorder.state()))
+                                 + ". " + recorder.notice().toStdString());
 }
 
 std::unique_ptr<juce::AudioFormatReader> openWave(const juce::File& file)
@@ -72,28 +78,33 @@ void waitForWaveform(const Recorder& recorder, RecordingWaveform::Preview& previ
     expect(preview.frames == expectedFrames && !preview.bins.empty(), "The live waveform did not follow captured frames");
 }
 
+/// Keep primary, secondary, and raw peak bins aligned after the writer compacts a long capture.
 void recordingWaveformCompaction()
 {
     RecordingWaveform waveform;
     constexpr int rate = 8000, framesPerBin = rate / 100, offset = 3;
     constexpr auto count = static_cast<int>(RecordingWaveform::capacity) * framesPerBin + 2 * framesPerBin + 3;
-    juce::AudioBuffer<float> buffer(4, offset + count);
+    juce::AudioBuffer<float> buffer(6, offset + count);
     buffer.clear();
     buffer.setSample(0, 0, 1.0f);
     buffer.setSample(0, offset + 13, -0.5f);
     buffer.setSample(1, offset + framesPerBin + 2, 0.75f);
     buffer.setSample(2, offset + 15, 0.21f);
     buffer.setSample(3, offset + count - 1, -0.31f);
+    buffer.setSample(4, offset + framesPerBin + 2, -0.38f);
+    buffer.setSample(5, offset + framesPerBin + 1, 0.62f);
+    const std::array inputs { RecordingWaveform::Stem { 4, 1 } };
     waveform.reset(rate);
-    waveform.append(buffer, offset, framesPerBin - 1, { 0, 2 }, { 2, 2 });
-    waveform.append(buffer, offset + framesPerBin - 1, count - framesPerBin + 1, { 0, 2 }, { 2, 2 });
+    waveform.append(buffer, offset, framesPerBin - 1, { 0, 2 }, { 2, 2 }, inputs, { 5, 1 });
+    waveform.append(buffer, offset + framesPerBin - 1, count - framesPerBin + 1, { 0, 2 }, { 2, 2 }, inputs, { 5, 1 });
     RecordingWaveform::Preview preview;
     waveform.copyTo(preview);
     expect(preview.frames == count && preview.framesPerBin == 2 * framesPerBin
            && preview.bins.size() == RecordingWaveform::capacity / 2 + 2,
            "Long recordings did not coarsen waveform bins in bounded storage");
     expect(preview.bins.front().dry.minimum == -0.5f && preview.bins.front().dry.maximum == 0.75f
-           && preview.bins.front().processed.maximum == 0.21f && preview.bins.back().processed.minimum == -0.31f,
+           && preview.bins.front().processed.maximum == 0.21f && preview.bins.back().processed.minimum == -0.31f
+           && preview.bins.front().additional[0].minimum == -0.38f && preview.bins.front().secondRig.maximum == 0.62f,
            "Waveform compaction lost a peak, a channel, or the partially filled last bin");
     waveform.reset(44100);
     waveform.copyTo(preview);
@@ -712,6 +723,51 @@ void offlineReamp(const juce::File& folder)
     processor.releaseResources();
 }
 
+/// Verify both live recovery WAVs can be read while the writer still accepts audio.
+void checkpointWhileRecording(const juce::File& folder)
+{
+    const auto parent = folder.getChildFile("Live checkpoints");
+    expect(parent.createDirectory().wasOk(), "Could not create a checkpoint test folder");
+    Recorder recorder;
+    recorder.prepare(48000, 2, 2);
+    expect(recorder.start(parent, { .bitsPerSample = 32 }), "Could not start the checkpoint test take");
+    waitFor(recorder, Recorder::State::recording);
+    const auto takes = parent.findChildFiles(juce::File::findDirectories, false);
+    expect(takes.size() == 1, "The checkpoint test did not open a take folder");
+    const auto directory = takes.getFirst();
+
+    constexpr int frames = 512;
+    juce::AudioBuffer<float> audio(2, frames);
+    for (int channel = 0; channel < 2; ++channel)
+        juce::FloatVectorOperations::fill(audio.getWritePointer(channel), 0.25f, frames);
+    recorder.beginBlock(audio);
+    for (int channel = 0; channel < 2; ++channel)
+        juce::FloatVectorOperations::fill(audio.getWritePointer(channel), -0.125f, frames);
+    recorder.endBlock(audio);
+
+    const auto readable = [&](const char* name, float signal)
+    {
+        const auto reader = openWave(directory.getChildFile(name));
+        juce::AudioBuffer<float> buffer(2, 1);
+        return reader && reader->lengthInSamples == frames && reader->read(&buffer, 0, 1, frames - 1, true, true)
+            && buffer.getSample(0, 0) == signal && buffer.getSample(1, 0) == signal;
+    };
+    const auto deadline = std::chrono::steady_clock::now() + 4s;
+    bool checkpointed = false;
+    while (recorder.state() == Recorder::State::recording && std::chrono::steady_clock::now() < deadline)
+    {
+        checkpointed = readable("Dry DI.partial.wav", 0.25f) && readable("Processed.partial.wav", -0.125f);
+        if (checkpointed)
+            break;
+        std::this_thread::sleep_for(10ms);
+    }
+    expect(checkpointed && recorder.state() == Recorder::State::recording, "The live WAV checkpoint was incomplete");
+    recorder.stop();
+    waitFor(recorder, Recorder::State::saved);
+    expect(recorder.latestTake()->frames == frames, "Finalization lost the checkpointed samples");
+}
+
+/// Check the saved prefix after a device stop or FIFO exhaustion, including recovery at a higher sample rate.
 void interruptedCapture(const juce::File& folder)
 {
     Recorder recorder;
@@ -728,17 +784,22 @@ void interruptedCapture(const juce::File& folder)
     expect(recorder.latestTake()->frames == 128 && recorder.notice().contains("device changed"),
            "An in-flight block was lost when the audio device stopped");
 
-    recorder.prepare(48000.0, 2, 2);
-    expect(recorder.start(folder), "Could not start after reconnecting the audio device");
+    constexpr int highRate = 96000;
+    recorder.prepare(highRate, 2, 2);
+    expect(recorder.start(folder), "Could not start at the new sample rate after reconnecting the audio device");
     waitFor(recorder, Recorder::State::recording);
-    recorder.beginBlock(audio);
-    recorder.endBlock(audio);
-    juce::AudioBuffer<float> oversized(2, 65536);
+    // Reserve a known backlog in a single block so writer scheduling cannot hide an undersized FIFO.
+    juce::AudioBuffer<float> backlog(2, highRate * 3 / 2);
+    backlog.clear();
+    recorder.beginBlock(backlog);
+    recorder.endBlock(backlog);
+    juce::AudioBuffer<float> oversized(2, highRate * 2 + 1);
     oversized.clear();
     recorder.beginBlock(oversized);
     recorder.endBlock(oversized);
     waitFor(recorder, Recorder::State::saved);
-    expect(recorder.latestTake()->frames == 128 && recorder.notice().contains("buffer filled"),
+    expect(recorder.latestTake()->frames == backlog.getNumSamples() && recorder.latestTake()->sampleRate == highRate
+           && recorder.notice().contains("buffer filled"),
            "A full recording buffer did not preserve the completed portion");
 
     const auto lastFolder = recorder.latestTake()->folder;
@@ -1542,6 +1603,8 @@ void runLiveScenesTests(const juce::File& folder);
 void runMelodicLeadTests(const juce::File& folder, const juce::File& reference);
 void runArtistLeadPresetTests(const cyfrin::Wave& dry, const juce::File& bundledSweetChild);
 void runNoiseControlRecallTests(const juce::File& folder);
+void runCabinetRoomRecallTests(const juce::File& folder);
+void runCabinetMicPositionTests(const juce::File& folder);
 void runNamA2SizeRecallTests(const juce::File& folder, const juce::File& capture);
 void runStudioToneCalibrationTests(const cyfrin::Wave& dry);
 void runStudioToneRankingTests(const cyfrin::Wave& dry);
@@ -1663,6 +1726,10 @@ int main(int argc, char** argv)
         }
         else if (mode == "--noise-control-recall")
             runNoiseControlRecallTests(folder.path);
+        else if (mode == "--cabinet-room")
+            runCabinetRoomRecallTests(folder.path);
+        else if (mode == "--cabinet-mic-position")
+            runCabinetMicPositionTests(folder.path);
         else if (mode == "--nam-a2-size" && argc == 3)
             runNamA2SizeRecallTests(folder.path, juce::File(juce::String::fromUTF8(argv[2])));
         else if (mode == "--artist-lead-presets")
@@ -1681,6 +1748,7 @@ int main(int argc, char** argv)
             captureIndependentMicrophone(folder.path);
             offlineReamp(folder.path);
             runLiveTailReampTests(folder.path);
+            checkpointWhileRecording(folder.path);
             interruptedCapture(folder.path);
             countInCaptureOffset(folder.path);
             practiceMixDeviceStop(folder.path);

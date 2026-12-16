@@ -39,7 +39,7 @@ bool assetPath(const juce::String& relative, bool rig = false)
                      || (parts.size() == 3 && parts[0] == "takes");
     if (!layout || !std::all_of(parts.begin(), parts.end(), safeName))
         return false;
-    return rig ? parts[0] == "takes" && parts[2] == "Rig.ct"
+    return rig ? parts[0] == "takes" && (parts[2] == "Rig.ct" || parts[2] == "Second Rig.ct")
                : (parts[parts.size() - 1].endsWithIgnoreCase(".wav"));
 }
 
@@ -316,9 +316,13 @@ ProjectInputMonitorMix RecordingProject::inputMonitorMix(std::span<const int> ar
         const auto& gain = channels.tracks[lane];
         if (isProjectRigTrack(track.role))
         {
-            input.rigInput = range.first;
+            const auto first = input.rigInput < 0;
+            if (first)
+                input.rigInput = range.first;
+            else
+                input.secondRigInput = range.first;
             if (track.monitorsInput())
-                input.gains[ProjectInputMonitorMix::rig] = { gain.stereoLeft, gain.stereoRight };
+                input.gains[first ? ProjectInputMonitorMix::rig : ProjectInputMonitorMix::secondRig] = { gain.stereoLeft, gain.stereoRight };
         }
         else if (track.monitorsInput())
         {
@@ -428,6 +432,87 @@ bool RecordingProject::selectPass(const juce::String& recording, int pass)
     return false;
 }
 
+bool RecordingProject::renameTake(const juce::String& take, juce::String name)
+{
+    name = name.trim();
+    if (!validId(take) || name.isEmpty() || name.length() > 80)
+        return false;
+    bool found = false;
+    for (auto& track : tracks)
+        for (auto& clip : track.clips)
+            if (clip.take == take)
+            {
+                const auto suffix = clip.pass > 0 ? "Pass " + juce::String(clip.pass)
+                    : clip.asset.fromLastOccurrenceOf("/", false, false).upToLastOccurrenceOf(".", false, false);
+                clip.name = (name + " | " + suffix).substring(0, 100);
+                found = true;
+            }
+    return found;
+}
+
+juce::String RecordingProject::duplicateTake(juce::String take)
+{
+    if (!validId(take))
+        return {};
+    const auto limit = std::int64_t(sampleRate) * maximumSeconds;
+    auto first = limit;
+    std::int64_t last = 0;
+    std::size_t clips = 0, linked = 0;
+    for (const auto& track : tracks)
+        for (const auto& clip : track.clips)
+        {
+            ++clips;
+            if (clip.take == take)
+            {
+                if (track.takeCount >= 1000000)
+                    return {};
+                ++linked;
+                first = std::min(first, clip.start);
+                last = std::max(last, clip.start + clip.length);
+            }
+        }
+    if (linked == 0 || clips + linked > maximumClips || last - first > limit - last)
+        return {};
+    const auto copyId = juce::Uuid().toString();
+    if (const auto pass = activePasses.find(take); pass != activePasses.end())
+        activePasses[copyId] = pass->second;
+    for (auto& track : tracks)
+    {
+        std::vector<ProjectClip> copies;
+        for (const auto& clip : track.clips)
+            if (clip.take == take)
+            {
+                auto copy = clip;
+                copy.id = juce::Uuid().toString();
+                copy.take = copyId;
+                copy.takeNumber = track.takeCount + 1;
+                copy.start += last - first;
+                copy.name = ("Copy " + juce::String(copy.takeNumber) + " | " + clip.name).substring(0, 100);
+                copies.push_back(std::move(copy));
+            }
+        if (!copies.empty())
+        {
+            ++track.takeCount;
+            track.clips.insert(track.clips.end(), std::make_move_iterator(copies.begin()), std::make_move_iterator(copies.end()));
+        }
+    }
+    return copyId;
+}
+
+bool RecordingProject::removeTake(juce::String take)
+{
+    if (!validId(take) || discardedTakes.size() >= 8192)
+        return false;
+    std::size_t removed = 0;
+    for (auto& track : tracks)
+        removed += std::erase_if(track.clips, [&](const auto& clip) { return clip.take == take; });
+    if (removed == 0)
+        return false;
+    activePasses.erase(take);
+    discardedTakes.addIfNotAlreadyThere(take);
+    return true;
+}
+
 juce::File RecordingProject::resolveAsset(const juce::String& relative) const
 {
     if (!assetPath(relative, relative.endsWith("Rig.ct")))
@@ -466,10 +551,15 @@ juce::Result RecordingProject::validate() const
         || countInBars < 0 || countInBars > maximumCountInBars
         || punchPreRollBars < 0 || punchPreRollBars > maximumPunchPreRollBars
         || recordingOffset < -sampleRate || recordingOffset > sampleRate
+        || (captureBits != 24 && captureBits != 32)
         || !validId(id) || name.isEmpty() || name.length() > 100 || !validGain(masterGainDb))
         return juce::Result::fail("Invalid project settings or track limit.");
 
     std::set<juce::String> trackIds, clipIds, sources, markerIds;
+    std::set<juce::String> removed;
+    for (const auto& take : discardedTakes)
+        if (!validId(take) || !removed.insert(take).second || removed.size() > 8192 || activePasses.contains(take))
+            return juce::Result::fail("Invalid removed take history.");
     const auto limit = std::int64_t(sampleRate) * maximumSeconds;
     if (markers.size() > 128 || loop.start < 0 || loop.start > limit || loop.end < 0 || loop.end > limit
         || (loopEnabled && (loop.end - loop.start < sampleRate / 20 || loop.end > end())))
@@ -499,7 +589,7 @@ juce::Result RecordingProject::validate() const
         {
             sources.insert(clip.asset);
             if (sources.size() > maximumSources || clip.name.length() > 100 || !validId(clip.id) || !clipIds.insert(clip.id).second || clipIds.size() > maximumClips || !assetPath(clip.asset)
-                || (clip.take.isNotEmpty() && !validId(clip.take)) || clip.pass < 0 || clip.pass > maximumLoopPasses
+                || (clip.take.isNotEmpty() && (!validId(clip.take) || removed.contains(clip.take))) || clip.pass < 0 || clip.pass > maximumLoopPasses
                 || clip.takeNumber < 0 || clip.takeNumber > 1000000 || (clip.takeNumber > 0 && clip.take.isEmpty())
                 || (clip.pass > 0 && !activePasses.contains(clip.take)) || clip.start < 0 || clip.offset < 0 || clip.length <= 0
                 || clip.length > limit || clip.start > limit - clip.length || clip.offset > limit - clip.length
@@ -550,8 +640,12 @@ juce::Result RecordingProject::save() const
         groupsJson.add(makeObject({ { "gainDb", double(group.gainDb) }, { "balance", double(group.balance) },
             { "mute", group.mute }, { "solo", group.solo } }));
     const auto customInputs = std::any_of(tracks.begin(), tracks.end(), [](const auto& track) { return track.inputFirst >= 0; });
-    const auto schema = customInputs ? 6 : meter != MusicalMeter {} || countInBars > 2 || hasPinnedRig || usesStereoInputs || masterFilters || routesGroups ? 5
+    const auto customCapture = captureBits != 24 || !captureRigDI || !discardedTakes.isEmpty();
+    const auto schema = customCapture ? 7 : customInputs ? 6 : meter != MusicalMeter {} || countInBars > 2 || hasPinnedRig || usesStereoInputs || masterFilters || routesGroups ? 5
         : masterProtection != ProjectMasterProtection {} ? 4 : masterMute ? 3 : activePasses.empty() ? 1 : 2;
+    juce::Array<juce::var> removedTakes;
+    for (const auto& take : discardedTakes)
+        removedTakes.add(take);
     const auto root = makeObject({ { "schema", schema }, { "id", id }, { "name", name }, { "sampleRate", sampleRate },
         { "trackLimit", trackLimit }, { "recordingOffset", recordingOffset }, { "masterGainDb", double(masterGainDb) },
         { "masterMute", masterMute }, { "masterProtection", makeObject({ { "enabled", masterProtection.enabled },
@@ -562,6 +656,7 @@ juce::Result RecordingProject::save() const
         { "meter", makeObject({ { "beats", meter.beats }, { "beatUnit", meter.beatUnit }, { "subdivisions", meter.subdivisions } }) },
         { "markers", juce::var(cues) }, { "loopStart", juce::int64(loop.start) },
         { "loopEnd", juce::int64(loop.end) }, { "loopEnabled", loopEnabled }, { "activePasses", juce::var(selections) },
+        { "captureBits", captureBits }, { "captureRigDI", captureRigDI }, { "discardedTakes", juce::var(removedTakes) },
         { "timeline", makeObject({ { "grid", int(timeline.grid) }, { "snapGrid", timeline.snapGrid },
                                      { "snapMarkers", timeline.snapMarkers }, { "snapClips", timeline.snapClips },
             { "laneHeight", timeline.laneHeight }, { "waveformScale", timeline.waveformScale },
@@ -591,7 +686,7 @@ juce::Result RecordingProject::load(const juce::File& file, RecordingProject& de
     if (!file.existsAsFile() || file.isSymbolicLink() || file.getSize() < 1 || file.getSize() > 4 * 1024 * 1024
         || juce::JSON::parse(file.loadFileAsString(), root).failed()
         || !hasFields(root, { "id", "name" }, { "schema", "sampleRate", "trackLimit", "recordingOffset" }, { "masterGainDb" })
-        || integer(root, "schema") < 1 || integer(root, "schema") > 6)
+        || integer(root, "schema") < 1 || integer(root, "schema") > 7)
         return juce::Result::fail("Invalid or unsupported project manifest.");
     const auto* lanes = root["tracks"].getArray();
     const auto limit = integer(root, "trackLimit");
@@ -609,6 +704,21 @@ juce::Result RecordingProject::load(const juce::File& file, RecordingProject& de
     project.sampleRate = static_cast<int>(rate);
     project.trackLimit = static_cast<int>(limit);
     project.recordingOffset = static_cast<int>(offset);
+    if (integer(root, "schema") >= 7)
+    {
+        const auto bits = integer(root, "captureBits");
+        const auto* removed = root["discardedTakes"].getArray();
+        if ((bits != 24 && bits != 32) || !root["captureRigDI"].isBool() || !removed || removed->size() > 8192)
+            return juce::Result::fail("Invalid project capture settings.");
+        project.captureBits = static_cast<int>(bits);
+        project.captureRigDI = static_cast<bool>(root["captureRigDI"]);
+        for (const auto& take : *removed)
+        {
+            if (!take.isString())
+                return juce::Result::fail("Invalid removed take history.");
+            project.discardedTakes.add(take.toString());
+        }
+    }
     project.masterGainDb = static_cast<float>(root["masterGainDb"]);
     if ((integer(root, "schema") >= 3 || root.hasProperty("masterMute")) && !root["masterMute"].isBool())
         return juce::Result::fail("Invalid project master mute.");

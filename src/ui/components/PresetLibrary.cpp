@@ -192,9 +192,11 @@ void PresetLibrary::revealRow(const PresetRow& row)
         scroller.setViewPosition(0, row.getBottom() - height);
 }
 
+/// Paint the left dock surface and the edge shared with the device editor.
 void PresetLibrary::paint(Graphics& graphics)
 {
     drawPanel(graphics, getLocalBounds());
+    drawVerticalDivider(graphics, static_cast<float>(getWidth()) - dividerThickness, 0.0f, static_cast<float>(getHeight()));
     auto header = getLocalBounds().reduced(9, 8).removeFromTop(desktopButtonHeight);
     header.removeFromRight(compactButtonHeight + 6);
     header.removeFromLeft(3);

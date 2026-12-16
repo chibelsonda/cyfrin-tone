@@ -1,6 +1,7 @@
 #include "TestSuites.h"
 #include "TestSupport.h"
 #include "core/audio/Engine.h"
+#include "features/cabinets/CabinetGeometry.h"
 
 #include <algorithm>
 #include <array>
@@ -14,6 +15,72 @@ namespace cyfrin::test
 {
 namespace
 {
+/// Verify fine geometry affects both close and room responses and enforces the modeled bounds.
+void cabinetFinePlacement()
+{
+    constexpr CabinetMicAdjustment movement { 33, 54, 19 };
+    constexpr std::array closeMics { CabinetMicrophone::coilD1, CabinetMicrophone::weftR1, CabinetMicrophone::folioC1 };
+    const auto difference = [](std::span<const float> a, std::span<const float> b)
+    {
+        expect(a.size() == b.size(), "Fine microphone placement changed the response length");
+        double sum = 0.0;
+        for (std::size_t i = 0; i < a.size(); ++i)
+        {
+            expect(std::isfinite(b[i]), "Fine microphone geometry produced a non-finite sample");
+            sum += std::abs(a[i] - b[i]);
+        }
+        return sum;
+    };
+    for (const auto& info : cabinetModels)
+    {
+        for (const auto rate : { 48000.0, 192000.0 })
+        {
+            for (const auto mic : closeMics)
+            {
+                const auto stock = cabinetImpulse(rate, info.model, mic);
+                const auto adjusted = cabinetImpulse(rate, info.model, mic, movement);
+                expect(difference(stock, adjusted) > 0.01, "Fine placement did not change a close microphone response");
+                expect(cabinetImpulse(rate, info.model, mic, { 101, 0, 0 }) == stock,
+                       "An out-of-range adjustment was applied");
+            }
+            const auto oldRoom = cabinetImpulse(rate, info.model, CabinetMicrophone::room41);
+            const auto movedRoom = cabinetImpulse(rate, info.model, CabinetMicrophone::room41, { 30, 220, 0 });
+            expect(difference(oldRoom, movedRoom) > 0.01, "Fine placement did not change the room microphone response");
+        }
+    }
+
+    constexpr auto single = CabinetModel::bramble;
+    constexpr auto mic = CabinetMicrophone::coilD1OnAxis;
+    const auto straight = cabinetImpulse(48000, single, mic);
+    const auto turned = cabinetImpulse(48000, single, mic, { 0, 0, 35 });
+    expect(*std::ranges::max_element(turned) < 0.95f * *std::ranges::max_element(straight),
+           "Single-driver cabinet normalization erased the microphone's off-axis pickup loss");
+    expect(decodeCabinetMicAdjustment(encodeCabinetMicAdjustment(movement), single, mic) == movement
+           && !decodeCabinetMicAdjustment("33,54,19,0", single, mic)
+           && !decodeCabinetMicAdjustment("33,54,19", single, CabinetMicrophone::factory)
+           && !decodeCabinetMicAdjustment("0,0,1", single, CabinetMicrophone::room41),
+           "Precise microphone offsets did not round-trip or accepted invalid geometry");
+
+    constexpr CabinetVoicing pair { single, mic, mic, movement, { -19, 32, -14 } };
+    for (const auto target : { CabinetMic::first, CabinetMic::second })
+    {
+        const auto first = target == CabinetMic::first;
+        auto prepared = Engine::prepareCabinet(48000, {}, pair);
+        const auto impulse = cabinetImpulse(48000, pair.model, mic, first ? pair.primaryAdjustment : pair.secondaryAdjustment);
+        auto reference = Engine::prepareCabinet(48000, impulse);
+        auto controls = defaults();
+        controls[index(Param::cabMicBlend)] = first ? 0.0f : 100.0f;
+        prepared->configure(controls, true);
+        reference->configure(controls, true);
+        for (std::size_t frame = 0; frame < 3000; ++frame)
+        {
+            const Stereo input { frame == 0 ? 0.5f : 0.0f, 0.0f };
+            expect(prepared->process(input) == reference->process(input),
+                   "The cabinet asset builder ignored an adjusted microphone path");
+        }
+    }
+}
+
 void cabinetMicrophonePositions()
 {
     using namespace cyfrin;
@@ -398,6 +465,7 @@ void cabinetStereoPan()
 
 void runMicrophoneTests()
 {
+    cabinetFinePlacement();
     cabinetMicrophonePositions();
     cabinetMicrophoneBlend();
     cabinetPolarityTransition();

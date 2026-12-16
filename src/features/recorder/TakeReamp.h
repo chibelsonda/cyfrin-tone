@@ -2,6 +2,7 @@
 
 #include "core/audio/Engine.h"
 #include "core/graph/SignalRouting.h"
+#include "features/analyzer/ToneComparison.h"
 #include "features/recorder/ReampLibrary.h"
 #include "features/recorder/TakeAudioFiles.h"
 
@@ -45,6 +46,31 @@ struct ReampRig
     }
 };
 
+/// A prepared fixed rig for a secondary recording input. The worker constructs it and the callback owns DSP state during capture.
+class PreparedRecordingRig final
+{
+public:
+    /// Prepare assets and scratch outside the callback at the current device rate in Hz.
+    PreparedRecordingRig(const ReampRig& rig, int sampleRate);
+    /// Process the selected mono hardware input and return borrowed stereo output until the next render.
+    const juce::AudioBuffer<float>* render(const juce::AudioBuffer<float>& input, int channel) noexcept;
+    int sampleRate() const noexcept { return rate; }
+    int latency() const noexcept { return delay; }
+    /// Check that the captured rig's external model and IR files still match the prepared versions. Control side only.
+    bool assetsUnchanged() const;
+
+private:
+    RackPlayback playback;
+    Values primary, duplicates;
+    double tempo;
+    bool bypass;
+    int rate, delay;
+    std::function<bool()> checkAssets;
+    Engine engine;
+    juce::AudioBuffer<float> scratch { 2, 65536 };
+    juce::AudioBuffer<float> view;
+};
+
 // Render the saved DI to a new, latency-compensated stereo WAV on a worker.
 /// Render the take's dry audio through an independent prepared rig.
 /// @param replayAutomation Replay the original take's automation timeline.
@@ -57,4 +83,11 @@ TakeFileResult reampTake(const Recorder::Take& take, const juce::File& destinati
 /// @param source WAV stem in the take folder. Recorded automation belongs only to the original guitar DI.
 TakeFileResult reampProjectInput(const Recorder::Take& take, const juce::File& source, const juce::File& destination,
                                  const ReampRig& rig, bool replayAutomation = false, const ExportControl& control = {});
+
+/// Build a level-matched A/B phrase from a mono DI and its aligned original processed take on the file worker.
+/// @param dryStart Original DI offset in source frames.
+/// @param wetStart Corresponding processed offset including the starting rig latency.
+/// @param frames Maximum source frames to audition, capped to 15 seconds for bounded memory and render time.
+ToneComparison makeReampComparison(const juce::File& dry, const juce::File& wet, std::int64_t dryStart,
+                                  std::int64_t wetStart, std::int64_t frames, const ReampRig& rig);
 } // namespace cyfrin

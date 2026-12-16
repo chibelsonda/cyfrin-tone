@@ -5,11 +5,11 @@
 
 namespace cyfrin
 {
-void ClassAAmplifier::prepare(double rate) noexcept
+void ClassAAmplifier::prepare(double rate, OversamplingMode mode) noexcept
 {
     reset();
-    oversampling.prepare(rate);
-    const auto innerRate = 4.0 * rate;
+    oversampling.prepare(rate, mode);
+    const auto innerRate = rate * oversamplingFactor(mode);
     couplingCorner = lowpassCoefficient(59.0f, innerRate);
     chimeCorner = lowpassCoefficient(2450.0f, innerRate);
     bassCorner = lowpassCoefficient(184.0f, innerRate);

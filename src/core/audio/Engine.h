@@ -3,6 +3,7 @@
 #include "core/audio/TimeEffects.h"
 #include "core/dsp/DelayLine.h"
 #include "features/amplifiers/CircuitAmplifier.h"
+#include "features/effects/drive/SelectableDrive.h"
 #include "features/cabinets/Cabinet.h"
 #include "features/effects/drive/BluesOverdrive.h"
 #include "features/effects/drive/CleanCrunchDrive.h"
@@ -72,7 +73,6 @@
 #include "features/effects/utility/BranchMixer.h"
 #include "features/effects/utility/AbyRouter.h"
 #include "features/effects/reverb/ConvolutionReverb.h"
-#include "features/effects/reverb/Hall.h"
 #include "features/neural-modeling/NamModel.h"
 #include "core/realtime/RealtimeSlot.h"
 #include "core/graph/Rack.h"
@@ -178,7 +178,7 @@ public:
                  CabinetModel cabinet = CabinetModel::foundry);
     /** Takes ownership of prepared assets and sizes alignment storage.
      *  @param rate Sampling rate in Hz.
-     *  @param reserveRetainedSpillover Reserve a second set of algorithmic voices for Live recall or recorded routing.
+     *  @param reserveRetainedSpillover Reserve independent time-effect histories for Live recall or recorded routing.
      *  @pre The engine has exclusive access. Preparation may allocate.
      */
     void prepareRig(double rate, RigAssets assets, CabinetConvolution mode = CabinetConvolution::standard,
@@ -221,7 +221,7 @@ public:
     /// Read whether the active model's built-in cabinet suppresses the corresponding cabinet slot.
     bool cabinetAutoBypassed(Slot slot) const noexcept;
 
-    /// Construct a cabinet response for the supplied rate in Hz and convolution mode on the control side.
+    /// Prepare cabinet convolution and the modeled room return off the audio callback, at the supplied rate in Hz.
     static std::unique_ptr<Cabinet> prepareCabinet(double rate, std::span<const float> impulse = {},
                                                   CabinetVoicing voicing = {},
                                                   CabinetConvolution mode = CabinetConvolution::standard);
@@ -237,8 +237,8 @@ public:
      * @post Ownership of the cabinet has transferred to the engine.
      */
     void publishCabinet(std::unique_ptr<Cabinet> cabinet, Slot slot = Slot::cabinet) noexcept;
-    /// Transfer a prepared convolution reverb to the selected slot for adoption by the processing thread.
-    void publishReverb(std::unique_ptr<ConvolutionReverb> reverb, Slot slot = Slot::convolutionReverb) noexcept;
+    /// Publish a prepared reverb from the serialized asset publisher, allocating a spare history when Live is supported.
+    void publishReverb(std::unique_ptr<ConvolutionReverb> reverb, Slot slot = Slot::convolutionReverb);
 
 private:
     /** @brief Circular storage for stereo compensation taps.
@@ -339,10 +339,16 @@ private:
         unsigned fade = 0;
     };
 
-    /// One live convolution processor and at most one previous response draining its wet history.
+    /// One IR with separate active and reserved histories. The processing thread can exchange the two owners.
+    struct ConvolutionAsset
+    {
+        std::unique_ptr<ConvolutionReverb> active, spare;
+    };
+
+    /// Published IR and at most one previous IR draining its wet history. Counters are in samples.
     struct ConvolutionVoice
     {
-        RealtimeSlot<ConvolutionReverb> resource;
+        RealtimeSlot<ConvolutionAsset> resource;
         std::size_t remaining = 0, fadeOutFrames = 0, releaseRemaining = 0;
     };
 
@@ -354,7 +360,9 @@ private:
     void updateCabinetBypass(bool immediate = false) noexcept;
     /// Clear the selected slot's retained tail after removing it from the route.
     void resetTail(Slot slot) noexcept;
-    /// Render the consecutive slot range [begin, end) for the current frame.
+    /// Build the audio-thread list of warmed and latency-bearing slots without allocating.
+    void rebuildRenderOrder() noexcept;
+    /// Render the current frame for the range [begin, end) in the full route order.
     Stereo processRange(Stereo signal, std::size_t begin, std::size_t end, bool stereoOutput) noexcept;
     /// Render the active route, adding a compatible detached return at the specified common effect.
     Stereo processRoute(Stereo signal, bool stereoOutput, std::size_t sharedInput, Stereo returnSignal) noexcept;
@@ -366,19 +374,28 @@ private:
     /// Map both banks' portable values to effect controls, using tempo in beats per minute for synchronized effects.
     void setTargets(const std::array<Values, bankCount>& values, double bpm, bool hostBypass, bool immediate,
                     SlotMask heldTails) noexcept;
-    /// Dispatch an algorithmic delay or reverb with its existing smoothed input send.
+    /// Dispatch a detached delay or reverb with its existing smoothed input send.
     Stereo processSpilloverEffect(Slot slot, Stereo input) noexcept;
+    /// Prepare the idle histories and stagger each bank's FFT phases before publishing on the control side.
+    static std::unique_ptr<ConvolutionAsset> makeConvolutionAsset(std::unique_ptr<ConvolutionReverb> active,
+                                                                 std::size_t bank, bool reserve);
     /// Pick up and configure a prepared IR at the block boundary.
     void updateConvolution(Slot slot, const Values& values, bool immediate) noexcept;
     /// Promote the prepared IR and keep an audible predecessor for an input-free drain.
     void adoptConvolution(Slot slot, ConvolutionVoice& voice) noexcept;
     /// Apply the current response and mix in the old processor's wet-only drain.
     Stereo renderConvolution(Slot slot, Stereo input) noexcept;
+    /// Advance the previous IR with silence and add its release envelope to its owning route.
+    void mixPreviousConvolution(ConvolutionVoice& voice, Stereo& output) noexcept;
+    /// Render Stonefield's outgoing history through the original route and controls.
+    Stereo renderForkedConvolution(Slot slot, Stereo input, float send) noexcept;
+    /// Discard a detached Stonefield history and any previous IR that followed it.
+    void clearForkedConvolution(Slot slot) noexcept;
     /// Compute a stage's audio delay in samples, including fixed bypass and prepared model conversion delay.
     std::size_t rackStageLatency(Slot slot, SlotMask latencyMembers) const noexcept;
     /// Identify the outgoing branch ranges and the common output section in render order.
     std::array<SpilloverRange, RetiringTail::pathCount> spilloverRanges() const noexcept;
-    /// Plan the detached and shared portions of a compatible post-join path without changing either route.
+    /// Plan the detached and shared portions of a compatible serial or post-join path.
     SpilloverHandoff commonSpilloverHandoff(const Route& requested, SpilloverRange outgoing, SlotMask candidates) const noexcept;
     /// Check new recalls and rack edits, and protect the outgoing processors' controls until handoff.
     void updateSpillover(const Route& requested, unsigned recallRevision, SlotMask removals, bool stereoOutput) noexcept;
@@ -442,13 +459,13 @@ private:
         TransparentOverdrive transparentOverdrive;
         BluesOverdrive bluesOverdrive;
         MidBoostOverdrive midBoostOverdrive;
-        BritishDistortion britishDistortion;
+        SelectableDrive<BritishDistortion, Param::britishOversampling> britishDistortion;
         HardClipDistortion hardClipDistortion;
-        ModernDistortion modernDistortion;
-        MetalDistortion metalDistortion;
-        SiliconFuzz siliconFuzz;
-        GermaniumFuzz germaniumFuzz;
-        OctaveFuzz octaveFuzz;
+        SelectableDrive<ModernDistortion, Param::modernOversampling> modernDistortion;
+        SelectableDrive<MetalDistortion, Param::metalOversampling> metalDistortion;
+        SelectableDrive<SiliconFuzz, Param::siliconFuzzOversampling> siliconFuzz;
+        SelectableDrive<GermaniumFuzz, Param::germaniumFuzzOversampling> germaniumFuzz;
+        SelectableDrive<OctaveFuzz, Param::octaveFuzzOversampling> octaveFuzz;
         TubeSaturation tubeSaturation;
         TapeSaturation tapeSaturation;
         CleanCrunchDrive cleanCrunch;
@@ -491,7 +508,6 @@ private:
         StereoBalance stereoBalance;
         TimeEffects timeEffects;
         ConvolutionVoice convolution;
-        Hall hall;
         CircuitAmplifier amp;
         AssetVoice<Cabinet, Convolver::partitionSize> cabinet;
         Smoother cabinetGuard;
@@ -511,6 +527,9 @@ private:
     BranchMixer branchMixer;
     AbyRouter abyRouter;
     Route activeRoute;
+    RackOrder renderSlots {};
+    // Translate full route boundaries, including split points and shared tail inputs, to renderSlots offsets.
+    std::array<std::size_t, slotCount + 1> renderOffsets {};
     RetiringTail retiringTail;
     SlotMask pendingSpillover;
     SpilloverHandoff pendingTailHandoff;

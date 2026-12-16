@@ -164,10 +164,11 @@ ProjectMixGains projectMixGains(const ProjectMixSettings& mix) noexcept;
 /// Linear left/right gains for the rig output and enabled raw inputs in device callback order.
 struct ProjectInputMonitorMix
 {
-    enum Source { rig, inputOne, inputTwo, sourceCount = 1 + maximumRecorderInputs };
+    enum Source { rig, inputOne, inputTwo, secondRig = 1 + maximumRecorderInputs, sourceCount };
     std::array<std::array<float, 2>, sourceCount> gains { { { 1.0f, 1.0f } } };
     bool active = false;
-    int rigInput = -1; // Enabled input slot used by the one live rig, or -1 for the normal rig layout.
+    int rigInput = -1; // Enabled input slot used by Studio, or -1 for the normal rig layout.
+    int secondRigInput = -1;
     bool operator==(const ProjectInputMonitorMix&) const = default;
 };
 
@@ -192,6 +193,8 @@ struct RecordingProject
     int countInBars = 0;
     int punchPreRollBars = 0; // Arrangement bars before the punch start.
     int recordingOffset = 0; // Signed project frames, applied once to new arrangement clips.
+    int captureBits = 24;      // PCM at 24 bits or IEEE float at 32 bits.
+    bool captureRigDI = true;
     float masterGainDb = 0.0f;
     bool masterMute = false;
     ProjectMasterProtection masterProtection;
@@ -202,6 +205,7 @@ struct RecordingProject
     ProjectTimelineSettings timeline;
     std::array<ProjectGroupMix, ProjectGroupMix::count> groups {};
     std::map<juce::String, int> activePasses; // Capture session ID to the pass shared by all its linked lanes.
+    juce::StringArray discardedTakes; // Intentional removals excluded from interrupted-take recovery.
 
     /// Collect the current fader, pan, mute and solo values in arrangement track order.
     ProjectMixSettings mixSettings() const noexcept;
@@ -227,6 +231,13 @@ struct RecordingProject
     std::vector<int> passesFor(const juce::String& recording) const;
     /// Select a pass that still has clips in the arrangement.
     bool selectPass(const juce::String& recording, int pass);
+    /// Rename all edits belonging to the same recording, including inactive passes and linked lanes.
+    bool renameTake(const juce::String& take, juce::String name);
+    /// Copy all linked edits immediately after the take, keeping the underlying source files shared.
+    /// @return The new take ID on success, or an empty string when the take or space is unavailable.
+    juce::String duplicateTake(juce::String take);
+    /// Remove the linked edits and suppress automatic recovery of the removed take's journal.
+    bool removeTake(juce::String take);
     /// Resolve an existing project audio or rig file after checking its path and real location.
     juce::File resolveAsset(const juce::String& relative) const;
     /// Check project data and resource limits without opening audio files.

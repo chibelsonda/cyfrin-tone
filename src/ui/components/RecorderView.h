@@ -153,6 +153,8 @@ private:
     juce::File auditionFile() const;
     juce::File selectedAlternate() const;
     void showMessage(juce::String message);
+    /// Stop playback and jump to the start or end of the active Recorder timeline.
+    void jumpToBoundary(bool toEnd);
     bool showsLiveTimeline() const;
     TimelineRange timelineRange(bool live) const;
     void drawWaveform(juce::Graphics& graphics, juce::Rectangle<int> area, const juce::String& caption,
@@ -169,6 +171,8 @@ private:
     IconButton record { "Record", IconButton::Icon::record, true };
     IconButton pause { "Pause", IconButton::Icon::pause }, stop { "Stop", IconButton::Icon::stop };
     IconButton play { "Play", IconButton::Icon::play };
+    IconButton goToStart { "Go to start", IconButton::Icon::skipToStart };
+    IconButton goToEnd { "Go to end", IconButton::Icon::skipToEnd };
     IconButton takeActions { "Files", IconButton::Icon::folder, true };
     juce::TextButton exportButton { juce::String::fromUTF8("Export…") };
     juce::TextButton projectButton { "Project" }, timelineChoice { "Review take" }, midiButton { "MIDI" };
@@ -220,7 +224,7 @@ private:
     std::unique_ptr<FullscreenCamera> fullscreenPreview;
     juce::File latestSeen, pendingSelection, lastExport, lastReamp, pendingReampSelection, rememberedBacking;
     std::unique_ptr<juce::FileChooser> chooser, outputChooser;
-    juce::Rectangle<int> panel, heading, cameraArea, cameraDivider, timelineArea, timelineRuler, dryLane, wetLane;
+    juce::Rectangle<int> heading, cameraArea, cameraDivider, timelineArea, timelineRuler, dryLane, wetLane;
     juce::Rectangle<int> thumbnailLane, backingLane, microphoneLane;
     std::optional<Recorder::State> displayedState;
     juce::String pendingOutputNotice, displayedProjectNotice;

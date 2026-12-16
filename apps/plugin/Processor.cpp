@@ -1,5 +1,6 @@
 #include "apps/plugin/Processor.h"
 #include "features/analyzer/ToneRigRanking.h"
+#include "features/cabinets/CabinetGeometry.h"
 #include "features/effects/pitch/DiatonicHarmony.h"
 #include "features/looper/LooperFootswitch.h"
 #include "features/looper/PerformanceLooper.h"
@@ -105,7 +106,12 @@ constexpr int abyVersion = 106;
 constexpr int stereoBalanceVersion = 107;
 constexpr int noiseControlVersion = 108;
 constexpr int a2SizeVersion = 109;
-constexpr int stateVersion = a2SizeVersion;
+constexpr int driveOversamplingVersion = 110;
+constexpr int ampOversamplingVersion = 111;
+constexpr int selectableDriveOversamplingVersion = 112;
+constexpr int cabinetRoomVersion = 113;
+constexpr int cabinetMicPositionVersion = 114;
+constexpr int stateVersion = cabinetMicPositionVersion;
 
 constexpr std::array recentRackAdditions {
     std::pair { Effect::transparentOverdrive, transparentOverdriveVersion },
@@ -166,7 +172,8 @@ constexpr std::array cabinetControlIntroductions {
     std::pair { Param::cabMicInvert, cabinetPolarityVersion },
     std::pair { Param::cabMicDelay, cabinetDelayVersion },
     std::pair { Param::cabLevel, cabinetLevelVersion },
-    std::pair { Param::cabPan, cabinetPanVersion }
+    std::pair { Param::cabPan, cabinetPanVersion },
+    std::pair { Param::cabRoom, cabinetRoomVersion }
 };
 // Existing DAW envelopes store normalized coordinates rather than circuit IDs.
 constexpr std::array hostAmpOrder { AmpModel::vesper, AmpModel::juniper, AmpModel::loxley, AmpModel::fieldnote,
@@ -235,6 +242,14 @@ constexpr const char* cabinetMicrophoneAttribute(Slot slot) noexcept
 constexpr const char* cabinetBlendMicrophoneAttribute(Slot slot) noexcept
 {
     return slot == Slot::cabinet2 ? "cabinetBlendMic2" : "cabinetBlendMic";
+}
+
+/// Return the rig attribute for one cabinet's fine microphone offsets.
+constexpr const char* cabinetMicAdjustmentAttribute(Slot slot, CabinetMic target) noexcept
+{
+    if (target == CabinetMic::second)
+        return slot == Slot::cabinet2 ? "cabinetBlendMicPosition2" : "cabinetBlendMicPosition";
+    return slot == Slot::cabinet2 ? "cabinetMicPosition2" : "cabinetMicPosition";
 }
 
 constexpr const char* cabinetOverrideAttribute(Slot slot) noexcept
@@ -411,6 +426,11 @@ StateLayout layoutForVersion(int version) noexcept
         case branchMixerVersion: return { phaseInverterSlotCount, index(Param::abyMode) };
         case abyVersion: return { phaseInverterSlotCount, index(Param::stereoBalanceOn) };
         case stereoBalanceVersion: return { stereoBalanceSlotCount, index(Param::standardGateOn) };
+        case noiseControlVersion:
+        case a2SizeVersion: return { slotCount, index(Param::driveOversampling) };
+        case driveOversamplingVersion: return { slotCount, index(Param::ampOversampling) };
+        case ampOversamplingVersion: return { slotCount, index(Param::britishOversampling) };
+        case selectableDriveOversamplingVersion: return { slotCount, index(Param::cabRoom) };
         default: return { slotCount, parameterCount };
     }
 }
@@ -486,6 +506,7 @@ Processor::Processor(std::optional<RecentPresets> recentPresets)
         removeBus(true);
         recorder = std::make_unique<Recorder>();
         takePlayback = std::make_unique<AudioFilePlayer>();
+        diPlayback = std::make_unique<AudioFilePlayer>();
         projectPlayback = std::make_unique<ProjectPlayback>();
         practice = std::make_unique<PracticeSession>();
         looper = std::make_unique<PerformanceLooper>();
@@ -667,6 +688,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameters(
                 names.add(choice);
             layout.add(std::make_unique<juce::AudioParameterChoice>(id, name, names, static_cast<int>(info.initial)));
         }
+        else if (const auto choices = oversamplingChoicesFor(param); !choices.empty())
+        {
+            juce::StringArray names;
+            for (const auto* choice : choices)
+                names.add(juce::String::fromUTF8(choice));
+            layout.add(std::make_unique<juce::AudioParameterChoice>(id, name, names, static_cast<int>(info.initial)));
+        }
         else if (param == Param::cabPan || param == Param::branchAPan || param == Param::branchBPan
                  || param == Param::stereoBalancePosition)
         {
@@ -712,7 +740,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameters(
     };
     forEachDuplicateParameter([&addCopy](Effect effect, Param param)
     {
-        if (effect < Effect::chorus && !supportsAsset(effect))
+        if (effect < Effect::chorus && !supportsAsset(effect) && param != Param::driveOversampling)
             addCopy(effect, param, 2);
     });
     const auto& blend = parameters[index(Param::branchBlend)];
@@ -726,16 +754,21 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameters(
     {
         const auto position = static_cast<std::size_t>(effect);
         const auto prefix = juce::String(effectNames[position]) + " ";
+        // Preserve host parameter ordering. Quality controls are appended with their own version.
+        const auto belongsToOriginalGroup = [](Param param)
+        {
+            return param != Param::expanderKnee && !isOversamplingParameter(param);
+        };
         forEachEffectParameter(effect, [&](Param param)
         {
-            if (param == Param::expanderKnee)
+            if (!belongsToOriginalGroup(param))
                 return;
             const auto& info = parameters[index(param)];
             add(param, juce::ParameterID(info.id, version), prefix + (param == effectSwitches[position] ? "Enabled" : info.name));
         });
         forEachEffectParameter(effect, [&](Param param)
         {
-            if (param != Param::expanderKnee)
+            if (belongsToOriginalGroup(param))
                 addCopy(effect, param, version);
         });
     };
@@ -784,12 +817,15 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameters(
         add(control, juce::ParameterID(info.id, introduced), "Amplifier " + juce::String(info.name));
         addCopy(Effect::amp, control, introduced);
     }
-    for (const auto& [control, introduced] : cabinetControlIntroductions)
+    const auto addCabinetControl = [&](Param control, int introduced)
     {
         const auto& info = parameters[index(control)];
         add(control, juce::ParameterID(info.id, introduced), "Cabinet " + juce::String(info.name));
         addCopy(Effect::cabinet, control, introduced);
-    }
+    };
+    for (const auto& [control, introduced] : cabinetControlIntroductions)
+        if (introduced < cabinetRoomVersion)
+            addCabinetControl(control, introduced);
     for (const auto control : namCalibrationParams)
     {
         const auto& info = parameters[index(control)];
@@ -814,6 +850,21 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameters(
     const auto& knee = parameters[index(Param::expanderKnee)];
     add(Param::expanderKnee, juce::ParameterID(knee.id, noiseControlVersion), "Expander Knee");
     addCopy(Effect::expander, Param::expanderKnee, noiseControlVersion);
+    const auto& oversampling = parameters[index(Param::driveOversampling)];
+    add(Param::driveOversampling, juce::ParameterID(oversampling.id, driveOversamplingVersion), "Ember Oversampling");
+    addCopy(Effect::drive, Param::driveOversampling, driveOversamplingVersion);
+    add(Param::ampOversampling, juce::ParameterID(parameters[index(Param::ampOversampling)].id, ampOversamplingVersion),
+        "Amp Oversampling");
+    addCopy(Effect::amp, Param::ampOversampling, ampOversamplingVersion);
+    for (const auto& [effect, control] : selectableDriveOversampling)
+    {
+        const auto& info = parameters[index(control)];
+        const auto name = juce::String(effectNames[static_cast<std::size_t>(effect)]) + " " + info.name;
+        add(control, juce::ParameterID(info.id, selectableDriveOversamplingVersion), name);
+        addCopy(effect, control, selectableDriveOversamplingVersion);
+    }
+    // Append the new cabinet control so existing host parameter positions stay stable.
+    addCabinetControl(Param::cabRoom, cabinetRoomVersion);
     return layout;
 }
 
@@ -871,6 +922,7 @@ void Processor::prepareToPlay(double sampleRate, int blockSize)
         projectPlayback->prepareInputMonitor(sampleRate, blockSize);
         recorder->prepare(sampleRate, getTotalNumInputChannels(), getTotalNumOutputChannels());
         takePlayback->prepare(blockSize, sampleRate);
+        diPlayback->prepare(blockSize, sampleRate);
         practice->prepare(blockSize, sampleRate);
         looper->prepare(sampleRate);
     }
@@ -887,6 +939,7 @@ void Processor::releaseResources()
         recorder->deviceStopped();
         projectPlayback->stop();
         takePlayback->release();
+        diPlayback->release();
         practice->release();
         looper->release();
     }
@@ -976,9 +1029,16 @@ void Processor::process(juce::AudioBuffer<float>& channels, juce::MidiBuffer& mi
     const auto recording = recorder ? recorder->beginBlock(channels) : Recorder::Block {};
     const auto projectMode = projectPlayback ? projectPlayback->mode() : ProjectPlayback::Mode::stopped;
     const auto auditioningProject = projectMode == ProjectPlayback::Mode::audition;
+    const auto auditioningDI = diPlayback && diPlayback->isPlaying() && projectMode == ProjectPlayback::Mode::stopped
+        && !Recorder::busy(recorder->state());
     const auto capturesMonitor = recording.capturesPracticeMix || recording.capturesBackingTrack;
-    const auto projectInput = projectPlayback ? projectPlayback->stageInputMonitor(channels, inputs, capturesMonitor)
+    const auto projectInput = projectPlayback ? projectPlayback->stageInputMonitor(channels, inputs, capturesMonitor || auditioningDI)
                                              : ProjectPlayback::InputMonitorBlock {};
+    const juce::AudioBuffer<float>* secondRig = nullptr;
+    if (recording.secondRigInput >= 0)
+        secondRig = recorder->renderSecondRig(channels, recording);
+    else if (projectPlayback && !auditioningProject && projectInput.secondRigInput < inputs)
+        secondRig = projectPlayback->renderIdleSecondary(channels, projectInput.secondRigInput);
     const auto assignedRigInput = recording.projectRigInput >= 0 ? recording.projectRigInput : projectInput.rigInput;
     const auto rigInput = assignedRigInput < inputs ? assignedRigInput : -1;
     if (inputs > 0)
@@ -1026,7 +1086,12 @@ void Processor::process(juce::AudioBuffer<float>& channels, juce::MidiBuffer& mi
     const auto bypassRig = bypassed || midiBypass.load(std::memory_order_relaxed);
     if (recorder)
         recorder->captureRigAutomation(primary, duplicates, playback, bpm, bypassRig);
-    const auto stereoGuitarInput = inputs > 1 && !micEnabled && rigInput < 0;
+    if (auditioningDI)
+    {
+        buffer.clear();
+        diPlayback->render(buffer, buffer.getNumSamples());
+    }
+    const auto stereoGuitarInput = auditioningDI ? stereo : inputs > 1 && !micEnabled && rigInput < 0;
     engine.processRack(buffer.getWritePointer(0), stereo ? buffer.getWritePointer(1) : nullptr,
                        static_cast<std::size_t>(buffer.getNumSamples()), primary, duplicates,
                        playback, bpm, bypassRig, recorder ? recorder->inputGainTap() : RigInputTap {}, stereoGuitarInput, key);
@@ -1035,20 +1100,20 @@ void Processor::process(juce::AudioBuffer<float>& channels, juce::MidiBuffer& mi
     {
         recorder->endBlock(buffer);
         const auto arrangementActive = projectMode != ProjectPlayback::Mode::stopped;
-        const auto wasAuditioning = !arrangementActive && takePlayback->isPlaying() && !capturesMonitor;
+        const auto wasAuditioning = !arrangementActive && !auditioningDI && takePlayback->isPlaying() && !capturesMonitor;
         auto auditioning = wasAuditioning;
-        const auto loopMixed = renderStandaloneLoop(*midiSwitches, *looper, buffer, midi, auditioning, bpm, !arrangementActive);
+        const auto loopMixed = renderStandaloneLoop(*midiSwitches, *looper, buffer, midi, auditioning, bpm, !arrangementActive && !auditioningDI);
         if (wasAuditioning && !auditioning)
             takePlayback->pause();
         // Apply project monitor faders after the Recorder and Looper taps, before the global monitor mute.
-        bool mixed = !auditioning && !loopMixed && projectPlayback->mixInputMonitor(buffer, stereo);
+        bool mixed = !auditioning && !loopMixed && projectPlayback->mixInputMonitor(buffer, stereo, secondRig);
         if (auditioning)
         {
             practice->backingTrack().pause();
             takePlayback->render(buffer, buffer.getNumSamples());
             mixed = true;
         }
-        else if (!arrangementActive)
+        else if (!arrangementActive && !auditioningDI)
         {
             auto& metronome = practice->metronome();
             const auto mix = [&](juce::AudioBuffer<float>& audio, int linkedFrames, double tempo, bool countIn = false,
@@ -1123,7 +1188,7 @@ void Processor::process(juce::AudioBuffer<float>& channels, juce::MidiBuffer& mi
             // Keep the lead-in and recorded range in one render when the punch starts inside this buffer.
             const auto result = projectPlayback->mix(buffer, overdub ? recording.countInFrames : 0,
                 overdub ? projectSpan : frames, projectMode, &practice->metronome());
-            renderedOverdub = overdub && result == ProjectPlayback::Mix::rendered;
+            renderedOverdub = overdub && result == ProjectPlayback::Mix::rendered && (recording.secondRigInput < 0 || secondRig != nullptr);
             monitorChanged = monitorChanged || result != ProjectPlayback::Mix::inactive;
         }
         if (projectSpan > 0)
@@ -1593,15 +1658,15 @@ bool Processor::selectFactoryPreset(std::size_t index)
 
     const auto& selected = factoryCatalog[index];
     const auto route = presetRack(selected);
-    const auto resetTails = livePresetTailResets(route, { selected.values, defaults() },
-                                                localTempo.load(std::memory_order_relaxed));
+    const auto tails = planLivePresetTails(route, { selected.values, defaults() },
+                                          localTempo.load(std::memory_order_relaxed));
     const PresetRenderUpdate renderUpdate(presetRenderRevision, midiSwitches != nullptr && midiSwitches->isLiveEnabled());
     setValues(selected.values);
     const auto id = juce::String::fromUTF8(selected.id);
     setPresetIdentity(juce::String::fromUTF8(selected.name), {}, id);
     if (index < MidiPresetPrograms::firstUserProgram)
         recalledProgram.store(static_cast<int>(index), std::memory_order_relaxed);
-    resetRouting(route, resetTails, presetTailRecall());
+    resetRouting(route, tails.reset, presetTailRecall());
     for (const auto slot : { Slot::cabinet, Slot::cabinet2 })
         setKeepCabinetWithCapture(slot, false);
     if (ampModelFor(param(selected.values, Param::ampModel)) != AmpModel::vesper)
@@ -1695,6 +1760,16 @@ void Processor::getStateInformation(juce::MemoryBlock& destination)
                 version = std::max(version, cabinetBlendVersion);
                 root.setAttribute(cabinetBlendMicrophoneAttribute(key.slot), cabinetMicrophones[index(*microphone)].id);
             }
+            const auto writePosition = [&](CabinetMic target, CabinetMicAdjustment adjustment)
+            {
+                if (adjustment == CabinetMicAdjustment {})
+                    return;
+                version = std::max(version, cabinetMicPositionVersion);
+                root.setAttribute(cabinetMicAdjustmentAttribute(key.slot, target),
+                                  juce::String(encodeCabinetMicAdjustment(adjustment)));
+            };
+            writePosition(CabinetMic::first, asset.cabinet.primaryAdjustment);
+            writePosition(CabinetMic::second, asset.cabinet.secondaryAdjustment);
             if (requiresExpandedCabinetMicrophones(asset.cabinet.model, asset.cabinet.microphone)
                 || (asset.cabinet.blendMicrophone && (asset.cabinet.model != CabinetModel::crossbeam
                     || requiresExpandedCabinetMicrophones(asset.cabinet.model, *asset.cabinet.blendMicrophone))))
@@ -1743,6 +1818,12 @@ void Processor::getStateInformation(juce::MemoryBlock& destination)
     }
     if (hasEditedValue(Param::expanderKnee))
         version = std::max(version, noiseControlVersion);
+    if (hasEditedValue(Param::driveOversampling))
+        version = std::max(version, driveOversamplingVersion);
+    if (hasEditedValue(Param::ampOversampling))
+        version = std::max(version, ampOversamplingVersion);
+    if (std::ranges::any_of(selectableDriveOversampling, [&](const auto& item) { return hasEditedValue(item.second); }))
+        version = std::max(version, selectableDriveOversamplingVersion);
     root.setAttribute("version", version);
     root.setAttribute("parallel", static_cast<int>(chain.parallel.encode(parallelFieldBits(version))));
     const auto [encodedSlots, parameterLimit] = layoutForVersion(version);
@@ -1915,6 +1996,25 @@ bool Processor::readState(const void* data, int bytes, StateUse use, std::option
                 return false;
             cabinet.blendMicrophone = *microphone;
         }
+        const auto readPosition = [&](CabinetMic target, std::optional<CabinetMicrophone> microphone,
+                                      CabinetMicAdjustment& adjustment)
+        {
+            const auto* attribute = cabinetMicAdjustmentAttribute(key.slot, target);
+            if (!document->hasAttribute(attribute))
+                return true;
+            if (version < cabinetMicPositionVersion || path.isNotEmpty() || !microphone
+                || *microphone == CabinetMicrophone::factory)
+                return false;
+            const auto parsed = decodeCabinetMicAdjustment(document->getStringAttribute(attribute).toStdString(),
+                                                           cabinet.model, *microphone);
+            if (!parsed)
+                return false;
+            adjustment = *parsed;
+            return true;
+        };
+        if (!readPosition(CabinetMic::first, cabinet.microphone, cabinet.primaryAdjustment)
+            || !readPosition(CabinetMic::second, cabinet.blendMicrophone, cabinet.secondaryAdjustment))
+            return false;
     }
     if (use == StateUse::validate)
     {
@@ -1958,8 +2058,22 @@ bool Processor::readState(const void* data, int bytes, StateUse use, std::option
         return true;
     }
     const auto tempo = document->getDoubleAttribute("tempo", defaultTempo);
-    const auto resetTails = source.has_value() ? livePresetTailResets(*chain, restored, tempo) : SlotMask {};
     const auto tailRecall = source.has_value() ? presetTailRecall() : TailRecall::none;
+    SlotMask changingReverbs;
+    if (tailRecall == TailRecall::carry)
+    {
+        const std::scoped_lock lock(assets);
+        for (std::size_t i = 0; i < rigAssetKeys.size(); ++i)
+        {
+            const auto slot = rigAssetKeys[i].slot;
+            if (effectOf(slot) != Effect::convolutionReverb)
+                continue;
+            const auto& asset = assetFor(slot);
+            if (asset.file != assetFiles[i] || asset.loading || (!asset.active && assetFiles[i] != juce::File {}))
+                changingReverbs |= slotBit(slot);
+        }
+    }
+    const auto tails = source.has_value() ? planLivePresetTails(*chain, restored, tempo, changingReverbs) : LivePresetTailPlan {};
     const PresetRenderUpdate renderUpdate(presetRenderRevision, source.has_value() && midiSwitches != nullptr && midiSwitches->isLiveEnabled());
     setPresetIdentity(document->getStringAttribute("name", "Custom Rig"), PresetMetadata::read(*document),
                       std::move(source), LiveScenes::read(*document));
@@ -1971,9 +2085,14 @@ bool Processor::readState(const void* data, int bytes, StateUse use, std::option
         const std::scoped_lock lock(assets);
         selectCabinetConvolutionLocked(convolution);
         for (std::size_t i = 0; i < rigAssetKeys.size(); ++i)
-            loadAssetLocked(rigAssetKeys[i].slot, std::move(assetFiles[i]), true, assetCabinets[i], assetSizes[i]);
+        {
+            const auto slot = rigAssetKeys[i].slot;
+            // Reloading a matching IR would replace the processor that is receiving the outgoing branch return.
+            if (!tails.keepReverbAssets.test(index(slot)))
+                loadAssetLocked(slot, std::move(assetFiles[i]), true, assetCabinets[i], assetSizes[i]);
+        }
     }
-    routing.restore(*chain, resetTails, tailRecall);
+    routing.restore(*chain, tails.reset, tailRecall);
     reportLatency();
     return true;
 }
@@ -2025,6 +2144,7 @@ void Processor::selectCabinetMicrophone(Slot slot, CabinetMicrophone microphone)
     {
         auto cabinet = asset.cabinet;
         cabinet.microphone = microphone;
+        cabinet.primaryAdjustment = {};
         loadAssetLocked(slot, {}, false, cabinet);
     }
 }
@@ -2040,8 +2160,30 @@ void Processor::selectCabinetBlendMicrophone(Slot slot, std::optional<CabinetMic
     {
         auto cabinet = asset.cabinet;
         cabinet.blendMicrophone = microphone;
+        cabinet.secondaryAdjustment = {};
         loadAssetLocked(slot, {}, false, cabinet);
     }
+}
+
+void Processor::selectCabinetMicAdjustment(Slot slot, CabinetMic target, CabinetModel model, CabinetMicrophone microphone,
+                                           CabinetMicAdjustment adjustment)
+{
+    if (effectOf(slot) != Effect::cabinet || microphone == CabinetMicrophone::factory
+        || !validCabinetMicAdjustment(model, microphone, adjustment))
+        return;
+    const std::scoped_lock lock(assets);
+    const auto& asset = assetFor(slot);
+    const auto primary = target == CabinetMic::first;
+    if (asset.file != juce::File() || asset.loading || asset.cabinet.model != model
+        || (primary ? asset.cabinet.microphone != microphone : asset.cabinet.blendMicrophone != microphone))
+        return;
+
+    auto cabinet = asset.cabinet;
+    auto& position = primary ? cabinet.primaryAdjustment : cabinet.secondaryAdjustment;
+    if (position == adjustment)
+        return;
+    position = adjustment;
+    loadAssetLocked(slot, {}, false, cabinet);
 }
 
 Processor::AssetStatus Processor::assetStatus(Slot slot) const
@@ -2049,7 +2191,8 @@ Processor::AssetStatus Processor::assetStatus(Slot slot) const
     const std::scoped_lock lock(assets);
     const auto& asset = assetFor(slot);
     return { asset.message, asset.active, asset.cabinet.model, asset.cabinet.microphone,
-             asset.cabinet.blendMicrophone, asset.loading, asset.calibration, asset.a2Size, asset.canSelectA2Size };
+             asset.cabinet.blendMicrophone, asset.loading, asset.calibration, asset.a2Size, asset.canSelectA2Size,
+             asset.cabinet.primaryAdjustment, asset.cabinet.secondaryAdjustment };
 }
 
 void Processor::loadAsset(Slot slot, juce::File file, bool restoring, CabinetVoicing cabinet, NamA2Size size)

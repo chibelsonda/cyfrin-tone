@@ -17,6 +17,7 @@
 namespace cyfrin::test
 {
 void digitalDelayRecall(Processor& processor);
+void oversamplingRecall(Processor& processor);
 void toneStackEqualizerRecall(Processor& processor);
 void octaverRecall(Processor& processor);
 void pitchShifterRecall(Processor& processor);
@@ -1468,6 +1469,7 @@ void testStandaloneRouting(const juce::File& folder)
     cyfrin::test::branchMixerRecall(processor);
     cyfrin::test::abyRecall(processor);
     cyfrin::test::stereoBalanceRecall(processor);
+    cyfrin::test::oversamplingRecall(processor);
     processor.releaseResources();
 }
 

@@ -11,9 +11,121 @@
 
 namespace cyfrin::test
 {
+namespace
+{
+/// Compare a recall between FFT boundaries against the original route and an isolated incoming note at both test rates.
+void retainedConvolution(unsigned rate)
+{
+    constexpr std::size_t block = 128;
+    const auto scale = rate / 48000u;
+    const auto seed = 1024u * scale - 27u;
+    const auto frames = 12288u * scale, newNote = 4096u * scale, swapFrame = 2048u * scale;
+    constexpr auto branch = Slot::digitalDelay, common = Slot::digitalDelay2;
+    constexpr auto slot = Slot::convolutionReverb;
+    const auto impulse = [=](bool replacement)
+    {
+        const auto tap = (replacement ? 1400u : 2200u) * scale;
+        Wave response { rate, std::vector<float>(tap + 1), std::vector<float>(tap + 1) };
+        response.left[tap] = replacement ? -0.7f : 0.8f;
+        response.right[tap] = 0.5f;
+        return Engine::prepareReverb(rate, response);
+    };
+
+    auto first = defaults();
+    first[index(Param::output)] = 0.0f;
+    first[index(Param::eqOn)] = 0.0f;
+    first[index(Param::branchAMute)] = 1.0f;
+    first[index(Param::branchBlend)] = 100.0f;
+    first[index(Param::digitalDelayOn)] = first[index(Param::convolutionReverbOn)] = 1.0f;
+    first[index(Param::digitalDelaySync)] = first[index(Param::digitalDelayFeedback)] = 0.0f;
+    first[index(Param::digitalDelayMix)] = first[index(Param::convolutionReverbMix)] = 100.0f;
+    first[index(Param::digitalDelayTime)] = 90.0f;
+    first[index(Param::convolutionReverbDecay)] = 100.0f;
+    first[index(Param::convolutionReverbPreDelay)] = first[index(Param::convolutionReverbDiffusion)] = 0.0f;
+    first[index(Param::convolutionReverbModulation)] = 0.0f;
+    auto second = first;
+    second[index(Param::digitalDelayTime)] = 60.0f;
+
+    enum class Render { continuous, carry, clear, changed, newOnly, replaceDuringFork, replacementOnly };
+    const auto render = [&](bool forked, Render mode)
+    {
+        auto order = defaultRackOrder;
+        auto position = order.begin();
+        for (const auto stage : { Slot::equalizer, branch, forked ? slot : common, forked ? common : slot })
+            std::iter_swap(position++, std::ranges::find(order, stage));
+        const RackChain outgoing { order, slotBit(Slot::equalizer) | slotBit(branch) | slotBit(common) | slotBit(slot), { 0, 1, 1 } };
+        const RackChain incoming { order, slotBit(slot) };
+        const auto incomingOnly = mode == Render::newOnly || mode == Render::replacementOnly;
+        Engine::RigAssets assets;
+        assets.reverbs[0] = impulse(mode == Render::replacementOnly);
+        assets.reverbs[1] = Engine::prepareReverb(rate, Wave { rate, { 1.0f }, {} });
+        Engine engine;
+        engine.prepareRig(rate, std::move(assets), CabinetConvolution::standard, true);
+        SignalRouting routing;
+        routing.restore(incomingOnly ? incoming : outgoing);
+        const auto process = [&](float* left, float* right, std::size_t length)
+        {
+            engine.processRack(left, right, length, first, second, routing.audioPlayback(), 120, false);
+        };
+        std::vector<float> left(seed), right(seed);
+        if (!incomingOnly)
+        {
+            left[0] = 0.5f;
+            right[0] = -0.25f;
+        }
+        process(left.data(), right.data(), seed);
+        if (!incomingOnly && mode != Render::continuous)
+            routing.restore(incoming, mode == Render::changed ? slotBit(slot) : SlotMask {},
+                            mode == Render::clear ? TailRecall::clear : TailRecall::carry);
+
+        std::array response { std::vector<float>(frames), std::vector<float>(frames) };
+        if (incomingOnly || mode == Render::carry || mode == Render::replaceDuringFork)
+        {
+            response[0][newNote] = 0.25f;
+            response[1][newNote] = -0.125f;
+        }
+        for (std::size_t offset = 0; offset < frames; offset += block)
+        {
+            if (mode == Render::replaceDuringFork && offset == swapFrame)
+                engine.publishReverb(impulse(true));
+            process(response[0].data() + offset, response[1].data() + offset, block);
+        }
+        return response;
+    };
+
+    const auto audible = [](float sample) { return std::abs(sample) > 1.0e-5f; };
+    for (const auto forked : { false, true })
+    {
+        const auto outgoing = render(forked, Render::continuous);
+        const auto incoming = render(forked, Render::newOnly);
+        const auto carried = render(forked, Render::carry);
+        const auto cleared = render(forked, Render::clear);
+        const auto changed = render(forked, Render::changed);
+        for (std::size_t channel = 0; channel < outgoing.size(); ++channel)
+        {
+            expect(std::ranges::any_of(outgoing[channel], audible) && std::ranges::any_of(incoming[channel], audible),
+                   "The retained Stonefield test did not produce both reflections");
+            expect(std::ranges::none_of(cleared[channel], audible) && std::ranges::none_of(changed[channel], audible),
+                   "A reset Stonefield received the old branch return");
+            for (std::size_t frame = 0; frame < frames; ++frame)
+                expect(std::abs(carried[channel][frame] - (outgoing[channel][frame] + incoming[channel][frame])) < 1.0e-6f,
+                       "Retained Stonefield lost, shifted, or duplicated a reflection during a branch recall");
+        }
+    }
+
+    const auto replaced = render(true, Render::replaceDuringFork);
+    const auto replacement = render(true, Render::replacementOnly);
+    for (std::size_t channel = 0; channel < replaced.size(); ++channel)
+        expect(std::ranges::equal(replaced[channel], replacement[channel], [](float a, float b) { return std::abs(a - b) < 1.0e-6f; }),
+               "Publishing another IR during a detached Stonefield tail did not release the old route before adoption");
+}
+} // namespace
+
 /// Trace sparse reflections through an IR replacement, rapid reswap, and Live rack removal or reset.
 void runConvolutionTailTests()
 {
+    for (const auto rate : { 48000u, 192000u })
+        retainedConvolution(rate);
     constexpr unsigned rate = 48000;
     constexpr std::size_t blockSize = 128, seedFrames = 1024, frames = 32768;
     constexpr std::size_t oldTap = 19200, newTap = 4800, latestTap = 7200, newNote = 6144;

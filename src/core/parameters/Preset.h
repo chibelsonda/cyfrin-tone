@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <span>
 #include <string_view>
+#include <utility>
 
 namespace cyfrin
 {
@@ -192,6 +193,11 @@ enum class Param : unsigned
     keyedGateOn, keyedGateThreshold, keyedGateAttack, keyedGateHold, keyedGateRelease, keyedGateRange, keyedGateHysteresis, keyedGateSource, keyedGateTrim, keyedGateDetector, keyedGateHighPass, keyedGateLowPass,
     spectralSuppressorOn, spectralSuppressorReduction, spectralSuppressorSensitivity, spectralSuppressorSmoothing, spectralSuppressorMix, spectralSuppressorLearn, spectralSuppressorTilt, spectralSuppressorTransient, spectralSuppressorFreeze, spectralSuppressorMinimum, spectralSuppressorArtifact,
     expanderKnee,
+    driveOversampling,
+    ampOversampling,
+    britishOversampling, modernOversampling, metalOversampling, siliconFuzzOversampling,
+    germaniumFuzzOversampling, octaveFuzzOversampling,
+    cabRoom,
     count
 };
 constexpr auto parameterCount = static_cast<std::size_t>(Param::count);
@@ -200,6 +206,63 @@ inline constexpr std::array detectorChoices { "Peak", "RMS" };
 inline constexpr std::array gateSourceChoices { "Local input", "Dry guitar", "Split input", "External" };
 inline constexpr std::array adaptiveGateChoices { "Manual", "Adaptive", "Learn Noise" };
 inline constexpr std::array gateLinkChoices { "Independent", "Linked" };
+/// Nonlinear processing modes in host and preset order.
+enum class OversamplingMode : unsigned { eco, standard, high };
+inline constexpr std::array oversamplingChoices { "Eco (2×)", "Standard (4×)", "High (8×)" };
+
+/// Additional oversampling controls and their owning effects in host parameter order.
+inline constexpr std::array selectableDriveOversampling {
+    std::pair { Effect::britishDistortion, Param::britishOversampling },
+    std::pair { Effect::modernDistortion, Param::modernOversampling },
+    std::pair { Effect::metalDistortion, Param::metalOversampling },
+    std::pair { Effect::siliconFuzz, Param::siliconFuzzOversampling },
+    std::pair { Effect::germaniumFuzz, Param::germaniumFuzzOversampling },
+    std::pair { Effect::octaveFuzz, Param::octaveFuzzOversampling }
+};
+
+/// Find the quality control for a device. Param::count denotes a fixed-ratio device.
+constexpr Param oversamplingParameterFor(Effect effect) noexcept
+{
+    if (effect == Effect::drive)
+        return Param::driveOversampling;
+    if (effect == Effect::amp)
+        return Param::ampOversampling;
+    for (const auto& [owner, parameter] : selectableDriveOversampling)
+        if (owner == effect)
+            return parameter;
+    return Param::count;
+}
+
+/// Return the labels in the order stored by the parameter.
+constexpr std::span<const char* const> oversamplingChoicesFor(Param id) noexcept
+{
+    if (id == Param::driveOversampling || id == Param::ampOversampling)
+        return oversamplingChoices;
+    if (id >= Param::britishOversampling && id <= Param::octaveFuzzOversampling)
+        return std::span(oversamplingChoices).subspan(1);
+    return {};
+}
+
+/// Match the discrete per-slot oversampling controls shared by the rig and effect-preset codecs.
+constexpr bool isOversamplingParameter(Param id) noexcept
+{
+    return !oversamplingChoicesFor(id).empty();
+}
+
+/// Convert a preset choice index to a mode, using Standard for an invalid index.
+constexpr OversamplingMode oversamplingModeFor(float value) noexcept
+{
+    if (!(value >= 0.0f && value <= 2.0f))
+        return OversamplingMode::standard;
+    return value >= 1.5f ? OversamplingMode::high
+         : value < 0.5f ? OversamplingMode::eco : OversamplingMode::standard;
+}
+
+/// Number of inner circuit samples per input frame for a valid mode.
+constexpr unsigned oversamplingFactor(OversamplingMode mode) noexcept
+{
+    return 2u << static_cast<unsigned>(mode);
+}
 
 constexpr std::span<const char* const> noiseParameterChoices(Param param) noexcept
 {

@@ -29,6 +29,7 @@ void PresetRow::resized()
         action.setBounds(getWidth() - 28, (getHeight() - 24) / 2, 24, 24);
 }
 
+/// Draw preset rows directly on the library surface with a left selection marker.
 void PresetRow::paintButton(Graphics& graphics, bool hovered, bool down)
 {
     const auto bounds = getLocalBounds().toFloat();
@@ -36,15 +37,15 @@ void PresetRow::paintButton(Graphics& graphics, bool hovered, bool down)
     if (selected || hovered || down)
     {
         graphics.setColour(selected ? amberDark : raised);
-        graphics.fillRoundedRectangle(bounds, controlRadius);
+        graphics.fillRect(bounds);
     }
     if (hasKeyboardFocus(true))
-        drawOutline(graphics, bounds, controlRadius, accent, focusThickness);
+        drawOutline(graphics, bounds, 0.0f, accent, focusThickness);
     if (selected)
     {
         graphics.setColour(accent);
         const Rectangle<float> marker(7.0f, bounds.getCentreY() - 8.0f, 2.0f, 16.0f);
-        graphics.fillRoundedRectangle(marker, 1.0f);
+        graphics.fillRect(marker);
     }
 
     auto text = getLocalBounds().reduced(15, 3);

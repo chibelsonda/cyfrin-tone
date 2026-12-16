@@ -2,11 +2,11 @@
 
 namespace cyfrin
 {
-void BoutiqueBluesAmplifier::prepare(double rate) noexcept
+void BoutiqueBluesAmplifier::prepare(double rate, OversamplingMode mode) noexcept
 {
     reset();
-    oversampling.prepare(rate);
-    const auto innerRate = 4.0 * rate;
+    oversampling.prepare(rate, mode);
+    const auto innerRate = rate * oversamplingFactor(mode);
     couplingCorner = lowpassCoefficient(52.0f, innerRate);
     fatLowCorner = lowpassCoefficient(160.0f, innerRate);
     fatHighCorner = lowpassCoefficient(930.0f, innerRate);

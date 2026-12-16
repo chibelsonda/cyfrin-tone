@@ -24,8 +24,11 @@ Engine::SpilloverHandoff Engine::commonSpilloverHandoff(const Route& requested, 
                                                        SlotMask candidates) const noexcept
 {
     static_assert(RetiringTail::groupCapacity == SharedSpilloverOutput::capacity);
-    const auto shared = sharedSpilloverOutput(std::span(activeRoute.order).subspan(outgoing.begin), activeRoute.installed,
-        std::span(requested.order).subspan(requested.split.join()), requested.installed);
+    const auto outgoingOrder = std::span(activeRoute.order).subspan(outgoing.begin, outgoing.end - outgoing.begin);
+    const auto incomingOrder = std::span(requested.order).subspan(requested.split.join());
+    const auto shared = activeRoute.split.active()
+        ? sharedSpilloverOutput(outgoingOrder, activeRoute.installed, incomingOrder, requested.installed)
+        : serialSpilloverOutput(outgoingOrder, activeRoute.installed, incomingOrder, requested.installed);
     if (shared.members == 0 || (shared.removed & ~candidates) != 0
         || (shared.forked != 0 && retainedSpillover == nullptr))
         return {};
@@ -106,14 +109,14 @@ void Engine::updateSpillover(const Route& requested, unsigned recallRevision, Sl
         const auto ranges = spilloverRanges();
         const auto output = ranges[RetiringTail::outputPath];
         eligible = collectSuffix(output);
-        const auto commonStages = std::span(activeRoute.order).subspan(output.begin, output.end - output.begin);
-        const auto canDrainThroughOutput = std::ranges::all_of(commonStages, [&](Slot slot)
-        {
-            // A branch return can feed the common path only if every installed downstream stage goes with it.
-            return !activeRoute.installed.test(index(slot)) || eligible.test(index(slot));
-        });
         if (activeRoute.split.active())
         {
+            const auto commonStages = std::span(activeRoute.order).subspan(output.begin, output.end - output.begin);
+            const auto canDrainThroughOutput = std::ranges::all_of(commonStages, [&](Slot slot)
+            {
+                // A branch return can enter the common path when all downstream stages can carry it.
+                return !activeRoute.installed.test(index(slot)) || eligible.test(index(slot));
+            });
             SlotMask branches;
             for (std::size_t branch = 0; branch < RetiringTail::branchCount; ++branch)
                 branches |= collectSuffix(ranges[branch]);
@@ -125,6 +128,12 @@ void Engine::updateSpillover(const Route& requested, unsigned recallRevision, Sl
             }
             if (canDrainThroughOutput || pendingTailHandoff.incomingStart != slotCount || pendingTailHandoff.forked != 0)
                 eligible |= branches;
+            eligible |= pendingTailHandoff.removed | pendingTailHandoff.forked;
+        }
+        else if (candidates != 0)
+        {
+            // A serial return can enter an unchanged suffix or finish through an exchanged upstream voice.
+            pendingTailHandoff = commonSpilloverHandoff(requested, output, candidates);
             eligible |= pendingTailHandoff.removed | pendingTailHandoff.forked;
         }
     }
@@ -199,11 +208,23 @@ void Engine::forkSpilloverStage(Slot slot, Smoother& outgoingSend, const Values&
 {
     const auto stage = index(slot);
     const auto effect = effectOf(slot);
-    auto& active = banks[bankOf(slot)].timeEffects;
-    auto& spare = (*retainedSpillover)[bankOf(slot)];
-    active.exchange(effect, spare);
+    auto& bank = banks[bankOf(slot)];
     outgoingSend = enabled[stage];
-    active.configure(effect, incoming, bpm, true);
+    if (effect == Effect::convolutionReverb)
+    {
+        auto& voice = bank.convolution;
+        auto& asset = voice.resource.current();
+        std::swap(asset.active, asset.spare);
+        asset.active->configure(incoming, true);
+        if (voice.resource.replacement() != nullptr)
+            retiringTail.releaseRemaining = orderFadeLength;
+    }
+    else
+    {
+        auto& active = bank.timeEffects;
+        active.exchange(effect, (*retainedSpillover)[bankOf(slot)]);
+        active.configure(effect, incoming, bpm, true);
+    }
     const auto enable = effectSwitches[static_cast<std::size_t>(effect)];
     enabled[stage].setImmediate(param(incoming, enable));
     started[stage] = enabled[stage].target > 0.0f;
@@ -230,7 +251,12 @@ Stereo Engine::renderSpilloverPath(std::size_t pathIndex, Stereo signal) noexcep
         {
             const auto slot = path.order[stage];
             if (retiringTail.forked.test(index(slot)))
-                signal = (*retainedSpillover)[bankOf(slot)].process(effectOf(slot), signal, path.outgoingSends[stage].next());
+            {
+                const auto send = path.outgoingSends[stage].next();
+                const auto effect = effectOf(slot);
+                signal = effect == Effect::convolutionReverb ? renderForkedConvolution(slot, signal, send)
+                    : (*retainedSpillover)[bankOf(slot)].process(effect, signal, send);
+            }
             else
                 signal = processSpilloverEffect(slot, signal);
         }
@@ -289,7 +315,13 @@ void Engine::clearSpillover() noexcept
         {
             const auto slot = path.order[i];
             if (retiringTail.forked.test(index(slot)))
-                (*retainedSpillover)[bankOf(slot)].reset(effectOf(slot));
+            {
+                const auto effect = effectOf(slot);
+                if (effect == Effect::convolutionReverb)
+                    clearForkedConvolution(slot);
+                else
+                    (*retainedSpillover)[bankOf(slot)].reset(effect);
+            }
             else
             {
                 resetTail(slot);

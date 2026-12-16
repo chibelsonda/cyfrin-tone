@@ -66,8 +66,8 @@ TailRecall Processor::presetTailRecall() const noexcept
         ? TailRecall::carry : TailRecall::clear;
 }
 
-SlotMask Processor::livePresetTailResets(const RackChain& incoming, const std::array<Values, bankCount>& targets,
-                                         double incomingTempo) const
+Processor::LivePresetTailPlan Processor::planLivePresetTails(const RackChain& incoming,
+    const std::array<Values, bankCount>& targets, double incomingTempo, SlotMask changingReverbs) const
 {
     if (midiSwitches == nullptr || !midiSwitches->isLiveEnabled())
         return {};
@@ -76,7 +76,7 @@ SlotMask Processor::livePresetTailResets(const RackChain& incoming, const std::a
     // The routing publisher marks removals independently of this shared-slot comparison.
     const auto shared = outgoing.included & incoming.included & spilloverSlots;
     if (shared == 0 || liveTailMode() == LiveTailMode::clear)
-        return shared;
+        return { shared, {} };
 
     const auto outgoingSplit = outgoing.renderSection();
     const auto outgoingOrder = std::span(outgoing.order);
@@ -94,11 +94,11 @@ SlotMask Processor::livePresetTailResets(const RackChain& incoming, const std::a
     const auto middle = outgoingSplit.before + outgoingSplit.branchA;
     const auto removedBranchEffect = endsWithRemovedTail(outgoingSplit.before, middle)
         || endsWithRemovedTail(middle, outgoingSplit.join());
+    const auto incomingOutput = std::span(incoming.order).subspan(incoming.renderSection().join());
     const auto common = outgoingSplit.active()
-        ? sharedSpilloverOutput(outgoingOrder.subspan(outgoingSplit.join()), outgoing.included,
-                                std::span(incoming.order).subspan(incoming.renderSection().join()), incoming.included)
-        : SharedSpilloverOutput {};
-    // Removing a branch or a common effect can shift an otherwise unchanged retained stage.
+        ? sharedSpilloverOutput(outgoingOrder.subspan(outgoingSplit.join()), outgoing.included, incomingOutput, incoming.included)
+        : serialSpilloverOutput(outgoingOrder, outgoing.included, incomingOutput, incoming.included);
+    // Removing a branch or an earlier effect can shift an otherwise unchanged retained stage.
     const auto feedsCommon = removedBranchEffect || common.removed != 0;
 
     const std::array current { values(), duplicateValues() };
@@ -106,7 +106,7 @@ SlotMask Processor::livePresetTailResets(const RackChain& incoming, const std::a
     const auto previousTempo = localTempo.load(std::memory_order_relaxed);
     const auto tempo = std::isfinite(incomingTempo) ? std::clamp(incomingTempo, minimumTempo, maximumTempo)
                                                   : static_cast<double>(previousTempo);
-    SlotMask reset;
+    LivePresetTailPlan plan;
     for (const auto slot : defaultRackOrder)
     {
         if (!shared.test(index(slot)))
@@ -128,9 +128,12 @@ SlotMask Processor::livePresetTailResets(const RackChain& incoming, const std::a
         const auto bypassChanged = commonReturn && wasOn != willBeOn;
         const auto routeChanged = outgoing.parallel != incoming.parallel
             || outgoing.visiblePosition(slot) != incoming.visiblePosition(slot);
-        if ((routeChanged && !commonReturn) || controlsChanged || bypassChanged || retimed)
-            reset |= slotBit(slot);
+        if ((routeChanged && !commonReturn) || controlsChanged || bypassChanged || retimed
+            || (commonReturn && changingReverbs.test(index(slot))))
+            plan.reset |= slotBit(slot);
+        else if (commonReturn && effect == Effect::convolutionReverb)
+            plan.keepReverbAssets |= slotBit(slot);
     }
-    return reset;
+    return plan;
 }
 } // namespace cyfrin

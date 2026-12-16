@@ -20,9 +20,11 @@ void RecordingWaveform::reset(int sampleRate)
     framesPerBin = std::max(1, rate / 100);
 }
 
-void RecordingWaveform::append(const juce::AudioBuffer<float>& audio, int start, int count, Stem dry, Stem processed)
+void RecordingWaveform::append(const juce::AudioBuffer<float>& audio, int start, int count, Stem dry, Stem processed,
+                               std::span<const Stem> additional, Stem secondRig)
 {
     const std::scoped_lock lock(mutex);
+    additional = additional.first(std::min(additional.size(), bins.front().additional.size()));
     while (count > 0)
     {
         if (partialFrames == 0)
@@ -35,6 +37,9 @@ void RecordingWaveform::append(const juce::AudioBuffer<float>& audio, int start,
                     auto combined = bins[2 * i];
                     combined.dry.include(bins[2 * i + 1].dry);
                     combined.processed.include(bins[2 * i + 1].processed);
+                    combined.secondRig.include(bins[2 * i + 1].secondRig);
+                    for (std::size_t stem = 0; stem < additional.size(); ++stem)
+                        combined.additional[stem].include(bins[2 * i + 1].additional[stem]);
                     bins[i] = combined;
                 }
                 used /= 2;
@@ -54,6 +59,9 @@ void RecordingWaveform::append(const juce::AudioBuffer<float>& audio, int start,
         };
         add(dry, bins[used - 1].dry);
         add(processed, bins[used - 1].processed);
+        add(secondRig, bins[used - 1].secondRig);
+        for (std::size_t stem = 0; stem < additional.size(); ++stem)
+            add(additional[stem], bins[used - 1].additional[stem]);
         frames += step;
         partialFrames += step;
         if (partialFrames == framesPerBin)

@@ -18,14 +18,14 @@ float clipDiodes(float value) noexcept
 }
 } // namespace
 
-void BritishDistortion::prepare(double rate) noexcept
+void BritishDistortion::prepare(double rate, OversamplingMode mode) noexcept
 {
     channels = {};
-    internalRate = rate * decltype(oversampler)::factor;
+    oversampler.prepare(rate, mode);
+    internalRate = rate * oversampler.factor();
     bandwidthCoefficient = lowpassCoefficient(10500.0f, internalRate);
     interstageCoefficient = lowpassCoefficient(280.0f, internalRate);
     outputCouplingCoefficient = lowpassCoefficient(16.0f, rate);
-    oversampler.prepare(rate);
     for (auto* control : { &preampGain, &diodeGain, &tight, &tone, &level })
         setSpeed(*control, 12.0f, rate);
     configure(defaults(), true);

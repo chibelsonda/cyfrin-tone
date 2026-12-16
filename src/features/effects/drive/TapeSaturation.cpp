@@ -9,11 +9,11 @@ void TapeSaturation::prepare(double rate) noexcept
 {
     sampleRate = rate;
     channels = {};
-    const auto recordRate = rate * CausalOversampler::factor;
+    oversampler.prepare(rate);
+    const auto recordRate = rate * oversampler.factor();
     inputCoefficient = lowpassCoefficient(31.0f, recordRate);
     emphasisCoefficient = lowpassCoefficient(2700.0f, recordRate);
     outputCoefficient = lowpassCoefficient(18.0f, rate);
-    oversampler.prepare(rate);
     headBump.prepare(rate, 95.0f, 0.85f);
     for (auto* control : { &drive, &wear, &level })
         setSpeed(*control, 12.0f, rate);

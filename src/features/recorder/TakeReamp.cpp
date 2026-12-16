@@ -1,11 +1,97 @@
 #include "features/recorder/TakeReamp.h"
+#include "infrastructure/devices/AudioFilePlayer.h"
 
 #include <algorithm>
 #include <exception>
+#include <stdexcept>
 #include <utility>
 
 namespace cyfrin
 {
+PreparedRecordingRig::PreparedRecordingRig(const ReampRig& rig, int sampleRate)
+    : playback(rig.playback), primary(rig.primary), duplicates(rig.duplicates), tempo(rig.tempo),
+      bypass(rig.midiBypass), rate(sampleRate), delay(0), checkAssets(rig.assetsUnchanged)
+{
+    engine.prepareRig(sampleRate, rig.prepareAssets ? rig.prepareAssets(sampleRate) : Engine::RigAssets {}, rig.convolution);
+    engine.setCabinetOverrides(rig.cabinetOverrides);
+    if (!assetsUnchanged())
+        throw std::runtime_error("The saved rig assets changed during preparation.");
+    delay = static_cast<int>(engine.configuredLatency(playback.chain.included,
+        param(primary, Param::studioGateLookahead) >= 0.5f, param(duplicates, Param::studioGateLookahead) >= 0.5f));
+}
+
+bool PreparedRecordingRig::assetsUnchanged() const
+{
+    return !checkAssets || checkAssets();
+}
+
+const juce::AudioBuffer<float>* PreparedRecordingRig::render(const juce::AudioBuffer<float>& input, int channel) noexcept
+{
+    const auto frames = input.getNumSamples();
+    if (channel < 0 || channel >= input.getNumChannels() || frames > scratch.getNumSamples())
+        return nullptr;
+    auto* left = scratch.getWritePointer(0);
+    auto* right = scratch.getWritePointer(1);
+    juce::FloatVectorOperations::copy(left, input.getReadPointer(channel), frames);
+    engine.processRack(left, right, static_cast<std::size_t>(frames), primary, duplicates, playback, tempo, bypass, {}, false);
+    view.setDataToReferTo(scratch.getArrayOfWritePointers(), 2, frames);
+    return &view;
+}
+
+ToneComparison makeReampComparison(const juce::File& dry, const juce::File& wet, std::int64_t dryStart,
+                                  std::int64_t wetStart, std::int64_t frames, const ReampRig& rig)
+{
+    const auto input = AudioFilePlayer::openReader(dry);
+    const auto original = AudioFilePlayer::openReader(wet);
+    if (!input || !original || input->numChannels != 1 || original->numChannels > 2
+        || input->sampleRate != original->sampleRate || input->sampleRate < 44100.0 || input->sampleRate > 96000.0
+        || dryStart < 0 || wetStart < 0)
+        throw std::runtime_error("Select a linked mono DI and its original processed recording.");
+    const auto rate = static_cast<int>(input->sampleRate);
+    const auto length = std::min({ frames, static_cast<std::int64_t>(input->lengthInSamples) - dryStart,
+        static_cast<std::int64_t>(original->lengthInSamples) - wetStart, std::int64_t(rate) * 15 });
+    if (length < rate / 10)
+        throw std::runtime_error("Select at least 100 ms of overlapping recorded audio.");
+
+    const juce::ScopedNoDenormals noDenormals;
+    auto prepared = std::make_unique<PreparedRecordingRig>(rig, rate);
+    constexpr int blockSize = 512;
+    juce::AudioBuffer<float> block(1, blockSize), before(2, static_cast<int>(length));
+    if (!original->read(&before, 0, static_cast<int>(length), wetStart, true, original->numChannels == 2))
+        throw std::runtime_error("Could not read the original processed clip.");
+    if (original->numChannels == 1)
+        before.copyFrom(1, 0, before, 0, 0, static_cast<int>(length));
+    ToneComparison pair;
+    pair.before = { static_cast<unsigned>(rate), { before.getReadPointer(0), before.getReadPointer(0) + length },
+                                                 { before.getReadPointer(1), before.getReadPointer(1) + length } };
+    pair.after = { static_cast<unsigned>(rate), std::vector<float>(static_cast<std::size_t>(length)),
+                                              std::vector<float>(static_cast<std::size_t>(length)) };
+    // Feed up to one second of earlier DI into the rig to prime state before the selected phrase.
+    const auto first = std::max<std::int64_t>(0, dryStart - rate);
+    const auto end = dryStart + length + prepared->latency();
+    for (auto begin = first; begin < end; begin += blockSize)
+    {
+        if (audioFileJobCancelled())
+            throw std::runtime_error("Reamp comparison canceled.");
+        const auto count = static_cast<int>(std::min<std::int64_t>(blockSize, end - begin));
+        block.setSize(1, count, false, false, true);
+        block.clear();
+        const auto fromFile = static_cast<int>(std::clamp<std::int64_t>(input->lengthInSamples - begin, 0, count));
+        if (fromFile > 0 && !input->read(&block, 0, fromFile, begin, true, false))
+            throw std::runtime_error("Could not read the comparison DI clip.");
+        const auto* rendered = prepared->render(block, 0);
+        const auto position = begin - dryStart - prepared->latency();
+        const auto skip = std::clamp<std::int64_t>(-position, 0, count);
+        if (skip < count)
+        {
+            std::copy_n(rendered->getReadPointer(0, static_cast<int>(skip)), count - skip, pair.after.left.begin() + position + skip);
+            std::copy_n(rendered->getReadPointer(1, static_cast<int>(skip)), count - skip, pair.after.right.begin() + position + skip);
+        }
+    }
+    pair.levels = matchToneComparisonLevel(pair.before, pair.after, static_cast<std::size_t>(length));
+    return pair;
+}
+
 /// Shared worker renderer for the original DI and arrangement input stems.
 static TakeFileResult renderReamp(const Recorder::Take& take, const juce::File& source, const juce::File& destination,
                                   const ReampRig& rig, bool replayAutomation, bool registerVersion, const ExportControl& control)

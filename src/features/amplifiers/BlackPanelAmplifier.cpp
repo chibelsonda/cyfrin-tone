@@ -2,11 +2,11 @@
 
 namespace cyfrin
 {
-void BlackPanelAmplifier::prepare(double rate) noexcept
+void BlackPanelAmplifier::prepare(double rate, OversamplingMode mode) noexcept
 {
     reset();
-    oversampling.prepare(rate);
-    const auto innerRate = 4.0 * rate;
+    oversampling.prepare(rate, mode);
+    const auto innerRate = rate * oversamplingFactor(mode);
     couplingCoefficient = lowpassCoefficient(43.0f, innerRate);
     brightCoefficient = lowpassCoefficient(1730.0f, innerRate);
     bassCoefficient = lowpassCoefficient(152.0f, innerRate);

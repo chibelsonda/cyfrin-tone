@@ -175,7 +175,7 @@ juce::Result exportPortableProject(const RecordingProject& project, const juce::
     }
 
     // Complete the take groups that the arrangement uses, including DI stems without a visible clip.
-    constexpr std::array stemNames { "Dry DI.wav", "Processed.wav", "Microphone.wav", "Input Gain DI.wav",
+    constexpr std::array stemNames { "Dry DI.wav", "Processed.wav", "Second Processed.wav", "Microphone.wav", "Input Gain DI.wav",
                                      "Backing Track.wav", "Practice Mix.wav", "Camera Microphone.wav" };
     for (auto& [path, take] : takes)
     {
@@ -193,7 +193,7 @@ juce::Result exportPortableProject(const RecordingProject& project, const juce::
             retainFile(file, relative);
             take.frames = std::max(take.frames, static_cast<std::int64_t>(reader->lengthInSamples));
         }
-        for (const auto* name : { "Rig.ct", "Rig.cyfrin" })
+        for (const auto* name : { "Rig.ct", "Second Rig.ct", "Rig.cyfrin" })
         {
             const auto file = take.folder.getChildFile(name);
             if (file.exists() || file.isSymbolicLink())

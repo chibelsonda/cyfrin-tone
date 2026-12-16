@@ -61,7 +61,7 @@ void ConvolutionReverb::staggerPartitions(std::size_t bank, std::size_t banks) n
     for (std::size_t channel = 0; channel < early.size(); ++channel)
     {
         const auto voice = bank * early.size() + channel;
-        earlyPhase[channel] = voice * Convolver::partitionSize / voices;
+        earlyPhase[channel] = voice * EarlyConvolver::partitionSize / voices;
         latePhase[channel] = voice * LateConvolver::partitionSize / voices;
     }
     reset();

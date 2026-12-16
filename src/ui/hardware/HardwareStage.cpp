@@ -350,6 +350,7 @@ private:
 };
 } // namespace
 
+/// Projects the selected device's artwork and binds its controls to the slot's automation state.
 class HardwareStage::DeviceView final : public juce::Component
 {
     struct MountedToggle
@@ -362,6 +363,7 @@ class HardwareStage::DeviceView final : public juce::Component
     };
 
 public:
+    /// Construct the device controls and their message-thread attachments for one rack slot.
     DeviceView(HardwareStage& parent, Slot slot)
         : processor(parent.processor), deviceSlot(slot), name(slotTitle(slot)), description(studioDevice(slot).stageDescription),
           layout(readLayout(studioDevice(slot).assetId)),
@@ -380,6 +382,18 @@ public:
         const auto effect = static_cast<std::size_t>(effectOf(slot));
         const auto switchId = Processor::parameterId(slot, effectSwitches[effect]);
         enableLink = std::make_unique<ButtonAttachment>(processor.automation(), switchId, enable);
+        const auto control = oversamplingParameterFor(effectOf(slot));
+        if (const auto choices = oversamplingChoicesFor(control); !choices.empty())
+        {
+            oversampling.setTitle(effectOf(slot) == Effect::amp ? "Circuit amp oversampling"
+                                                               : slotTitle(primarySlot(effectOf(slot))) + " oversampling");
+            oversampling.setTooltip("Choose the nonlinear processing rate for this slot.");
+            for (std::size_t i = 0; i < choices.size(); ++i)
+                oversampling.addItem(String::fromUTF8(choices[i]), static_cast<int>(i + 1));
+            addChildComponent(oversampling);
+            oversamplingLink = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
+                processor.automation(), Processor::parameterId(slot, control), oversampling);
+        }
         const auto showsBoost = effectOf(slot) == Effect::guitarSustainer;
         const auto showsHiss = effectOf(slot) == Effect::noiseSuppressor;
         const auto showsExpansion = effectOf(slot) == Effect::expander;
@@ -688,9 +702,11 @@ public:
         }
     }
 
+    /// Paint the device's compact control strip and continuous hardware artwork region.
     void paint(Graphics& graphics) override
     {
         drawPanel(graphics, getLocalBounds());
+        drawChrome(graphics, getLocalBounds().withHeight(stage.getY()), false);
         if (dynamicsReading.isVisible())
         {
             const auto track = dynamicsTrack.toFloat();
@@ -721,10 +737,11 @@ public:
         }
     }
 
+    /// Keep controls inset within the header and project mounted knobs onto the full-width stage.
     void resized() override
     {
-        auto area = contentBounds();
-        auto toolbar = area.removeFromTop(headerHeight());
+        auto area = getLocalBounds();
+        auto toolbar = area.removeFromTop(headerHeight()).reduced(7, 0);
         enable.setBounds(toolbar.removeFromRight(92).withSizeKeepingCentre(92, 30));
         if (assetButton.isVisible())
         {
@@ -734,6 +751,16 @@ public:
         }
         toolbar.removeFromRight(6);
         parametersButton.setBounds(toolbar.removeFromRight(88).withSizeKeepingCentre(88, 30));
+        const auto showOversampling = oversamplingLink != nullptr && !usingCapture;
+        oversampling.setVisible(showOversampling);
+        if (showOversampling)
+        {
+            constexpr int choiceWidth = 128, gap = 6;
+            const auto minimumTitleWidth = assetStatus.isVisible() ? 205 : 100;
+            auto choiceRow = toolbar.getWidth() < choiceWidth + gap + minimumTitleWidth
+                ? area.removeFromTop(headerHeight()).reduced(7, 0) : toolbar.removeFromRight(choiceWidth + gap);
+            oversampling.setBounds(choiceRow.removeFromRight(choiceWidth).withSizeKeepingCentre(choiceWidth, 28));
+        }
         if (timing != nullptr)
         {
             const auto timingWidth = timing->preferredWidth();
@@ -775,7 +802,7 @@ public:
         const auto rowCount = wrappedControls ? (controlCount + rowCapacity - 1) / rowCapacity : 1;
         const auto controlsPerRow = (controlCount + rowCount - 1) / rowCount;
         const auto shelfRowHeight = isCompact() ? 58 : 65;
-        auto shelf = (precision || !physical()) ? area.removeFromBottom(rowCount * shelfRowHeight) : Rectangle<int>();
+        auto shelf = (precision || !physical()) ? area.removeFromBottom(rowCount * shelfRowHeight).reduced(7, 0) : Rectangle<int>();
         const auto numericShelf = shelf;
         stage = area;
         auto hardwareBounds = stage;
@@ -841,7 +868,7 @@ public:
                 calibrationButton.setBounds(shelf.removeFromLeft(width).withSizeKeepingCentre(width - 8, 28));
                 auto panelArea = stage;
                 if (panelArea.getHeight() < calibrationHeight)
-                    panelArea.setBottom(contentBounds().getBottom());
+                    panelArea.setBottom(getHeight());
                 calibrationPanel->setBounds(panelArea.withSizeKeepingCentre(std::min(panelArea.getWidth(), 404),
                                                                             std::min(panelArea.getHeight(), calibrationHeight)));
             }
@@ -894,7 +921,6 @@ private:
         return found == mountedToggles.end() ? nullptr : &*found;
     }
 
-    Rectangle<int> contentBounds() const noexcept { return getLocalBounds().reduced(7, 6); }
     bool isCompact() const noexcept { return getHeight() < 300; }
     int headerHeight() const noexcept { return isCompact() ? 34 : 38; }
     bool physical() const noexcept { return !usingCapture && layout.mounted && panelArt.isValid(); }
@@ -943,6 +969,8 @@ private:
         { Param::spectralSuppressorFreeze, "Freeze noise profile", "Keep the current four-band noise estimate" }
     }};
     std::unique_ptr<DelayTimingControls> timing;
+    juce::ComboBox oversampling;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> oversamplingLink;
     juce::ComboBox harmonyKey;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> harmonyKeyLink;
     std::unique_ptr<EqResponse> response;
@@ -1000,6 +1028,7 @@ void HardwareStage::refresh()
         selected->refresh();
 }
 
+/// Fill the device workspace when the rack has no selected effect.
 void HardwareStage::paint(Graphics& graphics)
 {
     if (selected == nullptr)

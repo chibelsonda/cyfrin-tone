@@ -7,6 +7,11 @@
 #include <stdexcept>
 #include <thread>
 
+namespace cyfrin::test
+{
+void verifyCaptureOversamplingHidden(Processor& processor);
+}
+
 namespace
 {
 using namespace cyfrin;
@@ -78,6 +83,7 @@ void runNamA2SizeRecallTests(const juce::File& folder, const juce::File& capture
     processor->requestAsset(Slot::amp, capture);
     finishAssetChange(*processor, Slot::amp);
     expect(processor->assetStatus(Slot::amp).a2Size == NamA2Size::standard, "New A2 loads did not default to Standard");
+    cyfrin::test::verifyCaptureOversamplingHidden(*processor);
     const auto latency = processor->getLatencySamples();
 
     processor->selectA2Size(Slot::amp, NamA2Size::nano);

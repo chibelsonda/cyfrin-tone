@@ -1,6 +1,7 @@
 #include "features/recorder/ProjectPlayback.h"
 
 #include "features/practice/Metronome.h"
+#include "features/recorder/TakeReamp.h"
 
 #include <algorithm>
 #include <chrono>
@@ -10,7 +11,11 @@ namespace cyfrin
 {
 ProjectPlayback::ProjectPlayback() = default;
 
-ProjectPlayback::~ProjectPlayback() { reset(); }
+ProjectPlayback::~ProjectPlayback()
+{
+    setSecondaryRig({});
+    reset();
+}
 
 void ProjectPlayback::reset()
 {
@@ -109,6 +114,8 @@ void ProjectPlayback::setMixerSettings(const ProjectMixSettings& settings) noexc
 void ProjectPlayback::prepareInputMonitor(double rate, int maximumBlockSize)
 {
     rawMonitorInputs.setSize(maximumRecorderInputs, std::max(maximumBlockSize, mixFrames));
+    idleSecondaryOutput.setSize(2, std::max(maximumBlockSize, mixFrames));
+    inputMonitorRate = juce::roundToInt(rate);
     const auto normal = ProjectInputMonitorMix {};
     for (std::size_t source = 0; source < inputMonitorGains.size(); ++source)
         for (std::size_t output = 0; output < inputMonitorGains[source].size(); ++output)
@@ -122,6 +129,35 @@ void ProjectPlayback::prepareInputMonitor(double rate, int maximumBlockSize)
 void ProjectPlayback::setInputMonitor(const ProjectInputMonitorMix& mix) noexcept
 {
     inputMonitorTarget.publish(mix);
+}
+
+void ProjectPlayback::setSecondaryRig(std::shared_ptr<PreparedRecordingRig> rig)
+{
+    auto old = std::exchange(secondaryOwner, std::move(rig));
+    publishedSecondary.store(secondaryOwner.get());
+    if (old && old != secondaryOwner)
+        while (borrowedSecondary.load() == old.get())
+            std::this_thread::sleep_for(std::chrono::microseconds(100));
+}
+
+const juce::AudioBuffer<float>* ProjectPlayback::renderIdleSecondary(const juce::AudioBuffer<float>& input, int channel) noexcept
+{
+    if (channel < 0 || input.getNumSamples() > idleSecondaryOutput.getNumSamples())
+        return nullptr;
+    auto* rig = publishedSecondary.load();
+    if (!rig)
+        return nullptr;
+    // Announce the borrow before rechecking publication. Control can then retire an old context without a callback lock.
+    borrowedSecondary.store(rig);
+    const auto release = juce::ScopeGuard { [this] { borrowedSecondary.store(nullptr); } };
+    if (rig != publishedSecondary.load() || rig->sampleRate() != inputMonitorRate)
+        return nullptr;
+    const auto* output = rig->render(input, channel);
+    if (!output)
+        return nullptr;
+    for (int leg = 0; leg < 2; ++leg)
+        idleSecondaryOutput.copyFrom(leg, 0, *output, leg, 0, input.getNumSamples());
+    return &idleSecondaryOutput;
 }
 
 ProjectPlayback::InputMonitorBlock ProjectPlayback::stageInputMonitor(const juce::AudioBuffer<float>& input, int channels, bool bypass) noexcept
@@ -151,10 +187,10 @@ ProjectPlayback::InputMonitorBlock ProjectPlayback::stageInputMonitor(const juce
         if (rawMonitorReady[channel])
             rawMonitorInputs.copyFrom(static_cast<int>(channel), 0, input, static_cast<int>(channel), 0, frames);
     }
-    return { inputMonitorRouted, route.rigInput };
+    return { inputMonitorRouted, route.rigInput, route.secondRigInput };
 }
 
-bool ProjectPlayback::mixInputMonitor(juce::AudioBuffer<float>& output, bool stereo) noexcept
+bool ProjectPlayback::mixInputMonitor(juce::AudioBuffer<float>& output, bool stereo, const juce::AudioBuffer<float>* second) noexcept
 {
     if (!inputMonitorRouted || output.getNumChannels() == 0)
         return false;
@@ -162,6 +198,12 @@ bool ProjectPlayback::mixInputMonitor(juce::AudioBuffer<float>& output, bool ste
     auto* left = output.getWritePointer(0);
     auto* right = stereo && output.getNumChannels() > 1 ? output.getWritePointer(1) : nullptr;
     auto& rig = inputMonitorGains[ProjectInputMonitorMix::rig];
+    auto& otherRig = inputMonitorGains[ProjectInputMonitorMix::secondRig];
+    const auto* otherLeft = second != nullptr ? second->getReadPointer(0) : nullptr;
+    const auto* otherRight = second != nullptr ? second->getReadPointer(1) : nullptr;
+    if (!second)
+        for (auto& gain : otherRig)
+            gain.skip(output.getNumSamples());
     struct Input { const float* samples; std::size_t index; };
     std::array<Input, maximumRecorderInputs> inputs;
     std::size_t count = 0;
@@ -186,6 +228,11 @@ bool ProjectPlayback::mixInputMonitor(juce::AudioBuffer<float>& output, bool ste
             auto& gain = inputMonitorGains[ProjectInputMonitorMix::inputOne + input.index];
             inputLeft += gain[0].getNextValue() * sample;
             inputRight += gain[1].getNextValue() * sample;
+        }
+        if (otherLeft != nullptr)
+        {
+            inputLeft += otherRig[0].getNextValue() * otherLeft[frame];
+            inputRight += otherRig[1].getNextValue() * otherRight[frame];
         }
         if (right)
         {

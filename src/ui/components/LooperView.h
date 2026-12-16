@@ -38,7 +38,7 @@ private:
     juce::TextButton midiButton { "MIDI footswitch" };
     juce::Label levelLabel, exportNotice;
     juce::Slider level;
-    juce::Rectangle<int> panel, heading, timeline;
+    juce::Rectangle<int> heading, timeline;
     std::unique_ptr<juce::FileChooser> exportChooser;
     juce::File lastExport;
     juce::ThreadPool exportJobs { 1 };

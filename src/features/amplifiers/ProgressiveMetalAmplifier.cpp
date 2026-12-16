@@ -2,11 +2,11 @@
 
 namespace cyfrin
 {
-void ProgressiveMetalAmplifier::prepare(double rate) noexcept
+void ProgressiveMetalAmplifier::prepare(double rate, OversamplingMode mode) noexcept
 {
     reset();
-    oversampling.prepare(rate);
-    const auto innerRate = 4.0 * rate;
+    oversampling.prepare(rate, mode);
+    const auto innerRate = rate * oversamplingFactor(mode);
     couplingCorner = lowpassCoefficient(51.0f, innerRate);
     crossoverCorner = lowpassCoefficient(195.0f, innerRate);
     upperToneCorner = lowpassCoefficient(4850.0f, innerRate);

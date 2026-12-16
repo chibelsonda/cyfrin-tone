@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -17,12 +18,26 @@ enum class CabinetMicrophone
     weftR1OnAxis, folioC1OnAxis, room41Centered
 };
 
+/// Identify one of the two microphone paths in a modeled cabinet.
+enum class CabinetMic { first, second };
+
+/// Fine offsets from the selected microphone position, in millimetres and horizontal degrees.
+struct CabinetMicAdjustment
+{
+    int lateralMm = 0;
+    int depthMm = 0;
+    int angleDegrees = 0;
+
+    bool operator==(const CabinetMicAdjustment&) const = default;
+};
+
 /// Primary and optional blend microphone settings used to prepare cabinet responses.
 struct CabinetVoicing
 {
     CabinetModel model = CabinetModel::foundry;
     CabinetMicrophone microphone = CabinetMicrophone::factory;
     std::optional<CabinetMicrophone> blendMicrophone = std::nullopt;
+    CabinetMicAdjustment primaryAdjustment {}, secondaryAdjustment {};
 
     bool operator==(const CabinetVoicing&) const = default;
 };
@@ -103,5 +118,16 @@ constexpr std::optional<CabinetModel> cabinetModelForId(std::string_view id) noe
 
 /// Generate the requested factory cabinet response at the sample rate in Hz. Preparation allocates storage.
 std::vector<float> cabinetImpulse(double sampleRate, CabinetModel model = CabinetModel::foundry,
-                                  CabinetMicrophone microphone = CabinetMicrophone::factory);
+                                  CabinetMicrophone microphone = CabinetMicrophone::factory,
+                                  CabinetMicAdjustment adjustment = {});
+
+/// Encode the three integer offsets for rig state and recorded asset changes.
+std::string encodeCabinetMicAdjustment(CabinetMicAdjustment adjustment);
+/// Parse bounded integer offsets for this microphone. Return no value for invalid text or geometry.
+std::optional<CabinetMicAdjustment> decodeCabinetMicAdjustment(std::string_view text, CabinetModel model,
+                                                              CabinetMicrophone microphone) noexcept;
+
+/// Generate the Room 41 reflections without its direct arrival, at the given sample rate in Hz.
+/// The response starts on the close cabinet timeline and allocates storage during preparation.
+std::vector<float> cabinetRoomImpulse(double sampleRate, CabinetModel model);
 } // namespace cyfrin

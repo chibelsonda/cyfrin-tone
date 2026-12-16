@@ -2,11 +2,11 @@
 
 namespace cyfrin
 {
-void ModernGainAmplifier::prepare(double rate) noexcept
+void ModernGainAmplifier::prepare(double rate, OversamplingMode mode) noexcept
 {
     reset();
-    oversampling.prepare(rate);
-    const auto innerRate = 4.0 * rate;
+    oversampling.prepare(rate, mode);
+    const auto innerRate = rate * oversamplingFactor(mode);
     inputCoupling = lowpassCoefficient(42.0f, innerRate);
     tightShelf = lowpassCoefficient(165.0f, innerRate);
     interstageCoupling = lowpassCoefficient(78.0f, innerRate);

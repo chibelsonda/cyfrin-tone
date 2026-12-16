@@ -15,14 +15,14 @@ float clipUpperBand(float input) noexcept
 }
 } // namespace
 
-void ModernDistortion::prepare(double rate) noexcept
+void ModernDistortion::prepare(double rate, OversamplingMode mode) noexcept
 {
     channels = {};
-    internalRate = rate * decltype(oversampler)::factor;
+    oversampler.prepare(rate, mode);
+    internalRate = rate * oversampler.factor();
     interstageCoefficient = lowpassCoefficient(1100.0f, internalRate);
     presenceCoefficient = lowpassCoefficient(2900.0f, rate);
     outputCoefficient = lowpassCoefficient(17.0f, rate);
-    oversampler.prepare(rate);
     contour.prepare(rate, 820.0f, 1.05f);
     for (auto* control : { &drive, &crossover, &bassLevel, &presence, &level })
         setSpeed(*control, 12.0f, rate);

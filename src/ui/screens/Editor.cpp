@@ -51,6 +51,7 @@ constexpr int minimumWidthForPresetsPanel = 1040;
 constexpr std::array uiScaleChoices { 0, 100, 125, 150, 175, 200 };
 constexpr auto uiScaleKey = "editorScalePercent";
 constexpr auto presetsPanelKey = "showPresetsPanel";
+constexpr auto gearPanelKey = "showGearPanel";
 constexpr auto gearTilesKey = "showGearTiles";
 
 juce::PropertiesFile::Options uiSettingsStorage()
@@ -67,19 +68,21 @@ juce::PropertiesFile::Options uiSettingsStorage()
     return storage;
 }
 
+/// Editor preferences shared by standalone and hosted Studio windows.
 struct UiPreferences
 {
-    bool presetsPanelVisible;
+    bool presetsPanelVisible, gearPanelVisible;
     int scalePercent;
     ui::GearBrowser::View gearView;
 };
 
+/// Load dock visibility and a supported UI scale from the app's preferences.
 UiPreferences readUiPreferences()
 {
     const juce::PropertiesFile settings(uiSettingsStorage());
     const auto scale = settings.getIntValue(uiScaleKey);
     const auto gearView = settings.getBoolValue(gearTilesKey) ? ui::GearBrowser::View::tiles : ui::GearBrowser::View::list;
-    return { settings.getBoolValue(presetsPanelKey, true),
+    return { settings.getBoolValue(presetsPanelKey, true), settings.getBoolValue(gearPanelKey, true),
              std::ranges::find(uiScaleChoices, scale) != uiScaleChoices.end() ? scale : 0, gearView };
 }
 
@@ -109,6 +112,7 @@ private:
     String getTipFor(juce::Component& component) override
     {
         return footer.isParentOf(&component) || presets.isParentOf(&component)
+                || component.findParentComponentOfClass<ui::RecorderView>() != nullptr
             ? TooltipWindow::getTipFor(component) : String {};
     }
 
@@ -150,6 +154,12 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
             }
             resized();
         };
+        toolbar.onGearPanelToggle = [this]
+        {
+            uiPreferences.gearPanelVisible = !uiPreferences.gearPanelVisible;
+            saveUiPreference(gearPanelKey, uiPreferences.gearPanelVisible);
+            resized();
+        };
         toolbar.onPresetSelect = [this](int id) { applyPreset(id); };
         toolbar.onPresetStep = [this](int delta) { movePreset(delta); };
         toolbar.onMaximizeToggle = [this] { toggleWindowMaximized(); };
@@ -172,6 +182,11 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
         };
         toolbar.onRecorderToggle = [this]
         {
+            if ((!recorderView || !recorderView->isVisible()) && processor.standaloneDIPlayback()->isPlaying())
+            {
+                processor.standaloneDIPlayback()->pause();
+                return;
+            }
             hideOtherWorkspaces(recorderView.get());
             if (recorderView)
                 recorderView->setVisible(!recorderView->isVisible());
@@ -187,6 +202,7 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
         };
         toolbar.onPracticeToggle = [this]
         {
+            processor.standaloneDIPlayback()->pause();
             hideOtherWorkspaces(practiceView.get());
             if (practiceView)
                 practiceView->setVisible(!practiceView->isVisible());
@@ -204,6 +220,7 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
         };
         toolbar.onLooperToggle = [this]
         {
+            processor.standaloneDIPlayback()->pause();
             hideOtherWorkspaces(looperView.get());
             if (looperView)
                 looperView->setVisible(!looperView->isVisible());
@@ -218,6 +235,7 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
         };
         toolbar.onLiveToggle = [this]
         {
+            processor.standaloneDIPlayback()->pause();
             hideOtherWorkspaces(liveView.get());
             if (liveView)
                 liveView->setVisible(!liveView->isVisible());
@@ -314,20 +332,20 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
 
     void paint(Graphics& graphics) override { graphics.fillAll(background); }
 
+    /// Dock the Studio sidebars against the center editor and give secondary workspaces the full interior.
     void resized() override
     {
         auto area = getLocalBounds();
         const auto compact = area.getHeight() < 700 || area.getWidth() < 980;
-        constexpr int gap = 5;
         toolbar.setBounds(area.removeFromTop(ui::StudioToolbar::height));
-        toolbar.setStudioReturnVisible(std::ranges::any_of(workspaces(), [](const auto* view)
+        const auto workspaceOpen = std::ranges::any_of(workspaces(), [](const auto* view)
         {
             return view != nullptr && view->isVisible();
-        }));
+        });
+        toolbar.setStudioReturnVisible(workspaceOpen);
         monitor.setBounds(area.removeFromBottom(compact ? 58 : 66));
         monitor.setAnalysisVisible(spectrumView && spectrumView->isVisible(), oscilloscopeView && oscilloscopeView->isVisible(),
                                    toneMatchView && toneMatchView->isVisible());
-        area.reduce(gap, gap);
         for (auto* view : workspaces())
             if (view != nullptr)
                 view->setBounds(area);
@@ -342,21 +360,19 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
         const auto narrow = getWidth() < minimumWidthForPresetsPanel;
         if (!narrow)
             showPresetsInCompactWindow = false;
-        const auto showPresets = (!liveView || !liveView->isVisible())
-                              && (narrow ? showPresetsInCompactWindow : uiPreferences.presetsPanelVisible);
+        const auto showPresets = !workspaceOpen && (narrow ? showPresetsInCompactWindow : uiPreferences.presetsPanelVisible);
+        const auto showGear = !workspaceOpen && uiPreferences.gearPanelVisible;
         library.setVisible(showPresets);
         toolbar.setPresetsPanelVisible(showPresets);
+        gear.setVisible(showGear);
+        toolbar.setGearPanelVisible(showGear);
         if (showPresets)
-        {
             library.setBounds(area.removeFromLeft(std::clamp(width * 16 / 100, 123, 280)));
-            area.removeFromLeft(gap);
-        }
-        gear.setBounds(area.removeFromRight(std::clamp(width * 21 / 100, 150, 360)));
-        area.removeFromRight(gap);
+        if (showGear)
+            gear.setBounds(area.removeFromRight(std::clamp(width * 21 / 100, 150, 360)));
 
         const auto workspaceHeight = area.getHeight();
         chain.setBounds(area.removeFromBottom(chain.preferredHeight(workspaceHeight)));
-        area.removeFromBottom(gap);
         if (namLibrary)
             namLibrary->setBounds(area);
         if (cabinet.isVisible())
@@ -364,7 +380,6 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
             const auto preferredCabinetHeight = std::max(workspaceHeight * 23 / 100, minimumCabinetHeight);
             const auto cabinetHeight = std::min(preferredCabinetHeight, area.getHeight() / 2);
             cabinet.setBounds(area.removeFromBottom(cabinetHeight));
-            area.removeFromBottom(gap);
         }
         hardware.setBounds(area);
     }
@@ -465,9 +480,10 @@ private:
             setStudioPanelsVisible(true);
     }
 
+    /// Hide hardware editing behind Live. Dock visibility follows the active workspace and preferences.
     void setStudioPanelsVisible(bool visible)
     {
-        for (auto* panel : std::array<juce::Component*, 3> { &hardware, &gear, &chain })
+        for (auto* panel : std::array<juce::Component*, 2> { &hardware, &chain })
             panel->setVisible(visible);
         if (visible)
             refreshCabinet(processor.routingState().chain);
@@ -818,7 +834,8 @@ private:
             toolbar.setRecorderState(recorderView && recorderView->isVisible(),
                                      state == Recorder::State::recording || state == Recorder::State::paused,
                                      state == Recorder::State::preRolling ? "Pre-roll"
-                                         : state == Recorder::State::countingIn ? "Count-in" : "");
+                                         : state == Recorder::State::countingIn ? "Count-in" : "",
+                                     processor.standaloneDIPlayback()->isPlaying());
         }
         if (auto* practice = processor.standalonePractice())
             toolbar.setPracticeState(practiceView && practiceView->isVisible(), practice->backingTrack().isPlaying());
@@ -977,18 +994,18 @@ private:
             if (destination != file && (destination.exists() || destination.isSymbolicLink()))
             {
                 juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,
-                    "Unable to export preset", "Choose a new preset filename. " + destination.getFileName() + " already exists.");
+                    "Unable to export preset", "Choose a new preset filename. " + destination.getFileName() + " already exists.", {}, this);
                 return;
             }
             processor.getStateInformation(data);
             if (!writePresetFile(destination, data.getData(), data.getSize()))
                 juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,
-                    "Unable to export preset", destination.getFullPathName());
+                    "Unable to export preset", destination.getFullPathName(), {}, this);
         }
         else if (!processor.importPresetFile(file))
         {
             juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,
-                "Unable to import preset", "Choose a valid Cyfrin Tone preset file.");
+                "Unable to import preset", "Choose a valid Cyfrin Tone preset file.", {}, this);
         }
     }
 

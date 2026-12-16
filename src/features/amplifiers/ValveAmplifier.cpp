@@ -2,10 +2,10 @@
 
 namespace cyfrin
 {
-void ValveAmplifier::prepare(double sampleRate) noexcept
+void ValveAmplifier::prepare(double sampleRate, OversamplingMode mode) noexcept
 {
     *this = ValveAmplifier {};
-    const auto innerRate = sampleRate * 4;
+    const auto innerRate = sampleRate * oversamplingFactor(mode);
     lowCoefficient = lowpassCoefficient(285.0f, innerRate);
     highCoefficient = lowpassCoefficient(2400.0f, innerRate);
     sagCoefficient = lowpassCoefficient(11, innerRate);
@@ -13,7 +13,7 @@ void ValveAmplifier::prepare(double sampleRate) noexcept
     depthCoefficient = lowpassCoefficient(145.0f, innerRate);
     for (auto* control : { &gain, &bass, &middle, &treble, &presence, &sag, &level, &depth })
         setSpeed(*control, 12, sampleRate);
-    waveshaper.prepare(sampleRate);
+    waveshaper.prepare(sampleRate, mode);
 }
 
 void ValveAmplifier::configure(const Values& values, bool immediate) noexcept

@@ -32,12 +32,12 @@ void TubeSaturation::prepare(double rate) noexcept
 {
     sampleRate = rate;
     channels = {};
-    const auto internalRate = rate * CausalOversampler::factor;
+    oversampler.prepare(rate);
+    const auto internalRate = rate * oversampler.factor();
     inputCoefficient = lowpassCoefficient(38.0f, internalRate);
     outputCoefficient = lowpassCoefficient(16.0f, rate);
     supplyAttack = timeCoefficient(9.0f, internalRate);
     supplyRecovery = timeCoefficient(140.0f, internalRate);
-    oversampler.prepare(rate);
     for (auto* control : { &drive, &bias, &sag, &tone, &level })
         setSpeed(*control, 12.0f, rate);
     configure(defaults(), true);

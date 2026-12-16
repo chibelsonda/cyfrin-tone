@@ -19,6 +19,8 @@ public:
      * @pre Stop processing this instance before preparing it.
      */
     void prepare(double rate);
+    /// Invalidate delay and filter history while retaining the prepared delay storage and controls.
+    void reset() noexcept;
     /**
      * @brief Update decay in seconds, damping, and wet mix.
      * @param values Rack parameter snapshot in the units and ranges defined by @c parameters.
@@ -28,9 +30,10 @@ public:
     /**
      * @brief Recirculate damped taps to build a stereo late field.
      * @param samples One stereo frame in linear amplitude.
+     * @param sendGain Normalized input send. Zero leaves the existing decay audible.
      * @return The processed stereo frame.
      */
-    Stereo process(Stereo samples) noexcept;
+    Stereo process(Stereo samples, float sendGain = 1.0f) noexcept;
 private:
     std::array<DelayLine, 8> lines;
     std::array<DelayLine, 4> diffusers;

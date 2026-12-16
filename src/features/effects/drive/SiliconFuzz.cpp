@@ -14,17 +14,17 @@ float collectorCurrent(float base) noexcept
 }
 } // namespace
 
-void SiliconFuzz::prepare(double rate) noexcept
+void SiliconFuzz::prepare(double rate, OversamplingMode mode) noexcept
 {
     sampleRate = rate;
     channels = {};
-    const auto internalRate = rate * decltype(oversampler)::factor;
+    oversampler.prepare(rate, mode);
+    const auto internalRate = rate * oversampler.factor();
     inputCoefficient = lowpassCoefficient(48.0f, internalRate);
     baseCoefficient = lowpassCoefficient(27.0f, internalRate);
     outputCoefficient = lowpassCoefficient(16.0f, rate);
     chargeAttack = timeCoefficient(2.1f, internalRate);
     chargeRelease = timeCoefficient(32.0f, internalRate);
-    oversampler.prepare(rate);
     for (auto* control : { &fuzz, &bias, &tone, &level })
         setSpeed(*control, 12.0f, rate);
     configure(defaults(), true);

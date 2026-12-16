@@ -25,12 +25,12 @@ float clipFeedback(float input, float headroom) noexcept
 void CleanCrunchDrive::prepare(double rate) noexcept
 {
     channels = {};
-    const auto internalRate = rate * CausalOversampler::factor;
+    oversampler.prepare(rate);
+    const auto internalRate = rate * oversampler.factor();
     inputCoefficient = lowpassCoefficient(33.0f, internalRate);
     feedbackCoefficient = lowpassCoefficient(215.0f, internalRate);
     outputCoefficient = lowpassCoefficient(16.0f, rate);
     toneCoefficient = lowpassCoefficient(2400.0f, rate);
-    oversampler.prepare(rate);
     for (auto* control : { &drive, &headroom, &tone, &level })
         setSpeed(*control, 12.0f, rate);
     configure(defaults(), true);

@@ -2,11 +2,11 @@
 
 namespace cyfrin
 {
-void HotRoddedLeadAmplifier::prepare(double rate) noexcept
+void HotRoddedLeadAmplifier::prepare(double rate, OversamplingMode mode) noexcept
 {
     reset();
-    oversampling.prepare(rate);
-    const auto innerRate = 4.0 * rate;
+    oversampling.prepare(rate, mode);
+    const auto innerRate = rate * oversamplingFactor(mode);
     couplingCorner = lowpassCoefficient(78.0f, innerRate);
     interstageCorner = lowpassCoefficient(112.0f, innerRate);
     cascadeCouplingCorner = lowpassCoefficient(136.0f, innerRate);

@@ -1,4 +1,5 @@
 #include "features/recorder/TakeAudioFiles.h"
+#include "features/cabinets/CabinetGeometry.h"
 #include "features/recorder/TakeLibrary.h"
 #include "features/recorder/PortableRigAssets.h"
 
@@ -70,8 +71,18 @@ juce::Result writeTakeAutomation(const juce::File& file, std::span<const TakeAut
         juce::Array<juce::var> entry { event.frame, static_cast<int>(found - takeAssetSlots.begin()), source,
             event.sourceBytes, event.sourceModified.toMilliseconds(), cabinetModels[index(event.cabinet.model)].id,
             cabinetMicrophones[index(event.cabinet.microphone)].id, blend };
-        // Keep the existing entry format for Standard and earlier takes, which omit the optional Nano field.
-        if (event.a2Size == NamA2Size::nano)
+        const auto& cabinet = event.cabinet;
+        if (cabinet.primaryAdjustment != CabinetMicAdjustment {} || cabinet.secondaryAdjustment != CabinetMicAdjustment {})
+        {
+            if (effectOf(event.slot) != Effect::cabinet || event.source != juce::File()
+                || !validCabinetMicAdjustment(cabinet.model, cabinet.microphone, cabinet.primaryAdjustment)
+                || !validCabinetMicAdjustment(cabinet.model, cabinet.blendMicrophone.value_or(CabinetMicrophone::factory),
+                                              cabinet.secondaryAdjustment))
+                return juce::Result::fail("Invalid recorded cabinet microphone placement.");
+            entry.add(juce::String(encodeCabinetMicAdjustment(cabinet.primaryAdjustment)));
+            entry.add(juce::String(encodeCabinetMicAdjustment(cabinet.secondaryAdjustment)));
+        }
+        else if (event.a2Size == NamA2Size::nano)
             entry.add("nano");
         assetEntries.add(std::move(entry));
     }
@@ -190,7 +201,7 @@ juce::Result readTakeAutomation(const juce::File& file, std::int64_t frames, std
         for (const auto& change : *changes)
         {
             const auto* items = change.getArray();
-            if (items == nullptr || (items->size() != 8 && items->size() != 9))
+            if (items == nullptr || items->size() < 8 || items->size() > 10)
                 return invalid;
             const auto& values = *items;
             const auto numeric = [](const juce::var& value) { return value.isInt() || value.isInt64(); };
@@ -212,6 +223,19 @@ juce::Result readTakeAutomation(const juce::File& file, std::int64_t frames, std
             if (hasSize && (effectOf(target) != Effect::amp || path.isEmpty() || !values[8].isString()
                             || values[8].toString() != "nano"))
                 return invalid;
+            CabinetVoicing cabinet { *model, *mic, blend };
+            if (values.size() == 10)
+            {
+                if (effectOf(target) != Effect::cabinet || path.isNotEmpty() || !values[8].isString() || !values[9].isString())
+                    return invalid;
+                const auto primary = decodeCabinetMicAdjustment(values[8].toString().toStdString(), *model, *mic);
+                const auto secondary = decodeCabinetMicAdjustment(values[9].toString().toStdString(), *model,
+                                                                  blend.value_or(CabinetMicrophone::factory));
+                if (!primary || !secondary)
+                    return invalid;
+                cabinet.primaryAdjustment = *primary;
+                cabinet.secondaryAdjustment = *secondary;
+            }
             juce::File source;
             const auto packaged = version == 2 && path.isNotEmpty();
             if (packaged)
@@ -222,7 +246,7 @@ juce::Result readTakeAutomation(const juce::File& file, std::int64_t frames, std
             }
             else if (path.isNotEmpty())
                 source = file.getParentDirectory().getChildFile(path);
-            loadedAssets.push_back({ frame, target, source, { *model, *mic, blend }, bytes,
+            loadedAssets.push_back({ frame, target, source, cabinet, bytes,
                 juce::Time(static_cast<juce::int64>(values[4])), hasSize ? NamA2Size::nano : NamA2Size::standard, packaged });
             lastFrame = frame;
         }
@@ -448,7 +472,7 @@ TakeFileResult recoverTakeAudio(const juce::File& sourceFolder, const juce::File
         return { juce::Result::fail("This folder has no partial WAVs to recover."), {} };
     struct Stem { juce::String name; std::unique_ptr<juce::AudioFormatReader> reader; };
     std::vector<Stem> stems;
-    for (const auto* name : { "Dry DI", "Processed", "Practice Mix", "Backing Track", "Microphone", "Input Gain DI" })
+    for (const auto* name : { "Dry DI", "Processed", "Second Processed", "Practice Mix", "Backing Track", "Microphone", "Input Gain DI" })
         stems.push_back({ name, {} });
     const Recorder::Take sourceTake { sourceFolder };
     for (int i = 0; i < arrangementInputs; ++i)
@@ -497,6 +521,7 @@ TakeFileResult recoverTakeAudio(const juce::File& sourceFolder, const juce::File
                 created.folder.getChildFile(stem.name + ".wav").deleteFile();
             created.folder.getChildFile("Take.json").deleteFile();
             recoveredTake.rigFileForSave().deleteFile();
+            recoveredTake.secondRigSnapshot().deleteFile();
             recoveredTake.mixerFile().deleteFile();
             created.folder.deleteFile();
         }
@@ -528,6 +553,8 @@ TakeFileResult recoverTakeAudio(const juce::File& sourceFolder, const juce::File
                                                                                    : "{\"version\":1,\"guitar\":\"processed\"}"))
         return { juce::Result::fail("Could not save the recovered take's metadata."), {} };
     if (const auto rig = sourceTake.rigFile(); rig.existsAsFile() && !rig.copyFileTo(recoveredTake.rigFileForSave()))
+        omitted = true;
+    if (const auto rig = sourceTake.secondRigSnapshot(); rig.existsAsFile() && !rig.copyFileTo(recoveredTake.secondRigSnapshot()))
         omitted = true;
     if (const auto mixer = sourceTake.mixerFile(); mixer.existsAsFile() && !mixer.copyFileTo(recoveredTake.mixerFile()))
         omitted = true;

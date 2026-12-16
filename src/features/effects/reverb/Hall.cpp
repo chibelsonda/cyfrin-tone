@@ -1,4 +1,5 @@
 #include "features/effects/reverb/Hall.h"
+#include "core/dsp/TailMix.h"
 
 #include <cmath>
 
@@ -7,8 +8,6 @@ namespace cyfrin
 void Hall::prepare(double sampleRate)
 {
     rate = sampleRate;
-    damping = {};
-    dc = {};
     constexpr std::array times { 0.0297, 0.0351, 0.0397, 0.0433, 0.0479, 0.0531, 0.0593, 0.0671 };
     constexpr std::array diffusionTimes { 0.0061, 0.0089, 0.0107, 0.0143 };
     for (std::size_t i = 0; i < lines.size(); ++i)
@@ -27,6 +26,19 @@ void Hall::prepare(double sampleRate)
     lowCoefficient = lowpassCoefficient(90, rate);
     setSpeed(dampingCoefficient, 30, rate);
     setSpeed(mix, 15, rate);
+    reset();
+}
+
+void Hall::reset() noexcept
+{
+    for (auto& line : lines)
+        line.reset();
+    for (auto& diffuser : diffusers)
+        diffuser.reset();
+    for (auto& line : predelay)
+        line.reset();
+    damping = {};
+    dc = {};
 }
 
 void Hall::configure(const Values& values, bool immediate) noexcept
@@ -39,13 +51,13 @@ void Hall::configure(const Values& values, bool immediate) noexcept
     update(mix, param(values, Param::reverbMix) * 0.01f, immediate);
 }
 
-Stereo Hall::process(Stereo samples) noexcept
+Stereo Hall::process(Stereo samples, float sendGain) noexcept
 {
     Stereo diffuse = samples;
     for (std::size_t channel = 0; channel < samples.size(); ++channel)
     {
         diffuse[channel] = predelay[channel].read(static_cast<float>(rate * 0.019));
-        predelay[channel].push(samples[channel]);
+        predelay[channel].push(samples[channel] * sendGain);
         for (std::size_t stage = 0; stage < 2; ++stage)
         {
             const auto i = channel * 2 + stage;
@@ -77,8 +89,6 @@ Stereo Hall::process(Stereo samples) noexcept
         output[0] += leftSigns[i] * wet[i];
         output[1] += rightSigns[i] * wet[i];
     }
-    const auto blend = mix.next();
-    return { std::lerp(samples[0], output[0] * 0.31f, blend),
-             std::lerp(samples[1], output[1] * 0.31f, blend) };
+    return mixWithTail(samples, { output[0] * 0.31f, output[1] * 0.31f }, mix.next(), sendGain);
 }
 } // namespace cyfrin

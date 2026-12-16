@@ -2,11 +2,11 @@
 
 namespace cyfrin
 {
-void VintageCrunchAmplifier::prepare(double rate) noexcept
+void VintageCrunchAmplifier::prepare(double rate, OversamplingMode mode) noexcept
 {
     reset();
-    oversampling.prepare(rate);
-    const auto innerRate = 4.0 * rate;
+    oversampling.prepare(rate, mode);
+    const auto innerRate = rate * oversamplingFactor(mode);
     normalCoupling = lowpassCoefficient(41.0f, innerRate);
     normalTone = lowpassCoefficient(3150.0f, innerRate);
     brightCoupling = lowpassCoefficient(138.0f, innerRate);
