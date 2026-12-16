@@ -16,6 +16,8 @@ The studio uses Roboto when available, with a native sans-serif fallback. Button
 
 `src/ui/screens/Editor.cpp` places the panels and coordinates preset changes, device selection, and file dialogs. The standalone window implements maximize and settings actions through the editor's window interface.
 
+The feature folders under `src/ui/components` keep each workspace and its supporting views together. `recorder` holds the Recorder and its arrangement editor, and `live` holds the Live workspace, scenes, and setlist controls. The app-wide toolbar and monitor live in `studio`. Shared visualization and A/B playback components live in `analyzer`.
+
 - `PresetLibrary` owns search, preset rows and the header actions menu. It delegates rig capture and recall to Studio.
 - `HardwareStage` caches device views per rack slot. It maps hardware artwork and manifest coordinates to native controls and owns the active parameter bindings. The device header contains **Parameters**.
 - `CabinetPanel` shows the selected response and binds bypass, cut filters and modeled Room level. The Room knob sits beside the filters and uses the selected cabinet slot's automation. Dragging a mic moves its capsule sideways, and the **Position** callout edits offset, distance and directional aim. Releasing the drag or applying the callout queues one response on the asset worker.
@@ -32,7 +34,7 @@ Studio dialogs share the workspace palette, including their fields, menus, butto
 Gear keeps Gates and Noise Control within Dynamics and matches the subgroup name in search. The pedal faces center each control legend on its knob or switch, with spacing based on that control row. The selectors show their choices through tooltips and the shared precision editor. Adaptive Silence has an Adaptive switch, and Quiet Spectrum places Freeze alongside its frequency and transient controls. The catalog previews keep the same enclosure finish and crop away the stage cables. [Hardware mappings](HARDWARE_ASSET_PIPELINE.md#noise-control-devices)
 
 
-Recorder docks the multitrack timeline beneath its transport. The timeline uses the full workspace width when the camera preview is closed. The empty timeline offers New project and Open project. The Project menu manages the open song, and Review take and Arrangement switch timelines beneath the shared transport. Backing audio appears as an independent arrangement track. The camera, transport, settings, and file actions use the shared Studio icons and tooltips. [Project workspace](src/ui/components/RecordingProjectView.cpp)
+Recorder docks the multitrack timeline beneath its transport. The timeline uses the full workspace width when the camera preview is closed. The empty timeline offers New project and Open project. The Project menu manages the open song, and Review take and Arrangement switch timelines beneath the shared transport. Backing audio appears as an independent arrangement track. The camera, transport, settings, and file actions use the shared Studio icons and tooltips. [Project workspace](src/ui/components/recorder/RecordingProjectView.cpp)
 
 
 The Recorder Mixer button opens a dock below the project timeline. Fine vertical dividers separate the scrolling channel strips, and the master stays at the right edge. Practice uses the same transport and waveform treatment, Looper puts its transport above the progress lane, and Live docks its setlist against the footswitch area. [Project mixer](docs/RECORDING_PROJECTS.md#sample-placement-and-mixer)

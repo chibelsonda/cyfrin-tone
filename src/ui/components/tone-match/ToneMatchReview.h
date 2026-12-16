@@ -1,7 +1,7 @@
 #pragma once
 
 #include "features/analyzer/ToneCalibration.h"
-#include "ui/components/ComparisonAudition.h"
+#include "ui/components/analyzer/ComparisonAudition.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 

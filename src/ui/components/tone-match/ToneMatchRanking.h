@@ -1,7 +1,7 @@
 #pragma once
 
 #include "features/analyzer/ToneRigRanking.h"
-#include "ui/components/ComparisonAudition.h"
+#include "ui/components/analyzer/ComparisonAudition.h"
 
 namespace cyfrin::ui
 {

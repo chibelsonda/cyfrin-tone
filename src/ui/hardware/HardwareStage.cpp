@@ -4,7 +4,7 @@
 #include "apps/plugin/Processor.h"
 #include "features/effects/pitch/DiatonicHarmony.h"
 #include "ui/hardware/StudioDevices.h"
-#include "ui/components/EqResponse.h"
+#include "ui/components/analyzer/EqResponse.h"
 #include "ui/controls/DelayTimingControls.h"
 #include "ui/controls/StudioControl.h"
 #include "ui/theme/StudioTheme.h"

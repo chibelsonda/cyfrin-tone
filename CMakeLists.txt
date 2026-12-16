@@ -519,49 +519,49 @@ if(CYFRIN_BUILD_DESKTOP)
         src/infrastructure/devices/LoopingFileSource.cpp
         src/infrastructure/devices/PitchPreservingSource.cpp
         src/ui/screens/Editor.cpp
-        src/ui/components/NamCaptureSetup.cpp
-        src/ui/components/NamCaptureReport.cpp
-        src/ui/components/NamReampPanel.cpp
-        src/ui/components/NamReampJobs.cpp
-        src/ui/components/NamTrainingPanel.cpp
-        src/ui/components/NamLibraryView.cpp
+        src/ui/components/neural-modeling/NamCaptureSetup.cpp
+        src/ui/components/neural-modeling/NamCaptureReport.cpp
+        src/ui/components/neural-modeling/NamReampPanel.cpp
+        src/ui/components/neural-modeling/NamReampJobs.cpp
+        src/ui/components/neural-modeling/NamTrainingPanel.cpp
+        src/ui/components/neural-modeling/NamLibraryView.cpp
         src/ui/hardware/CabinetPanel.cpp
         src/ui/hardware/CabinetMicPositionEditor.cpp
-        src/ui/components/GearBrowser.cpp
-        src/ui/components/EqResponse.cpp
-        src/ui/components/GearTile.cpp
-        src/ui/components/LooperView.cpp
+        src/ui/components/gear/GearBrowser.cpp
+        src/ui/components/analyzer/EqResponse.cpp
+        src/ui/components/gear/GearTile.cpp
+        src/ui/components/looper/LooperView.cpp
         src/ui/hardware/HardwareStage.cpp
         src/ui/hardware/PedalArtwork.cpp
         src/ui/hardware/PedalHardwareDetails.cpp
-        src/ui/components/MonitorView.cpp
-        src/ui/components/OscilloscopeView.cpp
-        src/ui/components/PracticeView.cpp
-        src/ui/components/LiveView.cpp
-        src/ui/components/LiveViewPresets.cpp
-        src/ui/components/LiveSetlistControls.cpp
-        src/ui/components/LivePerformanceButton.cpp
-        src/ui/components/LiveScenesPanel.cpp
-        src/ui/components/RecorderView.cpp
-        src/ui/components/RecordingProjectView.cpp
-        src/ui/components/TunerView.cpp
+        src/ui/components/studio/MonitorView.cpp
+        src/ui/components/analyzer/OscilloscopeView.cpp
+        src/ui/components/practice/PracticeView.cpp
+        src/ui/components/live/LiveView.cpp
+        src/ui/components/live/LiveViewPresets.cpp
+        src/ui/components/live/LiveSetlistControls.cpp
+        src/ui/components/live/LivePerformanceButton.cpp
+        src/ui/components/live/LiveScenesPanel.cpp
+        src/ui/components/recorder/RecorderView.cpp
+        src/ui/components/recorder/RecordingProjectView.cpp
+        src/ui/components/tuner/TunerView.cpp
         src/ui/components/tone-match/ToneMatchView.cpp
         src/ui/components/tone-match/ToneMatchJobs.cpp
         src/ui/components/tone-match/ToneMatchReview.cpp
         src/ui/components/tone-match/ToneMatchRanking.cpp
-        src/ui/components/ComparisonAudition.cpp
+        src/ui/components/analyzer/ComparisonAudition.cpp
         src/ui/components/tone-match/ToneMatchSourceView.cpp
         src/ui/components/tone-match/ToneMatchSourceJobs.cpp
         src/ui/components/tone-match/ToneMatchPlots.cpp
-        src/ui/components/PresetLibrary.cpp
-        src/ui/components/PresetLibraryActions.cpp
-        src/ui/components/PresetLibraryRows.cpp
-        src/ui/components/PresetFilters.cpp
-        src/ui/components/PresetRow.cpp
-        src/ui/components/SignalChain.cpp
-        src/ui/components/BranchMixerView.cpp
-        src/ui/components/SignalAnalysisView.cpp
-        src/ui/components/SpectrumView.cpp
+        src/ui/components/presets/PresetLibrary.cpp
+        src/ui/components/presets/PresetLibraryActions.cpp
+        src/ui/components/presets/PresetLibraryRows.cpp
+        src/ui/components/presets/PresetFilters.cpp
+        src/ui/components/presets/PresetRow.cpp
+        src/ui/components/signal-chain/SignalChain.cpp
+        src/ui/components/signal-chain/BranchMixerView.cpp
+        src/ui/components/analyzer/SignalAnalysisView.cpp
+        src/ui/components/analyzer/SpectrumView.cpp
         src/ui/controls/StudioControl.cpp
         src/ui/controls/AbyControls.cpp
         src/ui/controls/IconButton.cpp
@@ -569,7 +569,7 @@ if(CYFRIN_BUILD_DESKTOP)
         src/ui/controls/DelayTimingControls.cpp
         src/ui/controls/MetronomeControls.cpp
         src/ui/theme/StudioTheme.cpp
-        src/ui/components/StudioToolbar.cpp)
+        src/ui/components/studio/StudioToolbar.cpp)
     target_compile_definitions(CyfrinTone PUBLIC
         JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_USE_MP3AUDIOFORMAT=1)
     target_include_directories(CyfrinTone PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")

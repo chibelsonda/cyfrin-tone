@@ -14,7 +14,7 @@
 #include "features/recorder/RecordingProject.h"
 #include "infrastructure/devices/AudioFilePlayer.h"
 #include "infrastructure/devices/AudioFileWriter.h"
-#include "ui/components/RecordingProjectView.h"
+#include "ui/components/recorder/RecordingProjectView.h"
 
 #include <chrono>
 #include <cmath>

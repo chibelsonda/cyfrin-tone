@@ -1,4 +1,4 @@
-#include "ui/components/GearBrowser.h"
+#include "ui/components/gear/GearBrowser.h"
 
 #include <optional>
 #include <stdexcept>
