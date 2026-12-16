@@ -122,13 +122,13 @@ Open **Saved take** to select a recording. The list shows complete takes in the 
 
 The **Dry DI** and **Processed** waveforms grow as you record. They hold their position during Pause and continue from the same point when you resume. After Stop, the saved take opens for playback. Select **Dry DI**, **Processed**, or **Practice mix** when available, then click **Play**. **Files → Show take files** opens the selected take’s folder so you can drag the WAVs onto tracks in your DAW.
 
-Click the shared time ruler or a saved waveform to seek. The ruler and playhead align the guitar, saved backing, microphone, and video lanes. Use **Edit take** to set the in and out points, fades, common gain, track gains, and video delay, zoom to the edited range, toggle the separate backing and microphone lanes, or undo and redo edits in the current session. Edits are saved in **Take Edit.json** and applied during preview and new exports.
+Click the shared time ruler or a saved waveform to seek. The ruler and playhead align the guitar, saved backing, microphone, and video lanes. Use **Take options** to set the in and out points, fades, common gain, track gains, and video delay, zoom to the edited range, toggle the separate backing and microphone lanes, or undo and redo edits in the current session. Edits are saved in **Take Edit.json** and applied during preview and new exports.
 
 To export a take, click **Export…** and choose the available audio stems or practice mix. Choose 16- or 24-bit WAV or FLAC, 32-bit float WAV, or MP3 with an FFmpeg build that includes `libmp3lame`. Recorder shows progress while writing the new subfolder. **Cancel export** removes any partial export files and keeps the source take. WAV and FLAC retain the capture sample rate and channel count. Choose WAV if the FLAC encoder reports an unsupported sample rate. Use **Export… → Show last export** to open the new folder.
 
 ## Arrange and overdub a song
 
-Open **Recorder** and choose **New project** or **Open project** to arm inputs, import backing audio, and arrange clips. To use a saved take in your project, choose the take and source, then choose **Files → Import selected stem into project**. The project retains the original recordings and supports mixdown and aligned stems. [Multitrack project guide](RECORDING_PROJECTS.md)
+Open **Recorder** and choose **New project** or **Open project** to arm inputs, import backing audio, and arrange clips. To use a saved take in your project, choose the take and source, then choose **Add to Arrangement**. The project retains the original recordings and supports mixdown and aligned stems. [Multitrack project guide](RECORDING_PROJECTS.md)
 
 ## Record a performance video
 

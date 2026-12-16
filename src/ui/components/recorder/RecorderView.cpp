@@ -790,6 +790,7 @@ void RecorderView::mouseUp(const juce::MouseEvent& event)
     mouseMove(event);
 }
 
+/// Route wheel gestures over the take canvas to the waveform and timeline zoom controls.
 void RecorderView::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
 {
     const auto canvas = timelineArea.withTrimmedLeft(trackHeaderWidth);
@@ -797,7 +798,7 @@ void RecorderView::mouseWheelMove(const juce::MouseEvent& event, const juce::Mou
         && canvas.contains(event.getPosition()) && canvas.getWidth() > 0)
     {
         const auto pointerFraction = static_cast<double>(event.x - canvas.getX()) / canvas.getWidth();
-        if (takeWaveformHeight.isEnabled() && takeTrackArea.contains(event.getPosition()))
+        if (timelineButton.isEnabled() && takeTrackArea.contains(event.getPosition()))
         {
             if (const auto step = trackWheelStep(event, wheel, combinedZoomModifiers); step != 0)
             {
@@ -956,6 +957,18 @@ void RecorderView::startTake()
     }
     else
         showMessage(recorder.ready() ? "Could not start recording." : "Select an active audio input first.");
+}
+
+void RecorderView::showSettingsMenu()
+{
+    const auto safe = juce::Component::SafePointer(this);
+    juce::PopupMenu menu;
+    if (arrangementVisible && projects->hasProject())
+        menu.addItem("Project settings...", [safe] { if (safe) safe->projects->showProjectSettings(); });
+    else
+        menu.addItem("Capture settings...", [safe] { if (safe) safe->showCaptureSettings(); });
+    menu.addSubMenu("MIDI footswitches", midiMenu());
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(captureSettings).withDeletionCheck(*this));
 }
 
 void RecorderView::showCaptureSettings()
@@ -1146,10 +1159,29 @@ void RecorderView::showMixer()
 
 void RecorderView::showTimelineMenu()
 {
-    if (!take || readingEdit || !showArrangement(false))
+    if (arrangementVisible)
         return;
-    const juce::Component::SafePointer<RecorderView> safe(this);
+    const auto safe = juce::Component::SafePointer(this);
     juce::PopupMenu menu;
+    menu.addSubMenu("Waveform height", waveformHeightMenu(takeWaveformHeight, [safe](int scale)
+    {
+        if (safe && !safe->arrangementVisible)
+        {
+            safe->takeWaveformHeight = scale;
+            safe->repaint(safe->timelineArea);
+        }
+    }), take.has_value() || showsLiveTimeline());
+    if (take && projects->canSwitchTimeline() && !readingEdit && !writingEdit && !writingOutput)
+    {
+        menu.addSeparator();
+        appendTakeEditActions(menu);
+    }
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(timelineButton).withDeletionCheck(*this));
+}
+
+void RecorderView::appendTakeEditActions(juce::PopupMenu& menu)
+{
+    const auto safe = juce::Component::SafePointer(this);
     menu.addItem(String::fromUTF8("Trim, fades, and gain…"), [safe] { if (safe != nullptr) safe->showTakeEditDialog(); });
     menu.addItem(String::fromUTF8("Track gains…"), [safe] { if (safe != nullptr) safe->showTrackGainDialog(); });
     const TimelineRange editedRange { static_cast<double>(takeEdit.start) / take->sampleRate,
@@ -1194,7 +1226,6 @@ void RecorderView::showTimelineMenu()
             safe->applyTakeEdit(safe->redoEdits.back(), 1);
     });
     menu.addItem("Reset edits", takeEdit != TakeEdit {}, false, [safe] { if (safe != nullptr) safe->applyTakeEdit({}); });
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(timelineButton).withDeletionCheck(*this));
 }
 
 void RecorderView::showTakeEditDialog()
@@ -1799,16 +1830,6 @@ void RecorderView::showTakeActions()
         const auto inProject = take->folder.getParentDirectory().getParentDirectory().getChildFile("project.json").exists();
         menu.addItem("Move take to Trash...", editable && !inProject, false,
             [safe, selected = *take] { if (safe) safe->trashTake(selected); });
-        if (projects->hasProject())
-        {
-            const auto audio = auditionFile();
-            menu.addItem("Import selected stem into project", audio.existsAsFile() && projects->canSwitchTimeline(),
-                false, [safe, audio]
-            {
-                if (safe != nullptr && safe->showArrangement(true))
-                    safe->projects->importAudio(audio);
-            });
-        }
     }
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&takeActions).withDeletionCheck(*this));
 }
@@ -2557,7 +2578,7 @@ void RecorderView::updateMidiSession()
         stopTimer(midiTimer);
 }
 
-void RecorderView::showMidiMenu()
+juce::PopupMenu RecorderView::midiMenu()
 {
     auto& switches = *processor.standaloneMidiSwitches();
     juce::PopupMenu menu;
@@ -2570,7 +2591,7 @@ void RecorderView::showMidiMenu()
             : juce::String(title) + " (" + midiBindingText(binding) + ")";
         menu.addSubMenu(label, options);
     }
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&midiButton).withDeletionCheck(*this));
+    return menu;
 }
 
 void RecorderView::stepSavedTake(int direction)
@@ -2649,19 +2670,21 @@ void RecorderView::timerCallback()
 {
     updateMidiSession();
     const auto learning = MidiSwitches::isRecorderAction(processor.standaloneMidiSwitches()->learning());
-    midiButton.setButtonText(learning ? "MIDI Learn" : "MIDI");
-    midiButton.setToggleState(learning, juce::dontSendNotification);
-    midiButton.setTooltip(learning ? "Press the MIDI footswitch to learn its assignment" : "Configure Recorder MIDI footswitches");
+    captureSettings.setToggleState(learning, juce::dontSendNotification);
+    captureSettings.setTooltip(learning ? "MIDI Learn is active. Press the footswitch to assign it."
+                                       : "Recorder capture settings and MIDI footswitches");
     refreshCameraPreview();
     projects->tick();
     const auto projectTransport = arrangementVisible;
     const auto transport = projects->transport();
     const auto canSwitch = projects->canSwitchTimeline() && !writingEdit;
-    timelineChoice.setEnabled(canSwitch);
-    timelineChoice.setButtonText(arrangementVisible ? "Review take" : "Arrangement");
-    timelineChoice.setTooltip(arrangementVisible ? "Record or review a performance take, including video"
-                                                 : "Show the multitrack timeline");
-    mixerButton.setTooltip(projectTransport ? "Show or hide the project mixer" : "Open the performance mixer");
+    arrangementTab.setEnabled(canSwitch || arrangementVisible);
+    reviewTab.setEnabled(canSwitch || !arrangementVisible);
+    arrangementTab.setToggleState(arrangementVisible, juce::dontSendNotification);
+    reviewTab.setToggleState(!arrangementVisible, juce::dontSendNotification);
+    const auto mixerOpen = projectTransport && projects->isMixerOpen();
+    mixerButton.setToggleState(mixerOpen, juce::dontSendNotification);
+    mixerButton.setTooltip(mixerOpen ? "Hide the project mixer" : projectTransport ? "Show the project mixer" : "Open the performance mixer");
     mixerButton.setEnabled(!projectTransport || projects->hasProject());
     record.setTooltip(projectTransport ? (projects->hasProject() ? "Record on armed project tracks" : "Start and record a new multitrack session")
                                        : "Record a performance take");
@@ -2785,17 +2808,20 @@ void RecorderView::timerCallback()
         : imported.error.isNotEmpty() ? imported.error : imported.file.getFileName();
     backingName.setText(backingText, juce::dontSendNotification);
     backingName.setTooltip(backingText);
-    addBacking.setEnabled(!active && !updatingBacking && (!projectTransport || projects->canAddBacking()));
+    addBacking.setEnabled(!active && !updatingBacking);
     addBackingLane.setEnabled(hasBacking && !updatingBacking && canSwitch && projects->canAddBacking());
     if (hasBacking)
         addBackingLane.setTooltip("Add " + imported.file.getFileName() + " to a new track at the arrangement playhead");
     playBackingWithRecord.setEnabled(!active && !updatingBacking);
+    videoButton.setToggleState(videoOptions.has_value() || reviewingVideo, juce::dontSendNotification);
     videoButton.setEnabled(!active && !readingCameras && !readingCameraModes);
-    captureSettings.setEnabled(!active && !readingCaptureSettings);
+    captureSettings.setEnabled(!readingCaptureSettings);
     takeActions.setEnabled(!active);
     takeChoice.setEnabled(canSwitch && !writingOutput && !savedTakes.empty());
     playbackSource.setEnabled(take.has_value() && !active && !playing);
-    timelineButton.setEnabled(take.has_value() && canSwitch && !readingEdit && !writingOutput);
+    timelineButton.setEnabled(take.has_value() || live);
+    addTakeToArrangement.setEnabled(!projectTransport && take.has_value() && projects->hasProject() && canSwitch
+                                   && !readingEdit && !writingOutput && auditionFile() != juce::File {});
     if (projectTransport && !exportingVideo && displayedProjectNotice != transport.notice)
     {
         displayedProjectNotice = transport.notice;
@@ -2978,7 +3004,6 @@ void RecorderView::updateTakeZoomControls()
     takeZoomOut.setEnabled(available && zoomed);
     takeZoomIn.setEnabled(available && shown.length() > minimumTimelineSpan + 1.0e-9);
     takeFit.setEnabled(available && zoomed);
-    takeWaveformHeight.setEnabled(available);
     takeTimelineScroll.setVisible(available && zoomed);
     takeTimelineScroll.setRangeLimits(full.start, full.end, juce::dontSendNotification);
     takeTimelineScroll.setCurrentRange(shown.start, shown.length(), juce::dontSendNotification);
@@ -3020,8 +3045,7 @@ void RecorderView::zoomTakeLanes(int direction, int pointerY)
     combinedTakeZoomHistory.clear();
     const auto height = stepTrackLaneHeight(dryLane.getHeight(), std::max(1, minimumTakeLaneHeight),
                                             takeTrackArea.getHeight(), direction);
-    takeWaveformHeight.setSelectedId(stepWaveformHeight(takeWaveformHeight.getSelectedId(), direction),
-                                     juce::dontSendNotification);
+    takeWaveformHeight = stepWaveformHeight(takeWaveformHeight, direction);
     if (height != dryLane.getHeight())
         applyTakeLaneHeight(height, pointerY);
     repaint(takeTrackArea);
@@ -3109,7 +3133,7 @@ void RecorderView::drawWaveform(Graphics& graphics, Rectangle<int> area, const S
     {
         const auto width = juce::roundToInt(area.getWidth() * (trackEnd - range.start) / (range.end - range.start));
         thumbnail.drawChannels(graphics, area.reduced(0, 3).withWidth(width), range.start, trackEnd,
-                               static_cast<float>(takeWaveformHeight.getSelectedId()));
+                               static_cast<float>(takeWaveformHeight));
     }
     if (take && (takeEdit.start != 0 || takeEdit.end != 0))
     {
@@ -3140,7 +3164,7 @@ void RecorderView::drawLiveWaveform(Graphics& graphics, Rectangle<int> area, Tim
     const auto span = static_cast<int>(std::ceil(visibleWidth));
     const auto middle = static_cast<float>(area.getCentreY());
     const auto scale = 0.5f * static_cast<float>(area.getHeight() - 2);
-    const auto gain = static_cast<float>(takeWaveformHeight.getSelectedId());
+    const auto gain = static_cast<float>(takeWaveformHeight);
     const auto colour = waveformColour(static_cast<int>(colourSelection.getValue()));
     graphics.setColour(dry ? colour.interpolatedWith(secondary, 0.4f) : colour);
     for (int x = 0; x < span; ++x)
@@ -3286,11 +3310,11 @@ void RecorderView::resized()
         row.removeFromLeft(6);
     };
     heading = transport.removeFromLeft(narrow ? 86 : 108);
-    rightButton(transport, captureSettings, 84);
+    rightButton(transport, captureSettings, iconButtonWidth);
     if (videoButton.isVisible())
-        rightButton(transport, videoButton, 90);
+        rightButton(transport, videoButton, iconButtonWidth);
     if (hasPreview && !narrow)
-        rightButton(transport, previewToggle, 93);
+        rightButton(transport, previewToggle, iconButtonWidth);
     elapsed.setBounds(transport.removeFromRight(arrangementVisible ? 126 : narrow ? 80 : 98));
     leftButton(transport, goToStart, iconButtonWidth);
     leftButton(transport, goToEnd, iconButtonWidth);
@@ -3300,24 +3324,25 @@ void RecorderView::resized()
     leftButton(transport, stop, recorder.state() == Recorder::State::exportingVideo ? 88 : iconButtonWidth);
 
     auto feedback = body.removeFromTop(26);
-    rightButton(feedback, projectButton, 76);
-    rightButton(feedback, timelineChoice, 100);
-    rightButton(feedback, midiButton, 88);
+    leftButton(feedback, arrangementTab, 102);
+    leftButton(feedback, reviewTab, 90);
     if (hasPreview && narrow)
-        rightButton(feedback, previewToggle, 93);
+        rightButton(feedback, previewToggle, iconButtonWidth);
     if (arrangementVisible)
-        rightButton(feedback, backingLoaded ? addBackingLane : addBacking, 132);
+        rightButton(feedback, backingLoaded ? addBackingLane : addBacking, backingLoaded ? 166 : 132);
     status.setBounds(feedback);
     auto browser = body.removeFromTop(compactButtonHeight + 4);
-    rightButton(browser, takeActions, 64);
+    rightButton(browser, takeActions, iconButtonWidth);
     rightButton(browser, exportButton, 90);
     rightButton(browser, reampButton, 71);
-    rightButton(browser, mixerButton, 58);
-    rightButton(browser, timelineButton, 73);
+    rightButton(browser, mixerButton, iconButtonWidth);
+    timelineButton.setVisible(!arrangementVisible);
+    addTakeToArrangement.setVisible(!arrangementVisible && projects->hasProject());
+    if (timelineButton.isVisible())
+        rightButton(browser, timelineButton, 84);
+    if (addTakeToArrangement.isVisible())
+        rightButton(browser, addTakeToArrangement, 128);
     rightButton(browser, playbackSource, narrow ? 108 : 132);
-    takeLabel.setVisible(!narrow);
-    if (!narrow)
-        takeLabel.setBounds(browser.removeFromLeft(74));
     takeChoice.setBounds(browser.reduced(0, 2));
     body.removeFromTop(4);
 
@@ -3365,7 +3390,7 @@ void RecorderView::resized()
     }
     cameraFullscreen.setVisible(!cameraArea.isEmpty());
     cameraFullscreen.setBounds(cameraArea.reduced(8).removeFromTop(21).removeFromRight(reviewingVideo ? 82 : 74));
-    for (auto* control : std::array<juce::Component*, 4> { &takeZoomOut, &takeZoomIn, &takeFit, &takeWaveformHeight })
+    for (auto* control : std::array<juce::Component*, 3> { &takeZoomOut, &takeZoomIn, &takeFit })
         control->setVisible(!arrangementVisible);
     if (arrangementVisible)
     {
@@ -3381,7 +3406,6 @@ void RecorderView::resized()
     leftButton(zoomBar, takeZoomOut, iconButtonWidth);
     leftButton(zoomBar, takeZoomIn, iconButtonWidth);
     leftButton(zoomBar, takeFit, 36);
-    leftButton(zoomBar, takeWaveformHeight, 88);
     // Keep the ruler and waveform x coordinates steady when the vertical scrollbar appears.
     constexpr int scrollSize = 12;
     const auto trackScrollArea = body.removeFromRight(scrollSize);
