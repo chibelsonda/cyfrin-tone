@@ -962,11 +962,12 @@ void RecorderView::startTake()
 void RecorderView::showSettingsMenu()
 {
     const auto safe = juce::Component::SafePointer(this);
+    const auto idle = !Recorder::busy(recorder.state());
     juce::PopupMenu menu;
     if (arrangementVisible && projects->hasProject())
-        menu.addItem("Project settings...", [safe] { if (safe) safe->projects->showProjectSettings(); });
+        menu.addItem("Project settings...", idle, false, [safe] { if (safe) safe->projects->showProjectSettings(); });
     else
-        menu.addItem("Capture settings...", [safe] { if (safe) safe->showCaptureSettings(); });
+        menu.addItem("Capture settings...", idle, false, [safe] { if (safe) safe->showCaptureSettings(); });
     menu.addSubMenu("MIDI footswitches", midiMenu());
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(captureSettings).withDeletionCheck(*this));
 }
@@ -2814,6 +2815,7 @@ void RecorderView::timerCallback()
         addBackingLane.setTooltip("Add " + imported.file.getFileName() + " to a new track at the arrangement playhead");
     playBackingWithRecord.setEnabled(!active && !updatingBacking);
     videoButton.setToggleState(videoOptions.has_value() || reviewingVideo, juce::dontSendNotification);
+    videoButton.setIcon(videoOptions || reviewingVideo || readingCameraModes ? IconButton::Icon::video : IconButton::Icon::videoOff);
     videoButton.setEnabled(!active && !readingCameras && !readingCameraModes);
     captureSettings.setEnabled(!readingCaptureSettings);
     takeActions.setEnabled(!active);
@@ -3185,7 +3187,7 @@ void RecorderView::drawLiveWaveform(Graphics& graphics, Rectangle<int> area, Tim
 void RecorderView::paint(Graphics& graphics)
 {
     drawPanel(graphics, getLocalBounds());
-    drawChrome(graphics, getLocalBounds().withHeight(status.getBottom()), false);
+    drawChrome(graphics, getLocalBounds().withHeight(std::max(status.getBottom(), heading.getBottom())), false);
     drawDivider(graphics, 0.0f, static_cast<float>(getWidth()), static_cast<float>(timelineArea.getY() - 1));
     drawText(graphics, "Recorder", heading, 21.0f, foreground, juce::Justification::centredLeft, true);
     if (!cameraArea.isEmpty())

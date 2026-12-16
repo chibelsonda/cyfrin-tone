@@ -1037,8 +1037,12 @@ RecordingProjectView::~RecordingProjectView()
         recorder.stop();
 }
 
-/// Keep arrangement controls and the timeline on connected, flat surfaces.
-void RecordingProjectView::paint(juce::Graphics& graphics) { drawPanel(graphics, getLocalBounds()); }
+/// Draw continuous toolbar and timeline surfaces above the docked mixer.
+void RecordingProjectView::paint(juce::Graphics& graphics)
+{
+    drawPanel(graphics, getLocalBounds());
+    drawChrome(graphics, getLocalBounds().withHeight(viewport.getY()), false);
+}
 
 /// Keep project actions beside the session name and group the view controls next to the export menu.
 void RecordingProjectView::resized()
@@ -1065,7 +1069,7 @@ void RecordingProjectView::resized()
         if (compact)
             title.setBounds(toolbar);
         auto tools = compact ? area.removeFromTop(compactHeight + 4).reduced(12, 0) : toolbar;
-        right(tools, exportButton, exportJob ? 108 : 76);
+        right(tools, exportButton, 100);
         right(tools, fit, 34);
         right(tools, zoomIn, 26);
         right(tools, zoomOut, 26);
