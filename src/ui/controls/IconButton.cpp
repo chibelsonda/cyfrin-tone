@@ -38,7 +38,8 @@ bool isBuiltInIcon(Icon icon)
 {
     return icon == Icon::record || icon == Icon::play || icon == Icon::pause || icon == Icon::stop
         || icon == Icon::panelLeft || icon == Icon::panelRight || icon == Icon::spectrum || icon == Icon::scope || icon == Icon::tuner
-        || icon == Icon::chevronLeft || icon == Icon::chevronRight || icon == Icon::skipToStart || icon == Icon::skipToEnd;
+        || icon == Icon::chevronLeft || icon == Icon::chevronRight || icon == Icon::skipToStart || icon == Icon::skipToEnd
+        || icon == Icon::mixer;
 }
 
 void drawAnalysisIcon(juce::Graphics& graphics, Icon icon, juce::Rectangle<float> bounds)
@@ -117,6 +118,17 @@ void drawBuiltInIcon(juce::Graphics& graphics, Icon icon, juce::Rectangle<float>
         juce::Path triangle;
         triangle.addTriangle(tip, shape.getCentreY(), base, shape.getY(), base, shape.getBottom());
         graphics.fillPath(triangle);
+    }
+    else if (icon == Icon::mixer)
+    {
+        const auto frame = bounds.reduced(2.0f);
+        for (int channel = 0; channel < 3; ++channel)
+        {
+            const auto x = frame.getX() + channel * frame.getWidth() * 0.5f;
+            const auto handle = frame.getY() + frame.getHeight() * (channel == 1 ? 0.35f : 0.68f);
+            graphics.drawVerticalLine(juce::roundToInt(x), frame.getY(), frame.getBottom());
+            graphics.fillRoundedRectangle(x - 1.6f, handle - 1.1f, 4.2f, 2.2f, 0.65f);
+        }
     }
     else if (icon == Icon::chevronLeft || icon == Icon::chevronRight)
     {

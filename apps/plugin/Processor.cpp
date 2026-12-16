@@ -1279,11 +1279,11 @@ void Processor::setParameterValue(Param id, float value, bool duplicate)
     }
 }
 
-void Processor::resetRouting(const RackChain& chain, SlotMask resetTails, TailRecall recall)
+void Processor::resetRouting(const RackChain& chain, SlotMask resetTails, TailRecall recall, SlotMask spilloverEq)
 {
     const auto changed = routing.state().chain != chain;
     setDuplicateValues(defaults());
-    routing.restore(chain, resetTails, recall);
+    routing.restore(chain, resetTails, recall, spilloverEq);
     if (changed)
         routingChanged();
 }
@@ -1651,6 +1651,7 @@ void Processor::setPresetIdentity(juce::String preset, PresetMetadata metadata, 
     recalledProgram.store(-1, std::memory_order_relaxed);
 }
 
+/** Recall a factory rig on the message thread with its cabinet voicing and optional A/B effect switch. */
 bool Processor::selectFactoryPreset(std::size_t index)
 {
     if (index >= factoryCatalog.size())
@@ -1663,10 +1664,20 @@ bool Processor::selectFactoryPreset(std::size_t index)
     const PresetRenderUpdate renderUpdate(presetRenderRevision, midiSwitches != nullptr && midiSwitches->isLiveEnabled());
     setValues(selected.values);
     const auto id = juce::String::fromUTF8(selected.id);
-    setPresetIdentity(juce::String::fromUTF8(selected.name), {}, id);
+    LiveScenes factoryScenes;
+    if (selected.liveSceneSwitch)
+    {
+        // The scenes only capture this slot so other footswitch changes can survive scene recall.
+        const auto slot = slotBit(primarySlot(*selected.liveSceneSwitch));
+        factoryScenes.slots[0] = LiveScene { slot, {} };
+        factoryScenes.slots[1] = LiveScene { slot, slot };
+        factoryScenes.selected = param(selected.values, effectSwitches[static_cast<std::size_t>(*selected.liveSceneSwitch)])
+            >= 0.5f ? 1u : 0u;
+    }
+    setPresetIdentity(juce::String::fromUTF8(selected.name), {}, id, std::move(factoryScenes));
     if (index < MidiPresetPrograms::firstUserProgram)
         recalledProgram.store(static_cast<int>(index), std::memory_order_relaxed);
-    resetRouting(route, tails.reset, presetTailRecall());
+    resetRouting(route, tails.reset, presetTailRecall(), tails.equalizers);
     for (const auto slot : { Slot::cabinet, Slot::cabinet2 })
         setKeepCabinetWithCapture(slot, false);
     if (ampModelFor(param(selected.values, Param::ampModel)) != AmpModel::vesper)
@@ -1674,7 +1685,10 @@ bool Processor::selectFactoryPreset(std::size_t index)
     const auto currentCabinet = assetStatus(Slot::cabinet);
     if ((!selected.chain.empty() && !selected.preserveCustomCabinet) || selected.cabinet != CabinetModel::foundry
         || (param(selected.values, Param::cabOn) >= 0.5f && !currentCabinet.custom))
-        selectCabinetModel(Slot::cabinet, selected.cabinet, true);
+    {
+        const std::scoped_lock lock(assets);
+        loadAssetLocked(Slot::cabinet, {}, false, CabinetVoicing { selected.cabinet, selected.microphone });
+    }
     rememberPreset(id);
     return true;
 }
@@ -2092,7 +2106,7 @@ bool Processor::readState(const void* data, int bytes, StateUse use, std::option
                 loadAssetLocked(slot, std::move(assetFiles[i]), true, assetCabinets[i], assetSizes[i]);
         }
     }
-    routing.restore(*chain, tails.reset, tailRecall);
+    routing.restore(*chain, tails.reset, tailRecall, tails.equalizers);
     reportLatency();
     return true;
 }

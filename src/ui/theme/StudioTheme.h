@@ -43,6 +43,19 @@ const juce::var& hardwareManifest();
 juce::var hardwareManifestEntry(const String& id);
 juce::Image assembledHardwareImage(const char* id);
 
+/// Cache one darkened hardware image while preserving the original silhouette and edge transparency.
+class HardwareArtwork
+{
+public:
+    /** Return the original image when enabled or the cached darker version when bypassed.
+        The source is shared and remains immutable. Call on the message thread.
+    */
+    juce::Image forDisplay(const juce::Image& source, bool enabled);
+
+private:
+    juce::Image cachedSource, bypassed;
+};
+
 /// Return the shared theme for top-level Studio dialogs. Use only on the message thread.
 juce::LookAndFeel& modalLook();
 

@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstddef>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -420,6 +421,10 @@ struct Preset
     const char* artist = "";
     /// Let a stock amp preset with explicit routing carry an already loaded custom cabinet IR.
     bool preserveCustomCabinet = false;
+    /// Factory microphone recalled with the modeled cabinet.
+    CabinetMicrophone microphone = CabinetMicrophone::factory;
+    /// Optional installed effect that factory scenes A and B can bypass or enable independently.
+    std::optional<Effect> liveSceneSwitch = std::nullopt;
 };
 
 /// Return the default engineering-unit values for a complete bank.

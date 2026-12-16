@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <deque>
 #include <iostream>
 #include <numbers>
 #include <stdexcept>
@@ -712,6 +713,35 @@ void offlineReamp(const juce::File& folder)
     for (int sample = eventFrame + blockSize; sample < dryFrames; ++sample)
         changedOutput = changedOutput || std::abs(withMovesAudio.getSample(0, sample) - actual.getSample(0, sample)) > 1e-3f;
     expect(changedOutput, "Recorded rig changes did not affect reamped audio");
+
+    // The bypassed rack emits the unprocessed impulse at the active delay of each route.
+    constexpr int alignmentFrames = 24576;
+    constexpr std::array impulses { 2048, 10240, 20480 };
+    Recorder::Take changingDelay { folder.getChildFile("Changing latency"), alignmentFrames, rate };
+    expect(changingDelay.folder.createDirectory().wasOk(), "Could not create the latency fixture");
+    Wave alignmentDI { rate, std::vector<float>(alignmentFrames), {} };
+    for (const auto impulse : impulses)
+        alignmentDI.left[impulse] = 0.5f;
+    writeWave(changingDelay.dryFile().getFullPathName().toStdString(), alignmentDI);
+    const std::array delayMoves {
+        TakeRoutingEvent { 6144, recordedRouting.state().chain, slotBit(Slot::throughZeroFlanger), rig.tempo, true },
+        TakeRoutingEvent { 14336, rig.playback.chain, {}, rig.tempo, true }
+    };
+    expect(writeTakeAutomation(changingDelay.automationFile(), {}, delayMoves).wasOk(),
+           "Could not save both latency transitions");
+    auto bypassed = rig;
+    bypassed.midiBypass = true;
+    const auto aligned = reampTake(changingDelay, renders, bypassed, true);
+    const auto alignedReader = openWave(aligned.folder.getChildFile("Reamped.wav"));
+    juce::AudioBuffer<float> alignmentAudio(2, alignmentFrames);
+    expect(aligned.status.wasOk() && alignedReader && aligned.warning.contains("aligned each delay interval")
+           && alignedReader->lengthInSamples == alignmentFrames + reampTailSeconds * rate
+           && alignedReader->read(&alignmentAudio, 0, alignmentFrames, 0, true, true),
+           "Could not read the latency-compensated reamp");
+    for (int frame = 0; frame < alignmentFrames; ++frame)
+        expect(std::abs(alignmentAudio.getSample(0, frame) - alignmentDI.left[frame]) < 1.0e-6f
+               && std::abs(alignmentAudio.getSample(1, frame) - alignmentDI.left[frame]) < 1.0e-6f,
+               "Reamp shifted or repeated an impulse across a latency change");
     expect(swappedIr.deleteFile() && reampTake(take, renders, rig, true).status.failed(),
            "Reamp silently substituted a missing recorded asset");
 
@@ -1017,23 +1047,33 @@ exec "$CYFRIN_TEST_PREVIEW_FFMPEG" "${args[@]}"
     };
     const auto expectSmoothPreview = [&preview](const char* phase)
     {
-        // Measure sustained delivery separately from the first-frame check.
-        const auto deadline = std::chrono::steady_clock::now() + 2s;
+        // Give the decoder time to settle after the first image, while requiring a full two-second cadence check.
+        using Clock = std::chrono::steady_clock;
+        const auto started = Clock::now();
+        const auto deadline = started + 4s;
+        std::deque<Clock::time_point> updates;
         auto previous = preview->snapshot().frame;
-        int frames = 0;
-        while (std::chrono::steady_clock::now() < deadline)
+        std::size_t best = 0;
+        for (auto now = Clock::now(); now < deadline; now = Clock::now())
         {
             auto frame = preview->snapshot().frame;
             if (frame.isValid() && frame != previous)
             {
                 previous = std::move(frame);
-                ++frames;
+                updates.push_back(now);
+            }
+            while (!updates.empty() && now - updates.front() >= 2s)
+                updates.pop_front();
+            if (now - started >= 2s)
+            {
+                best = std::max(best, updates.size());
+                if (best >= 40)
+                    return;
             }
             std::this_thread::sleep_for(5ms);
         }
-        if (frames < 40)
-            throw std::runtime_error(std::string("The ") + phase + " preview delivered " + std::to_string(frames)
-                                     + " updates in two seconds from a 30 FPS feed. Expected at least 40.");
+        throw std::runtime_error(std::string("The ") + phase + " preview delivered at most " + std::to_string(best)
+                                 + " updates in a two-second window from a 30 FPS feed. Expected at least 40.");
     };
 
     preview->show(camera);

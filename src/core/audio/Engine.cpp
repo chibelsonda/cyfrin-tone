@@ -130,6 +130,11 @@ std::size_t Engine::configuredLatency(SlotMask members, bool studioLookahead, bo
     return baseRigLatency + pedalLatency(activeLatencyPedals(members, studioLookahead, duplicateStudioLookahead), sampleRate);
 }
 
+std::size_t Engine::maximumRackLatency() const noexcept
+{
+    return latency + bankCount * NamRateConverter::maximumLatency + pedalLatency(latencyPedalMask, sampleRate);
+}
+
 template<class Resource, std::size_t Latency>
 void Engine::AssetVoice<Resource, Latency>::reset(std::unique_ptr<Resource> initial) noexcept
 {
@@ -247,11 +252,12 @@ void Engine::publishReverb(std::unique_ptr<ConvolutionReverb> replacement, Slot 
     }
 }
 
-void Engine::prepare(double rate, std::span<const float> impulse, std::unique_ptr<NamModel> capture, CabinetModel cabinet)
+void Engine::prepare(double rate, std::span<const float> impulse, std::unique_ptr<NamModel> capture,
+                     CabinetModel cabinet, CabinetMicrophone microphone)
 {
     RigAssets assets;
-    if (!impulse.empty() || cabinet != CabinetModel::foundry)
-        assets.cabinets.front() = prepareCabinet(supportedRate(rate), impulse, { cabinet });
+    if (!impulse.empty() || cabinet != CabinetModel::foundry || microphone != CabinetMicrophone::factory)
+        assets.cabinets.front() = prepareCabinet(supportedRate(rate), impulse, { cabinet, microphone });
     assets.models.front() = std::move(capture);
     prepareRig(rate, std::move(assets));
 }
@@ -263,7 +269,7 @@ void Engine::prepareRig(double rate, RigAssets assets, CabinetConvolution mode, 
     cabinetPartition = cabinetConvolutionInfo(mode).partitionSize;
     baseRigLatency = rigLatency = previousRigLatency = latencyFor(mode);
     dryLatencyFade = 0;
-    const auto maximumLatency = latency + bankCount * NamRateConverter::maximumLatency + pedalLatency(latencyPedalMask, sampleRate);
+    const auto maximumLatency = maximumRackLatency();
     dryAlignment.prepare(maximumLatency);
     for (auto& path : spilloverAlignment)
         for (auto& stage : path)
@@ -396,6 +402,7 @@ void Engine::prepareRig(double rate, RigAssets assets, CabinetConvolution mode, 
     pendingTailHandoff = {};
     pendingSpilloverGain = 1.0f;
     seenTailRecall = appliedTailRecall = 0;
+    recallSpilloverEq = {};
     autoBypassedCabinets.store(0, std::memory_order_relaxed);
     orderFade = 0;
     routeWarmup = 0;
@@ -982,21 +989,23 @@ void Engine::processRack(float* left, float* right, std::size_t frames, const Va
             requested.tailRemovals[stage] = playback.removalRevisions[stage];
     for (std::size_t i = 0; i < latencyPedals.size(); ++i)
         requested.latencyRemovals[i] = playback.removalRevisions[index(latencyPedals[i].slot)];
+    for (const auto slot : { Slot::equalizer, Slot::equalizer2 })
+        requested.eqRemovals[bankOf(slot)] = playback.removalRevisions[index(slot)];
     renderRack(left, right, frames, chain.renderValues(primary), chain.renderValues(duplicates, true),
                requested, bpm, hostBypass, tap, meterStereoInput, key,
-               playback.tailRecallRevision, playback.spilloverRemovals);
+               playback.tailRecallRevision, playback.spilloverRemovals, playback.spilloverEq);
 }
 
 void Engine::renderRack(float* left, float* right, std::size_t frames, const Values& primary,
                         const Values& duplicates, const Route& requested, double bpm, bool hostBypass,
                         RigInputTap tap, bool meterStereoInput, ExternalGateKey key, unsigned recallRevision,
-                        SlotMask spilloverRemovals) noexcept
+                        SlotMask spilloverRemovals, SlotMask spilloverEq) noexcept
 {
     if (!prepared || left == nullptr || frames == 0)
         return;
     const std::array settings { bounded(primary), bounded(duplicates) };
     const auto tempo = std::isfinite(bpm) ? std::clamp(bpm, minimumTempo, maximumTempo) : defaultTempo;
-    updateSpillover(requested, recallRevision, spilloverRemovals, right != nullptr);
+    updateSpillover(requested, recallRevision, spilloverRemovals, spilloverEq, settings, right != nullptr);
     const auto heldTails = pendingSpillover | (retiringTail.members & ~retiringTail.forked);
     setTargets(settings, tempo, hostBypass, initial, heldTails);
 
@@ -1007,6 +1016,7 @@ void Engine::renderRack(float* left, float* right, std::size_t frames, const Val
     if (requested == activeRoute)
     {
         activeRoute.installed = requested.installed;
+        activeRoute.eqRemovals = requested.eqRemovals;
         appliedTailRecall = recallRevision;
     }
     else if (orderFade == 0)

@@ -154,6 +154,10 @@ public:
     /// Compute current latency in samples with exclusive access or from this engine's processing thread.
     std::size_t configuredLatency(SlotMask members, bool studioLookahead = false,
                                   bool duplicateStudioLookahead = false) const noexcept;
+    /// Return the active processing delay in samples. Call from the processing thread or with exclusive access.
+    std::size_t activeRackLatency() const noexcept { return rigLatency; }
+    /// Return the prepared alignment capacity in samples, including all supported latency stages.
+    std::size_t maximumRackLatency() const noexcept;
     static constexpr double tailSeconds = 90.0;
     Engine() = default;
 
@@ -171,11 +175,12 @@ public:
      * @param rate Sample rate in Hz.
      * @param impulse Optional custom cabinet response at the processing rate.
      * @param model Optional neural model to install in the primary slot.
-     * @param cabinet Factory voicing used when no impulse is supplied.
+     * @param cabinet Factory cabinet model used when no impulse is supplied.
+     * @param microphone Factory microphone used when no impulse is supplied.
      * @pre The engine is idle. This operation may allocate.
      */
     void prepare(double rate, std::span<const float> impulse = {}, std::unique_ptr<NamModel> model = {},
-                 CabinetModel cabinet = CabinetModel::foundry);
+                 CabinetModel cabinet = CabinetModel::foundry, CabinetMicrophone microphone = CabinetMicrophone::factory);
     /** Takes ownership of prepared assets and sizes alignment storage.
      *  @param rate Sampling rate in Hz.
      *  @param reserveRetainedSpillover Reserve independent time-effect histories for Live recall or recorded routing.
@@ -283,6 +288,8 @@ private:
         std::array<unsigned, slotCount> tailRemovals {};
         std::array<unsigned, 3 * bankCount> latencyRemovals {};
         SlotMask installed = allSlots;
+        // A skipped EQ removal invalidates a handoff without making ordinary EQ edits reset the whole route.
+        std::array<unsigned, bankCount> eqRemovals {};
         /// Compare the fields that require a routing fade. Installed membership also describes the serial tail boundary.
         bool operator==(const Route& other) const noexcept;
     };
@@ -298,6 +305,7 @@ private:
     {
         SlotMask removed, forked;
         std::size_t outgoingEnd = slotCount, incomingStart = slotCount;
+        SlotMask equalizers {};
     };
 
     /// Audio-thread state for detached serial or parallel time effects using the outgoing rack's prepared instances.
@@ -320,7 +328,7 @@ private:
             std::size_t count = 0, totalDelay = 0;
         };
         std::array<Path, pathCount> paths;
-        SlotMask members, forked;
+        SlotMask members, forked, equalizers;
         std::size_t sharedInput = slotCount;
         std::size_t age = 0, remaining = 0, fadeOutFrames = 0, releaseRemaining = 0;
         float outputGain = 1.0f;
@@ -396,9 +404,11 @@ private:
     /// Identify the outgoing branch ranges and the common output section in render order.
     std::array<SpilloverRange, RetiringTail::pathCount> spilloverRanges() const noexcept;
     /// Plan the detached and shared portions of a compatible serial or post-join path.
-    SpilloverHandoff commonSpilloverHandoff(const Route& requested, SpilloverRange outgoing, SlotMask candidates) const noexcept;
-    /// Check new recalls and rack edits, and protect the outgoing processors' controls until handoff.
-    void updateSpillover(const Route& requested, unsigned recallRevision, SlotMask removals, bool stereoOutput) noexcept;
+    SpilloverHandoff commonSpilloverHandoff(const Route& requested, SpilloverRange outgoing, SlotMask candidates,
+                                           SlotMask equalizers) const noexcept;
+    /// Check recalls and block-boundary EQ controls and preserve outgoing time-effect settings until handoff.
+    void updateSpillover(const Route& requested, unsigned recallRevision, SlotMask removals, SlotMask equalizers,
+                         const std::array<Values, bankCount>& settings, bool stereoOutput) noexcept;
     /// Transfer the eligible suffix and its remaining output latency at the zero-wet frame of the route transition.
     void startSpillover(const std::array<Values, bankCount>& incoming, double bpm) noexcept;
     /// Drain the outgoing suffix from a silent input through its aligned output return and bounded fades.
@@ -413,7 +423,7 @@ private:
     void renderRack(float* left, float* right, std::size_t frames, const Values& primary, const Values& duplicates,
                     const Route& requested, double bpm, bool hostBypass, RigInputTap tap = {},
                     bool meterStereoInput = true, ExternalGateKey key = {}, unsigned recallRevision = 0,
-                    SlotMask spilloverRemovals = {}) noexcept;
+                    SlotMask spilloverRemovals = {}, SlotMask spilloverEq = {}) noexcept;
 
     Alignment<0> dryAlignment;
     // Each serial section has a stereo delay per stage boundary, sized off the callback.
@@ -532,6 +542,9 @@ private:
     std::array<std::size_t, slotCount + 1> renderOffsets {};
     RetiringTail retiringTail;
     SlotMask pendingSpillover;
+    // A control mismatch on any block before the handoff disqualifies that EQ for the rest of the recall.
+    SlotMask recallSpilloverEq;
+    std::array<std::array<float, 4>, bankCount> lastSpilloverEq {};
     SpilloverHandoff pendingTailHandoff;
     std::array<Stereo, 2> pendingSpilloverBranchGains {};
     float pendingSpilloverGain = 1.0f;

@@ -12,7 +12,7 @@ public:
     enum class Icon
     {
         none, record, play, pause, stop, settings, video, videoOff, folder, panelLeft, panelRight, spectrum, scope, tuner,
-        chevronLeft, chevronRight, skipToStart, skipToEnd
+        chevronLeft, chevronRight, skipToStart, skipToEnd, mixer
     };
 
     IconButton(const juce::String& label, Icon icon = Icon::none, bool showLabel = false);

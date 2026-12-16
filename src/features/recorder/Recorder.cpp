@@ -91,9 +91,14 @@ bool Recorder::accepting(State state) noexcept
 
 bool Recorder::busy(State state) noexcept
 {
-    return accepting(state) || state == State::stopping || state == State::limit
+    return accepting(state) || finalizingTake(state) || state == State::exportingVideo;
+}
+
+bool Recorder::finalizingTake(State state) noexcept
+{
+    return state == State::stopping || state == State::limit
         || state == State::punchComplete || state == State::overrun
-        || state == State::playbackInterrupted || state == State::lowStorage || state == State::deviceChanged || state == State::exportingVideo;
+        || state == State::playbackInterrupted || state == State::lowStorage || state == State::deviceChanged;
 }
 
 void Recorder::prepare(double rate, int dryChannels, int wetChannels) noexcept
@@ -146,7 +151,7 @@ bool Recorder::start(const juce::File& parent, StartOptions options)
             || options.additionalInputs[static_cast<std::size_t>(options.secondRigStem)].channels != 1)
             return false;
     }
-    else if (options.secondRigStem != -1 || !options.secondRigState.isEmpty())
+    else if (options.secondRigStem != -1 || !options.secondRigState.isEmpty() || options.saveSecondDry.has_value())
         return false;
     auto assigned = (1u << primaryInput.channels) - 1u;
     assigned <<= primaryInput.first;
@@ -212,6 +217,7 @@ bool Recorder::start(const juce::File& parent, StartOptions options)
     requiredInputs = options.saveMicrophone ? std::max(2, needed) : needed;
     additionalInputs = std::move(options.additionalInputs);
     secondRigStem = options.secondRigStem;
+    recordSecondDry = options.saveSecondDry.value_or(recordDry);
     secondRig = std::move(options.secondRig);
     projectOverdub = options.projectOverdub;
     projectRigInput = projectOverdub && recordProcessed && primaryInput.channels == 1 ? primaryInput.first : -1;
@@ -690,6 +696,7 @@ void Recorder::captureRigAutomation(const Values& primary, const Values& duplica
     const auto presetRecall = lastPlayback.tailRecallRevision != playback.tailRecallRevision;
     if (!routingOverflow && (lastPlayback.chain != playback.chain || lastPlayback.removalRevisions != playback.removalRevisions
                              || presetRecall || lastPlayback.spilloverRemovals != playback.spilloverRemovals
+                             || lastPlayback.spilloverEq != playback.spilloverEq
                              || lastTempo != tempo || lastBypass != bypass))
     {
         if (routingAutomation.size() == maximumTakeRoutingEvents)
@@ -707,7 +714,7 @@ void Recorder::captureRigAutomation(const Values& primary, const Values& duplica
                     repeatedRemovals |= slot;
             }
             routingAutomation.push_back({ frame, playback.chain, removals, tempo, bypass, presetRecall,
-                                          playback.spilloverRemovals, repeatedRemovals });
+                                          playback.spilloverRemovals, repeatedRemovals, playback.spilloverEq });
             lastPlayback = playback;
             lastTempo = tempo;
             lastBypass = bypass;
@@ -852,7 +859,7 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
     for (const auto input : additionalInputs)
     {
         const auto slot = static_cast<int>(inputStems.size());
-        const auto save = slot != secondRigStem || recordDry;
+        const auto save = slot != secondRigStem || recordSecondDry;
         previewStems[inputStems.size()] = { nextInputChannel, save ? input.channels : 0 };
         nextInputChannel += input.channels;
         inputStems.push_back(save ? openWave(take.additionalInputFile(slot, true), takeRate.load(), input.channels, bits) : WaveOutput {});

@@ -30,6 +30,8 @@ public:
     ~Editor() override;
     /// Update the monitor status and access to standalone audio configuration from the message thread.
     void setStandaloneInputStatus(bool available, bool muted);
+    /// Request Recorder shutdown on the message thread. Return true once recording and project placement are complete.
+    bool prepareRecorderForQuit();
     void paint(juce::Graphics&) override;
     /// Choose the active workspace and lay out the scaled editor content within the current host bounds.
     void resized() override;

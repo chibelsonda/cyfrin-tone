@@ -61,8 +61,9 @@ void applyParameterOverride(cyfrin::Values& values, std::string_view argument)
     values[static_cast<std::size_t>(parameter - cyfrin::parameters.begin())] = value;
 }
 
-/// Resolve rendering options, updating the chosen rig and returning an optional impulse response.
-std::vector<float> renderOptions(cyfrin::Preset& selected, std::span<char*> arguments, unsigned rate)
+/// Return a custom impulse, if present, and apply the cabinet, parameter and offline block options.
+std::vector<float> renderOptions(cyfrin::Preset& selected, std::span<char*> arguments, unsigned rate,
+                                 std::size_t& blockSize)
 {
     std::vector<float> impulse;
     if (!arguments.empty() && !std::string_view(arguments.front()).starts_with("--"))
@@ -74,8 +75,8 @@ std::vector<float> renderOptions(cyfrin::Preset& selected, std::span<char*> argu
     while (!arguments.empty())
     {
         const auto option = std::string_view(arguments.front());
-        if (arguments.size() < 2 || (option != "--cabinet" && option != "--set"))
-            throw std::runtime_error("Expected --cabinet MODEL or --set PARAM=VALUE");
+        if (arguments.size() < 2)
+            throw std::runtime_error("Missing value for render option: " + std::string(option));
         if (option == "--cabinet")
         {
             if (cabinetSelected || !impulse.empty())
@@ -84,10 +85,15 @@ std::vector<float> renderOptions(cyfrin::Preset& selected, std::span<char*> argu
             if (!model)
                 throw std::runtime_error("Unknown cabinet model");
             selected.cabinet = *model;
+            selected.microphone = cyfrin::CabinetMicrophone::factory;
             cabinetSelected = true;
         }
-        else
+        else if (option == "--set")
             applyParameterOverride(selected.values, arguments[1]);
+        else if (option == "--block-size")
+            blockSize = parseBlockSize(arguments[1]);
+        else
+            throw std::runtime_error("Unknown render option: " + std::string(option));
         arguments = arguments.subspan(2);
     }
     return impulse;
@@ -146,7 +152,7 @@ void benchmark(const cyfrin::Preset& selected, std::size_t blockSize, std::size_
         /// Prepare an independent DSP state and its input/output buffers before timing.
         Rig(double rate, std::size_t frames, const cyfrin::Preset& preset) : left(frames), right(frames)
         {
-            engine.prepare(rate, {}, {}, preset.cabinet);
+            engine.prepare(rate, {}, {}, preset.cabinet, preset.microphone);
         }
         cyfrin::Engine engine;
         std::vector<float> left, right;
@@ -172,7 +178,9 @@ void benchmark(const cyfrin::Preset& selected, std::size_t blockSize, std::size_
             elapsed.push_back(std::chrono::duration<double, std::micro>(stop - start).count());
     }
     std::sort(elapsed.begin(), elapsed.end());
+    const auto latency = cyfrin::offlinePresetLatency(selected, playback, sampleRate);
     std::cout << "48 kHz, " << blockSize << " samples, " << blocks << " stereo blocks, " << rigCount << " rig(s)\n"
+              << "Processing latency (samples): " << latency << '\n'
               << "Callback time (us) p50 " << elapsed[blocks / 2] << ", p95 " << elapsed[blocks * 95 / 100]
               << ", p99 " << elapsed[blocks * 99 / 100] << ", max " << elapsed.back() << '\n'
               << "Blocks over " << deadline << " us: "
@@ -211,9 +219,10 @@ int main(int argc, char** argv)
             constexpr std::size_t maximumBytes = 128u * 1024u * 1024u;
             auto audio = cyfrin::readWave(argv[2], maximumBytes / 2, maximumBytes);
             auto selected = preset(argv[4]);
-            const auto impulse = renderOptions(selected, { argv + 5, static_cast<std::size_t>(argc - 5) }, audio.rate);
+            std::size_t blockSize = 128;
+            const auto impulse = renderOptions(selected, { argv + 5, static_cast<std::size_t>(argc - 5) }, audio.rate, blockSize);
             const auto tailFrames = static_cast<std::size_t>(audio.rate) * 4;
-            const auto rendered = cyfrin::renderOfflinePreset(std::move(audio), selected, impulse, tailFrames);
+            const auto rendered = cyfrin::renderOfflinePreset(std::move(audio), selected, impulse, tailFrames, blockSize);
             cyfrin::writeWave(argv[3], rendered);
             analyze(rendered);
         }
@@ -229,7 +238,7 @@ int main(int argc, char** argv)
             benchmark(preset(argv[2]), argc >= 4 ? parseBlockSize(argv[3]) : 64u, argc == 5 ? parseRigCount(argv[4]) : 1u);
         else
         {
-            std::cerr << "cyfrin-render --presets | --render INPUT.wav OUTPUT.wav PRESET [CAB.wav | --cabinet MODEL] [--set PARAM=VALUE]...\n"
+            std::cerr << "cyfrin-render --presets | --render INPUT.wav OUTPUT.wav PRESET [CAB.wav | --cabinet MODEL] [--set PARAM=VALUE]... [--block-size FRAMES]\n"
                       << "              --analyze FILE.wav | --analyze-reference FILE.wav [--range START END]\n"
                       << "              --audit-gain DI.wav\n"
                       << "              --calibrate REFERENCE.wav DRY.wav PRESET [--range START END] [--di-range START END] [--rank-rigs] [--ab-dir DIRECTORY]\n"

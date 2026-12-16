@@ -18,6 +18,7 @@ namespace cyfrin
 namespace
 {
 constexpr int blockSize = 2048;
+constexpr int maximumDiscardedTakes = 8192;
 
 /// Accept a single legal path component for all supported desktop platforms.
 bool safeName(const juce::String& name)
@@ -432,6 +433,18 @@ bool RecordingProject::selectPass(const juce::String& recording, int pass)
     return false;
 }
 
+void RecordingProject::repairLoopPassSelection(const juce::String& take)
+{
+    const auto active = activePasses.find(take);
+    if (active == activePasses.end())
+        return;
+    const auto remaining = passesFor(take);
+    if (remaining.empty())
+        activePasses.erase(active);
+    else if (!std::binary_search(remaining.begin(), remaining.end(), active->second))
+        active->second = remaining.back();
+}
+
 bool RecordingProject::renameTake(const juce::String& take, juce::String name)
 {
     name = name.trim();
@@ -501,7 +514,7 @@ juce::String RecordingProject::duplicateTake(juce::String take)
 
 bool RecordingProject::removeTake(juce::String take)
 {
-    if (!validId(take) || discardedTakes.size() >= 8192)
+    if (!validId(take) || discardedTakes.size() >= maximumDiscardedTakes)
         return false;
     std::size_t removed = 0;
     for (auto& track : tracks)
@@ -510,6 +523,40 @@ bool RecordingProject::removeTake(juce::String take)
         return false;
     activePasses.erase(take);
     discardedTakes.addIfNotAlreadyThere(take);
+    return true;
+}
+
+bool RecordingProject::removeTrack(const juce::String& trackId)
+{
+    const auto removedLane = std::ranges::find(tracks, trackId, &ProjectTrack::id);
+    if (removedLane == tracks.end())
+        return false;
+
+    std::set<juce::String> affectedTakes;
+    for (const auto& clip : removedLane->clips)
+        if (clip.take.isNotEmpty())
+            affectedTakes.insert(clip.take);
+
+    // Keep journals suppressed when their last placed clip is intentionally removed.
+    auto lostTakes = affectedTakes;
+    for (auto lane = tracks.begin(); lane != tracks.end() && !lostTakes.empty(); ++lane)
+        if (lane != removedLane)
+            for (const auto& clip : lane->clips)
+                lostTakes.erase(clip.take);
+    if (lostTakes.size() + static_cast<std::size_t>(discardedTakes.size()) > maximumDiscardedTakes)
+        return false;
+
+    const auto removedId = removedLane->id;
+    tracks.erase(removedLane);
+    for (auto& lane : tracks)
+        if (lane.linkedTrack == removedId)
+            lane.linkedTrack.clear();
+    for (const auto& take : affectedTakes)
+        repairLoopPassSelection(take);
+    for (const auto& take : lostTakes)
+        discardedTakes.add(take);
+    if (loopEnabled && loop.end > end())
+        loopEnabled = false;
     return true;
 }
 
@@ -558,7 +605,7 @@ juce::Result RecordingProject::validate() const
     std::set<juce::String> trackIds, clipIds, sources, markerIds;
     std::set<juce::String> removed;
     for (const auto& take : discardedTakes)
-        if (!validId(take) || !removed.insert(take).second || removed.size() > 8192 || activePasses.contains(take))
+        if (!validId(take) || !removed.insert(take).second || removed.size() > maximumDiscardedTakes || activePasses.contains(take))
             return juce::Result::fail("Invalid removed take history.");
     const auto limit = std::int64_t(sampleRate) * maximumSeconds;
     if (markers.size() > 128 || loop.start < 0 || loop.start > limit || loop.end < 0 || loop.end > limit
@@ -582,6 +629,7 @@ juce::Result RecordingProject::validate() const
             || (track.rigPinned && track.rig.isEmpty()) || track.takeCount < 0 || track.takeCount > 1000000
             || track.outputGroup < 0 || track.outputGroup > ProjectGroupMix::count
             || track.colour < 0 || track.colour >= ProjectTimelineSettings::trackColourCount
+            || (track.captureRigDI.has_value() && !isProjectRigTrack(track.role))
             || track.inputFirst < -1 || (track.inputFirst >= 0 && (!isProjectInputTrack(track.role)
                 || !track.inputRange().available(maximumRecorderInputs))))
             return juce::Result::fail("Invalid project track.");
@@ -617,11 +665,14 @@ juce::Result RecordingProject::save() const
         juce::Array<juce::var> clips;
         for (const auto& clip : track.clips)
             clips.add(serializeClip(clip));
-        lanes.add(makeObject({ { "id", track.id }, { "name", track.name }, { "role", int(track.role) },
+        auto lane = makeObject({ { "id", track.id }, { "name", track.name }, { "role", int(track.role) },
             { "linkedTrack", track.linkedTrack }, { "rig", track.rig }, { "gainDb", double(track.gainDb) },
             { "pan", double(track.pan) }, { "mute", track.mute }, { "solo", track.solo },
             { "monitorInput", track.monitorsInput() }, { "rigPinned", track.rigPinned }, { "takeCount", track.takeCount },
-            { "outputGroup", track.outputGroup }, { "colour", track.colour }, { "inputFirst", track.inputFirst }, { "clips", juce::var(clips) } }));
+            { "outputGroup", track.outputGroup }, { "colour", track.colour }, { "inputFirst", track.inputFirst }, { "clips", juce::var(clips) } });
+        if (track.captureRigDI.has_value())
+            lane.getDynamicObject()->setProperty("captureRigDI", *track.captureRigDI);
+        lanes.add(std::move(lane));
     }
     juce::Array<juce::var> cues;
     for (const auto& marker : markers)
@@ -641,7 +692,8 @@ juce::Result RecordingProject::save() const
             { "mute", group.mute }, { "solo", group.solo } }));
     const auto customInputs = std::any_of(tracks.begin(), tracks.end(), [](const auto& track) { return track.inputFirst >= 0; });
     const auto customCapture = captureBits != 24 || !captureRigDI || !discardedTakes.isEmpty();
-    const auto schema = customCapture ? 7 : customInputs ? 6 : meter != MusicalMeter {} || countInBars > 2 || hasPinnedRig || usesStereoInputs || masterFilters || routesGroups ? 5
+    const auto perTrackCapture = std::ranges::any_of(tracks, [](const auto& track) { return track.captureRigDI.has_value(); });
+    const auto schema = perTrackCapture ? 8 : customCapture ? 7 : customInputs ? 6 : meter != MusicalMeter {} || countInBars > 2 || hasPinnedRig || usesStereoInputs || masterFilters || routesGroups ? 5
         : masterProtection != ProjectMasterProtection {} ? 4 : masterMute ? 3 : activePasses.empty() ? 1 : 2;
     juce::Array<juce::var> removedTakes;
     for (const auto& take : discardedTakes)
@@ -686,7 +738,7 @@ juce::Result RecordingProject::load(const juce::File& file, RecordingProject& de
     if (!file.existsAsFile() || file.isSymbolicLink() || file.getSize() < 1 || file.getSize() > 4 * 1024 * 1024
         || juce::JSON::parse(file.loadFileAsString(), root).failed()
         || !hasFields(root, { "id", "name" }, { "schema", "sampleRate", "trackLimit", "recordingOffset" }, { "masterGainDb" })
-        || integer(root, "schema") < 1 || integer(root, "schema") > 7)
+        || integer(root, "schema") < 1 || integer(root, "schema") > 8)
         return juce::Result::fail("Invalid or unsupported project manifest.");
     const auto* lanes = root["tracks"].getArray();
     const auto limit = integer(root, "trackLimit");
@@ -708,7 +760,7 @@ juce::Result RecordingProject::load(const juce::File& file, RecordingProject& de
     {
         const auto bits = integer(root, "captureBits");
         const auto* removed = root["discardedTakes"].getArray();
-        if ((bits != 24 && bits != 32) || !root["captureRigDI"].isBool() || !removed || removed->size() > 8192)
+        if ((bits != 24 && bits != 32) || !root["captureRigDI"].isBool() || !removed || removed->size() > maximumDiscardedTakes)
             return juce::Result::fail("Invalid project capture settings.");
         project.captureBits = static_cast<int>(bits);
         project.captureRigDI = static_cast<bool>(root["captureRigDI"]);
@@ -874,6 +926,12 @@ juce::Result RecordingProject::load(const juce::File& file, RecordingProject& de
             return juce::Result::fail("Invalid track colour.");
         track.colour = static_cast<int>(colour);
         track.role = static_cast<ProjectTrackRole>(role);
+        if (lane.hasProperty("captureRigDI"))
+        {
+            if (integer(root, "schema") < 8 || !lane["captureRigDI"].isBool() || !isProjectRigTrack(track.role))
+                return juce::Result::fail("Invalid track capture mode.");
+            track.captureRigDI = static_cast<bool>(lane["captureRigDI"]);
+        }
         if (lane.hasProperty("inputFirst"))
         {
             const auto first = integer(lane, "inputFirst");

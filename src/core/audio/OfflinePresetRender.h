@@ -11,15 +11,19 @@ struct Preset;
 struct RackPlayback;
 struct Wave;
 
-/// Render audio and the specified tail through a caller-supplied block function, discarding the processing latency in samples.
+/// Return the sample latency of the stages installed by the preset in standard cabinet mode.
+std::size_t offlinePresetLatency(const Preset& preset, const RackPlayback& playback, double sampleRate) noexcept;
+
+/// Render audio and the specified tail, discarding the latency in samples. The callback receives up to blockSize frames at a time.
 Wave renderOfflineAudio(Wave audio, std::size_t latency, std::size_t tailFrames,
-                        const std::function<void(float*, float*, std::size_t)>& processBlock);
+                        const std::function<void(float*, float*, std::size_t)>& processBlock,
+                        std::size_t blockSize = 128);
 
 /// Render one block of the selected portable preset through a prepared offline engine.
 void renderOfflinePresetBlock(Engine& engine, float* left, float* right, std::size_t frames,
                               const Preset& preset, const RackPlayback& playback) noexcept;
 
-/// Create an independent engine and render the preset for the supplied audio and cabinet response.
+/// Render on an independent engine with the preset microphone or the supplied custom IR.
 Wave renderOfflinePreset(Wave audio, const Preset& preset,
-                         std::span<const float> impulse = {}, std::size_t tailFrames = 0);
+                         std::span<const float> impulse = {}, std::size_t tailFrames = 0, std::size_t blockSize = 128);
 } // namespace cyfrin

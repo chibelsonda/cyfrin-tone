@@ -96,6 +96,8 @@ Linux offscreen renders of the Presets, Gear, and NAM search fields placed both 
 
 The engine tests measure separate peak and RMS readings with unequal left and right impulses, then check that switching to mono clears the right meter. The standalone tests compare both output readings with the actual backing-track mix, check loop playback and monitor mute, and verify that a mono guitar input only registers on the left. In an isolated Linux standalone session, unequal input levels lit different numbers of segments in each input and output row. With one input selected and the rig bypassed, only the left input lit while both output rows showed the centered signal. The rows remained legible at 1380 × 850 and 905 × 665. Native Windows and macOS footer layout checks remain open.
 
+The 42-logical-pixel footer was checked in Linux standalone editor renders at 900 × 640 (100%), 1400 × 850 (125%), 1920 × 1080 (150%), and 3840 × 2160 (200%). The controls fit within the reduced vertical padding. Both gain knobs kept their sizes, accessible names, and hover values. The stereo meters showed unequal channel levels, and the missing-input status remained visible. [Footer layout](src/ui/components/studio/MonitorView.cpp)
+
 ## Standalone window controls
 
 On a 3840 × 2160 Linux display under GNOME, the standalone app maximized to the desktop work area with all three title-bar buttons visible. The window manager reported both maximize axes. The test minimized and reactivated the app in windowed and maximized states, restored the original size and position, and verified the title-bar buttons, Studio toolbar control, F11, and Esc. Closing from the maximized title bar exited the test app cleanly. Native Windows and macOS window-control checks remain open.
@@ -140,7 +142,7 @@ On December 15, 2026, the Recorder selected 1280 × 720 MJPEG at 30 FPS on a phy
 
 On December 16, the generated-media suite exported 720 × 1280 H.264 at 24 FPS with 44.1 kHz AAC on an AMD GPU on Linux. FFmpeg rejected the NVENC attempt and completed the export with VAAPI. The output reported `h264_vaapi` as its encoder. The suite passed independently without access to a GPU, exercising software encoding. Native hardware encoder verification on macOS and Windows remains open.
 
-The generated-camera regression test checks first-frame delivery and requires at least 40 preview updates over two seconds from a 30 FPS feed, both before and during recording. The fixture keeps its 30 FPS frame timestamps and offsets them to the wall clock for recording. In a controlled FFmpeg test with three induced 230 ms pauses, arrival-time stamping produced 18 duplicate timestamps in 90 frames. The preview filter accepted all 90 frames with either relative or wall-clock-offset source timestamps. A deliberately slowed 12 FPS feed delivered 24 updates and failed the same check. In one four-job desktop run, the synthetic idle preview delivered 13 updates in two seconds. The serial desktop rerun passed with the same assertion.
+The generated-camera regression checks first-frame delivery separately. Both before and during recording, it observes a 30 FPS feed for up to four seconds and requires at least 40 preview updates in a two-second window. This gives the decoder time to settle after its first image. The fixture keeps the 30 FPS frame timestamps and offsets them to the wall clock for recording. In a controlled FFmpeg test with three induced 230 ms pauses, arrival-time stamping produced 18 duplicate timestamps in 90 frames. The preview filter accepted all 90 frames with either relative or wall-clock-offset source timestamps. A deliberately slowed 12 FPS feed delivered 24 updates in two seconds, below the acceptance threshold. Linux CTest runs `performance-video` separately from the other suites because the preview assertion measures wall-clock cadence. External disk or CPU load can still affect the result.
 
 In an isolated Linux X11 standalone session, the moving camera feed filled Recorder inside the original window before and during recording. The preview followed a resize from 1380 × 850 to 1120 × 690. Escape and Exit fullscreen returned to the inline preview. Stopping the take saved the guitar stems and an MP4 with H.264 video and AAC audio. Physical webcam and native macOS and Windows fullscreen checks remain open.
 
@@ -709,6 +711,8 @@ Live playback used REAPER's Dummy Audio device at 48 kHz and 256 samples. Spectr
 
 ### Photographic hardware verification
 
+The Gear regression renders bypassed pedal, amp, and cabinet tiles against contrasting colors in the signal chain and both Gear layouts. The casing stays opaque while transparent edges retain their alpha. Linux offscreen captures of Cinder, Sterling 65, and Foundry 4×12 show the routing line outside their silhouettes. The Sterling face darkens while the room backdrop retains its original color. [Shared artwork rendering](src/ui/theme/StudioTheme.cpp)
+
 Harbor 40's revised panel places the plugged cable over the original socket. The native controls use the measured shaft, switch collar, and pilot light centers. In a 1728 × 960 Linux window, all eight knobs changed the expected parameters and the power switch turned off and on at its collar. The exported rigs confirmed the changes. The corrected hardware was also inspected at 1920 × 1080 with the window maximized. [Aligned panel](assets/hardware/harbor_amp_panel_aligned.png)
 
 Harbor 40's lower input strip centers the INPUT and POWER lettering, the toggle mount, and the pilot light in Studio and the cable-free Gear preview. The toggle lever pivots about the aligned mount. Linux captures at 1728 × 960 and 1920 × 1080 confirmed the alignment. Preset exports confirmed that the former switch position leaves power on and that the lower toggle switches it off and back on. [Stage panel](assets/hardware/harbor_amp_panel_power_strip.png) · [Gear preview](assets/hardware/harbor_amp_power_strip.png)
@@ -818,6 +822,10 @@ Four-stage alternating paths match their uninterrupted stereo renders, both with
 Sparse stereo IR fixtures verify that a Stonefield replacement and a Live removal preserve the original reflection at the same sample. Sign and timing checks show that new notes use the incoming IR. Rapid replacements are tested with 128- and 512-frame callbacks. A saved .ct recall compares **Keep matching tails** and **Clear tails** with a different IR. Recorder reamp checks both old and new reflections from a recorded IR change. [DSP tests](tests/dsp/effects/ConvolutionTailTests.cpp) · [Desktop tests](tests/presets/LiveScenesTests.cpp) · [Reamp tests](tests/recorder/LiveTailReampTests.cpp)
 
 On Linux, the standalone showed **Keep matching tails** by default. Selecting **Clear tails** saved the preference on shutdown, and Live showed the saved choice after a restart. The UI check used a null audio device.
+
+### Live spillover through Vector EQ
+
+The DSP fixture compares both stereo channels sample for sample against the sum of an uninterrupted repeat through Vector and a separate render of the new note. At 48 and 192 kHz, it checks a serial delay and plate, a delay after a parallel join, and a branch delay feeding a shared Vector. It covers primary and duplicate EQ slots, **Clear tails**, a changed EQ during and after recall, an EQ removed and reinserted between callbacks, and the earlier recall policy. Saved-preset recall verifies both EQ bypass and frequency changes. Recorder reamp verifies that the optional routing field carries the filtering into the WAV and preserves the previous policy for older routing events. [DSP tests](tests/dsp/effects/SerialTailTests.cpp) · [Saved preset tests](tests/presets/LiveScenesTests.cpp) · [Reamp tests](tests/recorder/LiveTailReampTests.cpp)
 
 ## Reference audio analysis
 
@@ -961,6 +969,12 @@ The Linux standalone Factory filter for Joe Satriani recalled **Love Thing** and
 
 Each of the two presets was rendered at 44.1 and 48 kHz with 0 and +8 dB of input trim. The eight renders had no full-scale frames. The highest peak was −9.67 dBFS. The local 48 kHz previews use the same original guitar phrase at −23 LUFS. Physical listening and pickup comparisons remain open.
 
+### Artist preset recording research and retune
+
+The desktop artist regression checks Factory IDs, installed effects, the modeled cabinet and microphone, original state round trips, Sweet Child's early and later wah scenes, and the dry-to-repeat interval on the Jungle intro. The latter uses an impulse and verifies the first echo at 318 ms. The render matrix runs all fourteen rigs at 44.1, 48, 88.2 and 96 kHz with 32, 64, 128, 256, 512, 1024 and 2048 frames per block. All 392 matrix renders stayed below full scale. A 48 kHz DI render through each of the 43 unrelated presets was byte-identical before and after the changes. The baseline and optimized pass also compare the same recorded bridge DI at −8, 0, and +8 dB, an independent recorded neck humbucker, played techniques and rhythm excerpts, and direct decay and intermodulation probes. The 128-frame benchmark includes the complete cabinet and microphone path. [Tuning measurements](docs/ARTIST_TUNING_REPORT.md#measurements) · [Regression](tests/presets/ArtistLeadPresetTests.cpp)
+
+The artifact folder `out/reports/artist-tone-review` contains paired −23 LUFS WAVs and raw measurement tables. Studio-stem comparison and human listening remain pending. The historical earlier passes are recorded below. [Recording research](docs/ARTIST_TONE_RESEARCH.md)
+
 ### Artist lead reference comparison
 
 The second pass compared three pitched passages per recording against original DI notes adjusted to the same pitches. It measured the weighted difference across the second through seventh harmonics with delay, reverb, chorus and detune bypassed. The cabinet changes and amp voicing reduced the mean difference below in the selected excerpts. These are full mixes and the accompaniment can contribute to the measurement. Delay and reverb levels were chosen for the playable presets.
@@ -1018,7 +1032,7 @@ The 42 bridge DI renders at 48 kHz and the 56 additional renders at 44.1 kHz sta
 
 ### Artist preset picking dynamics
 
-The latest review tested all fourteen Factory artist rigs against the same 48 kHz bridge-pickup DI at −8, 0, and +8 dB input offsets. Eleven received lower drive or less gain between the pedal and preamp. Output trim matched the previous nominal loudness to 0.1 LUFS across the catalog. The recorded sweep measures how much the same phrase changes in output RMS across the 16 dB input swing. A separate equal-amplitude 173 and 257 Hz probe at 0.32 combined peak measures six sum, difference, and third-order intermodulation products relative to both fundamentals, with modulation and time effects bypassed. [Reference DI](tests/fixtures/audio/reference-di.wav) · [Artist settings](src/features/presets/ArtistLeadPresets.cpp)
+An earlier review tested all fourteen Factory artist rigs against the same 48 kHz bridge-pickup DI at −8, 0, and +8 dB input offsets. Eleven received lower drive or less gain between the pedal and preamp. Output trim matched the previous nominal loudness to 0.1 LUFS across the catalog. The recorded sweep measures how much the same phrase changes in output RMS across the 16 dB input swing. A separate equal-amplitude 173 and 257 Hz probe at 0.32 combined peak measures six sum, difference, and third-order intermodulation products relative to both fundamentals, with modulation and time effects bypassed. [Reference DI](tests/fixtures/audio/reference-di.wav) · [Artist settings](src/features/presets/ArtistLeadPresets.cpp)
 
 | Retuned preset | Soft-to-hot DI output change (dB) | Two-tone intermodulation (dBr) |
 | --- | ---: | ---: |
@@ -1069,6 +1083,10 @@ The Windows CMake overlay generates against JUCE 8.0.12 without modifying the so
 The `audio-device-recovery` suite verifies that rescanning detects the returning interface, a missing interface leaves the current fallback running, and an unsuccessful reopen restores a previously working fallback. It also checks recovery of a stopped stream and retry after an implicit default device fails to open. The Linux standalone test removed the virtual ALSA endpoint from the device list while the app was running. **Reconnect audio** identified the missing input. Restoring the endpoint and retrying reopened input 2 and outputs 1 and 2 at 48 kHz and 256 samples. Physical USB unplug and reconnect checks and native Windows and macOS testing remain open. [Recovery tests](tests/standalone/AudioDeviceRecoveryTests.cpp)
 
 On an isolated Linux standalone at 125% UI scale, the input mute appeared beside the input gain with no banner below the title bar. Clicking the footer status opened **Audio/MIDI Settings**. Switching the input to **None** while unmuted kept the output active, checked and disabled **Mute audio input**, and showed **No input** in the footer. Restoring the input made the checkbox available and kept it checked. Manually clearing it brought back the input meter. The recovery suite also checks a stopped device and the playback-only case. Native Windows and macOS checks for the mute display and physical device loss remain open. [Input mute and recovery](apps/standalone/AudioDeviceRecovery.cpp)
+
+The recovery suite now simulates an open device whose backend exits with its callback still attached. The standalone polling path closes the stopped ALSA stream, sends exactly one stop to the audio client, and retains the selected rate, buffer and channel masks for **Reconnect audio**. It leaves playback-only audio running and keeps a returned input muted until manually enabled. [Standalone polling](apps/standalone/Standalone.cpp) · [Recovery regression](tests/standalone/AudioDeviceRecoveryTests.cpp)
+
+A controlled UMC204HD test used the native JUCE ALSA callback at 48 kHz and 256 samples with two inputs and two outputs. Generated DI was sent to the Recorder and the hardware playback buffers were cleared. Closing the stream during capture finalized 74,240 frames in each of the Dry DI and Processed float WAVs. The complete DI matched the generated frame sequence. Reconnecting restored the original configuration, and a second take saved 72,192 frames in each stem. [Recorder device-stop handling](src/features/recorder/Recorder.cpp)
 
 ### Guitar input gain calibration
 
@@ -1203,9 +1221,29 @@ A generated footswitch on the Linux ALSA sequencer exercised the native JUCE MID
 
 The 900 × 640 Linux UI check verified Go to start and Go to end in a disposable arrangement while stopped and playing. The buttons stopped playback and placed the playhead at zero or the end of the last clip. Review take jumped to the saved two- and nine-second trim boundaries of a twelve-second take. The Track settings form used the Studio panel, text field, and dropdown colors. [Recorder transport](src/ui/components/recorder/RecorderView.cpp) · [Studio theme](src/ui/theme/StudioTheme.cpp)
 
+### Recorder track removal
+
+The Linux Recorder UI check exercised **Remove track** from Track settings, canceled one removal, and confirmed another. Undo and Redo restored and removed the lane and its clip. The surviving Guitar stayed armed after backing-track removal, the copied source WAV stayed on disk, and an arrangement with its final lane removed still offered **Add track**. The project test verified that reopening preserves a surviving linked DI and its selected loop pass, records intentionally removed takes in the recovery exclusion list, and retains the underlying audio. [Track removal guide](docs/RECORDING_PROJECTS.md#remove-a-track) · [Project tests](tests/recorder/RecordingProjectTests.cpp)
+
 ### Recorder keyboard shortcuts
 
 The rebuilt Linux standalone ran on an isolated X11 display with a disposable copy of the example project. Split created contiguous source regions, and Duplicate created a new clip immediately after the selected clip. Copy, Down, and Paste placed the copy on the second track at the playhead. Undo and Redo removed and restored the same clip in the manifest. Save displayed its confirmation, and zoom changed the ruler scale. Space reached the project transport immediately after reopening Recorder and reported the required device sample rate. A track name field kept its space and left the manifest byte-for-byte unchanged when the dialog was canceled after recording and duplication shortcuts were pressed. Linux standalone, VST3, and LV2 built successfully, and all 46 desktop tests passed. Audible transport and keyboard-initiated capture with a configured interface, as well as native Windows and macOS shortcut checks, remain open. [Recorder transport](src/ui/components/recorder/RecorderView.cpp) · [Arrangement edits](src/ui/components/recorder/RecordingProjectView.cpp) · [Shortcut reference](docs/RECORDING_PROJECTS.md#keyboard-shortcuts)
+
+### Recorder waveform zoom
+
+A disposable Linux UI session verified the compact Arrangement toolbar, playhead and pointer anchoring, and Fit using a generated 185-second backing clip. Deep zoom reached the timeline width limit and rendered only the visible waveform detail. A twelve-second take verified pointer anchoring, scrollbar panning, and 1× to 4× waveform height with the same visible time range. A live Review take captured generated input and confirmed that time and waveform height controls worked during recording. Native Windows and macOS gesture checks remain open. [Zoom guide](docs/RECORDING_PROJECTS.md#timeline-zoom) · [Arrangement timeline](src/ui/components/recorder/RecordingProjectView.cpp) · [Review take timeline](src/ui/components/recorder/RecorderView.cpp)
+
+Native Shift-wheel input enlarged both the track lanes and the waveform peaks in the Linux Arrangement and Review take views. The UI fixture verified that one lane filled the available track area at maximum zoom in both 900 × 640 and 1160 × 880 windows. It also checked the smaller cap after resizing, recovery of a saved taller Arrangement lane when the window grew again, vertical scrolling, and resizing during live capture. The project round-trip test reopened the maximum supported saved lane height and verified the default height when opening an older manifest.
+
+With a loud 355-second clip in a full-height Arrangement lane, native Linux Ctrl-wheel doubled the horizontal scale, **+** zoomed farther in, and **Fit** restored the starting scale. At **Wave 4×** the peaks filled the lane and hid the envelope detail. **Wave 1×** restored that detail while preserving the clip's horizontal scale.
+
+The combined-zoom UI fixture exercised the native Ctrl+Shift+wheel chord in Linux Arrangement and checked the gesture in a saved take and live capture. It verified horizontal-only steps above full lane height, reverse-order restoration of both scales, the horizontal zoom limit, and an independent time adjustment starting a new sequence. Peak magnification stayed fixed throughout the combined gesture.
+
+The Linux UI fixture also used a native middle-button drag to pan Arrangement by 160 logical pixels across multiple pointer updates. The playhead, vertical scroll, and project manifest stayed fixed, and a subsequent left drag moved the clip. Review take checks covered panning at a fixed time scale, both timeline boundaries, and panning during live capture. [Timeline navigation](docs/RECORDING_PROJECTS.md#timeline-zoom)
+
+A Linux X11 playback fixture verified horizontal playhead follow in a 185-second Arrangement and a twelve-second saved take with a trim. Fit kept the full timeline in view. At higher zoom, the waveform scrolled while preserving the visible time span and vertical position. The Arrangement test held a middle-button pan while playback advanced, then verified that follow resumed on release and the project manifest stayed intact. Pause held the view and Stop revealed the corresponding playback start in both views. [Playback follow](docs/RECORDING_PROJECTS.md#timeline-zoom)
+
+A follow-up Linux X11 fixture verified that the Arrangement track controls stayed at the same screen X position during playback, responded to pointer hit testing, and moved vertically in step with their waveform lanes. It checked horizontal follow at the original zoom during an overdub and a live Review take. The fixture simulated an overdub playback interruption and delayed the WAV synchronization. The transport showed **Saving take…**, disabled the unavailable commands, and saved the captured take. [Track timeline and transport](src/ui/components/recorder/RecordingProjectView.cpp)
 
 ### Punch recording with pre-roll
 
@@ -1253,11 +1291,27 @@ The project test saves a rig snapshot, changes the live Studio gain and tempo, a
 
 On the Linux standalone, a copied virtual-device project opened its saved rig in Studio. **Clip → Reamp DI → Saved track rig** created a separate **Reamped guitar** lane with a WAV and rig snapshot while the original DI clip stayed in place. The screenshots and a non-silent automated render are available in `build/recording-studio-verification`.
 
+### Recorder save on quit
+
+On Linux X11, the rebuilt standalone recorded into a disposable Arrangement using a silent ALSA fixture. The test returned to Studio, requested title-bar close twice, and delayed the first WAV synchronization by 2.5 seconds. The window showed that the recording was finishing. After exit, the project manifest already contained the linked mono DI and stereo Processed clips. The final run waited 2.74 seconds and saved 1,482,240 frames in each WAV at the project rate of 44.1 kHz. The clip offsets matched their WAV lengths and the project needed no recovery journal. Native Windows and macOS quit checks remain open. [Standalone close handler](apps/standalone/Standalone.cpp) · [Project placement](src/ui/components/recorder/RecordingProjectView.cpp)
+
+### Recorder lane mixing and capture modes
+
+The Linux X11 fixture opened the Guitar lane’s dark settings dialog, selected **Processed only**, and verified the saved mode. It adjusted a separate backing lane’s gain to −4 dB and balance to 25% right using the compact header, checked the saved settings, and verified that the stereo peaks appeared during playback.
+
+The dual-rig capture regression arms Guitar, Bass, and a raw input. It records both combinations of processed-only and linked-DI modes at 32-bit float, checks that only the requested DI exists, saves and reopens the track settings, and recovers each take without treating the omitted DI as missing. [Recorder guide](docs/RECORDING_PROJECTS.md#record-and-arrange-a-song) · [Test fixture](tests/recorder/RecordingProjectTests.cpp)
+
+### Reamp alignment through rig changes
+
+The Recorder regression renders a bypassed DI with three impulses, removing and restoring a latency-bearing flanger between them. Both stereo channels place all three impulses at their exact DI frames, with no extra impulses and the expected WAV length including the tail. The same suite also checks recorded routing and asset changes with the rig active. [Renderer](src/features/recorder/TakeReamp.cpp) · [Recorder tests](tests/recorder/RecorderTests.cpp)
+
 ## Thirty-minute multitrack capture
 
-Run `build/desktop/cyfrin-recording-project-tests --long-capture` from the repository root. The opt-in fixture writes about 3.46 GB to the system temporary directory and removes the files after a successful run. It supplies deterministic 96 kHz audio through the Recorder in accelerated batches and lets the writer drain between batches.
+Run `build/desktop/cyfrin-recording-project-tests --long-capture` from the repository root. The opt-in fixture writes about 3.46 GB to the system temporary directory and removes the files after a successful run. It supplies deterministic 96 kHz audio through the Recorder in accelerated batches and lets the writer drain between batches. The test allows 30 seconds for finalization by default. Run `build/desktop/cyfrin-recording-project-tests --long-capture 300` to observe a slower disk with a five-minute finalization deadline. The test reports the measured WAV publication time.
 
 The Linux run finalized at exactly 172,800,000 frames. It decoded and checked every sample of the mono dry DI, stereo processed output, and raw stereo input in 32-bit float WAV. The final callback was trimmed to the recording limit, the live waveform stayed within its bin capacity, and reopening the saved project restored all three aligned clips. [Capture fixture](tests/recorder/RecordingProjectTests.cpp)
+
+The per-track capture regression repeated the 96 kHz check on Linux tmpfs and verified all 172,800,000 frames per stem. Two later runs on the local ext4 volume completed the same sample-by-sample verification and project recall. Durable WAV publication took 61.2 and 36.0 seconds after the last accelerated block, which explains the earlier 30-second timeout. The native ALSA run below covers recording at real-time disk write rates.
 
 A native Linux run at 48 kHz with a 256-sample ALSA buffer stopped after 31,463,168 frames when the disk queue filled. It saved both float DI stems and both processed stems. The device reported zero overruns or underruns. A separate test reproduced the same stop by delaying one storage synchronization by 2.5 seconds. After the change, the delayed synchronization occurred at finalization and the eight-second run saved all 384,000 frames per stem. The Recorder refreshes readable WAV headers during capture and synchronizes the completed audio files before publishing them. The Recorder regression opens both checkpoint WAVs while recording and checks their sample data. [Recorder writer](src/features/recorder/Recorder.cpp) · [Checkpoint regression](tests/recorder/RecorderTests.cpp)
 

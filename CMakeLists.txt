@@ -666,6 +666,10 @@ if(CYFRIN_BUILD_DESKTOP)
         if(WIN32 OR APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
             add_test(NAME performance-video COMMAND cyfrin-recorder-tests --video)
             set_tests_properties(performance-video PROPERTIES SKIP_RETURN_CODE 77)
+            if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+                # The synthetic camera measures frame delivery against wall-clock time.
+                set_tests_properties(performance-video PROPERTIES RUN_SERIAL TRUE)
+            endif()
         endif()
         add_test(NAME looper COMMAND cyfrin-recorder-tests --looper)
         add_test(NAME practice COMMAND cyfrin-recorder-tests --practice

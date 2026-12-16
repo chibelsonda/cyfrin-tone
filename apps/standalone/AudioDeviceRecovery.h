@@ -7,6 +7,9 @@
 
 namespace cyfrin
 {
+/// Close an inactive device on the message thread so JUCE delivers its stop callback and keeps the last setup for retry.
+void closeStoppedAudioDevice(juce::AudioDeviceManager& devices);
+
 /// Mute the input control when the selected setup has no usable input channel. Return whether input remains available.
 bool muteUnavailableInput(juce::AudioDeviceManager& devices, juce::Value& muteInput);
 

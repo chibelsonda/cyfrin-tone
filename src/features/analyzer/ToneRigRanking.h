@@ -18,7 +18,7 @@ struct ToneRigCandidate
     double spectralErrorDb = 0, rmsDbfs = 0;
     std::optional<double> harmonicErrorDb {};
 
-    /// Apply the candidate model selections to a copy of the original preset.
+    /// Apply the candidate to a copy of the preset, using the factory mic when the cabinet changes.
     Preset applyTo(Preset preset) const;
 };
 

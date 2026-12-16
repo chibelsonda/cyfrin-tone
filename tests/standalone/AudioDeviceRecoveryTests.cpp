@@ -41,19 +41,24 @@ public:
     void start(juce::AudioIODeviceCallback* client) override
     {
         callback = client;
+        streamRunning = callback != nullptr;
         if (callback != nullptr)
             callback->audioDeviceAboutToStart(this);
     }
 
     void stop() override
     {
+        streamRunning = false;
         if (auto* client = std::exchange(callback, nullptr))
             client->audioDeviceStopped();
     }
 
+    /// Simulate a backend exiting with its client still attached.
+    void loseStream() { streamRunning = false; }
+
     void close() override { stop(); opened = false; }
     bool isOpen() override { return opened; }
-    bool isPlaying() override { return callback != nullptr; }
+    bool isPlaying() override { return streamRunning; }
     juce::String getLastError() override { return {}; }
     int getCurrentBufferSizeSamples() override { return bufferSize; }
     double getCurrentSampleRate() override { return sampleRate; }
@@ -66,6 +71,7 @@ public:
 private:
     const bool unavailable;
     bool opened = false;
+    bool streamRunning = false;
     juce::AudioIODeviceCallback* callback = nullptr;
     juce::BigInteger inputs, outputs;
     double sampleRate = 0.0;
@@ -95,6 +101,44 @@ public:
 private:
     juce::StringArray available;
 };
+
+/// Count the lifecycle notifications a standalone processing client receives from the device manager.
+class DeviceLifecycle final : public juce::AudioIODeviceCallback
+{
+public:
+    void audioDeviceAboutToStart(juce::AudioIODevice*) override { ++starts; }
+    void audioDeviceStopped() override { ++stops; }
+    void audioDeviceIOCallbackWithContext(const float* const*, int, float* const*, int, int,
+                                          const juce::AudioIODeviceCallbackContext&) override {}
+
+    int starts = 0, stops = 0;
+};
+
+/// Verify a backend that exits silently still stops its client exactly once and retains the configured route.
+void verifyLostStream(juce::AudioDeviceManager& devices, TestDriver& hardware)
+{
+    const auto expected = devices.getAudioDeviceSetup();
+    DeviceLifecycle client;
+    devices.addAudioCallback(&client);
+    const juce::ScopeGuard remove { [&] { devices.removeAudioCallback(&client); } };
+    auto* device = static_cast<TestDevice*>(devices.getCurrentAudioDevice());
+    expect(client.starts == 1 && device != nullptr, "Adding a client did not start the expected setup");
+    cyfrin::closeStoppedAudioDevice(devices);
+    expect(devices.getCurrentAudioDevice() == device && client.stops == 0, "Polling closed a running stream");
+
+    hardware.connected = false;
+    device->loseStream();
+    cyfrin::closeStoppedAudioDevice(devices);
+    cyfrin::closeStoppedAudioDevice(devices);
+    expect(devices.getCurrentAudioDevice() == nullptr && client.stops == 1 && devices.getAudioDeviceSetup() == expected,
+           "A lost stream did not stop the client once or retain the configured setup");
+
+    cyfrin::AudioDeviceRecovery recovery(devices);
+    expect(recovery.reconnect().failed() && client.starts == 1, "The unavailable interface was started");
+    hardware.connected = true;
+    expect(recovery.reconnect().wasOk() && client.starts == 2 && devices.getAudioDeviceSetup() == expected,
+           "The returning interface did not restart the client with its saved channels and rate");
+}
 } // namespace
 
 void runAudioDeviceRecoveryTests()
@@ -137,6 +181,7 @@ void runAudioDeviceRecoveryTests()
     hardware->busy = false;
     expect(recovery.reconnect().wasOk() && devices.getAudioDeviceSetup() == preferred,
            "Returning interface did not recover its saved rate, buffer and channels");
+    verifyLostStream(devices, *hardware);
     devices.getCurrentAudioDevice()->stop();
     expect(recovery.reconnect().wasOk() && devices.getCurrentAudioDevice()->isPlaying()
                && devices.getAudioDeviceSetup() == preferred,

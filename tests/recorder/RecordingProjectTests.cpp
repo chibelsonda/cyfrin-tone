@@ -16,10 +16,12 @@
 #include "infrastructure/devices/AudioFileWriter.h"
 #include "ui/components/recorder/RecordingProjectView.h"
 
+#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
+#include <string_view>
 #include <thread>
 
 namespace
@@ -382,7 +384,7 @@ void arrangementCrossfade(const RecordingProject& fixtureProject)
                "Complementary crossfade created a level dip or discontinuity");
 }
 
-/// Verify fractional-tempo positions, snap target priority, and older project defaults.
+/// Verify fractional-tempo snapping, the largest saved lane height, and older project defaults.
 void timelineSnapping(const RecordingProject& project)
 {
     using Grid = ProjectTimelineSettings::Grid;
@@ -410,11 +412,13 @@ void timelineSnapping(const RecordingProject& project)
            "Clip edge snapping included the moving clip's original edge");
     grid.timeline.snapGrid = true;
     grid.timeline.snapMarkers = true;
+    grid.timeline.laneHeight = ProjectTimelineSettings::maximumLaneHeight;
     expect(grid.save().wasOk(), "Could not save timeline settings");
     RecordingProject reopened;
     const auto file = grid.folder.getChildFile("project.json");
     expect(RecordingProject::load(file, reopened).wasOk() && reopened.timeline.grid == Grid::sixteenth
            && reopened.timeline.snapGrid && reopened.timeline.snapMarkers && reopened.timeline.snapClips
+           && reopened.timeline.laneHeight == ProjectTimelineSettings::maximumLaneHeight
            && reopened.tracks[0].clips[0].start == project.tracks[0].clips[0].start
            && reopened.tracks[0].clips[0].length == project.tracks[0].clips[0].length,
            "Timeline settings did not persist or changed existing clip placement");
@@ -424,8 +428,63 @@ void timelineSnapping(const RecordingProject& project)
     const auto olderFile = grid.folder.getChildFile("Older project.json");
     expect(olderFile.replaceWithText(juce::JSON::toString(old)) && RecordingProject::load(olderFile, reopened).wasOk()
            && reopened.timeline.grid == Grid::seconds && !reopened.timeline.snapGrid
+           && reopened.timeline.laneHeight == ProjectTimelineSettings::minimumLaneHeight
            && !reopened.timeline.snapMarkers && !reopened.timeline.snapClips,
            "An older project's default grid or snapping changed");
+}
+
+/// Remove a rig lane while keeping its DI, repair the loop pass, and reopen an empty project.
+void arrangementTrackRemoval(const RecordingProject& project)
+{
+    auto edited = project;
+    edited.folder = project.folder.getSiblingFile("Track Removal Session");
+    expect(project.folder.copyDirectoryTo(edited.folder), "Could not copy the track removal fixture");
+    const auto source = edited.tracks.front().clips.front();
+    const auto take = juce::Uuid().toString(), singleLaneTake = juce::Uuid().toString();
+    ProjectTrack wet, dry;
+    wet.name = "Guitar";
+    wet.role = ProjectTrackRole::guitar;
+    wet.linkedTrack = dry.id;
+    dry.name = "Guitar DI";
+    dry.role = ProjectTrackRole::dry;
+    dry.linkedTrack = wet.id;
+    wet.clips.push_back(source);
+    wet.clips.front().take = take;
+    wet.clips.front().pass = 2;
+    wet.clips.front().start = rate * 2;
+    dry.clips.push_back(source);
+    dry.clips.front().id = juce::Uuid().toString();
+    dry.clips.front().take = take;
+    dry.clips.front().pass = 1;
+    auto extra = source;
+    extra.id = juce::Uuid().toString();
+    extra.take = singleLaneTake;
+    extra.start = rate * 3;
+    wet.clips.push_back(extra);
+    edited.tracks = { wet, dry };
+    edited.activePasses = { { take, 2 } };
+    edited.loop = { rate * 2, edited.end() };
+    edited.loopEnabled = true;
+    expect(edited.validate().wasOk(), "Could not prepare a valid track removal fixture");
+
+    expect(!edited.removeTrack(juce::Uuid().toString()) && edited.tracks.size() == 2,
+           "An unknown track ID changed the arrangement");
+    expect(edited.removeTrack(edited.tracks.front().id) && edited.save().wasOk(),
+           "Could not remove and save a linked guitar track");
+    RecordingProject reopened;
+    const auto manifest = edited.folder.getChildFile("project.json");
+    expect(RecordingProject::load(manifest, reopened).wasOk() && reopened.tracks.size() == 1
+           && reopened.tracks.front().id == dry.id && reopened.tracks.front().linkedTrack.isEmpty()
+           && reopened.tracks.front().clips.front().id == dry.clips.front().id
+           && reopened.activePasses.at(take) == 1 && reopened.isActive(reopened.tracks.front().clips.front())
+           && !reopened.loopEnabled && reopened.discardedTakes.contains(singleLaneTake)
+           && !reopened.discardedTakes.contains(take) && reopened.resolveAsset(source.asset).existsAsFile(),
+           "Track removal lost a surviving edit, left stale playback state, or removed source audio");
+    expect(reopened.removeTrack(dry.id) && reopened.save().wasOk()
+           && RecordingProject::load(manifest, edited).wasOk() && edited.tracks.empty()
+           && edited.activePasses.empty() && edited.discardedTakes.contains(take)
+           && edited.resolveAsset(source.asset).existsAsFile(),
+           "Removing the final lane left stale take state or removed source audio");
 }
 
 void loopPlayback(const RecordingProject& project)
@@ -1275,6 +1334,44 @@ void dualRigRecording(const juce::File& base)
            && restored.tracks[1].linkedTrack == restored.tracks[4].id
            && interrupted.secondRigFile(true).existsAsFile(), "Could not recover both linked DIs and the second processed checkpoint. "
                + recovered.getErrorMessage());
+
+    // Test both directions because the primary and secondary DIs use different writer paths.
+    for (const auto captureFirst : { false, true })
+    {
+        restored.tracks[0].captureRigDI = captureFirst;
+        restored.tracks[1].captureRigDI = !captureFirst;
+        expect(restored.save().wasOk()
+               && RecordingProject::load(restored.folder.getChildFile("project.json"), restored).wasOk()
+               && restored.tracks[0].captureRigDI == std::optional { captureFirst }
+               && restored.tracks[1].captureRigDI == std::optional { !captureFirst }
+               && restored.tracks[2].capturesDry(restored.captureRigDI),
+               "The project did not preserve independent rig capture modes");
+        placement.id = juce::Uuid().toString();
+        placement.start += frames;
+        placement.saveDry = options.saveDry = restored.tracks[0].capturesDry(restored.captureRigDI);
+        placement.saveSecondDry = options.saveSecondDry = restored.tracks[1].capturesDry(restored.captureRigDI);
+        options.projectJournal = placement.serialize();
+        cueTracks(playback, restored, placement.start, {}, placement.start + frames);
+        expect(playback.start(ProjectPlayback::Mode::overdub) && recorder.start(folder, options),
+               "Could not start a mixed-mode take");
+        waitFor([&] { return recorder.state() == Recorder::State::recording; }, "Mixed-mode writer did not start");
+        for (int offset = 0; offset < frames; offset += block.getNumSamples())
+            render(0.25f, -0.125f, 0.375f);
+        waitFor([&] { return recorder.state() == Recorder::State::saved; }, "Mixed-mode capture was not saved");
+        playback.stop();
+        const auto mixed = recorder.latestTake().value();
+        expect(mixed.hasDry == captureFirst && mixed.additionalInputs[0] != captureFirst
+               && mixed.hasProcessed && mixed.hasSecondRig && mixed.additionalInputs[1],
+               "A track's capture mode changed another track's stems");
+
+        auto candidates = findProjectRecoveries(restored);
+        warning.clear();
+        expect(candidates.size() == 1 && recoverProjectRecording(restored, candidates.front(), warning).wasOk()
+               && warning.isEmpty(), "Recovery expected a DI that was disabled for this take");
+        expect(restored.tracks[captureFirst ? 3 : 4].clips.back().take == placement.id
+               && restored.tracks[captureFirst ? 4 : 3].clips.back().take != placement.id,
+               "Recovery placed the recorded DI on the wrong linked track");
+    }
     processor.releaseResources();
 }
 
@@ -2069,8 +2166,11 @@ void portableProject(const RecordingProject& fixtureProject)
            "A portable rig escaped its asset directory");
 }
 
-/// Exercise the 30-minute capture limit and verify aligned float WAVs through project save and reload.
-void longRecording(const juce::File& folder)
+/** Exercise the 30-minute capture limit and verify aligned float WAVs through project save and reload.
+    @param folder Disposable storage for the test project and its WAVs.
+    @param finalizationTimeout Maximum time to wait for durable WAV publication after the last block.
+*/
+void longRecording(const juce::File& folder, std::chrono::seconds finalizationTimeout)
 {
     constexpr int sampleRate = 96000;
     constexpr int frames = sampleRate * 60 * 30;
@@ -2150,7 +2250,11 @@ void longRecording(const juce::File& folder)
         expect(preview.frames >= written, "Long capture ended at frame " + juce::String(preview.frames) + ". " + recorder.notice());
     }
     expect(recorder.beginBlock(audio).projectFrames == 0, "Recorder accepted audio beyond the 30-minute limit");
-    waitFor([&] { return !Recorder::busy(recorder.state()); }, "Recorder did not finalize the long capture", 30s);
+    const auto finalizationStarted = std::chrono::steady_clock::now();
+    std::cout << "All audio captured. Waiting for durable WAV publication." << std::endl;
+    waitFor([&] { return !Recorder::busy(recorder.state()); }, "Recorder did not finalize the long capture", finalizationTimeout);
+    const auto finalizationSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - finalizationStarted).count();
+    std::cout << "Durable WAV publication took " << finalizationSeconds << " seconds\n";
     expect(recorder.state() == Recorder::State::saved, recorder.notice());
     const auto take = recorder.latestTake().value();
     expect(take.frames == frames && recorder.notice().contains("30-minute limit")
@@ -2239,20 +2343,34 @@ void benchmark(RecordingProject project)
 }
 } // namespace
 
+/** Run the project suite, retain a fixture at a given path, or exercise the 30-minute capture limit.
+    The opt-in long capture accepts a finalization timeout in whole seconds after --long-capture.
+*/
 int main(int argc, char** argv)
 {
     const juce::ScopedJuceInitialiser_GUI juce;
-    const auto longCapture = argc == 2 && juce::String(argv[1]) == "--long-capture";
+    const auto longCapture = argc >= 2 && std::string_view(argv[1]) == "--long-capture";
     const auto temporary = argc < 2 || longCapture;
     const auto folder = temporary ? juce::File::getSpecialLocation(juce::File::tempDirectory)
                                         .getChildFile("cyfrin-project-" + juce::Uuid().toString())
                                   : juce::File::getCurrentWorkingDirectory().getChildFile(juce::String(argv[1]));
     try
     {
+        auto finalizationTimeout = 30s;
+        if (longCapture && argc > 2)
+        {
+            const std::string_view arg(argv[2]);
+            int seconds = 0;
+            const auto end = arg.data() + arg.size();
+            const auto parsed = std::from_chars(arg.data(), end, seconds);
+            expect(argc == 3 && parsed.ec == std::errc {} && parsed.ptr == end && seconds > 0,
+                   "Usage: --long-capture [positive finalization timeout in seconds]");
+            finalizationTimeout = std::chrono::seconds(seconds);
+        }
         expect(!folder.exists() && folder.createDirectory().wasOk(), "Choose an unused test directory");
         if (longCapture)
         {
-            longRecording(folder);
+            longRecording(folder, finalizationTimeout);
             folder.deleteRecursively();
             return 0;
         }
@@ -2260,6 +2378,7 @@ int main(int argc, char** argv)
         exportRegionAndCancellation(project);
         arrangementCrossfade(project);
         timelineSnapping(project);
+        arrangementTrackRemoval(project);
         loopPlayback(project);
         underrun();
         longBackingPlayback(folder);

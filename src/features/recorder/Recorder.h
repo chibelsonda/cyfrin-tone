@@ -55,6 +55,7 @@ public:
         std::optional<RecorderInputRange> projectInput; // Overrides the legacy DI channel layout for an arrangement take.
         std::vector<RecorderInputRange> additionalInputs; // Additional arrangement stems in journal order.
         int secondRigStem = -1; // Index in additionalInputs when the second rig is configured.
+        std::optional<bool> saveSecondDry; // Inherits saveDry when no separate mode is supplied.
         std::shared_ptr<PreparedRecordingRig> secondRig;
         juce::MemoryBlock secondRigState;
         bool projectOverdub = false;
@@ -169,6 +170,8 @@ public:
     }
     int countInBeatsRemaining() const noexcept { return remainingBeats.load(std::memory_order_relaxed); }
     static bool busy(State state) noexcept;
+    /// Return whether a manual or automatic stop is draining the writer and finalizing the take.
+    static bool finalizingTake(State state) noexcept;
     /// Return the current take length expressed in seconds.
     double elapsedSeconds() const noexcept;
     void copyWaveformTo(RecordingWaveform::Preview& destination) const { waveform.copyTo(destination); }
@@ -214,6 +217,7 @@ private:
     int projectRigInput = -1;
     std::vector<RecorderInputRange> additionalInputs; // Immutable from the first writer state through the last callback.
     int secondRigStem = -1;
+    bool recordSecondDry = true; // Frozen before starting the file writer.
     std::shared_ptr<PreparedRecordingRig> secondRig;
     bool projectOverdub = false;
     int projectFrameLimit = 0;

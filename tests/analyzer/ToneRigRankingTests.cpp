@@ -20,6 +20,7 @@ void expect(bool condition, const char* message)
         throw std::runtime_error(message);
 }
 
+/// Verify ranking order and how candidates carry the source cabinet and microphone into a render.
 void checkRanking(const Wave& dry, const ToneReferenceProfile& reference, const Preset& preset)
 {
     unsigned progress = 0;
@@ -65,6 +66,13 @@ void checkRanking(const Wave& dry, const ToneReferenceProfile& reference, const 
     expect(rankedPreset.values == expected && rankedPreset.cabinet == CabinetModel::bramble
                && std::ranges::equal(rankedPreset.chain, preset.chain),
            "Applying the selected rig changed unrelated controls or routing");
+
+    auto micPreset = preset;
+    micPreset.microphone = CabinetMicrophone::coilD1;
+    const ToneRigCandidate sameCabinet { best.amp, micPreset.cabinet };
+    expect(sameCabinet.applyTo(micPreset).microphone == CabinetMicrophone::coilD1
+               && best.applyTo(micPreset).microphone == CabinetMicrophone::factory,
+           "Ranking failed to preserve the source microphone or reset it for a replacement cabinet");
 }
 
 void checkCancellation(const Wave& dry, const ToneReferenceProfile& reference, const Preset& preset)

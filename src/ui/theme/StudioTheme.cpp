@@ -123,6 +123,32 @@ juce::Image assembledHardwareImage(const char* id)
     return hardwareImage(file.replaceCharacter('.', '_').toRawUTF8());
 }
 
+juce::Image HardwareArtwork::forDisplay(const juce::Image& source, bool enabled)
+{
+    if (cachedSource != source)
+    {
+        cachedSource = source;
+        bypassed = {};
+    }
+    if (enabled || !source.isValid())
+        return source;
+
+    if (!bypassed.isValid())
+    {
+        bypassed = source.getFormat() == juce::Image::ARGB ? source.createCopy() : source.convertedToFormat(juce::Image::ARGB);
+        const juce::Image::BitmapData pixels(bypassed, juce::Image::BitmapData::readWrite);
+        const auto dim = [](juce::uint8 channel) { return static_cast<juce::uint8>(juce::roundToInt(channel * 0.68f)); };
+        for (int y = 0; y < pixels.height; ++y)
+            for (int x = 0; x < pixels.width; ++x)
+            {
+                // Scale the premultiplied colour channels without changing their coverage of the scene.
+                auto& pixel = *reinterpret_cast<juce::PixelARGB*>(pixels.getPixelPointer(x, y));
+                pixel.setARGB(pixel.getAlpha(), dim(pixel.getRed()), dim(pixel.getGreen()), dim(pixel.getBlue()));
+            }
+    }
+    return bypassed;
+}
+
 void drawPanel(Graphics& graphics, Rectangle<int> bounds)
 {
     graphics.setColour(panel);

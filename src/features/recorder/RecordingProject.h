@@ -61,6 +61,7 @@ struct ProjectTrack
     int outputGroup = 0; // Zero routes to Master. One through four route through a stereo group.
     int colour = 0; // Index into the arrangement palette.
     int inputFirst = -1; // -1 inherits the lane's historical input assignment.
+    std::optional<bool> captureRigDI; // Guitar and bass lanes may override the project capture mode.
 
     /// Return the enabled input slot and channel count for this recordable role.
     RecorderInputRange inputRange() const noexcept
@@ -71,6 +72,12 @@ struct ProjectTrack
 
     /// Enable rig monitoring by default. Raw inputs require an explicit opt-in to avoid feedback.
     bool monitorsInput() const noexcept { return monitorInput.value_or(isProjectRigTrack(role)); }
+
+    /// Return whether to capture the raw input, including the optional linked DI on a rig lane.
+    bool capturesDry(bool projectDefault) const noexcept
+    {
+        return !isProjectRigTrack(role) || captureRigDI.value_or(projectDefault);
+    }
 };
 
 /// Identifies a named cue in integer project sample frames.
@@ -87,7 +94,8 @@ struct ProjectLoop { std::int64_t start = 0, end = 0; };
 /// Timeline ruler and snap settings stored with the project at its meter and tempo.
 struct ProjectTimelineSettings
 {
-    static constexpr int minimumLaneHeight = 62, maximumLaneHeight = 124;
+    /// Saved lane-height bounds in logical pixels. The editor caps its display to the visible track area.
+    static constexpr int minimumLaneHeight = 62, maximumLaneHeight = 8192;
     static constexpr int trackColourCount = 6;
     /// Ruler units and grid subdivisions. Seconds uses a one-second grid.
     enum class Grid { seconds, bar, quarter, eighth, sixteenth };
@@ -231,6 +239,8 @@ struct RecordingProject
     std::vector<int> passesFor(const juce::String& recording) const;
     /// Select a pass that still has clips in the arrangement.
     bool selectPass(const juce::String& recording, int pass);
+    /// After removing clips, retain the active pass if present or select the last surviving pass.
+    void repairLoopPassSelection(const juce::String& take);
     /// Rename all edits belonging to the same recording, including inactive passes and linked lanes.
     bool renameTake(const juce::String& take, juce::String name);
     /// Copy all linked edits immediately after the take, keeping the underlying source files shared.
@@ -238,11 +248,17 @@ struct RecordingProject
     juce::String duplicateTake(juce::String take);
     /// Remove the linked edits and suppress automatic recovery of the removed take's journal.
     bool removeTake(juce::String take);
+    /** Remove a lane and its edits from the manifest while retaining the source assets.
+        @param trackId Stable ID of the lane to remove.
+        @return True on success. The project is unchanged if the lane is missing or recovery history is full.
+    */
+    bool removeTrack(const juce::String& trackId);
     /// Resolve an existing project audio or rig file after checking its path and real location.
     juce::File resolveAsset(const juce::String& relative) const;
     /// Check project data and resource limits without opening audio files.
     juce::Result validate() const;
-    /// Atomically publish the manifest after validation. The project directory must exist.
+    /// Atomically publish the manifest after validation, retaining explicit lane capture overrides.
+    /// @pre The project directory exists.
     juce::Result save() const;
     /// Load a validated manifest without changing the destination on failure.
     static juce::Result load(const juce::File& file, RecordingProject& destination);

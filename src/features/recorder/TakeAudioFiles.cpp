@@ -1,4 +1,5 @@
 #include "features/recorder/TakeAudioFiles.h"
+#include "core/audio/Spillover.h"
 #include "features/cabinets/CabinetGeometry.h"
 #include "features/recorder/TakeLibrary.h"
 #include "features/recorder/PortableRigAssets.h"
@@ -39,11 +40,13 @@ juce::Result writeTakeAutomation(const juce::File& file, std::span<const TakeAut
             static_cast<int>(event.chain.parallel.encode()), juce::String(SignalRouting::encodeMembership(event.removals)),
             event.tempo, event.bypass };
         // Retain the original eight fields when the event carries no additional recall or reset information.
-        if (event.presetRecall || event.spilloverRemovals != 0 || event.repeatedRemovals != 0)
+        if (event.presetRecall || event.spilloverRemovals != 0 || event.repeatedRemovals != 0 || event.spilloverEq != 0)
         {
             entry.add(event.presetRecall);
             entry.add(juce::String(SignalRouting::encodeMembership(event.spilloverRemovals)));
             entry.add(juce::String(SignalRouting::encodeMembership(event.repeatedRemovals)));
+            if (event.spilloverEq != 0)
+                entry.add(juce::String(SignalRouting::encodeMembership(event.spilloverEq)));
         }
         routingEntries.add(std::move(entry));
     }
@@ -150,7 +153,7 @@ juce::Result readTakeAutomation(const juce::File& file, std::int64_t frames, std
         for (const auto& change : *changes)
         {
             const auto* items = change.getArray();
-            if (items == nullptr || (items->size() != 8 && items->size() != 11))
+            if (items == nullptr || (items->size() != 8 && items->size() != 11 && items->size() != 12))
                 return invalid;
             const auto& values = *items;
             if (!values[0].isInt() || !values[1].isInt() || !values[2].isString() || !values[3].isString()
@@ -170,8 +173,8 @@ juce::Result readTakeAutomation(const juce::File& file, std::int64_t frames, std
             if (!order || !included || !removals)
                 return invalid;
             bool presetRecall = false;
-            SlotMask spillover, repeated;
-            if (items->size() == 11)
+            SlotMask spillover, repeated, equalizers;
+            if (items->size() >= 11)
             {
                 if (!values[8].isBool() || !values[9].isString() || !values[10].isString())
                     return invalid;
@@ -183,10 +186,21 @@ juce::Result readTakeAutomation(const juce::File& file, std::int64_t frames, std
                 spillover = *decoded;
                 repeated = *decodedRepeated;
             }
+            if (items->size() == 12)
+            {
+                if (!values[11].isString() || !presetRecall || spillover == 0)
+                    return invalid;
+                const auto allowed = *included & spilloverEqSlots;
+                const auto decoded = SignalRouting::decodeMembership(values[11].toString().toStdString(), allowed);
+                if (!decoded)
+                    return invalid;
+                equalizers = *decoded;
+            }
             const RackChain chain { *order, *included, ParallelSection::decode(static_cast<std::size_t>(split)) };
             if (!chain.valid())
                 return invalid;
-            loadedRouting.push_back({ frame, chain, *removals, tempo, static_cast<bool>(values[7]), presetRecall, spillover, repeated });
+            loadedRouting.push_back({ frame, chain, *removals, tempo, static_cast<bool>(values[7]), presetRecall,
+                                      spillover, repeated, equalizers });
             lastFrame = frame;
         }
     }

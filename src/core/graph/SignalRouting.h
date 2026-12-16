@@ -55,7 +55,9 @@ struct RackPlayback
     // Tracks removals and explicit tail resets even if the audio thread skips a published route.
     std::array<unsigned, slotCount> removalRevisions {};
     unsigned tailRecallRevision = 0;
-    SlotMask spilloverRemovals;
+    SlotMask spilloverRemovals {};
+    /// Retained EQ slots whose switches and settings match at this preset recall.
+    SlotMask spilloverEq {};
 };
 
 /// Translate the preset's saved membership and route into the current rack representation.
@@ -87,8 +89,9 @@ public:
     RackChain audioChain() noexcept { return audioPlayback().chain; }
     /// Copy the editable route and history availability under the control-side mutex.
     State state() const;
-    /// Replace the route and edit history, with optional shared tail resets and a preset spillover policy.
-    void restore(const RackChain& chain, SlotMask resetTails = {}, TailRecall recall = TailRecall::none);
+    /// Replace route and history, optionally resetting tails or sharing matching EQ for a preset recall.
+    void restore(const RackChain& chain, SlotMask resetTails = {}, TailRecall recall = TailRecall::none,
+                 SlotMask spilloverEq = {});
     /// Reorder an installed slot at a target position. Return whether a valid route was committed.
     bool move(Slot source, Slot target);
     /// Install an available slot before or after an anchor. The sentinel anchor selects default placement.
@@ -126,8 +129,9 @@ public:
 private:
     /// Record a valid control-side route as a new undo entry and publish it. The edit mutex is held by the caller.
     void commit(const RackChain& chain);
-    /// Publish persistent reset counters and the spillover candidates of this exact edit.
-    void publish(const RackChain& chain, SlotMask resetTails = {}, TailRecall recall = TailRecall::none) noexcept;
+    /// Publish persistent reset counters and the removed tail and retained EQ candidates of this edit.
+    void publish(const RackChain& chain, SlotMask resetTails = {}, TailRecall recall = TailRecall::none,
+                 SlotMask spilloverEq = {}) noexcept;
     static constexpr std::size_t historyCapacity = 33;
     RealtimeSnapshot<RackPlayback> livePlayback;
     RackPlayback publishedPlayback;

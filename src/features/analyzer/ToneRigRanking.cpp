@@ -36,6 +36,9 @@ void refineNearTies(std::span<ToneRigCandidate> candidates)
 Preset ToneRigCandidate::applyTo(Preset preset) const
 {
     preset.values[index(Param::ampModel)] = static_cast<float>(index(amp));
+    // Keep the source mic for amp-only candidates, as Studio does when the cabinet stays installed.
+    if (preset.cabinet != cabinet)
+        preset.microphone = CabinetMicrophone::factory;
     preset.cabinet = cabinet;
     return preset;
 }

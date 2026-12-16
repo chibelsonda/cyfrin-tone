@@ -271,7 +271,8 @@ private:
     Values duplicateValues() const noexcept;
     void setDuplicateValues(const Values& settings);
     /// Restore the factory route and its default duplicate controls.
-    void resetRouting(const RackChain& chain, SlotMask resetTails, TailRecall recall);
+    /// Install factory routing with the preset's tail reset and shared EQ selections.
+    void resetRouting(const RackChain& chain, SlotMask resetTails, TailRecall recall, SlotMask spilloverEq);
     /// Common callback path for audio, parameter capture, transport, and host bypass.
     void process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, bool bypassed);
     /// Dispatch deferred MIDI actions and refresh host latency after a lookahead change.
@@ -287,10 +288,10 @@ private:
     bool readPresetFile(const juce::File& file, StateUse use, LivePresetPreload::Plan* plan = nullptr);
     /// Resolve a factory cabinet or validate a saved asset plan on the preload worker.
     LivePresetPreload::Plan resolveLivePreset(const LivePresetPreload::Request& request);
-    /// Shared histories to reset and matching common IR assets the callback will continue using.
+    /// Shared histories to reset and matching EQ and IR stages eligible to receive a detached return.
     struct LivePresetTailPlan
     {
-        SlotMask reset, keepReverbAssets;
+        SlotMask reset, keepReverbAssets, equalizers;
     };
     /// Match shared tails against the new route, controls, tempo in BPM, and saved reverb sources.
     LivePresetTailPlan planLivePresetTails(const RackChain& incoming, const std::array<Values, bankCount>& targets,

@@ -6,8 +6,10 @@
 #include <array>
 #include <cmath>
 #include <numbers>
+#include <span>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 namespace
 {
@@ -86,9 +88,41 @@ void verifyBundledSweetChild(cyfrin::Processor& processor, const juce::File& fil
         expect(std::abs(param(controls, id) - param(factory.values, id)) < 0.01f, factory.id,
                "The bundled lead has different drive or plate settings from the Factory version");
 }
+
+/// Check the factory wah scenes also survive a saved state and leave unassigned switches alone.
+void verifySweetChildScenes(cyfrin::Processor& processor, std::string_view id)
+{
+    using namespace cyfrin;
+    expect(!processor.effectEnabled(Slot::wah), id, "Restoring the opening solo must leave the wah bypassed");
+    processor.setEffectEnabled(Slot::plateReverb, false);
+    expect(processor.recallLiveScene(1) && processor.effectEnabled(Slot::wah)
+               && !processor.effectEnabled(Slot::plateReverb), id, "Scene B must only enable the wah");
+    expect(processor.recallLiveScene(0) && !processor.effectEnabled(Slot::wah), id, "Scene A must bypass the wah");
+}
+
+/// Measure the first intro repeat relative to the direct cabinet peak at 48 kHz.
+void verifyJungleIntroTiming(const cyfrin::Preset& preset)
+{
+    using namespace cyfrin;
+    constexpr unsigned rate = 48000;
+    Wave impulse { rate, std::vector<float>(rate), {} };
+    impulse.left[rate / 2] = 0.45f;
+    const auto audio = renderOfflinePreset(std::move(impulse), preset);
+    const auto peak = [&](std::size_t begin, std::size_t end)
+    {
+        const std::span window { audio.left.data() + begin, end - begin };
+        return *std::ranges::max_element(window, {}, [](float sample) { return std::abs(sample); });
+    };
+    const auto direct = peak(24000, 24240);
+    constexpr std::size_t delay = 318 * rate / 1000;
+    const auto repeat = peak(24000 + delay, 24240 + delay);
+    const auto before = peak(24000 + delay - 240, 24000 + delay);
+    expect(std::abs(repeat) > 0.4f * std::abs(direct) && std::abs(before) < 0.01f * std::abs(repeat), preset.id,
+           "The original intro must have a prominent 318 ms repeat");
+}
 } // namespace
 
-/// Verify the Factory artist library, recall, and drive response against a recorded guitar DI.
+/// Verify artist rack recall, cabinet voicing, scene persistence and gain response with a recorded guitar DI.
 void runArtistLeadPresetTests(const cyfrin::Wave& dry, const juce::File& bundledSweetChild)
 {
     using namespace cyfrin;
@@ -101,20 +135,20 @@ void runArtistLeadPresetTests(const cyfrin::Wave& dry, const juce::File& bundled
         Slot driveStage;
     };
     constexpr std::array songs {
-        Song { "satriani-surfing-lead", "Joe Satriani", AmpModel::northwick, Slot::detune, Slot::tubeSaturation },
+        Song { "satriani-surfing-lead", "Joe Satriani", AmpModel::sterling, Slot::detune, Slot::hardClipDistortion },
         Song { "satriani-always-with-me", "Joe Satriani", AmpModel::vesper, Slot::chorus, Slot::bluesOverdrive },
-        Song { "satriani-satch-boogie", "Joe Satriani", AmpModel::northwick, Slot::roomReverb, Slot::tubeSaturation },
+        Song { "satriani-satch-boogie", "Joe Satriani", AmpModel::northwick, Slot::roomReverb, Slot::hardClipDistortion },
         Song { "satriani-love-thing", "Joe Satriani", AmpModel::northwick, Slot::digitalDelay, Slot::transparentOverdrive },
-        Song { "satriani-cryin", "Joe Satriani", AmpModel::ironwake, Slot::compressor, Slot::britishDistortion },
+        Song { "satriani-cryin", "Joe Satriani", AmpModel::sterling, Slot::compressor, Slot::britishDistortion },
         Song { "vai-for-the-love-of-god", "Steve Vai", AmpModel::orison, Slot::detune, Slot::britishDistortion },
         Song { "vai-tender-surrender", "Steve Vai", AmpModel::juniper, Slot::plateReverb, Slot::bluesOverdrive },
-        Song { "vai-the-audience-is-listening", "Steve Vai", AmpModel::loxley, Slot::roomReverb, Slot::hardClipDistortion },
+        Song { "vai-the-audience-is-listening", "Steve Vai", AmpModel::fieldnote, Slot::roomReverb, Slot::hardClipDistortion },
         Song { "slash-sweet-child-lead", "Slash", AmpModel::loxley, Slot::plateReverb, Slot::britishDistortion },
-        Song { "slash-november-rain", "Slash", AmpModel::loxley, Slot::plateReverb, Slot::britishDistortion },
+        Song { "slash-november-rain", "Slash", AmpModel::loxley, Slot::plateReverb, Slot::amp },
         Song { "slash-welcome-to-the-jungle", "Slash", AmpModel::loxley, Slot::digitalDelay, Slot::britishDistortion },
-        Song { "satriani-satch-boogie-solo", "Joe Satriani", AmpModel::northwick, Slot::digitalDelay, Slot::tubeSaturation },
+        Song { "satriani-satch-boogie-solo", "Joe Satriani", AmpModel::northwick, Slot::digitalDelay, Slot::hardClipDistortion },
         Song { "vai-the-audience-is-listening-solo", "Steve Vai", AmpModel::loxley, Slot::digitalDelay, Slot::hardClipDistortion },
-        Song { "slash-welcome-to-the-jungle-solo", "Slash", AmpModel::loxley, Slot::plateReverb, Slot::britishDistortion },
+        Song { "slash-welcome-to-the-jungle-solo", "Slash", AmpModel::loxley, Slot::roomReverb, Slot::britishDistortion },
     };
 
     auto processor = std::make_unique<Processor>();
@@ -130,17 +164,24 @@ void runArtistLeadPresetTests(const cyfrin::Wave& dry, const juce::File& bundled
         expect(preset->artist == artist, id, "Listed under a different artist");
         expect(processor->selectFactoryPreset(static_cast<std::size_t>(preset - catalog.begin())), id, "Could not load the preset");
         const auto chain = processor->routingState().chain;
+        const auto cabinet = processor->assetStatus(Slot::cabinet);
         expect(chain.valid() && chain == presetRack(*preset) && processor->effectEnabled(definingStage)
-                   && processor->ampModel(Slot::amp) == amp && processor->assetStatus(Slot::cabinet).cabinet == preset->cabinet,
+                   && processor->ampModel(Slot::amp) == amp && cabinet.cabinet == preset->cabinet
+                   && cabinet.microphone == preset->microphone,
                id, "Recall lost the rack, amp, cabinet, or song effect");
         expect(chain.contains(driveStage) && processor->effectEnabled(driveStage),
                id, "The named drive must be active on recall");
         expect(processor->activePresetProgram() == -1, id, "Occupied an existing MIDI program");
+        const auto sweetChild = id == "slash-sweet-child-lead";
+        if (sweetChild)
+            expect(processor->liveScenes().selected == 0 && !processor->effectEnabled(Slot::wah), id,
+                   "Factory recall must start on the opening solo with the wah bypassed");
         const auto values = processor->values();
         juce::MemoryBlock saved;
         processor->getStateInformation(saved);
         expect(processor->selectFactoryPreset(0) && processor->importState(saved.getData(), static_cast<int>(saved.getSize()))
-                   && processor->routingState().chain == chain && processor->values() == values,
+                   && processor->routingState().chain == chain && processor->values() == values
+                   && processor->assetStatus(Slot::cabinet).microphone == preset->microphone,
                id, "The recalled preset did not survive a state round trip");
 
         const auto audio = renderOfflinePreset(dry, *preset);
@@ -152,7 +193,6 @@ void runArtistLeadPresetTests(const cyfrin::Wave& dry, const juce::File& bundled
                 peak = std::max(peak, std::abs(sample));
             }
         expect(peak > 0.05f && peak < 0.85f, id, "Expected audible output with headroom on the reference DI");
-        const auto sweetChild = id == "slash-sweet-child-lead";
         // Rivet leaves room for a lightly picked note to pass before its harder clipping engages.
         const auto minimumDrive = driveStage == Slot::hardClipDistortion ? 0.001 : 0.0025;
         expect(harmonicPower(probe, *preset) > minimumDrive, id, "The nominal lead probe lost its harmonic drive");
@@ -160,7 +200,10 @@ void runArtistLeadPresetTests(const cyfrin::Wave& dry, const juce::File& bundled
         if (sweetChild)
         {
             verifySweetChildVoicing(dry, probe, *preset);
+            verifySweetChildScenes(*processor, id);
             verifyBundledSweetChild(*processor, bundledSweetChild, *preset);
         }
+        if (id == "slash-welcome-to-the-jungle")
+            verifyJungleIntroTiming(*preset);
     }
 }

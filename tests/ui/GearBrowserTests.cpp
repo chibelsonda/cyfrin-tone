@@ -1,5 +1,6 @@
 #include "ui/components/gear/GearBrowser.h"
 
+#include <cstdlib>
 #include <optional>
 #include <stdexcept>
 
@@ -31,10 +32,70 @@ juce::StringArray visibleGear(const juce::Component& cards)
             names.add(tile->getName());
     return names;
 }
+
+/// Check that dimming preserves opaque surfaces, soft edges, and transparent areas of shared artwork.
+void verifyBypassArtwork()
+{
+    juce::Image source(juce::Image::ARGB, 3, 1, true);
+    const juce::Colour casing(0xffc8a080), edge(0x80c8a080);
+    source.setPixelAt(0, 0, casing);
+    source.setPixelAt(1, 0, edge);
+    HardwareArtwork artwork;
+    expect(artwork.forDisplay(source, true) == source, "Enabled hardware should use its original artwork");
+    const auto bypassed = artwork.forDisplay(source, false);
+    expect(bypassed == artwork.forDisplay(source, false), "Bypassed hardware should reuse its darkened artwork");
+    expect(bypassed.getPixelAt(0, 0).isOpaque() && bypassed.getPixelAt(0, 0).getRed() < casing.getRed(),
+           "The bypassed casing should be darker and opaque");
+    expect(bypassed.getPixelAt(1, 0).getAlpha() == edge.getAlpha() && bypassed.getPixelAt(2, 0).isTransparent(),
+           "Dimming hardware should preserve its transparent edges");
+    expect(source.getPixelAt(0, 0) == casing, "Dimming changed the shared original artwork");
+}
+
+/// Verify that actual gear tiles keep the signal line or browser surface behind their bypassed artwork.
+void verifyBypassTiles()
+{
+    for (const auto slot : { Slot::wah, Slot::amp, Slot::cabinet })
+    {
+        GearTile tile(slot, GearTile::Style::chain);
+        tile.setSize(180, 220);
+        const auto render = [&](juce::Colour back)
+        {
+            juce::Image image(juce::Image::RGB, tile.getWidth(), tile.getHeight(), true);
+            juce::Graphics graphics(image);
+            graphics.fillAll(back);
+            tile.paintButton(graphics, false, false);
+            return image;
+        };
+        for (const auto [style, body] : { std::pair { GearTile::Style::chain, juce::Point<int> { 90, 98 } },
+                                        std::pair { GearTile::Style::browserList, juce::Point<int> { 47, 110 } },
+                                        std::pair { GearTile::Style::browserGrid, juce::Point<int> { 90, 90 } } })
+        {
+            tile.setStyle(style);
+            tile.setActive(true);
+            const auto enabled = render(juce::Colours::black).getPixelAt(body.x, body.y);
+            const auto enabledOnBright = render(juce::Colours::magenta).getPixelAt(body.x, body.y);
+            tile.setActive(false);
+            const auto dark = render(juce::Colours::black);
+            const auto bright = render(juce::Colours::magenta);
+            const auto darkBody = dark.getPixelAt(body.x, body.y);
+            const auto brightBody = bright.getPixelAt(body.x, body.y);
+            // Compare background transmission against the original, allowing rounding in the fitted image.
+            const auto redChange = brightBody.getRed() - darkBody.getRed();
+            const auto blueChange = brightBody.getBlue() - darkBody.getBlue();
+            expect(std::abs(redChange - (enabledOnBright.getRed() - enabled.getRed())) <= 2
+                       && std::abs(blueChange - (enabledOnBright.getBlue() - enabled.getBlue())) <= 2,
+                   "Bypass increased the amount of background showing through the hardware body");
+            expect(darkBody.getBrightness() < enabled.getBrightness(), "The bypassed tile should remain visibly dimmed");
+            expect(dark.getPixelAt(0, 0) != bright.getPixelAt(0, 0), "Bypass should leave the space around the hardware visible");
+        }
+    }
+}
 } // namespace
 
 void runGearBrowserTests()
 {
+    verifyBypassArtwork();
+    verifyBypassTiles();
     GearBrowser browser;
     browser.setSize(360, 700);
     auto& cards = *findChild<juce::Viewport>(browser).getViewedComponent();

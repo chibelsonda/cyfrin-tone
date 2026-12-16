@@ -622,7 +622,7 @@ void CabinetPanel::mouseUp(const juce::MouseEvent& event)
     repaint(preview);
 }
 
-/// Separate the cabinet row from the main device with a header strip and a small selection rail.
+/// Paint the cabinet and microphones over the room, retaining their silhouettes during manual or NAM bypass.
 void CabinetPanel::paint(Graphics& graphics)
 {
     drawPanel(graphics, getLocalBounds());
@@ -642,8 +642,7 @@ void CabinetPanel::paint(Graphics& graphics)
     {
         const Graphics::ScopedSaveState scoped(graphics);
         graphics.reduceClipRegion(preview);
-        graphics.setOpacity(active ? 1.0f : 0.58f);
-        graphics.drawImage(image, cabinetArtBounds(), juce::RectanglePlacement::stretchToFit);
+        graphics.drawImage(cabinetArtwork.forDisplay(image, active), cabinetArtBounds(), juce::RectanglePlacement::stretchToFit);
         if (!showingCustom)
         {
             auto first = shownPrimaryAdjustment;
@@ -656,9 +655,10 @@ void CabinetPanel::paint(Graphics& graphics)
                     second = micDrag->candidate;
             }
             if (microphoneImage.isValid())
-                graphics.drawImage(microphoneImage, microphoneArtBounds(shownMicrophone, first), juce::RectanglePlacement::stretchToFit);
+                graphics.drawImage(microphoneArtwork.forDisplay(microphoneImage, active), microphoneArtBounds(shownMicrophone, first),
+                                   juce::RectanglePlacement::stretchToFit);
             if (shownBlendMicrophone && blendMicrophoneImage.isValid() && (*shownBlendMicrophone != shownMicrophone || second != first))
-                graphics.drawImage(blendMicrophoneImage, microphoneArtBounds(*shownBlendMicrophone, second),
+                graphics.drawImage(blendMicrophoneArtwork.forDisplay(blendMicrophoneImage, active), microphoneArtBounds(*shownBlendMicrophone, second),
                                    juce::RectanglePlacement::stretchToFit);
         }
     }

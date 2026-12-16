@@ -100,8 +100,9 @@ static void ensureMinimumNumBitsSet (BigInteger& chans, int minNumChans)
 
         hasScanned = true;]=])
     cyfrin_replace_juce_code(alsa_code "${already_scanned}" "        hasScanned = true;" "ALSA hotplug rescan")
+    # Use thread lifetime so polling does not read the error string while ALSA may be writing it.
     cyfrin_replace_juce_code(alsa_code "return isStarted && internal.error.isEmpty();"
-        "return isStarted && internal.isThreadRunning() && internal.error.isEmpty();" "ALSA stopped stream detection")
+        "return isStarted && internal.isThreadRunning();" "ALSA stopped stream detection")
 
     # Build a local copy without changing a user's JUCE checkout or the fetched source.
     set(generated_dir "${CMAKE_CURRENT_BINARY_DIR}/juce-alsa")

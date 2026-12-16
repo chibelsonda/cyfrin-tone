@@ -21,14 +21,14 @@ std::array<Engine::SpilloverRange, Engine::RetiringTail::pathCount> Engine::spil
 }
 
 Engine::SpilloverHandoff Engine::commonSpilloverHandoff(const Route& requested, SpilloverRange outgoing,
-                                                       SlotMask candidates) const noexcept
+                                                       SlotMask candidates, SlotMask equalizers) const noexcept
 {
     static_assert(RetiringTail::groupCapacity == SharedSpilloverOutput::capacity);
     const auto outgoingOrder = std::span(activeRoute.order).subspan(outgoing.begin, outgoing.end - outgoing.begin);
     const auto incomingOrder = std::span(requested.order).subspan(requested.split.join());
     const auto shared = activeRoute.split.active()
-        ? sharedSpilloverOutput(outgoingOrder, activeRoute.installed, incomingOrder, requested.installed)
-        : serialSpilloverOutput(outgoingOrder, activeRoute.installed, incomingOrder, requested.installed);
+        ? sharedSpilloverOutput(outgoingOrder, activeRoute.installed, incomingOrder, requested.installed, equalizers)
+        : serialSpilloverOutput(outgoingOrder, activeRoute.installed, incomingOrder, requested.installed, equalizers);
     if (shared.members == 0 || (shared.removed & ~candidates) != 0
         || (shared.forked != 0 && retainedSpillover == nullptr))
         return {};
@@ -58,11 +58,25 @@ Engine::SpilloverHandoff Engine::commonSpilloverHandoff(const Route& requested, 
     const auto detachedEnd = std::ranges::find(activeRoute.order, shared.firstShared);
     const auto input = std::ranges::find(requested.order, shared.firstShared);
     return { shared.removed, shared.forked, static_cast<std::size_t>(detachedEnd - activeRoute.order.begin()),
-             static_cast<std::size_t>(input - requested.order.begin()) };
+             static_cast<std::size_t>(input - requested.order.begin()), shared.equalizers };
 }
 
-void Engine::updateSpillover(const Route& requested, unsigned recallRevision, SlotMask removals, bool stereoOutput) noexcept
+void Engine::updateSpillover(const Route& requested, unsigned recallRevision, SlotMask removals, SlotMask equalizers,
+                             const std::array<Values, bankCount>& settings, bool stereoOutput) noexcept
 {
+    if (recallRevision != seenTailRecall)
+        recallSpilloverEq = equalizers & spilloverEqSlots;
+    SlotMask changedEq;
+    for (const auto slot : { Slot::equalizer, Slot::equalizer2 })
+    {
+        auto& previous = lastSpilloverEq[bankOf(slot)];
+        const auto controls = spilloverEqControls(settings[bankOf(slot)]);
+        if (previous != controls || activeRoute.eqRemovals[bankOf(slot)] != requested.eqRemovals[bankOf(slot)])
+            changedEq |= slotBit(slot);
+        previous = controls;
+    }
+    // The callback may have skipped a preset or received automation after the control-side comparison.
+    recallSpilloverEq &= ~changedEq;
     if (retiringTail.members != 0)
     {
         const auto reusesHistory = [&](Slot slot)
@@ -77,7 +91,8 @@ void Engine::updateSpillover(const Route& requested, unsigned recallRevision, Sl
         };
         const auto sharedRouteChanged = retiringTail.sharedInput != slotCount
             && (requested != activeRoute || requested.installed != activeRoute.installed);
-        if (sharedRouteChanged || std::ranges::any_of(retiringTail.paths, reusesPath))
+        if (sharedRouteChanged || (retiringTail.equalizers & changedEq) != 0
+            || std::ranges::any_of(retiringTail.paths, reusesPath))
             clearSpillover();
         else if (recallRevision != seenTailRecall && retiringTail.releaseRemaining == 0)
             retiringTail.releaseRemaining = orderFadeLength;
@@ -122,7 +137,7 @@ void Engine::updateSpillover(const Route& requested, unsigned recallRevision, Sl
                 branches |= collectSuffix(ranges[branch]);
             if (!canDrainThroughOutput)
             {
-                const auto handoff = commonSpilloverHandoff(requested, output, candidates);
+                const auto handoff = commonSpilloverHandoff(requested, output, candidates, recallSpilloverEq);
                 if ((branches | handoff.removed) != 0)
                     pendingTailHandoff = handoff;
             }
@@ -133,7 +148,7 @@ void Engine::updateSpillover(const Route& requested, unsigned recallRevision, Sl
         else if (candidates != 0)
         {
             // A serial return can enter an unchanged suffix or finish through an exchanged upstream voice.
-            pendingTailHandoff = commonSpilloverHandoff(requested, output, candidates);
+            pendingTailHandoff = commonSpilloverHandoff(requested, output, candidates, recallSpilloverEq);
             eligible |= pendingTailHandoff.removed | pendingTailHandoff.forked;
         }
     }
@@ -198,6 +213,7 @@ void Engine::startSpillover(const std::array<Values, bankCount>& incoming, doubl
         retiringTail.remaining = static_cast<std::size_t>(4.0 * sampleRate);
         retiringTail.fadeOutFrames = static_cast<std::size_t>(0.12 * sampleRate);
         retiringTail.sharedInput = pendingTailHandoff.incomingStart;
+        retiringTail.equalizers = pendingTailHandoff.equalizers;
         // A return entering retained effects is part of the incoming rig and gets its output gain there.
         retiringTail.outputGain = retiringTail.sharedInput == slotCount ? pendingSpilloverGain : 1.0f;
     }

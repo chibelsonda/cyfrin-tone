@@ -54,7 +54,7 @@ LivePresetPreload::Plan Processor::resolveLivePreset(const LivePresetPreload::Re
         {
             plan.mode = request.factoryMode;
             // Factory recall can keep an existing custom cabinet. The ordinary asset request decides whether to claim this one.
-            plan.sources.push_back({ Slot::cabinet, {}, CabinetVoicing { preset->cabinet } });
+            plan.sources.push_back({ Slot::cabinet, {}, CabinetVoicing { preset->cabinet, preset->microphone } });
         }
     }
     return plan;
@@ -75,12 +75,23 @@ Processor::LivePresetTailPlan Processor::planLivePresetTails(const RackChain& in
     const auto outgoing = routing.state().chain;
     // The routing publisher marks removals independently of this shared-slot comparison.
     const auto shared = outgoing.included & incoming.included & spilloverSlots;
-    if (shared == 0 || liveTailMode() == LiveTailMode::clear)
-        return { shared, {} };
+    if (liveTailMode() == LiveTailMode::clear)
+        return { shared, {}, {} };
+
+    LivePresetTailPlan plan;
+    const auto removed = outgoing.included & ~incoming.included & spilloverSlots;
+    const std::array current { values(), duplicateValues() };
+    const std::array next { bounded(targets[0]), bounded(targets[1]) };
+    if (removed != 0)
+        for (const auto slot : { Slot::equalizer, Slot::equalizer2 })
+            if (outgoing.contains(slot) && incoming.contains(slot)
+                && spilloverEqControls(current[bankOf(slot)]) == spilloverEqControls(next[bankOf(slot)]))
+                plan.equalizers |= slotBit(slot);
+    if (shared == 0)
+        return plan;
 
     const auto outgoingSplit = outgoing.renderSection();
     const auto outgoingOrder = std::span(outgoing.order);
-    const auto removed = outgoing.included & ~incoming.included & spilloverSlots;
     const auto endsWithRemovedTail = [&](std::size_t begin, std::size_t end)
     {
         for (auto position = end; position > begin;)
@@ -96,17 +107,15 @@ Processor::LivePresetTailPlan Processor::planLivePresetTails(const RackChain& in
         || endsWithRemovedTail(middle, outgoingSplit.join());
     const auto incomingOutput = std::span(incoming.order).subspan(incoming.renderSection().join());
     const auto common = outgoingSplit.active()
-        ? sharedSpilloverOutput(outgoingOrder.subspan(outgoingSplit.join()), outgoing.included, incomingOutput, incoming.included)
-        : serialSpilloverOutput(outgoingOrder, outgoing.included, incomingOutput, incoming.included);
+        ? sharedSpilloverOutput(outgoingOrder.subspan(outgoingSplit.join()), outgoing.included, incomingOutput, incoming.included,
+                               plan.equalizers)
+        : serialSpilloverOutput(outgoingOrder, outgoing.included, incomingOutput, incoming.included, plan.equalizers);
     // Removing a branch or an earlier effect can shift an otherwise unchanged retained stage.
     const auto feedsCommon = removedBranchEffect || common.removed != 0;
 
-    const std::array current { values(), duplicateValues() };
-    const std::array next { bounded(targets[0]), bounded(targets[1]) };
     const auto previousTempo = localTempo.load(std::memory_order_relaxed);
     const auto tempo = std::isfinite(incomingTempo) ? std::clamp(incomingTempo, minimumTempo, maximumTempo)
                                                   : static_cast<double>(previousTempo);
-    LivePresetTailPlan plan;
     for (const auto slot : defaultRackOrder)
     {
         if (!shared.test(index(slot)))

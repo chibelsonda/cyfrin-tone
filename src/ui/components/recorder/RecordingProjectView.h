@@ -37,8 +37,6 @@ public:
     /// Handle project edit and navigation keys after Recorder has checked keyboard focus.
     bool handleShortcut(const juce::KeyPress& key);
 
-    /// Open project creation, loading, and editing actions from the Recorder toolbar.
-    void showProjectMenu(juce::Component& anchor);
     /// Edit the saved capture format, stems, and timing settings of the open arrangement.
     void showProjectSettings();
     /// Open a dated, automatically saved session in the library with an armed Guitar track.
@@ -51,11 +49,11 @@ public:
     std::function<void()> onProjectOpened;
     /// Switch to Studio after an explicit track-rig edit request has loaded its saved state.
     std::function<void()> onEditRigInStudio;
-    /// Return project time, status, and command availability for the shared Recorder buttons.
+    /// Report the current project transport state and disable Stop while the writer finalizes.
     Transport transport() const;
     /// Format the current playhead as hours, minutes, seconds and milliseconds or musical bars and beats.
     juce::String clockText() const;
-    /// Advance project UI state from the Recorder's message-thread timer.
+    /// Advance project UI state and follow playback or capture from the Recorder's message-thread timer.
     void tick();
     /// Check whether the arrangement can accept a single supported file, including before a session is started.
     bool acceptsAudioDrop(const juce::StringArray& files);
@@ -71,6 +69,9 @@ public:
     void pauseTransport();
     /// Finalize capture or stop playback and return to the project start.
     void stopAndRewind();
+    /// Place a finalized take and stop any buffered playback or capture cue on the message thread before closing.
+    /// @pre The Recorder writer has finished.
+    void commitTakeBeforeQuit();
     /// Toggle the saved loop region while transport is stopped.
     void toggleLoopPlayback();
     /// Arm or disarm the selected recordable lane while transport is stopped.
@@ -79,13 +80,13 @@ public:
     void tapProjectTempo(double timeMs);
     /// Show or hide the live track and master mixer beneath the project timeline.
     void toggleMixer();
+    /// Report whether the docked mixer is currently expanded on the message thread.
+    bool isMixerOpen() const noexcept;
 
     /// Copy audio into the selected lane or a new audio lane on a worker.
     void importAudio(const juce::File& source);
     /// Check whether a new backing lane can be created in the current or a new arrangement.
     bool canAddBacking() const;
-    /// Choose a backing file for direct import, without routing it through the Practice player.
-    void chooseBacking();
     /// Add the source on its own backing lane at the playhead, creating a session if needed.
     void addBacking(const juce::File& source);
     /// Pause the arrangement when leaving Recorder. An active take or explicit Studio DI loop keeps its transport.
@@ -125,10 +126,17 @@ private:
     /// Recover and publish the selected take off the audio thread.
     void restoreRecording(ProjectRecovery recovery);
     void showTrackMenu();
-    void showClipMenu();
+    /// Offer edits for the selection from the toolbar or beside the pointer after a right click.
+    void showClipMenu(std::optional<juce::Point<int>> screenPosition = {});
+    /// Expose timeline display settings, time selection, markers, and loop and punch commands.
     void showTimelineMenu();
     void showClipSettings();
+    /// Edit mixer, input, and rig capture settings for the identified lane or open its take and removal actions.
     void showTrackSettings(int track);
+    /// Confirm removal of one lane while preserving its source audio files.
+    void showRemoveTrack(const juce::String& trackId);
+    /// Commit lane removal as one undo step and remap the remaining armed inputs.
+    void removeTrack(const juce::String& trackId);
     /// List edits from recorded takes on the lane and audition individual clips without saving a mix change.
     void showTrackTakes(int index);
     /// Offer linked edits in either a track's history or the clip menu.
@@ -154,8 +162,14 @@ private:
     void closeProject();
     /// Check that no cross-thread operation still uses the current project.
     bool canChangeProject() const;
+    /// Open creation, loading, and project management commands on the message thread.
+    void showProjectMenu();
+    /// Offer selected-lane audio import and dedicated backing-lane sources.
+    void showImportMenu();
     /// Choose source audio for import at the project playhead on the selected lane.
     void importWithChooser();
+    /// Choose a backing file without routing it through the Practice player.
+    void chooseBacking();
     /// Import audio with the generic selected-lane behavior or a dedicated backing lane.
     void importAudio(const juce::File& source, ProjectTrackRole role);
     /// Offer stereo formats and aligned stems for the full project or current loop region.
@@ -210,8 +224,39 @@ private:
     void stepTrack(int direction);
     /// Scroll a programmatically selected lane into view without moving the horizontal playhead.
     void scrollToTrack(int track);
-    /// Change horizontal magnification or return to the start at fit zoom.
-    void setTimelineZoom(double level);
+    /** Zoom in logical pixels while preserving the screen position of the anchor when possible.
+        @param factor Zoom multiplier. Values above one increase magnification.
+        @param pointerX Pointer x in the timeline component, or no value to use the playhead.
+    */
+    void zoomTimeline(double factor, std::optional<int> pointerX = {});
+    /// Calculate the next time scale in frames per logical pixel, with no value at Fit.
+    std::optional<double> nextTimelineZoom(double factor) const;
+    /// Apply a time scale while keeping the pointed sample in view, or restore Fit.
+    void applyTimelineZoom(std::optional<double> scale, std::optional<int> pointerX);
+    /// Fit the full arrangement in the viewport and scroll to its start.
+    void fitTimeline();
+    /// Keep the viewport's frame-to-pixel scale steady as the project grows during capture.
+    void resizeTimeline();
+    /// Return the available waveform width at fit zoom, excluding the track header.
+    int fitTimelineWidth() const;
+    /// Clamp the requested frames per logical pixel to fit zoom and the maximum timeline width.
+    double timelineFramesPerPixel(double requested) const;
+    /// Resize the track stack around a pointer position in timeline logical pixels.
+    void zoomTrackLanes(int direction, int pointerY);
+    /// Resize time and lanes together. A downward step can restore the previous pair of scales.
+    void zoomBoth(int direction, juce::Point<int> pointer);
+    /// Keep the pointed lane visible after resizing, using the pointer and viewport y before the change.
+    void anchorTrackZoom(int pointerY, int previousHeight, int previousScrollY);
+    /// Apply the lane height in logical pixels and peak display multiplier, saving when the project is editable.
+    void setWaveformDisplay(int height, int scale);
+    /// Return the effective waveform multiplier, including any view-only change made during transport.
+    int waveformHeight() const noexcept;
+    /// Return the chosen track height in logical pixels before it is fitted to the window.
+    int requestedTrackLaneHeight() const noexcept;
+    /// Return the usable arrangement height for a single track lane in logical pixels.
+    int trackLaneHeightLimit() const noexcept;
+    /// Return the effective track lane height in logical pixels, capped by the current view.
+    int trackLaneHeight() const noexcept;
     /// Resolve the current clip selection after validating both lane and clip indices.
     const ProjectClip* selectedProjectClip() const;
     /// Split the selected clip at the project playhead, respecting the existing fade boundaries.
@@ -250,6 +295,7 @@ private:
     void updateInputMonitor();
     /// Prepare the second saved rig on the file worker when its active monitor source changes.
     void updateSecondMonitor(int input);
+    /// Move the project cursor in sample frames and extend the zoomed view when needed.
     void seek(std::int64_t frame);
     /// Open an arrangement snapshot on the worker, with punch pre-roll or an isolated clip for take audition.
     void cue(Start action, const juce::String& auditionClip = {});
@@ -294,8 +340,9 @@ private:
     juce::ThreadPool jobs { 1 };
     juce::Viewport viewport;
 
-    juce::TextButton add { "Add track" }, import { "Import audio" };
-    juce::TextButton clips { "Clip" }, timelineMenu { "Timeline" }, fit { "Fit" }, zoom { "+" }, exportButton { "Export mix" };
+    juce::TextButton projectMenu { "Project" }, add { "Add track" }, import { "Import audio" };
+    juce::TextButton clips { "Clip" }, timelineMenu { "Timeline" }, fit { "Fit" };
+    juce::TextButton zoomIn { "+" }, zoomOut { juce::String::fromUTF8("−") }, exportButton { "Export mix" };
     juce::Label title, emptyTitle;
     juce::TextButton newProject { "New project" };
     IconButton open { "Open project...", IconButton::Icon::folder, true };
@@ -326,7 +373,16 @@ private:
     unsigned cueRevision = 0;
     int selectedTrack = -1, selectedClip = -1;
     std::vector<int> armedTracks;
-    double zoomLevel = 1.0;
+    /// Display scales before a combined zoom-in step. Empty values use Fit or the project lane height.
+    struct CombinedZoomStep
+    {
+        std::optional<double> timeScale;
+        std::optional<int> laneOverride;
+        bool operator==(const CombinedZoomStep&) const = default;
+    };
+    std::vector<CombinedZoomStep> combinedZoomHistory;
+    std::optional<double> zoomFramesPerPixel;
+    std::optional<int> waveformHeightOverride, laneHeightOverride;
     std::int64_t cursor = 0;
 };
 } // namespace cyfrin::ui

@@ -365,7 +365,7 @@ class HardwareStage::DeviceView final : public juce::Component
 public:
     /// Construct the device controls and their message-thread attachments for one rack slot.
     DeviceView(HardwareStage& parent, Slot slot)
-        : processor(parent.processor), deviceSlot(slot), name(slotTitle(slot)), description(studioDevice(slot).stageDescription),
+        : processor(parent.processor), artwork(parent.artwork), deviceSlot(slot), name(slotTitle(slot)), description(studioDevice(slot).stageDescription),
           layout(readLayout(studioDevice(slot).assetId)),
           assembled(assembledHardwareImage(studioDevice(slot).assetId)),
           panelArt(panelArtwork(studioDevice(slot), layout))
@@ -702,7 +702,7 @@ public:
         }
     }
 
-    /// Paint the device's compact control strip and continuous hardware artwork region.
+    /// Paint the hardware and its power indicator over the stage, retaining the device silhouette when bypassed.
     void paint(Graphics& graphics) override
     {
         drawPanel(graphics, getLocalBounds());
@@ -719,12 +719,10 @@ public:
 
         const auto stageBounds = stage.toFloat();
         drawHardwareBackdrop(graphics, stageBounds);
-        const auto& art = displayedArt();
+        const auto art = artwork.forDisplay(displayedArt(), active);
         if (art.isValid())
         {
-            graphics.setOpacity(active ? 1.0f : 0.62f);
             graphics.drawImage(art, imageBounds, juce::RectanglePlacement::stretchToFit);
-            graphics.setOpacity(1.0f);
             if (active && layout.indicator.valid() && (!freezeStatus.isVisible() || holdingFreeze))
             {
                 const auto light = layout.indicator.bounds(imageBounds);
@@ -932,6 +930,7 @@ private:
     }
 
     Processor& processor;
+    HardwareArtwork& artwork;
     Slot deviceSlot;
     AmpModel shownAmp = AmpModel::vesper;
     String name, description;

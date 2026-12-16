@@ -39,6 +39,7 @@ bool validPlacement(const RecordingProject& project, const ProjectRecording& rec
         && (recording.saveDry || recording.dual)
         && (recording.secondRigStem == -1 || (recording.dual && recording.secondRigStem >= 0
             && static_cast<std::size_t>(recording.secondRigStem) < recording.additionalTracks.size()))
+        && (!recording.saveSecondDry.has_value() || recording.secondRigStem >= 0)
         && recording.secondRigLatency >= 0 && recording.secondRigLatency <= 10 * rate
         && recording.wetLatency >= 0 && recording.wetLatency <= 10 * rate
         && (recording.loopFrames == 0 || (recording.loopFrames >= rate / 20 && recording.loopFrames <= limit - recording.start));
@@ -69,7 +70,7 @@ std::optional<ProjectRecording> readJournal(const RecordingProject& project, con
     const auto offset = juce::int64(data["offset"]);
     const auto latency = juce::int64(data["wetLatency"]);
     const auto version = juce::int64(data["schema"]);
-    if (version < 1 || version > 4 || rate != project.sampleRate || offset < -rate || offset > rate
+    if (version < 1 || version > 5 || rate != project.sampleRate || offset < -rate || offset > rate
         || latency < 0 || latency > 10 * rate || !data["dual"].isBool())
         return {};
     ProjectRecording recording { data["id"].toString(), data["project"].toString(), data["primary"].toString(),
@@ -81,7 +82,7 @@ std::optional<ProjectRecording> readJournal(const RecordingProject& project, con
             return {};
         recording.saveDry = bool(data["saveDry"]);
     }
-    if (version == 4)
+    if (version >= 4)
     {
         if (!data["secondRigStem"].isInt() || !data["secondRigLatency"].isInt())
             return {};
@@ -89,6 +90,12 @@ std::optional<ProjectRecording> readJournal(const RecordingProject& project, con
         recording.secondRigLatency = int(data["secondRigLatency"]);
         if (recording.secondRigStem < 0)
             return {};
+    }
+    if (version >= 5)
+    {
+        if (!data["saveSecondDry"].isBool())
+            return {};
+        recording.saveSecondDry = static_cast<bool>(data["saveSecondDry"]);
     }
     if (version == 2 || data.hasProperty("inputs"))
     {
@@ -142,7 +149,7 @@ Recorder::Take readStems(const juce::File& folder, int sampleRate, int additiona
 juce::String ProjectRecording::serialize() const
 {
     auto data = std::make_unique<juce::DynamicObject>();
-    data->setProperty("schema", secondRigStem >= 0 ? 4 : !saveDry ? 3 : additionalTracks.empty() ? 1 : 2);
+    data->setProperty("schema", saveSecondDry.has_value() ? 5 : secondRigStem >= 0 ? 4 : !saveDry ? 3 : additionalTracks.empty() ? 1 : 2);
     data->setProperty("id", id);
     data->setProperty("project", projectId);
     data->setProperty("primary", primaryTrack);
@@ -159,6 +166,8 @@ juce::String ProjectRecording::serialize() const
     {
         data->setProperty("secondRigStem", secondRigStem);
         data->setProperty("secondRigLatency", secondRigLatency);
+        if (saveSecondDry.has_value())
+            data->setProperty("saveSecondDry", *saveSecondDry);
     }
     if (!additionalTracks.empty())
     {
@@ -397,7 +406,7 @@ juce::Result recoverProjectRecording(RecordingProject& project, const ProjectRec
     auto take = readStems(source, project.sampleRate, extraCount);
     bool missingInput = false;
     for (int slot = 0; slot < extraCount; ++slot)
-        missingInput |= (slot != journal->secondRigStem || journal->saveDry) && !take.additionalInputs[static_cast<std::size_t>(slot)];
+        missingInput |= (slot != journal->secondRigStem || journal->saveSecondDry.value_or(journal->saveDry)) && !take.additionalInputs[static_cast<std::size_t>(slot)];
     if ((journal->saveDry && !take.hasDry) || (journal->dual && !take.hasProcessed) || (journal->secondaryTrack.isNotEmpty() && !take.hasMicrophone)
         || (journal->secondRigStem >= 0 && !take.hasSecondRig) || missingInput)
         warning = "Some requested stems were unavailable. Usable audio was restored.";

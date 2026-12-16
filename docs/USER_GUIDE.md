@@ -26,7 +26,7 @@ On Linux with a UMC204HD, choose **ALSA**, then select **UMC204HD 192k, USB Audi
 
 For a guitar plugged directly into the UMC204HD, set its channel to **INST** and start with **PAD** released. Watch the channel's **CLIP** light while playing your hardest notes and adjust the interface gain accordingly. Turn **MIX** fully toward **PB** to hear the processed rig on the main outputs. On headphones, select **MONITOR A** to hear playback channels 1 and 2. [Behringer UMC204HD quick start guide](https://cdn-media.empowertribe.com/80bb893501d44486b369f95e435a1548/QSG_BE_0805-AAR_U-PHORIA-Series_WW.pdf#page=17)
 
-If your interface disconnects, plug it back in and click **Reconnect audio** in **Diagnostics**. The app refreshes the device list and retries the configured input and output with their saved channels, sample rate, and buffer size. If the interface is still missing, the dialog identifies the unavailable endpoint. If you changed drivers, select the intended driver and interface in **Devices** first. Reopening the interface ends an active take. Check **Input signal detected** in **Levels** before resuming.
+If the ALSA stream stops during recording, Recorder finalizes the audio captured up to the stop and reports that the audio device changed. Plug the interface back in and click **Reconnect audio** in **Diagnostics**. The app refreshes the device list and retries the configured input and output with their saved channels, sample rate, and buffer size. If the interface is still missing, the dialog identifies the unavailable endpoint. If you changed drivers, select the intended driver and interface in **Devices** first. Reopening the interface ends an active take. Check **Input signal detected** in **Levels** before resuming.
 
 Click the current preset name in the toolbar to open the factory preset menu. Use the arrows on either side to step through factory presets. Use the preset library search to filter by name or category.
 
@@ -154,7 +154,7 @@ Set up the amp, cabinet, and effects in the rig, then open **Recorder** and sele
 
 New takes save **Rig.ct** with the rig settings at the time you press **Record**. Choose **Reamp… → Restore rig saved with take** to bring those settings back into the studio. This also opens **Rig.cyfrin** snapshots from older takes. Keep any custom amp captures and impulse responses available at their original paths.
 
-Control, routing, tempo, and external asset changes made during a take are saved in **Rig Automation.json**. Choose **Render with recorded rig changes** to replay them, including Live preset tail decisions. Restore the starting rig first to use the original chain and its assets. Keep referenced model and impulse-response files available. If recorded routing changes DSP latency, the reamp keeps its starting latency as the alignment reference and reports the change.
+Control, routing, tempo, and external asset changes made during a take are saved in **Rig Automation.json**. Choose **Render with recorded rig changes** to replay them, including Live preset tail decisions. Restore the starting rig first to use the original chain and its assets. Keep referenced model and impulse-response files available. If recorded changes alter the rig's DSP latency, the reamp aligns each interval to the DI and reports the adjustment.
 
 Each render gets its own subfolder with a stereo 24-bit **Reamped.wav** at the take’s sample rate. It aligns to the Dry DI and includes four seconds after the end for delays and reverbs. Reamping supports takes recorded from 22.05 to 192 kHz. Use **Export… → Show last reamp** to open the render folder and bring the WAV into a DAW.
 
@@ -285,7 +285,9 @@ On a Live recall, the last one or two consecutive compatible delays or reverbs, 
 
 At the end of a serial rack or after a parallel join, a recall can remove up to two compatible delays or reverbs and retain up to two, including Atrium and Stonefield. Keep the retained effects in their original relative order at the end of the incoming rack. For Stonefield, keep the same IR in both presets. In a parallel rig, this also works when both branches stay in the rack.
 
-Any retained effect ahead of a removed one drains on a separate voice. Retained effects after the last removal receive both the old repeats and the new notes. For example, if you keep a delay and a plate but remove the room reverb between them, the outgoing delay still feeds that room reverb. Its decay joins new notes at the retained plate. New notes reach the plate through a fresh delay.
+A retained delay or reverb ahead of a removed one drains on a separate voice. Matching stages after the last removal receive both the old repeats and the new notes. For example, if you keep a delay and a plate but remove the room reverb between them, the outgoing delay still feeds that room reverb. Its decay joins new notes at the retained plate. New notes reach the plate through a fresh delay.
+
+An unchanged **Vector** parametric EQ can color the old tail and the new notes together. Keep Vector in the same relative order after the removed delays or reverbs, at the end of the serial rack or in **After join**. Keep its Frequency, Gain, Q, and bypass state the same in both presets. If those EQ settings change, the old tail stops.
 
 Another preset recall ends a detached rack return. An unsupported effect after the join clears the branch tail during the routing fade. Changes to a retained effect's settings or bypass state clear it too. When old repeats feed the incoming effects, their downstream latency must also match.
 
@@ -319,30 +321,11 @@ Open **⋯ → Export preset…** in the **Presets** header to save a `.ct` file
 
 ### Artist song presets
 
-Open **Presets → Factory** and choose **Joe Satriani**, **Slash**, or **Steve Vai** from the **Artist** menu. Use **Search presets** to narrow that artist's songs by title or part. Choose **All presets** to browse the full Factory list again. Each song preset uses Cyfrin Tone's built-in gear to approximate the sound of the named part.
+Open **Presets → Factory** and choose **Joe Satriani**, **Slash**, or **Steve Vai** from the **Artist** menu. Use **Search presets** to narrow that artist's songs by title or part. Choose **All presets** to browse the full Factory list again. Each preset uses Cyfrin Tone's built-in gear to approximate a specific part of the original recording.
 
-Reselect a song from **Factory** to load its current gain settings. A saved User preset or restored session recalls the settings it saved.
+Reselect a song in **Factory** to load its current voicing. A saved User preset or restored session recalls the settings it saved. The artist guide lists the target sections, suggested pickups, input calibration, and the A/B wah scenes for **Sweet Child O' Mine**. [Artist preset guide](ARTIST_PRESET_GUIDE.md) · [Recording research](ARTIST_TONE_RESEARCH.md)
 
-Selected artist and amp presets start with **Velvet Gate**. It softly reduces idle input noise before the drive stages. If a quiet note closes the gate early with your guitar, lower **Threshold** or bypass the pedal.
-
-| Artist | Preset | Part and starting sound |
-| --- | --- | --- |
-| Joe Satriani | **Surfing with the Alien** | Lead with Filament tube saturation, Northwick 80, Anvil 2×12, and Twinrail detune. Cinder is available for wah phrasing. [Guitar World tone breakdown](https://www.guitarworld.com/artists/the-secrets-behind-joe-satrianis-tone-on-surfing-with-the-alien) |
-| Joe Satriani | **Always with Me, Always with You** | Singing lead with Briar overdrive, Vesper 50, Anvil 2×12, light chorus, and a 352 ms stereo delay. |
-| Joe Satriani | **Satch Boogie** | Main riff with Filament tube saturation, Northwick 80, Anvil 2×12, and a short room. [Satriani's track-by-track interview](https://www.musicradar.com/news/joe-satriani-talks-surfing-with-the-alien-track-by-track) |
-| Joe Satriani | **Satch Boogie (Solo)** | Northwick 80 with Filament tube saturation, Bramble 1×12, and a short echo. |
-| Joe Satriani | **Love Thing** | Melody lead with Lucent overdrive blended for a rounder attack, Northwick 80, a 352 ms echo, and a light plate. [Album recording](https://www.youtube.com/watch?v=6d5hvC3YGCg) |
-| Joe Satriani | **Cryin'** | Warm sustained lead with Redcrest distortion, Relay compression, Ironwake 100, Bramble 1×12, a 397 ms stereo echo, and plate reverb. [Album recording](https://www.youtube.com/watch?v=GG9m0jA8tdc) |
-| Steve Vai | **For the Love of God** | Sustained lead with Redcrest distortion, Orison 55, Anvil 2×12, wide detune, a 420 ms stereo delay, and hall reverb. [Vai's album notes](https://vai.com/solo/passion-warfare-25th-anniversary-edition2016/) |
-| Steve Vai | **Tender Surrender** | Driven lead with Briar overdrive, Juniper 35, Foundry 4×12, and plate reverb. Roll back the guitar volume for quieter phrases. [Vai's album notes](https://www.vai.com/solo/alien-guitar-secrets1995/) |
-| Steve Vai | **The Audience Is Listening** | Main riff with Loxley 90, Rivet hard clipping, and a short room. [Vai's Guitar World interview](https://www.guitarworld.com/artists/steve-vai-talks-passion-and-warfare-and-its-sophisticated-antecedent-modern) |
-| Steve Vai | **The Audience Is Listening (Solo)** | Loxley 90, Rivet distortion, Anvil 2×12, short echo, and plate reverb. |
-| Slash | **Sweet Child O' Mine** | Solo with Redcrest into Loxley 90 with Cascade on, Anvil 2×12, and a 2.6-second Silverline plate at 33% Mix. Start on the neck pickup. For the faster section, use the bridge pickup and turn on Cinder. [Slash interview](https://www.musicradar.com/news/guns-n-roses-sweet-child-o-mine-song-story-slash-interview) · [Solo breakdown](https://www.guitarworld.com/features/slash-best-solos) |
-| Slash | **November Rain** | First solo with Redcrest drive into Loxley 90 with Cascade off, Anvil 2×12, and a light plate. Try the neck pickup with the guitar's tone rolled back. [Slash's zZounds interview](https://www.zzounds.com/lp/slash-interview) |
-| Slash | **Welcome to the Jungle** | Intro with Redcrest distortion, Loxley 90, and Daymark set to 318 ms. Try the bridge pickup and let the repeats ring between phrases. [Guitar World tone breakdown](https://www.guitarworld.com/artists/tone-secrets-behind-welcome-jungle-guns-roses-slash-gnr-appetite-destruction) |
-| Slash | **Welcome to the Jungle (Solo)** | Redcrest distortion, Loxley 90, and Anvil 2×12 with a quieter 248 ms echo and a short plate. |
-
-The separate **Sweet Child Lead** file shares the drive and plate settings and pairs Loxley 90 with Foundry 4×12 and the angled Coil D1 mic. Use **Import preset** to load the updated file, or reselect **Sweet Child O' Mine** in Factory for the song collection version. [Sweet Child Lead preset file](../assets/presets/Sweet%20Child%20Lead.ct)
+The separate **Sweet Child Lead** file shares the Factory preset's drive and plate settings and pairs Loxley 90 with Foundry 4×12 and the angled Coil D1 mic. [Sweet Child Lead preset file](../assets/presets/Sweet%20Child%20Lead.ct)
 
 ### Control volume with Headland
 

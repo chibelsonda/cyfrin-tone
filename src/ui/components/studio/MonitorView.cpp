@@ -32,6 +32,7 @@ void drawMeterChannel(Graphics& graphics, Rectangle<int> row, const char* label,
     }
 }
 
+/// Draw the two channel rails above a shared peak readout in dBFS.
 void drawMeter(Graphics& graphics, Rectangle<int> area, const MeterReading::Channels& channels)
 {
     const auto peak = std::max(channels[0].peak, channels[1].peak);
@@ -40,7 +41,7 @@ void drawMeter(Graphics& graphics, Rectangle<int> area, const MeterReading::Chan
     auto value = (peakDb > -90.0f ? String(peakDb, 1) : String::fromUTF8("−∞")) + " dBFS";
     if (clipping)
         value = area.getWidth() >= 95 ? "CLIP  " + value : "CLIP";
-    const auto readout = area.removeFromBottom(15);
+    const auto readout = area.removeFromBottom(12);
     drawMeterChannel(graphics, area.removeFromTop(area.getHeight() / 2), "L", channels[0]);
     drawMeterChannel(graphics, area, "R", channels[1]);
     drawText(graphics, value, readout, 10, clipping ? clipColour : secondary, juce::Justification::centredRight);
@@ -50,15 +51,21 @@ void drawMeter(Graphics& graphics, Rectangle<int> area, const MeterReading::Chan
 MonitorView::MonitorView(Processor& owner)
     : input(parameters[index(Param::input)]), output(parameters[index(Param::output)])
 {
-    for (auto* knob : { &input, &output })
-    {
-        addAndMakeVisible(knob->title);
-        addAndMakeVisible(knob->slider);
-    }
     input.attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
         owner.automation(), parameters[index(Param::input)].id, input.slider);
     output.attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
         owner.automation(), parameters[index(Param::output)].id, output.slider);
+    for (auto* slider : { &input.slider, &output.slider })
+    {
+        slider->setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
+        slider->setWantsKeyboardFocus(true);
+        slider->onValueChange = [slider]
+        {
+            slider->setTooltip(slider->getTitle() + " gain " + String(slider->getValue(), 1) + " dB. Double-click to reset.");
+        };
+        slider->onValueChange();
+        addAndMakeVisible(*slider);
+    }
 
     inputStatus.setColour(juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
     inputStatus.setColour(juce::TextButton::textColourOffId, accent);
@@ -167,25 +174,25 @@ void MonitorView::resized()
     constexpr int scaleButtonWidth = 70;
     constexpr int toneMatchButtonWidth = 88;
     constexpr int buttonGap = 8, controlGap = 12, protectionWidth = 114;
+    constexpr int endpointMaxWidth = 168;
     const auto blendWidth = getWidth() < 1040 ? 128 : 160;
     const auto iconCount = tuner.isVisible() ? 3 : 2;
     const auto middleWidth = iconCount * (iconButtonWidth + buttonGap) + toneMatchButtonWidth + buttonGap
         + scaleButtonWidth + 2 * controlGap + blendWidth + protectionWidth;
-    auto body = getLocalBounds().reduced(11, 6);
-    const auto endpointWidth = std::clamp((body.getWidth() - middleWidth) / 2, 0, 228);
+    auto body = getLocalBounds().reduced(11, 2);
+    const auto endpointWidth = std::clamp((body.getWidth() - middleWidth) / 2, 0, endpointMaxWidth);
     const auto placeEndpoint = [](StudioControl& knob, Rectangle<int> endpoint)
     {
-        const auto compact = endpoint.getWidth() < 170;
-        knob.title.setBounds(endpoint.removeFromLeft(compact ? 36 : 44));
-        knob.slider.setBounds(endpoint.removeFromLeft(compact ? 48 : 56));
+        const auto knobArea = endpoint.removeFromLeft(40);
+        knob.slider.setBounds(knobArea.withSizeKeepingCentre(knobArea.getWidth(), 36));
         endpoint.removeFromLeft(8);
-        return endpoint.withSizeKeepingCentre(endpoint.getWidth(), 39);
+        return endpoint.withSizeKeepingCentre(endpoint.getWidth(), 36);
     };
     inputMeter = placeEndpoint(input, body.removeFromLeft(endpointWidth));
     inputStatus.setBounds(inputMeter.withSizeKeepingCentre(inputMeter.getWidth(), 22));
     outputMeter = placeEndpoint(output, body.removeFromRight(endpointWidth));
 
-    auto middle = body.withSizeKeepingCentre(std::min(body.getWidth(), middleWidth), 44);
+    auto middle = body.withSizeKeepingCentre(std::min(body.getWidth(), middleWidth), body.getHeight());
     const auto buttonSize = [](Rectangle<int> area) { return area.withSizeKeepingCentre(area.getWidth(), compactButtonHeight); };
     const auto placeIcon = [&](IconButton& button)
     {
@@ -201,10 +208,10 @@ void MonitorView::resized()
     uiScale.setBounds(buttonSize(middle.removeFromLeft(scaleButtonWidth)));
     middle.removeFromLeft(controlGap);
     auto blendArea = middle.removeFromLeft(blendWidth);
-    blendTitle = blendArea.removeFromTop(17);
+    blendTitle = blendArea.removeFromTop(14);
     cleanBlend.setBounds(blendArea);
     middle.removeFromLeft(controlGap);
-    protection.setBounds(middle.removeFromTop(compactButtonHeight));
+    protection.setBounds(middle.removeFromTop(26));
     latency = middle;
 }
 

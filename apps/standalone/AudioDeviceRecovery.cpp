@@ -39,6 +39,15 @@ bool listsDevice(juce::StringArray names, const juce::String& name)
 }
 } // namespace
 
+void closeStoppedAudioDevice(juce::AudioDeviceManager& devices)
+{
+    if (auto* device = devices.getCurrentAudioDevice(); device != nullptr && !device->isPlaying())
+    {
+        devices.closeAudioDevice();
+        devices.sendChangeMessage();
+    }
+}
+
 bool muteUnavailableInput(juce::AudioDeviceManager& devices, juce::Value& muteInput)
 {
     auto* device = devices.getCurrentAudioDevice();

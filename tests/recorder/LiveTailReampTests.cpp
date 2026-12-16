@@ -69,7 +69,7 @@ void checkConvolutionReplacement(const juce::File& folder)
 }
 }
 
-/// Verify recorded recall timing and outgoing mixer state for serial, post-join, and branch repeats.
+/// Verify recorded recall timing, shared EQ, and outgoing mixer state for serial, post-join, and branch repeats.
 void runLiveTailReampTests(const juce::File& folder)
 {
     using namespace cyfrin;
@@ -91,13 +91,14 @@ void runLiveTailReampTests(const juce::File& folder)
     rig.primary[index(Param::digitalDelayTime)] = 100.0f;
     rig.primary[index(Param::digitalDelayMix)] = 100.0f;
     rig.primary[index(Param::eqOn)] = rig.primary[index(Param::cleanBoostOn)] = 0.0f;
-    const auto render = [&](bool carry, bool removedTwice, int window = 4500, SlotMask keep = {}, int windowFrames = 600)
+    const auto render = [&](bool carry, bool removedTwice, int window = 4500, SlotMask keep = {}, int windowFrames = 600,
+                            SlotMask sharedEq = {})
     {
         const std::array automation { TakeAutomationEvent { recallFrame, static_cast<int>(Param::digitalDelayTime), 600.0f, false } };
         const auto removed = rig.playback.chain.included & ~keep;
         const auto resets = carry ? removed : removed | keep;
         const std::array routing { TakeRoutingEvent { recallFrame, RackChain { rig.playback.chain.order, keep }, resets, rig.tempo,
-            false, true, carry ? removed : SlotMask {}, removedTwice ? delay : SlotMask {} } };
+            false, true, carry ? removed : SlotMask {}, removedTwice ? delay : SlotMask {}, sharedEq } };
         if (writeTakeAutomation(take.automationFile(), automation, routing).failed())
             throw std::runtime_error("Could not write the Live recall automation fixture");
         const auto reamped = reampTake(take, folder, rig, true, false);
@@ -115,6 +116,24 @@ void runLiveTailReampTests(const juce::File& folder)
     };
     if (render(true, false)[0] < 0.05f || render(false, false)[0] > 1.0e-6f || render(true, true)[0] > 1.0e-6f)
         throw std::runtime_error("Reamping lost the Live repeat or revived a cleared delay history");
+
+    const auto dryRepeat = render(true, false);
+    constexpr auto eq = slotBit(Slot::equalizer);
+    auto vectorOrder = defaultRackOrder;
+    const auto first = vectorOrder.begin();
+    std::iter_swap(first, std::ranges::find(vectorOrder, Slot::digitalDelay));
+    std::iter_swap(first + 1, std::ranges::find(vectorOrder, Slot::equalizer));
+    rig.playback.chain = RackChain { vectorOrder, delay | eq };
+    rig.primary[index(Param::eqOn)] = 1.0f;
+    rig.primary[index(Param::eqFrequency)] = 1600.0f;
+    rig.primary[index(Param::eqGain)] = 12.0f;
+    rig.primary[index(Param::eqQ)] = 0.7f;
+    const auto filteredRepeat = render(true, false, 4500, eq, 600, eq);
+    const auto legacyRepeat = render(true, false, 4500, eq);
+    if (filteredRepeat[0] <= dryRepeat[0] * 1.1f || filteredRepeat[1] <= dryRepeat[1] * 1.1f
+        || legacyRepeat[0] > 1.0e-6f || legacyRepeat[1] > 1.0e-6f)
+        throw std::runtime_error("Reamping ignored the recorded Vector handoff or added it to an older take");
+    rig.primary[index(Param::eqOn)] = 0.0f;
 
     constexpr auto hall = slotBit(Slot::reverb);
     auto serialOrder = defaultRackOrder;

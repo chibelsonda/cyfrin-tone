@@ -16,6 +16,7 @@ struct ProjectRecording
     std::vector<juce::String> additionalTracks; // Stable track IDs in numbered input-stem order.
     bool saveDry = true; // A rig take can deliberately omit its DI while retaining the processed stem.
     int secondRigStem = -1, secondRigLatency = 0; // Additional input index and its independent starting latency in samples.
+    std::optional<bool> saveSecondDry; // Earlier journals use the same DI mode for both rigs.
 
     /// Encode the bounded journal for the Recorder writer. All timing fields are in project sample frames.
     juce::String serialize() const;

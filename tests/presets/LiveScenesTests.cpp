@@ -154,6 +154,7 @@ void checkAudioDuringSceneRecall()
 }
 
 /// Exercise the Live preset recall policy through the real standalone audio path.
+/// Verify saved Live recalls preserve compatible tails and clear incompatible processor state.
 void checkPresetTailPolicy(const juce::File& folder)
 {
     juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Standalone);
@@ -201,6 +202,26 @@ void checkPresetTailPolicy(const juce::File& folder)
     processor->removeEffect(Slot::digitalDelay);
     expect(!processor->routingState().chain.contains(Slot::digitalDelay), "Could not remove the Live delay fixture");
     const auto removed = save("Live Removed");
+
+    expect(processor->importPresetFile(outgoing)
+        && processor->insertEffect(Slot::equalizer, Slot::digitalDelay, SignalRouting::Placement::after),
+        "Could not install a Vector after the Live delay");
+    settings = processor->values();
+    settings[index(Param::eqOn)] = 1.0f;
+    settings[index(Param::eqFrequency)] = 1600.0f;
+    settings[index(Param::eqGain)] = 12.0f;
+    settings[index(Param::eqQ)] = 0.7f;
+    processor->setValues(settings);
+    const auto vectorSeed = save("Live Daymark into Vector");
+    processor->removeEffect(Slot::digitalDelay);
+    const auto vectorRetained = save("Live Matching Vector");
+    settings[index(Param::eqFrequency)] = 880.0f;
+    processor->setValues(settings);
+    const auto vectorEdited = save("Live Retuned Vector");
+    settings[index(Param::eqFrequency)] = 1600.0f;
+    settings[index(Param::eqOn)] = 0.0f;
+    processor->setValues(settings);
+    const auto vectorBypassed = save("Live Bypassed Vector");
 
     expect(processor->importPresetFile(outgoing)
         && processor->insertEffect(Slot::cleanBoost, Slot::digitalDelay, SignalRouting::Placement::before)
@@ -344,6 +365,12 @@ void checkPresetTailPolicy(const juce::File& folder)
     expect(peakAfterRecall(outgoing, removed, Mode::clear, true) < 1.0e-6f
         && peakAfterRecall(outgoing, removed, Mode::keepMatching, false) < 1.0e-6f,
         "Clear tails or Studio recall enabled removed-slot spillover");
+    expect(peakAfterRecall(vectorSeed, vectorRetained, Mode::keepMatching, true)
+               > peakAfterRecall(outgoing, removed, Mode::keepMatching, true) * 1.1f
+        && peakAfterRecall(vectorSeed, vectorRetained, Mode::clear, true) < 1.0e-6f
+        && peakAfterRecall(vectorSeed, vectorEdited, Mode::keepMatching, true) < 1.0e-6f
+        && peakAfterRecall(vectorSeed, vectorBypassed, Mode::keepMatching, true) < 1.0e-6f,
+        "Live did not filter the removed delay with matching Vector, or passed it after the EQ changed");
     for (const auto& serial : { serialHall, serialHallFirst })
     {
         // Atrium has a dry component at maximum Mix. Observe its late field between the two Daymark repeats.

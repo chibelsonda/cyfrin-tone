@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ui/hardware/StudioDevices.h"
+#include "ui/theme/StudioTheme.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -46,10 +47,12 @@ private:
     juce::Rectangle<float> chainArtworkBounds() const;
     /// Draw the signal-chain variant with hardware art and status label.
     void paintChainButton(juce::Graphics& graphics, bool hovered, bool pressed);
-    void drawPreview(juce::Graphics& graphics, juce::Rectangle<int> bounds) const;
+    /// Draw the gear image with its original silhouette, dimming installed hardware during bypass.
+    void drawPreview(juce::Graphics& graphics, juce::Rectangle<int> bounds);
     void drawStatus(juce::Graphics& graphics, juce::Rectangle<int> area) const;
 
     juce::Image image;
+    HardwareArtwork artwork;
     const char* assetId;
     juce::String description;
     Slot deviceSlot;

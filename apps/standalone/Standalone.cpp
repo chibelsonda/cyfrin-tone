@@ -247,6 +247,13 @@ public:
         setLookAndFeel(nullptr);
     }
 
+    /// Send the title bar and native window close through the Recorder-aware application quit path.
+    void closeButtonPressed() override
+    {
+        if (auto* app = juce::JUCEApplicationBase::getInstance())
+            app->systemRequestedQuit();
+    }
+
     void maximiseButtonPressed() override { setWindowMaximized(!isWindowMaximized()); }
     void showAudioSettings() override { pluginHolder->showAudioSettingsDialog(); }
     NamReampDevice* namReampDevice() noexcept override { return &reamp; }
@@ -309,8 +316,14 @@ private:
         return {};
     }
 
+    /// Refresh input availability and finalize a take if ALSA exits without delivering a device-stop callback.
     void timerCallback() override
     {
+#if JUCE_LINUX
+        // ALSA exits its audio thread after an unplug. Closing the retained device releases the Recorder before a retry.
+        if (getDeviceManager().getCurrentAudioDeviceType() == "ALSA")
+            closeStoppedAudioDevice(getDeviceManager());
+#endif
         auto& muted = pluginHolder->getMuteInputValue();
         const auto available = muteUnavailableInput(getDeviceManager(), muted);
         if (auto* editor = dynamic_cast<Editor*>(getAudioProcessor()->getActiveEditor()))
@@ -385,19 +398,27 @@ public:
         }
     }
 
+    /// Finish any active Recorder take without blocking the message thread, then save the arrangement and app state.
     void systemRequestedQuit() override
     {
         if (juce::ModalComponentManager::getInstance()->cancelAllModalComponents())
         {
-            juce::Timer::callAfterDelay(100, []()
-            {
-                if (auto* app = juce::JUCEApplicationBase::getInstance())
-                    app->systemRequestedQuit();
-            });
+            retryQuit();
             return;
         }
         if (window != nullptr)
+        {
+            auto* processor = window->getAudioProcessor();
+            if (auto* editor = processor != nullptr ? dynamic_cast<Editor*>(processor->getActiveEditor()) : nullptr;
+                editor != nullptr && !editor->prepareRecorderForQuit())
+            {
+                window->setName(getApplicationName() + juce::String::fromUTF8(" — Finishing recording…"));
+                editor->setEnabled(false);
+                retryQuit();
+                return;
+            }
             window->pluginHolder->savePluginState();
+        }
         quit();
     }
 
@@ -416,8 +437,25 @@ public:
     }
 
 private:
+    /// Coalesce repeated close requests while the modal UI or recorder worker is still active.
+    void retryQuit()
+    {
+        if (quitRetryPending)
+            return;
+        quitRetryPending = true;
+        juce::Timer::callAfterDelay(100, []
+        {
+            if (auto* app = dynamic_cast<Standalone*>(juce::JUCEApplicationBase::getInstance()))
+            {
+                app->quitRetryPending = false;
+                app->systemRequestedQuit();
+            }
+        });
+    }
+
     juce::ApplicationProperties properties;
     std::unique_ptr<StandaloneWindow> window;
+    bool quitRetryPending = false;
 };
 } // namespace cyfrin
 

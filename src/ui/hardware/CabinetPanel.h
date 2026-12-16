@@ -3,6 +3,7 @@
 #include "core/graph/Rack.h"
 #include "features/cabinets/CabinetModel.h"
 #include "ui/controls/StudioControl.h"
+#include "ui/theme/StudioTheme.h"
 
 #include <functional>
 
@@ -71,6 +72,7 @@ private:
     Processor& processor;
     StudioControl lowCut, highCut, micBlend, micDelay, level, pan, roomMix;
     juce::Image image, microphoneImage, blendMicrophoneImage;
+    HardwareArtwork cabinetArtwork, microphoneArtwork, blendMicrophoneArtwork;
     juce::Label status, distanceLabel;
     juce::TextButton enable { "Enabled" };
     juce::TextButton impulse { "IR" };

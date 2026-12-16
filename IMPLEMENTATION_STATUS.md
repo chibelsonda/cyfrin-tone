@@ -2,6 +2,10 @@
 
 The [feature tracker](docs/FEATURE_STATUS.md) records what is implemented, what remains, and current verification blockers. The checks below include results from earlier milestones.
 
+## Artist preset retune
+
+All fourteen Factory artist presets have song-specific voicings based on the original album sections, with per-rig cabinet mic choices and before-and-after render comparisons. **Sweet Child O' Mine** includes factory wah scenes for the two solo sections. Studio reference listening, physical pickup comparisons beyond the recorded DI set, and exact stem-level matches remain open. [Research](docs/ARTIST_TONE_RESEARCH.md) · [Artist preset guide](docs/ARTIST_PRESET_GUIDE.md) · [Tuning report](docs/ARTIST_TUNING_REPORT.md)
+
 ## Current studio
 
 The editor places the selected device, cabinet and signal chain between the preset library and Gear browser. The full-width footer shows input and output levels. Fifteen studio presets pair circuit amps with the Foundry cabinet. Alder Direct and Trestle Direct bypass the cabinet for full-range output. Trestle 8×10 pairs Trestle with Bedrock, Fieldnote Open Back pairs Fieldnote with Bramble, Rookwell Closed Back pairs Rookwell with Anvil, and Sterling Twin Ten pairs Sterling with Windrow. Fieldnote Practice pairs Fieldnote with Kindling, Harbor Single Ten pairs Harbor with Lark, and Juniper Four Ten pairs Juniper with Crossbeam. Ember is available in the focused rig. Hardware knobs, numeric controls and cabinet filters use the same parameter state for standalone and plug-in builds.

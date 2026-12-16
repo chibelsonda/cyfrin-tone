@@ -296,6 +296,12 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
 
     void setInputStatus(bool available, bool muted) { monitor.setInputStatus(available, muted); }
 
+    /// Poll the existing Recorder workspace during standalone shutdown.
+    bool prepareRecorderForQuit()
+    {
+        return recorderView == nullptr || recorderView->prepareForQuit();
+    }
+
     // Layout children in logical units after applying user scale. The fit cap
     // reserves enough space for the minimum supported editor layout.
     void layoutEditor()
@@ -336,14 +342,13 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
     void resized() override
     {
         auto area = getLocalBounds();
-        const auto compact = area.getHeight() < 700 || area.getWidth() < 980;
         toolbar.setBounds(area.removeFromTop(ui::StudioToolbar::height));
         const auto workspaceOpen = std::ranges::any_of(workspaces(), [](const auto* view)
         {
             return view != nullptr && view->isVisible();
         });
         toolbar.setStudioReturnVisible(workspaceOpen);
-        monitor.setBounds(area.removeFromBottom(compact ? 58 : 66));
+        monitor.setBounds(area.removeFromBottom(ui::MonitorView::height));
         monitor.setAnalysisVisible(spectrumView && spectrumView->isVisible(), oscilloscopeView && oscilloscopeView->isVisible(),
                                    toneMatchView && toneMatchView->isVisible());
         for (auto* view : workspaces())
@@ -1090,6 +1095,7 @@ Editor::Editor(Processor& processor) : AudioProcessorEditor(processor), studio(s
 }
 Editor::~Editor() = default;
 void Editor::setStandaloneInputStatus(bool available, bool muted) { studio->setInputStatus(available, muted); }
+bool Editor::prepareRecorderForQuit() { return studio->prepareRecorderForQuit(); }
 void Editor::paint(juce::Graphics& graphics) { graphics.fillAll(background); }
 void Editor::resized()
 {

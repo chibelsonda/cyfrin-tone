@@ -162,16 +162,12 @@ juce::Rectangle<float> GearTile::chainArtworkBounds() const
     return juce::RectanglePlacement().appliedTo(image.getBounds().toFloat(), area);
 }
 
-/// Place hardware artwork directly on the routing lane with feedback anchored to the selected device.
+/// Draw hardware over the routing line so the line can only show around its silhouette.
 void GearTile::paintChainButton(Graphics& graphics, bool hovered, bool pressed)
 {
     const auto art = chainArtworkBounds();
     if (image.isValid())
-    {
-        graphics.setOpacity(active ? 1.0f : 0.57f);
-        graphics.drawImage(image, art, juce::RectanglePlacement::stretchToFit);
-        graphics.setOpacity(1.0f);
-    }
+        graphics.drawImage(artwork.forDisplay(image, active), art, juce::RectanglePlacement::stretchToFit);
     else
     {
         graphics.setColour(recessed);
@@ -255,13 +251,11 @@ void GearTile::paintButton(Graphics& graphics, bool hovered, bool pressed)
     }
 }
 
-void GearTile::drawPreview(Graphics& graphics, Rectangle<int> bounds) const
+void GearTile::drawPreview(Graphics& graphics, Rectangle<int> bounds)
 {
     if (!image.isValid())
         return;
-    graphics.setOpacity(!installed || active ? 1.0f : 0.57f);
-    graphics.drawImage(image, bounds.toFloat().reduced(2.0f), juce::RectanglePlacement::centred);
-    graphics.setOpacity(1.0f);
+    graphics.drawImage(artwork.forDisplay(image, !installed || active), bounds.toFloat().reduced(2.0f), juce::RectanglePlacement::centred);
 }
 
 void GearTile::drawStatus(Graphics& graphics, Rectangle<int> area) const

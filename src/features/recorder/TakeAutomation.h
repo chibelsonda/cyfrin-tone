@@ -33,6 +33,8 @@ struct TakeRoutingEvent
     SlotMask spilloverRemovals;
     /// Slots removed or reset more than once before the callback saw the latest route.
     SlotMask repeatedRemovals;
+    /// Retained EQ slots approved for this recall. Older take events default to an empty mask.
+    SlotMask spilloverEq {};
 };
 
 inline constexpr std::array takeAssetSlots { Slot::amp, Slot::cabinet, Slot::convolutionReverb,
@@ -56,11 +58,12 @@ inline constexpr std::size_t maximumTakeAutomationEvents = 32768;
 inline constexpr std::size_t maximumTakeRoutingEvents = 512;
 inline constexpr std::size_t maximumTakeAssetEvents = 128;
 /// Persist the recorded control, route, and asset changes in the take folder.
+/// A recall with a shared EQ appends its slot mask to the routing event.
 /// Set @p packaged to encode hash-named references inside the take's assets directory.
 juce::Result writeTakeAutomation(const juce::File& file, std::span<const TakeAutomationEvent> events,
                                 std::span<const TakeRoutingEvent> routing = {}, std::span<const TakeAssetEvent> assets = {},
                                 bool packaged = false);
-/// Load and validate automation and optional routing or asset event lists.
+/// Load automation and optional routing or asset lists. Older routing events contain no shared EQ slots.
 juce::Result readTakeAutomation(const juce::File& file, std::int64_t frames, std::vector<TakeAutomationEvent>& events,
                                 std::vector<TakeRoutingEvent>* routing = nullptr, std::vector<TakeAssetEvent>* assets = nullptr);
 } // namespace cyfrin

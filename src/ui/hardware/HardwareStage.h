@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/graph/Rack.h"
+#include "ui/theme/StudioTheme.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -39,6 +40,7 @@ private:
     /// Toggle named parameter controls for the currently selected hardware stage.
     void setPrecision(bool showValues);
     Processor& processor;
+    HardwareArtwork artwork;
     std::array<std::unique_ptr<DeviceView>, slotCount> devices;
     DeviceView* selected = nullptr;
     bool precision = false;
