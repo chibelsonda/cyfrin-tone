@@ -3288,69 +3288,81 @@ void RecorderView::paint(Graphics& graphics)
     }
 }
 
-/// Inset control strips while letting the arrangement stretch to the workspace edges.
+/// Keep the transport and view switches above the actions for the selected timeline.
 void RecorderView::resized()
 {
     if (fullscreenPreview)
         fullscreenPreview->setBounds(getLocalBounds());
     auto body = getLocalBounds().reduced(12, 0).withTrimmedTop(5);
-    const auto narrow = body.getWidth() < 730;
+    const auto compact = body.getWidth() < 1050;
     auto transport = body.removeFromTop(compactButtonHeight + 4);
     const auto hasPreview = videoOptions.has_value() || reviewingVideo;
     previewToggle.setVisible(hasPreview);
     previewToggle.setButtonText(previewExpanded ? "Hide preview" : "Show preview");
+    previewToggle.setTooltip(previewToggle.getButtonText());
+    previewToggle.setToggleState(previewExpanded, juce::dontSendNotification);
     const auto rightButton = [](juce::Rectangle<int>& row, juce::Component& button, int width)
     {
         button.setBounds(row.removeFromRight(width).reduced(0, 2));
-        row.removeFromRight(6);
+        row.removeFromRight(4);
     };
     const auto leftButton = [](juce::Rectangle<int>& row, juce::Component& button, int width)
     {
         button.setBounds(row.removeFromLeft(width).reduced(0, 2));
-        row.removeFromLeft(6);
+        row.removeFromLeft(4);
     };
-    heading = transport.removeFromLeft(narrow ? 86 : 108);
-    rightButton(transport, captureSettings, iconButtonWidth);
+    constexpr int utilityWidth = 34, transportWidth = 30;
+    heading = transport.removeFromLeft(88);
+    rightButton(transport, captureSettings, utilityWidth);
+    rightButton(transport, mixerButton, utilityWidth);
+    if (hasPreview)
+        rightButton(transport, previewToggle, utilityWidth);
     if (videoButton.isVisible())
-        rightButton(transport, videoButton, iconButtonWidth);
-    if (hasPreview && !narrow)
-        rightButton(transport, previewToggle, iconButtonWidth);
-    elapsed.setBounds(transport.removeFromRight(arrangementVisible ? 126 : narrow ? 80 : 98));
-    leftButton(transport, goToStart, iconButtonWidth);
-    leftButton(transport, goToEnd, iconButtonWidth);
-    leftButton(transport, record, 80);
-    leftButton(transport, play, iconButtonWidth);
-    leftButton(transport, pause, iconButtonWidth);
-    leftButton(transport, stop, recorder.state() == Recorder::State::exportingVideo ? 88 : iconButtonWidth);
-
-    auto feedback = body.removeFromTop(26);
-    leftButton(feedback, arrangementTab, 102);
-    leftButton(feedback, reviewTab, 90);
-    if (hasPreview && narrow)
-        rightButton(feedback, previewToggle, iconButtonWidth);
-    if (arrangementVisible)
-        rightButton(feedback, backingLoaded ? addBackingLane : addBacking, backingLoaded ? 166 : 132);
-    status.setBounds(feedback);
-    auto browser = body.removeFromTop(compactButtonHeight + 4);
-    rightButton(browser, takeActions, iconButtonWidth);
-    rightButton(browser, exportButton, 90);
-    rightButton(browser, reampButton, 71);
-    rightButton(browser, mixerButton, iconButtonWidth);
-    timelineButton.setVisible(!arrangementVisible);
-    addTakeToArrangement.setVisible(!arrangementVisible && projects->hasProject());
-    if (timelineButton.isVisible())
-        rightButton(browser, timelineButton, 84);
-    if (addTakeToArrangement.isVisible())
-        rightButton(browser, addTakeToArrangement, 128);
-    rightButton(browser, playbackSource, narrow ? 108 : 132);
-    takeChoice.setBounds(browser.reduced(0, 2));
-    body.removeFromTop(4);
+        rightButton(transport, videoButton, utilityWidth);
+    transport.removeFromRight(8);
+    auto tabs = transport.removeFromRight(176).reduced(0, 2);
+    arrangementTab.setBounds(tabs.removeFromLeft(91));
+    tabs.removeFromLeft(2);
+    reviewTab.setBounds(tabs);
+    transport.removeFromRight(8);
+    leftButton(transport, goToStart, transportWidth);
+    leftButton(transport, goToEnd, transportWidth);
+    transport.removeFromLeft(4);
+    leftButton(transport, record, 78);
+    leftButton(transport, play, transportWidth);
+    leftButton(transport, pause, transportWidth);
+    leftButton(transport, stop, recorder.state() == Recorder::State::exportingVideo ? 88 : transportWidth);
+    elapsed.setBounds(transport.removeFromLeft(arrangementVisible ? 118 : 86));
+    transport.removeFromLeft(12);
+    // Leave a full-width line for messages when the transport uses most of the row.
+    status.setBounds(compact ? body.removeFromTop(20) : transport);
 
     const auto showPracticePlayer = !arrangementVisible;
+    for (auto* control : std::array<juce::Component*, 9> { &takeChoice, &playbackSource, &timelineButton, &reampButton,
+             &exportButton, &takeActions, &takeZoomOut, &takeZoomIn, &takeFit })
+        control->setVisible(showPracticePlayer);
+    addTakeToArrangement.setVisible(showPracticePlayer && take.has_value());
+    if (showPracticePlayer)
+    {
+        auto browser = body.removeFromTop(compactButtonHeight + 4);
+        rightButton(browser, takeFit, 34);
+        rightButton(browser, takeZoomIn, 26);
+        rightButton(browser, takeZoomOut, 26);
+        browser.removeFromRight(6);
+        rightButton(browser, takeActions, utilityWidth);
+        rightButton(browser, exportButton, 90);
+        rightButton(browser, reampButton, 90);
+        rightButton(browser, timelineButton, 91);
+        if (take)
+            rightButton(browser, addTakeToArrangement, 128);
+        rightButton(browser, playbackSource, 124);
+        takeChoice.setBounds(browser.reduced(0, 2));
+        body.removeFromTop(3);
+    }
     const auto showBackingWaveform = showPracticePlayer && backingLoaded;
     backing.setVisible(showBackingWaveform);
-    addBacking.setVisible(!backingLoaded);
-    addBackingLane.setVisible(backingLoaded);
+    addBacking.setVisible(showPracticePlayer && !backingLoaded);
+    addBackingLane.setVisible(showBackingWaveform);
     backingControls.setVisible(showBackingWaveform);
     playBackingWithRecord.setVisible(showBackingWaveform);
     backingName.setVisible(showPracticePlayer && !backingLoaded);
@@ -3367,7 +3379,7 @@ void RecorderView::resized()
         if (showBackingWaveform)
         {
             backingControls.setButtonText(backingExpanded ? "Fewer controls" : "More controls");
-            leftButton(backingBar, addBackingLane, 132);
+            leftButton(backingBar, addBackingLane, 173);
             leftButton(backingBar, playBackingWithRecord, 136);
             leftButton(backingBar, backingControls, 110);
         }
@@ -3390,8 +3402,6 @@ void RecorderView::resized()
     }
     cameraFullscreen.setVisible(!cameraArea.isEmpty());
     cameraFullscreen.setBounds(cameraArea.reduced(8).removeFromTop(21).removeFromRight(reviewingVideo ? 82 : 74));
-    for (auto* control : std::array<juce::Component*, 3> { &takeZoomOut, &takeZoomIn, &takeFit })
-        control->setVisible(!arrangementVisible);
     if (arrangementVisible)
     {
         takeTimelineScroll.setVisible(false);
@@ -3402,10 +3412,6 @@ void RecorderView::resized()
         return;
     }
 
-    auto zoomBar = body.removeFromTop(compactButtonHeight + 4);
-    leftButton(zoomBar, takeZoomOut, iconButtonWidth);
-    leftButton(zoomBar, takeZoomIn, iconButtonWidth);
-    leftButton(zoomBar, takeFit, 36);
     // Keep the ruler and waveform x coordinates steady when the vertical scrollbar appears.
     constexpr int scrollSize = 12;
     const auto trackScrollArea = body.removeFromRight(scrollSize);
