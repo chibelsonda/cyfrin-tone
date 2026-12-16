@@ -2,6 +2,8 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <vector>
+
 namespace cyfrin::ui
 {
 using juce::Colour;
@@ -21,7 +23,6 @@ inline constexpr int iconSize = 16, iconButtonWidth = 36;
 juce::Font font(float height, bool emphasized = false);
 void centreTextInput(juce::TextEditor& editor, int leftIndent = 4,
                      juce::Justification alignment = juce::Justification::centredLeft);
-void addTextInput(juce::AlertWindow& dialog, const String& name, const String& value, const String& label);
 void centreEditableLabel(juce::Label& label);
 void drawText(Graphics& graphics, String content, Rectangle<int> bounds, float size,
               Colour colour, int justification = juce::Justification::centredLeft, bool emphasized = false);
@@ -59,13 +60,73 @@ private:
 /// Return the shared theme for top-level Studio dialogs. Use only on the message thread.
 juce::LookAndFeel& modalLook();
 
-/// App-owned form with the Studio theme, including when opened inside a plug-in host.
-class StudioAlertWindow final : public juce::AlertWindow
+/// Message-thread form or alert with scrollable content and a fixed action bar.
+class StudioAlertWindow final : public juce::AlertWindow, private juce::FocusChangeListener
 {
 public:
-    /// Create a form centered on its associated component. The caller supplies fields and modal ownership.
+    /// Controls how a field may be paired in a two-column form.
+    enum class FieldWidth { automatic, full };
+
+    /// Create a dialog centered on its associated component. The caller supplies modal ownership.
     StudioAlertWindow(const String& title, const String& message, juce::MessageBoxIconType icon,
                       juce::Component* associatedComponent);
+    /// Detach from desktop focus notifications before the controls are destroyed.
+    ~StudioAlertWindow() override;
+    /// Add a labeled single-line field with a vertically centered value.
+    void addTextEditor(const String& name, const String& value, const String& label,
+                       FieldWidth width = FieldWidth::automatic);
+    /// Add a labeled chooser with the supplied values in their original order.
+    void addComboBox(const String& name, const juce::StringArray& items, const String& label);
+    /// Find a text field by its application ID.
+    juce::TextEditor* getTextEditor(const String& name) const;
+    /// Get the current text of a named field, or an empty string when absent.
+    String getTextEditorContents(const String& name) const;
+    /// Find a chooser by its application ID.
+    juce::ComboBox* getComboBoxComponent(const String& name) const;
+    /// Add an action with JUCE's modal result and shortcuts, then size the complete form.
+    void addButton(const String& name, int result, const juce::KeyPress& shortcut = {},
+                   const juce::KeyPress& alternateShortcut = {});
+    /// Add a destructive confirmation with its original result and optional shortcut.
+    void addDestructiveButton(const String& name, int result, const juce::KeyPress& shortcut = {});
+    /// Open the form with keyboard focus in its first field when requested.
+    void enterModalState(bool shouldTakeKeyboardFocus = true, juce::ModalComponentManager::Callback* callback = nullptr,
+                         bool deleteWhenDismissed = false);
+
+private:
+    /// Own the visible label and native control for a field in the scrollable form.
+    struct Field
+    {
+        juce::Label label;
+        std::unique_ptr<juce::Component> control;
+        FieldWidth width;
+    };
+
+    /// Register a labeled control in keyboard navigation order.
+    void addField(std::unique_ptr<juce::Component> control, const String& label, FieldWidth width);
+    /// Find a control without relying on JUCE's internal alert layout.
+    juce::Component* findField(const String& name) const;
+    /// Measure or position the message and fields in the available content width.
+    int layoutContent(int width, bool apply);
+    /// Refit the dialog if the associated display has changed since its controls were created.
+    void visibilityChanged() override;
+    /// Center the dialog and constrain its height to the available work area.
+    void fitToDisplay();
+    /// Lay out the scroll viewport and action rows within the current bounds.
+    void resized() override;
+    /// Reveal the focused field, including when keyboard focus moves between siblings.
+    void globalFocusChanged(juce::Component* focused) override;
+    /// Paint the heading, dividers, and warning indicator.
+    void paint(juce::Graphics& graphics) override;
+    /// Lay out actions in visual order and return their total height.
+    int layoutActions(int width, bool apply);
+
+    juce::Component::SafePointer<juce::Component> anchor;
+    juce::Component form;
+    juce::Viewport viewport;
+    juce::Label messageLabel;
+    std::vector<std::unique_ptr<Field>> fields;
+    juce::Button* destructiveButton = nullptr;
+    int footerTop = 0;
 };
 
 /// Shared JUCE rendering for Studio chrome and controls, including keyboard focus and tooltips.

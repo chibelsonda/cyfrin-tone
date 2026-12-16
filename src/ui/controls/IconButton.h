@@ -12,7 +12,8 @@ public:
     enum class Icon
     {
         none, record, play, pause, stop, settings, video, videoOff, folder, panelLeft, panelRight, spectrum, scope, tuner,
-        chevronLeft, chevronRight, chevronUp, chevronDown, skipToStart, skipToEnd, mixer, speaker, speakerOff, metronome, undo, redo
+        chevronLeft, chevronRight, chevronUp, chevronDown, skipToStart, skipToEnd, mixer, speaker, speakerOff, metronome,
+        undo, redo, listView, tileView, allGear, ampHead, stompbox, speakerCabinet, verticalEllipsis
     };
 
     /// Keep the label available to accessibility and optionally draw it beside the glyph.

@@ -135,11 +135,11 @@ void LiveSetlistControls::requestName(std::optional<Setlist> list)
 {
     auto* dialog = new StudioAlertWindow(list ? "Rename setlist" : "New setlist", {},
         juce::MessageBoxIconType::NoIcon, this);
-    addTextInput(*dialog, "name", list ? list->name : juce::String {}, "Setlist name");
+    dialog->addTextEditor("name", list ? list->name : juce::String {}, "Setlist name");
     dialog->addButton(list ? "Save" : "Create", 1, juce::KeyPress(juce::KeyPress::returnKey));
     dialog->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
     dialog->enterModalState(true, juce::ModalCallbackFunction::create(
-        [safe = SafePointer<LiveSetlistControls>(this), fields = SafePointer<juce::AlertWindow>(dialog),
+        [safe = SafePointer<LiveSetlistControls>(this), fields = SafePointer<StudioAlertWindow>(dialog),
          expected = std::move(list)](int choice)
         {
             if (!safe || !fields || choice != 1)
@@ -202,12 +202,12 @@ void LiveSetlistControls::editCue(const Setlist& list, std::size_t index)
 {
     const auto& cue = list.entries[index];
     auto* dialog = new StudioAlertWindow("Edit song and section", {}, juce::MessageBoxIconType::NoIcon, this);
-    addTextInput(*dialog, "song", cue.song, "Song");
-    addTextInput(*dialog, "section", cue.section, "Section");
+    dialog->addTextEditor("song", cue.song, "Song");
+    dialog->addTextEditor("section", cue.section, "Section");
     dialog->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
     dialog->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
     dialog->enterModalState(true, juce::ModalCallbackFunction::create(
-        [safe = SafePointer<LiveSetlistControls>(this), fields = SafePointer<juce::AlertWindow>(dialog), expected = list, index](int choice)
+        [safe = SafePointer<LiveSetlistControls>(this), fields = SafePointer<StudioAlertWindow>(dialog), expected = list, index](int choice)
         {
             if (!safe || !fields || choice != 1)
                 return;

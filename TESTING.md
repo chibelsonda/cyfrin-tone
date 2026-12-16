@@ -92,17 +92,33 @@ In REAPER 7.86 on Linux, the VST3 editor used 100% UI scale in Auto on an unscal
 
 Linux offscreen renders of the Presets, Gear, and NAM search fields placed both placeholders and typed text within two pixels of the vertical centre at 100% and 125% UI scale. The same check confirmed centred alignment on the Tone Match range input. Full-window Linux checks and native Windows and macOS checks remain open.
 
+## Modal dialog layout
+
+Linux X11 verification at 125% UI scale covered Recorder Track and Project settings, Remove Track, the Recorder mixer, Audio/MIDI Settings, and both a preset name form and its validation alert. Enter saved the Track settings from the focused name field and Escape dismissed the Remove Track confirmation without removing the track. [Shared dialog layout](src/ui/theme/StudioAlertWindow.cpp)
+
+On a 540-pixel-tall X11 display, tabbing to the last capture options scrolled Project settings to reveal the focused field. The heading and Save and Cancel buttons stayed in place.
+
+Linux Standalone, VST3, and LV2 built successfully, and all 48 desktop tests passed with the video timing test run separately. Native Windows and macOS dialog layout checks remain open.
+
 ## Stereo footer meters
 
 The engine tests measure separate peak and RMS readings with unequal left and right impulses, then check that switching to mono clears the right meter. The standalone tests compare both output readings with the actual backing-track mix, check loop playback and monitor mute, and verify that a mono guitar input only registers on the left. In an isolated Linux standalone session, unequal input levels lit different numbers of segments in each input and output row. With one input selected and the rig bypassed, only the left input lit while both output rows showed the centered signal. The rows remained legible at 1380 × 850 and 905 × 665. Native Windows and macOS footer layout checks remain open.
 
 The 42-logical-pixel footer was checked in Linux standalone editor renders at 900 × 640 (100%), 1400 × 850 (125%), 1920 × 1080 (150%), and 3840 × 2160 (200%). The controls fit within the reduced vertical padding. Both gain knobs kept their sizes, accessible names, and hover values. The stereo meters showed unequal channel levels, and the missing-input status remained visible. [Footer layout](src/ui/components/studio/MonitorView.cpp)
 
+GNOME X11 screenshots at 920 × 680 (100%) and 1450 × 880 (125%) placed both stereo LED pairs within half a rendered pixel of the gain-knob centerline. The peak readouts fit below the LEDs with clearance from the bottom-right resize grip.
+
 ## Standalone window controls
 
-On a 3840 × 2160 Linux display under GNOME, the standalone app maximized to the desktop work area with all three title-bar buttons visible. The window manager reported both maximize axes. The test minimized and reactivated the app in windowed and maximized states, restored the original size and position, and verified the title-bar buttons, Studio toolbar control, F11, and Esc. Closing from the maximized title bar exited the test app cleanly. Native Windows and macOS window-control checks remain open.
+On isolated GNOME X11, the 44-logical-pixel header fit at 920 and 1450 client pixels wide at 100% scale. The settings gear opened Audio/MIDI Settings from Studio and Recorder at the narrower width. F11 maximized both axes, the window could be minimized and reactivated while maximized, and Esc restored the original bounds. The client size updated as the native frame was dragged and held after release and the next click. Alt+F4 closed the app. Native Windows and macOS checks remain open. [Standalone window](apps/standalone/Standalone.cpp) · [Studio toolbar](src/ui/components/studio/StudioToolbar.cpp)
 
-In an isolated GNOME X11 session, the earlier standalone window grew from 1160 × 750 to 1300 × 850 during a corner drag, then snapped to 908 × 674 on the next click. The rebuilt window applied the new size during the drag and kept it through release and the next click. Right-edge dragging stopped at the minimum width, a left-edge drag kept the right edge anchored, and the editor corner grip kept its final size. The title-bar button maximized and restored on the first click. [Linux resize border](apps/standalone/Standalone.cpp)
+Before the switch to native window decoration, the standalone app maximized on a 3840 × 2160 Linux display under GNOME to the desktop work area with all three title-bar buttons visible. The window manager reported both maximize axes. The test minimized and reactivated the app in windowed and maximized states, restored the original size and position, and verified the title-bar buttons, Studio toolbar control, F11, and Esc. Closing from the maximized title bar exited the test app cleanly.
+
+With the former custom frame in an isolated GNOME X11 session, the standalone window grew from 1160 × 750 to 1300 × 850 during a corner drag, then snapped to 908 × 674 on the next click. The rebuilt window applied the new size during the drag and kept it through release and the next click. Right-edge dragging stopped at the minimum width, a left-edge drag kept the right edge anchored, and the editor corner grip kept its final size. The title-bar button maximized and restored on the first click. [Standalone window](apps/standalone/Standalone.cpp)
+
+### Standalone preference restore
+
+An isolated GNOME X11 test opened a generated take and backing track, chose Blue waveforms and 4× take waveform height, hid the separate take lanes, and enabled Mirror preview. After closing and relaunching the app, Recorder and Practice both drew the waveforms in Blue. Recorder showed 4× height, kept the extra lanes hidden, and retained Mirror preview while video was off. The Looper restored −18 dB, Bar quantize, and Tempo sync. The waveform save preserved the existing UI scale and Gear view in the shared preference file. [UI preferences](src/ui/screens/Editor.cpp) · [Recorder preferences](src/ui/components/recorder/RecorderView.cpp) · [Standalone preferences](apps/standalone/Standalone.cpp)
 
 ## App logo and desktop icon
 
@@ -115,6 +131,8 @@ In the Linux standalone, the grouped toolbar preset selector fit at 1380 × 850 
 In the Linux standalone at 125% UI scale, resizing from a 1380 × 845 window to 1240 × 845 hid Presets and let the rig editor use the space. The toolbar button reopened Presets in the narrow window. Resizing back to 1380 × 845 restored the saved choice for both a visible and a hidden panel. The next resize to 1240 × 845 hid the panel again. Native Windows and macOS resize checks remain open.
 
 At both sizes, the compact Presets header menu opened above the list with search directly below the header. The ellipsis showed a highlight on hover and keyboard focus. The **Preset actions** tooltip appeared on hover in regular-weight text at 125% scale. Keyboard selection opened the import and export file choosers and reached the chooser for MIDI program 24 through **MIDI preset assignments**. Native Windows and macOS menu checks remain open.
+
+At 125% UI scale on GNOME X11, the enlarged favorite stars rendered directly on Factory and Favorites rows. Clicking the outline added the factory preset, and clicking its filled amber star in Favorites removed it from the saved index. [Preset row](src/ui/components/presets/PresetRow.cpp)
 
 At 1380 × 845 and 125% UI scale, the Linux standalone showed **Parameters** beside **Capture** and **Enabled** on Vesper 50 and beside **Enabled** on Ember. Opening the numeric controls on the amp kept them open when switching to the pedal. Closing them on the pedal kept them closed when switching back. At 910 × 685, the toggle still opened the controls, and Afterimage moved its timing controls to a second row when Presets was open. Native Windows and macOS device header checks remain open.
 
@@ -649,7 +667,9 @@ The Linux standalone smoke test searched by name and description, checked case a
 
 At 2560 × 1440 and 125% UI scale, the Gear panel showed the enlarged List previews and two columns of pedal tiles. At a 908 × 704 window size, Tiles used a single column. The Linux test kept a search and the Pedals filter across view changes, added Stonewall from its tile, and checked the empty results state. Relaunch restored Tiles and the existing UI scale. Native Windows and macOS layout verification remains open.
 
-The `gear-browser` desktop test verifies that **All** contains every factory amp, cabinet, and pedal in List and Tiles when the search field is empty. It also checks factory amp selection, the Amps and Cabs tabs, a search that matches both amp and cabinet models, and access to imported NAM captures, custom IRs, and a second amp slot.
+On GNOME X11, the six Gear icons fit at 920 and 1450 client pixels wide at 100% scale. Both view controls and all four category filters were exercised. The active view and filter used amber styling, and hovering over the cabinet icon displayed **Show cabinets**.
+
+The `gear-browser` desktop test verifies that **All** contains every factory amp, cabinet, and pedal in List and Tiles when the search field is empty. It checks the six icon controls' titles, tooltips, and selected states, plus category retention when switching views. It also checks factory amp selection, the Amps, Pedals and Cabs filters, a search that matches both amp and cabinet models, and access to imported NAM captures, custom IRs, and a second amp slot.
 
 ### Spectrum Analyzer verification
 
@@ -1250,6 +1270,10 @@ The Linux UI fixture also used a native middle-button drag to pan Arrangement by
 A Linux X11 playback fixture verified horizontal playhead follow in a 185-second Arrangement and a twelve-second saved take with a trim. Fit kept the full timeline in view. At higher zoom, the waveform scrolled while preserving the visible time span and vertical position. The Arrangement test held a middle-button pan while playback advanced, then verified that follow resumed on release and the project manifest stayed intact. Pause held the view and Stop revealed the corresponding playback start in both views. [Playback follow](docs/RECORDING_PROJECTS.md#timeline-zoom)
 
 A follow-up Linux X11 fixture verified that the Arrangement track controls stayed at the same screen X position during playback, responded to pointer hit testing, and moved vertically in step with their waveform lanes. It checked horizontal follow at the original zoom during an overdub and a live Review take. The fixture simulated an overdub playback interruption and delayed the WAV synchronization. The transport showed **Saving take…**, disabled the unavailable commands, and saved the captured take. [Track timeline and transport](src/ui/components/recorder/RecordingProjectView.cpp)
+
+### Arrangement track headers
+
+An isolated GNOME X11 session checked Guitar, stereo input, and audio tracks in compact and expanded lanes at 920 and 1450 client pixels wide. The vertical ellipsis opened Track settings from its right-edge position, and the standard lanes measured 72 rendered pixels at 100% scale while the project still stored its original 62-pixel height. Input controls appeared on the input tracks, and the gain and directional pan values fit in the compact lane. Mute, Solo, and the gain and pan adjustments were verified in the saved project. [Track header layout](src/ui/components/recorder/RecordingProjectView.cpp)
 
 ### Punch recording with pre-roll
 

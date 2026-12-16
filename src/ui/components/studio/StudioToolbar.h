@@ -16,11 +16,11 @@ class MidiSwitches;
 
 namespace cyfrin::ui
 {
-/// Studio workspace navigation and preset selection controls with standalone window actions.
+/// Studio workspace navigation, preset selection, global bypass, and standalone settings.
 class StudioToolbar final : public juce::Component
 {
 public:
-    static constexpr int height = 56;
+    static constexpr int height = 44;
 
     explicit StudioToolbar(Processor& processor);
     ~StudioToolbar() override;
@@ -28,8 +28,6 @@ public:
     int selectedPreset() const;
     /// Show the loaded preset's display name without recalling another preset.
     void setPresetName(const juce::String& name);
-    bool supportsWindowMaximize() const noexcept;
-    void setWindowMaximized(bool enabled);
     void setStudioReturnVisible(bool visible);
     void setPresetsPanelVisible(bool visible);
     /// Reflect Gear dock visibility in the right-sidebar button and its accessible label.
@@ -48,20 +46,20 @@ public:
     std::function<void(int)> onPresetSelect, onPresetStep;
     std::function<void()> onReturnToStudio;
     std::function<void()> onPresetsPanelToggle, onGearPanelToggle;
-    std::function<void()> onMaximizeToggle, onRecorderToggle, onPracticeToggle, onLooperToggle, onLiveToggle;
+    std::function<void()> onRecorderToggle, onPracticeToggle, onLooperToggle, onLiveToggle;
+    std::function<void(juce::Component&)> onWindowSettings;
 
 private:
-    class MaximizeButton;
     juce::ComboBox preset;
     IconButton previous { "Previous preset", IconButton::Icon::chevronLeft }, next { "Next preset", IconButton::Icon::chevronRight };
     juce::Rectangle<int> presetFrame;
     juce::TextButton returnToStudio { "Back to Studio" };
     IconButton presetsPanel { "Presets panel", IconButton::Icon::panelLeft };
     IconButton gearPanel { "Gear panel", IconButton::Icon::panelRight };
+    IconButton settings { "Settings", IconButton::Icon::settings };
     juce::TextButton recorder { "Recorder" }, practice { "Practice" };
     MidiMenuButton bypass { "Bypass" };
     juce::TextButton looper { "Looper" }, live { "Live" };
-    std::unique_ptr<MaximizeButton> maximize;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassLink;
     MidiSwitches* midiSwitches = nullptr;
     bool rigIsLearning = false;

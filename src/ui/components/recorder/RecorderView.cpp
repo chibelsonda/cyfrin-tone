@@ -26,6 +26,9 @@ namespace cyfrin::ui
 namespace
 {
 using MidiTarget = MidiSwitches::Target;
+constexpr auto takeWaveformHeightKey = "takeWaveformHeight";
+constexpr auto showAllTakeTracksKey = "showAllTakeTracks";
+constexpr auto mirrorCameraKey = "mirrorCamera";
 constexpr std::array recorderMidiActions {
     std::pair { MidiTarget::recorderRecord, "Record" },
     std::pair { MidiTarget::recorderPlay, "Play" },
@@ -153,12 +156,13 @@ void drawCamera(Graphics& graphics, juce::Rectangle<int> bounds, const CameraPre
     }
 }
 
+/// Groups controls and meter readouts for the standalone performance-take mixer.
 class RecorderMixer final : public juce::Component, private juce::Timer
 {
 public:
     RecorderMixer(PracticeSession& session, std::function<void()> restoreSettings) : practice(session)
     {
-        setSize(690, 276);
+        setSize(696, 242);
         addAndMakeVisible(enabled);
         addAndMakeVisible(limiter);
         addAndMakeVisible(restore);
@@ -245,23 +249,35 @@ private:
         }
     }
 
+    /// Paint channel dividers below the shared enable and restore controls.
+    void paint(Graphics& graphics) override
+    {
+        drawPanel(graphics, getLocalBounds());
+        const auto laneWidth = static_cast<float>(getWidth() - 32) / static_cast<float>(strips.size());
+        drawDivider(graphics, 16.0f, static_cast<float>(getWidth() - 16), 50.0f);
+        for (std::size_t index = 1; index < strips.size(); ++index)
+            drawVerticalDivider(graphics, 16.0f + laneWidth * static_cast<float>(index),
+                                61.0f, static_cast<float>(getHeight() - 16));
+    }
+
+    /// Align each channel's controls and values below the mixer toolbar.
     void resized() override
     {
-        auto area = getLocalBounds().reduced(12);
+        auto area = getLocalBounds().reduced(16);
         auto header = area.removeFromTop(30);
         enabled.setBounds(header.removeFromLeft(130));
         limiter.setBounds(header.removeFromLeft(130));
         restore.setBounds(header.removeFromRight(131));
-        area.removeFromTop(8);
+        area.removeFromTop(12);
+        const auto laneWidth = area.getWidth() / static_cast<int>(strips.size());
         for (auto& strip : strips)
         {
-            auto column = area.removeFromLeft((getWidth() - 48) / 4);
-            area.removeFromLeft(8);
-            strip.title.setBounds(column.removeFromTop(26));
-            strip.meter.setBounds(column.removeFromTop(26));
-            strip.level.setBounds(column.removeFromTop(36));
-            strip.pan.setBounds(column.removeFromTop(36));
-            auto toggles = column.removeFromTop(32);
+            auto column = area.removeFromLeft(laneWidth).reduced(8, 0);
+            strip.title.setBounds(column.removeFromTop(24));
+            strip.meter.setBounds(column.removeFromTop(22));
+            strip.level.setBounds(column.removeFromTop(33));
+            strip.pan.setBounds(column.removeFromTop(33));
+            auto toggles = column.removeFromTop(30);
             strip.mute.setBounds(toggles.removeFromLeft(71));
             strip.solo.setBounds(toggles);
             strip.reset.setBounds(column.removeFromTop(27).removeFromLeft(67));
@@ -376,6 +392,11 @@ RecorderView::RecorderView(Processor& owner, const juce::Value& colour)
     savePracticeMix = preferences.getBoolValue("practiceMix", false);
     saveBackingTrack = preferences.getBoolValue("backingStem", false);
     countIn = std::clamp(preferences.getIntValue("countIn", 1), 1, RecordingProject::maximumCountInBars + 1);
+    const auto waveformHeight = preferences.getIntValue(takeWaveformHeightKey, 1);
+    if (waveformHeight == 2 || waveformHeight == 4)
+        takeWaveformHeight = waveformHeight;
+    showAllTracks = preferences.getBoolValue(showAllTakeTracksKey, true);
+    mirrorCamera = preferences.getBoolValue(mirrorCameraKey, false);
     addAndMakeVisible(captureSettings);
     captureSettings.setTooltip("Recorder capture settings and MIDI footswitches");
     captureSettings.onClick = [this] { showSettingsMenu(); };
@@ -959,6 +980,7 @@ void RecorderView::showSettingsMenu()
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(captureSettings).withDeletionCheck(*this));
 }
 
+/// Query free space off the message thread, then present capture and shared waveform preferences.
 void RecorderView::showCaptureSettings()
 {
     if (readingCaptureSettings)
@@ -1046,7 +1068,14 @@ void RecorderView::showCaptureSettings()
                     else if (choice >= 41 && choice <= 41 + RecordingProject::maximumCountInBars)
                         safe->countIn = choice - 40;
                     else if (choice >= 51 && choice < 51 + static_cast<int>(waveformColours.size()))
-                        safe->colourSelection.setValue(choice - 50);
+                    {
+                        const auto colourId = choice - 50;
+                        safe->colourSelection.setValue(colourId);
+                        if (safe->onWaveformColourChange)
+                            safe->onWaveformColourChange(colourId);
+                        safe->repaint(safe->timelineArea);
+                        return;
+                    }
                     if (choice != 0)
                         safe->saveCapturePreferences();
                 });
@@ -1138,7 +1167,7 @@ void RecorderView::showMixer()
     }
     juce::DialogWindow::LaunchOptions options;
     options.dialogTitle = "Recorder mixer";
-    options.dialogBackgroundColour = raised;
+    options.dialogBackgroundColour = panel;
     options.content.setOwned(new RecorderMixer(practice, std::move(restore)));
     options.componentToCentreAround = this;
     options.resizable = false;
@@ -1156,6 +1185,7 @@ void RecorderView::showTimelineMenu()
         if (safe && !safe->arrangementVisible)
         {
             safe->takeWaveformHeight = scale;
+            safe->preferences.setValue(takeWaveformHeightKey, scale);
             safe->repaint(safe->timelineArea);
         }
     }), take.has_value() || showsLiveTimeline());
@@ -1199,6 +1229,7 @@ void RecorderView::appendTakeEditActions(juce::PopupMenu& menu)
             if (safe != nullptr)
             {
                 safe->showAllTracks = !safe->showAllTracks;
+                safe->preferences.setValue(showAllTakeTracksKey, safe->showAllTracks);
                 safe->resized();
                 safe->repaint();
             }
@@ -1224,16 +1255,16 @@ void RecorderView::showTakeEditDialog()
     const auto seconds = [rate](std::int64_t frames) { return String(static_cast<double>(frames) / rate, 9); };
     auto* window = new StudioAlertWindow("Edit take", "These edits apply to playback and new exports.",
                                          juce::MessageBoxIconType::NoIcon, this);
-    addTextInput(*window, "start", seconds(takeEdit.start), "Start (seconds)");
-    addTextInput(*window, "end", takeEdit.end == 0 ? String {} : seconds(takeEdit.end), "End (seconds, blank for full length)");
-    addTextInput(*window, "fadeIn", seconds(takeEdit.fadeIn), "Fade in (seconds)");
-    addTextInput(*window, "fadeOut", seconds(takeEdit.fadeOut), "Fade out (seconds)");
-    addTextInput(*window, "gain", String(takeEdit.gainDb, 3), "Gain (dB)");
-    addTextInput(*window, "videoOffset", String(takeEdit.videoOffsetMs), "Video delay (ms, -1000 to +1000)");
+    window->addTextEditor("start", seconds(takeEdit.start), "Start (seconds)");
+    window->addTextEditor("end", takeEdit.end == 0 ? String {} : seconds(takeEdit.end), "End (seconds, blank for full length)");
+    window->addTextEditor("fadeIn", seconds(takeEdit.fadeIn), "Fade in (seconds)");
+    window->addTextEditor("fadeOut", seconds(takeEdit.fadeOut), "Fade out (seconds)");
+    window->addTextEditor("gain", String(takeEdit.gainDb, 3), "Gain (dB)");
+    window->addTextEditor("videoOffset", String(takeEdit.videoOffsetMs), "Video delay (ms, -1000 to +1000)");
     window->addButton("Save edit", 1, juce::KeyPress(juce::KeyPress::returnKey));
     window->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
     window->enterModalState(true, juce::ModalCallbackFunction::create(
-        [safe = juce::Component::SafePointer<RecorderView>(this), dialog = juce::Component::SafePointer<juce::AlertWindow>(window),
+        [safe = juce::Component::SafePointer<RecorderView>(this), dialog = juce::Component::SafePointer<StudioAlertWindow>(window),
          selected = *take](int result)
         {
             if (safe == nullptr || dialog == nullptr || result != 1 || !safe->take || safe->take->folder != selected.folder)
@@ -1269,11 +1300,11 @@ void RecorderView::showTrackGainDialog()
                                  take->hasCameraMicrophone, take->hasInputGainDI };
     for (std::size_t index = 0; index < names.size(); ++index)
         if (available[index])
-            addTextInput(*window, names[index], String(takeEdit.trackGains[index], 3), names[index]);
+            window->addTextEditor(names[index], String(takeEdit.trackGains[index], 3), names[index]);
     window->addButton("Save gains", 1, juce::KeyPress(juce::KeyPress::returnKey));
     window->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
     window->enterModalState(true, juce::ModalCallbackFunction::create(
-        [safe = juce::Component::SafePointer<RecorderView>(this), dialog = juce::Component::SafePointer<juce::AlertWindow>(window),
+        [safe = juce::Component::SafePointer<RecorderView>(this), dialog = juce::Component::SafePointer<StudioAlertWindow>(window),
          names, available, folder = take->folder](int result)
         {
             if (result != 1 || safe == nullptr || dialog == nullptr || !safe->take || safe->take->folder != folder)
@@ -1607,6 +1638,7 @@ void RecorderView::showCameraMicrophoneMenu()
     });
 }
 
+/// Present video controls for currently available devices and keep the preview mirror preference.
 void RecorderView::showVideoMenu(const std::vector<VideoCamera>& cameras, const String& diagnostic)
 {
     constexpr int off = 1, openVideo = 2, retryVideo = 3, reampVideo = 4, noCamera = 5, reampMix = 6, mirror = 7,
@@ -1708,6 +1740,7 @@ void RecorderView::showVideoMenu(const std::vector<VideoCamera>& cameras, const 
             if (choice == mirror)
             {
                 safe->mirrorCamera = !safe->mirrorCamera;
+                safe->preferences.setValue(mirrorCameraKey, safe->mirrorCamera);
                 safe->repaint(safe->cameraArea);
                 return;
             }
@@ -1844,7 +1877,7 @@ void RecorderView::trashTake(Recorder::Take selected)
 {
     auto* dialog = new StudioAlertWindow("Move take to Trash", "Move " + selected.displayName() + " to Trash?",
                                          juce::MessageBoxIconType::QuestionIcon, this);
-    dialog->addButton("Move to Trash", 1);
+    dialog->addDestructiveButton("Move to Trash", 1);
     dialog->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
     dialog->enterModalState(true, juce::ModalCallbackFunction::create(
         [safe = juce::Component::SafePointer(this), selected = std::move(selected)](int result)
@@ -2027,7 +2060,7 @@ void RecorderView::showCustomVideoExport(Recorder::Take selected, const VideoDel
     window->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
     window->enterModalState(true, juce::ModalCallbackFunction::create(
         [safe = juce::Component::SafePointer<RecorderView>(this),
-         dialog = juce::Component::SafePointer<juce::AlertWindow>(window), selected = std::move(selected),
+         dialog = juce::Component::SafePointer<StudioAlertWindow>(window), selected = std::move(selected),
          preferHardware = previous.preferHardware](int result)
         {
             if (safe == nullptr || dialog == nullptr || result != 1)

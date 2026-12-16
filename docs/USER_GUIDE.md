@@ -92,9 +92,9 @@ The dry guitar is taken before the rig's input gain and aligned to the processed
 
 ## Find gear
 
-**All** lists every factory amp, cabinet, and pedal in the right-hand Gear panel. Scroll past the amp and cabinet sections to reach the pedals. Type in **Search gear** to narrow by name, category, or description. For example, try **Stonewall**, **spring reverb**, or **4x12**. Choose **Amps**, **Pedals**, or **Cabs** to narrow the same query. The pedal type menu can further narrow the **Pedals** results.
+The stacked **All gear** icon shows every factory amp, cabinet, and pedal in the right-hand Gear panel. The amp head, stompbox, and speaker cabinet icons filter the catalog. Hover over any icon for its label. Type in **Search gear** to narrow by name, category, or description. For example, try **Stonewall**, **spring reverb**, or **4x12**. The pedal type menu can further narrow the **Pedals** results.
 
-Use **List** at the top of Gear for larger previews alongside the device descriptions. Use **Tiles** for larger photo cards with the name and status below. Tiles use a single column when the panel is narrow. The app keeps your active search and filters as you switch views and remembers the view after relaunch.
+Use the **List** icon at the top of Gear for previews alongside the device descriptions. Use the grid icon for **Tiles**, which put the name and status below the photo. Tiles use a single column when the panel is narrow. The app keeps your active search and filters as you switch views and remembers the view after relaunch.
 
 Select a result to use it in your rig. Click **Clear** to browse the current tab again.
 
@@ -116,7 +116,7 @@ Enable **Save practice mix** before recording to save **Practice Mix.wav** along
 
 Enable **Save backing stem** to save **Backing Track.wav** as a separate stereo file aligned with the guitar stems. It captures the backing player's speed, pitch, and loops before the monitor volume. Choose **Backing track** in the playback selector to audition it or in **Export…** to convert it to WAV or FLAC.
 
-**Capture settings → Waveform color** changes the take and backing waveforms for the current app session. The backing track and A/B markers are shared with Practice.
+**Capture settings → Waveform color** changes the take and backing waveforms. Recorder and Practice share the color, and it is restored when you reopen the app. **Take options** also remembers the waveform height chosen from its menu and whether to show the separate backing and microphone lanes.
 
 Open **Saved take** to select a recording. The list shows complete takes in the chosen folder, newest first, with their durations. Recorder selects a new take after saving it. On restart, it reopens the current recordings folder when available. Choose a different parent folder under **Capture settings** to browse another library, or use **Take files → Refresh saved takes** after moving take folders.
 
@@ -140,7 +140,7 @@ Use **Video → Camera microphone** to select a microphone exposed alongside the
 
 Install FFmpeg with `libx264`, AAC, and the camera input for your OS. Recorder uses Video4Linux2 on Linux, AVFoundation on macOS, and DirectShow on Windows. Make FFmpeg available on the app's `PATH`. On macOS, Recorder also checks common Homebrew and MacPorts locations. Allow camera access when your OS prompts for it. [FFmpeg input devices](https://ffmpeg.org/ffmpeg-devices.html)
 
-**Camera preview** opens beside the timeline when video is on. Drag the divider to resize it or choose **Fullscreen** to fill the Recorder workspace. Press **Esc** or select **Exit fullscreen** to return to the timeline. **Hide preview** frees timeline space while the current video capture continues. Choose **Camera capture format** for modes reported by the device. Recorder prefers 1080p at 30 fps, then 720p at 30 fps, when advertised. **Compatible mode** uses the default input and caps the encoded picture at 720p. Use **Video framing** for a centered landscape, portrait, or square crop. **Mirror preview** affects the live view. The preview can stay visible during count-in, recording, and pause. Choose **Video off** or leave Recorder to release the camera between takes.
+**Camera preview** opens beside the timeline when video is on. Drag the divider to resize it or choose **Fullscreen** to fill the Recorder workspace. Press **Esc** or select **Exit fullscreen** to return to the timeline. **Hide preview** frees timeline space while the current video capture continues. Choose **Camera capture format** for modes reported by the device. Recorder prefers 1080p at 30 fps, then 720p at 30 fps, when advertised. **Compatible mode** uses the default input and caps the encoded picture at 720p. Use **Video framing** for a centered landscape, portrait, or square crop. **Mirror preview** affects the live view and is restored when you reopen the app. The preview can stay visible during count-in, recording, and pause. Choose **Video off** or leave Recorder to release the camera between takes.
 
 Click **Record** and wait for the camera to open. The existing count-in, pause, resume, and stop controls also apply to the video. The camera stays active until you stop. The exported video omits the count-in and paused intervals. After **Stop**, Recorder shows export progress as it saves `Performance.mp4` beside the guitar WAVs. Use **Take files → Show take files** or **Open saved video** in the Video menu to find it.
 
@@ -204,7 +204,7 @@ Click **Export WAV** during playback or after stopping, then choose a filename. 
 
 The loop preserves the rig tone you recorded and plays alongside your live guitar. You can close the Looper panel and adjust the rig while it plays. The Dry DI and Processed stems capture the live guitar. Auditioning a saved take stops the loop and keeps it available for replay.
 
-Loops are held in memory. Reconnecting the device at the same sample rate keeps the loop. Changing the sample rate or closing the app clears it.
+Loops are held in memory. Reconnecting the device at the same sample rate keeps the loop. Changing the sample rate or closing the app clears it. Loop level, bar quantization, and tempo sync are restored when you reopen the app.
 
 ### Control the Looper with a MIDI footswitch
 

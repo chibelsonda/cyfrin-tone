@@ -23,6 +23,7 @@
 #include "ui/components/tuner/TunerView.h"
 #include "ui/components/tone-match/ToneMatchView.h"
 #include "ui/theme/StudioTheme.h"
+#include "ui/theme/WaveformColours.h"
 #include "ui/components/studio/StudioToolbar.h"
 
 #include <algorithm>
@@ -53,6 +54,7 @@ constexpr auto uiScaleKey = "editorScalePercent";
 constexpr auto presetsPanelKey = "showPresetsPanel";
 constexpr auto gearPanelKey = "showGearPanel";
 constexpr auto gearTilesKey = "showGearTiles";
+constexpr auto waveformColourKey = "waveformColour";
 
 juce::PropertiesFile::Options uiSettingsStorage()
 {
@@ -72,20 +74,23 @@ juce::PropertiesFile::Options uiSettingsStorage()
 struct UiPreferences
 {
     bool presetsPanelVisible, gearPanelVisible;
-    int scalePercent;
+    int scalePercent, waveformColourId;
     ui::GearBrowser::View gearView;
 };
 
-/// Load dock visibility and a supported UI scale from the app's preferences.
+/// Load dock visibility, Gear layout, UI scale, and the shared waveform palette selection.
 UiPreferences readUiPreferences()
 {
     const juce::PropertiesFile settings(uiSettingsStorage());
     const auto scale = settings.getIntValue(uiScaleKey);
     const auto gearView = settings.getBoolValue(gearTilesKey) ? ui::GearBrowser::View::tiles : ui::GearBrowser::View::list;
+    const auto colourId = settings.getIntValue(waveformColourKey, ui::defaultWaveformColourId);
     return { settings.getBoolValue(presetsPanelKey, true), settings.getBoolValue(gearPanelKey, true),
-             std::ranges::find(uiScaleChoices, scale) != uiScaleChoices.end() ? scale : 0, gearView };
+             std::ranges::find(uiScaleChoices, scale) != uiScaleChoices.end() ? scale : 0,
+             ui::isWaveformColourId(colourId) ? colourId : ui::defaultWaveformColourId, gearView };
 }
 
+/// Serialize preference writes from the message thread across standalone and hosted editors.
 void saveUiPreference(const char* key, int value)
 {
     juce::InterProcessLock lock("Cyfrin Tone UI preferences");
@@ -97,11 +102,14 @@ void saveUiPreference(const char* key, int value)
     }
 }
 
+/// Routes hover hints for enabled Studio controls through the shared tooltip theme.
 class StudioTooltips final : public juce::TooltipWindow
 {
 public:
-    StudioTooltips(juce::Component& parent, const ui::MonitorView& monitor, const ui::PresetLibrary& library)
-        : TooltipWindow(&parent, 500), footer(monitor), presets(library)
+    /// Keep the tooltip window inside Studio and inherit its panel lifetime.
+    StudioTooltips(juce::Component& parent, const ui::MonitorView& monitor, const ui::PresetLibrary& library,
+                   const ui::GearBrowser& browser)
+        : TooltipWindow(&parent, 500), footer(monitor), presets(library), gear(browser)
     {
         setColour(backgroundColourId, ui::raised);
         setColour(textColourId, ui::foreground);
@@ -109,23 +117,27 @@ public:
     }
 
 private:
+    /// Include the Gear filter and view controls without showing hints over the scrolling catalog cards.
     String getTipFor(juce::Component& component) override
     {
         return footer.isParentOf(&component) || presets.isParentOf(&component)
+                || component.getParentComponent() == &gear
                 || component.findParentComponentOfClass<ui::RecorderView>() != nullptr
             ? TooltipWindow::getTipFor(component) : String {};
     }
 
     const ui::MonitorView& footer;
     const ui::PresetLibrary& presets;
+    const ui::GearBrowser& gear;
 };
 
 } // namespace
 
-struct Editor::Studio final : juce::Component, private juce::Timer, private juce::KeyListener
+struct Editor::Studio final : juce::Component, private juce::Timer
 {
     enum class PresetFileAction { load, save, favorite };
 
+    /// Bind the Studio controls and share the restored waveform color across its lazy workspaces.
     Studio(Editor& hostEditor, Processor& owner)
         : editor(hostEditor), processor(owner),
           hardware(owner), cabinet(owner),
@@ -162,7 +174,11 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
         };
         toolbar.onPresetSelect = [this](int id) { applyPreset(id); };
         toolbar.onPresetStep = [this](int delta) { movePreset(delta); };
-        toolbar.onMaximizeToggle = [this] { toggleWindowMaximized(); };
+        toolbar.onWindowSettings = [this](juce::Component& anchor)
+        {
+            if (auto* controls = dynamic_cast<WindowControls*>(standaloneWindow.getComponent()))
+                controls->showWindowSettings(anchor);
+        };
         toolbar.onReturnToStudio = [this]
         {
             hideOtherWorkspaces(nullptr);
@@ -194,6 +210,10 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
             {
                 recorderView = std::make_unique<ui::RecorderView>(processor, waveformColour);
                 recorderView->onEditRigInStudio = toolbar.onReturnToStudio;
+                recorderView->onWaveformColourChange = [](int colourId)
+                {
+                    saveUiPreference(waveformColourKey, colourId);
+                };
                 addAndMakeVisible(*recorderView);
             }
             if (recorderView->isVisible())
@@ -288,11 +308,8 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
     ~Studio() override
     {
         stopTimer();
-        detachFromWindow();
         setLookAndFeel(nullptr);
     }
-
-    bool toggleWindowMaximized() { return setWindowMaximized(!isWindowMaximized()); }
 
     void setInputStatus(bool available, bool muted) { monitor.setInputStatus(available, muted); }
 
@@ -321,19 +338,11 @@ struct Editor::Studio final : juce::Component, private juce::Timer, private juce
                 static_cast<int>(std::ceil(static_cast<float>(editor.getHeight()) / scale)));
     }
 
+    /// Track the standalone host for automatic scaling, device settings, and hardware capture.
     void parentHierarchyChanged() override
     {
-        if (!toolbar.supportsWindowMaximize())
-            return;
-
         auto* window = findParentComponentOfClass<juce::DocumentWindow>();
-        if (window != standaloneWindow.getComponent())
-        {
-            detachFromWindow();
-            standaloneWindow = window;
-            if (window != nullptr)
-                window->addKeyListener(this);
-        }
+        standaloneWindow = dynamic_cast<WindowControls*>(window) != nullptr ? window : nullptr;
     }
 
     void paint(Graphics& graphics) override { graphics.fillAll(background); }
@@ -498,51 +507,6 @@ private:
             if (namLibrary)
                 namLibrary->setVisible(false);
         }
-    }
-
-    bool keyPressed(const juce::KeyPress& key, juce::Component*) override
-    {
-        if (key == juce::KeyPress(juce::KeyPress::F11Key))
-            return toggleWindowMaximized();
-        if (key == juce::KeyPress(juce::KeyPress::escapeKey) && isWindowMaximized())
-            return setWindowMaximized(false);
-        return false;
-    }
-
-    bool isWindowMaximized() const
-    {
-        const auto* controls = dynamic_cast<const WindowControls*>(standaloneWindow.getComponent());
-        return controls != nullptr && controls->isWindowMaximized();
-    }
-
-    bool setWindowMaximized(bool enabled)
-    {
-        auto* window = standaloneWindow.getComponent();
-        auto* controls = dynamic_cast<WindowControls*>(window);
-        if (controls == nullptr || window->getPeer() == nullptr || enabled == controls->isWindowMaximized())
-            return false;
-
-        controls->setWindowMaximized(enabled);
-        refreshWindowControls();
-        return true;
-    }
-
-    void refreshWindowControls()
-    {
-        if (auto* window = standaloneWindow.getComponent(); window != nullptr && !window->isMinimised())
-        {
-            const auto maximized = isWindowMaximized();
-            if (auto* button = window->getMaximiseButton())
-                button->setToggleState(maximized, juce::dontSendNotification);
-            toolbar.setWindowMaximized(maximized);
-        }
-    }
-
-    void detachFromWindow()
-    {
-        if (auto* window = standaloneWindow.getComponent())
-            window->removeKeyListener(this);
-        standaloneWindow = nullptr;
     }
 
     void applyPreset(int id)
@@ -825,7 +789,6 @@ private:
     // requests from the audio callback.
     void timerCallback() override
     {
-        refreshWindowControls();
         if (uiPreferences.scalePercent == 0 && standaloneWindow != nullptr)
             layoutEditor();
         refreshPreset();
@@ -1058,9 +1021,10 @@ private:
     ui::GearBrowser gear;
     ui::SignalChain chain;
     ui::MonitorView monitor;
-    StudioTooltips tooltips { *this, monitor, library };
+    StudioTooltips tooltips { *this, monitor, library, gear };
     ui::StudioToolbar toolbar;
-    juce::Value waveformColour { 1 };
+    UiPreferences uiPreferences = readUiPreferences();
+    juce::Value waveformColour { uiPreferences.waveformColourId };
     std::unique_ptr<ui::RecorderView> recorderView;
     std::unique_ptr<ui::PracticeView> practiceView;
     std::unique_ptr<ui::LooperView> looperView;
@@ -1078,7 +1042,6 @@ private:
     std::optional<SlotMask> displayedModules;
     Slot selectedEffect = Slot::count, selectedHardware = Slot::count;
     bool chooserOpen = false;
-    UiPreferences uiPreferences = readUiPreferences();
     bool showPresetsInCompactWindow = false;
     float appliedUiScale = 1.0f;
 };

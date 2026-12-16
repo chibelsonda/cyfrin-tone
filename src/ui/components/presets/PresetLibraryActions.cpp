@@ -69,11 +69,11 @@ void PresetLibrary::requestName(const String& title, const String& name, const S
                                 std::function<juce::Result(const String&)> apply)
 {
     auto* prompt = new StudioAlertWindow(title, {}, juce::MessageBoxIconType::NoIcon, this);
-    addTextInput(*prompt, "name", name, "Preset name");
+    prompt->addTextEditor("name", name, "Preset name");
     prompt->addButton(action, 1, juce::KeyPress(juce::KeyPress::returnKey));
     prompt->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
     prompt->enterModalState(true, juce::ModalCallbackFunction::create(
-        [safe = SafePointer<PresetLibrary>(this), dialog = SafePointer<juce::AlertWindow>(prompt), apply = std::move(apply)](int choice)
+        [safe = SafePointer<PresetLibrary>(this), dialog = SafePointer<StudioAlertWindow>(prompt), apply = std::move(apply)](int choice)
         {
             if (!safe || !dialog || choice != 1)
                 return;
@@ -91,12 +91,12 @@ void PresetLibrary::requestName(const String& title, const String& name, const S
 void PresetLibrary::editMetadata(const UserPresets::Entry& entry)
 {
     auto* dialog = new StudioAlertWindow("Edit preset details", entry.name, juce::MessageBoxIconType::NoIcon, this);
-    addTextInput(*dialog, "category", entry.metadata.category, "Category");
-    addTextInput(*dialog, "tags", entry.metadata.tags.joinIntoString(", "), "Tags (comma separated)");
+    dialog->addTextEditor("category", entry.metadata.category, "Category");
+    dialog->addTextEditor("tags", entry.metadata.tags.joinIntoString(", "), "Tags (comma separated)");
     dialog->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
     dialog->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
     dialog->enterModalState(true, juce::ModalCallbackFunction::create(
-        [safe = SafePointer<PresetLibrary>(this), fields = SafePointer<juce::AlertWindow>(dialog), file = entry.file](int choice)
+        [safe = SafePointer<PresetLibrary>(this), fields = SafePointer<StudioAlertWindow>(dialog), file = entry.file](int choice)
         {
             if (!safe || !fields || choice != 1)
                 return;

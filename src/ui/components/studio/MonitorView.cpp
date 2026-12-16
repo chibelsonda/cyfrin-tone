@@ -11,6 +11,7 @@ namespace
 {
 const Colour clipColour(0xfff08973);
 
+/// Draw one channel label and its peak and RMS segments within the supplied row.
 void drawMeterChannel(Graphics& graphics, Rectangle<int> row, const char* label, MeterReading::Channel level)
 {
     const auto peakDb = juce::Decibels::gainToDecibels(level.peak, -90.0f);
@@ -32,7 +33,7 @@ void drawMeterChannel(Graphics& graphics, Rectangle<int> row, const char* label,
     }
 }
 
-/// Draw the two channel rails above a shared peak readout in dBFS.
+/// Center the two LED rows on the adjacent gain knob and put the shared dBFS readout below them.
 void drawMeter(Graphics& graphics, Rectangle<int> area, const MeterReading::Channels& channels)
 {
     const auto peak = std::max(channels[0].peak, channels[1].peak);
@@ -41,9 +42,12 @@ void drawMeter(Graphics& graphics, Rectangle<int> area, const MeterReading::Chan
     auto value = (peakDb > -90.0f ? String(peakDb, 1) : String::fromUTF8("−∞")) + " dBFS";
     if (clipping)
         value = area.getWidth() >= 95 ? "CLIP  " + value : "CLIP";
-    const auto readout = area.removeFromBottom(12);
-    drawMeterChannel(graphics, area.removeFromTop(area.getHeight() / 2), "L", channels[0]);
-    drawMeterChannel(graphics, area, "R", channels[1]);
+    constexpr int rowHeight = 11;
+    auto rails = area.withSizeKeepingCentre(area.getWidth(), 2 * rowHeight);
+    // Leave horizontal clearance for the editor resize grip at the bottom-right corner.
+    const auto readout = area.withTop(rails.getBottom()).withTrimmedRight(8);
+    drawMeterChannel(graphics, rails.removeFromTop(rowHeight), "L", channels[0]);
+    drawMeterChannel(graphics, rails, "R", channels[1]);
     drawText(graphics, value, readout, 10, clipping ? clipColour : secondary, juce::Justification::centredRight);
 }
 } // namespace
@@ -181,12 +185,12 @@ void MonitorView::resized()
         + scaleButtonWidth + 2 * controlGap + blendWidth + protectionWidth;
     auto body = getLocalBounds().reduced(11, 2);
     const auto endpointWidth = std::clamp((body.getWidth() - middleWidth) / 2, 0, endpointMaxWidth);
-    const auto placeEndpoint = [](StudioControl& knob, Rectangle<int> endpoint)
+    const auto placeEndpoint = [this](StudioControl& knob, Rectangle<int> endpoint)
     {
         const auto knobArea = endpoint.removeFromLeft(40);
         knob.slider.setBounds(knobArea.withSizeKeepingCentre(knobArea.getWidth(), 36));
         endpoint.removeFromLeft(8);
-        return endpoint.withSizeKeepingCentre(endpoint.getWidth(), 36);
+        return endpoint.withY(0).withHeight(getHeight());
     };
     inputMeter = placeEndpoint(input, body.removeFromLeft(endpointWidth));
     inputStatus.setBounds(inputMeter.withSizeKeepingCentre(inputMeter.getWidth(), 22));

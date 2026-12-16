@@ -568,6 +568,7 @@ if(CYFRIN_BUILD_DESKTOP)
         src/ui/controls/MidiSwitchMenu.cpp
         src/ui/controls/DelayTimingControls.cpp
         src/ui/controls/MetronomeControls.cpp
+        src/ui/theme/StudioAlertWindow.cpp
         src/ui/theme/StudioTheme.cpp
         src/ui/components/studio/StudioToolbar.cpp)
     target_compile_definitions(CyfrinTone PUBLIC
@@ -723,6 +724,10 @@ if(CYFRIN_BUILD_DESKTOP)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         find_package(X11 REQUIRED)
         target_link_libraries(CyfrinTone_Standalone PRIVATE X11::X11)
+    elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+        enable_language(OBJCXX)
+        target_sources(CyfrinTone_Standalone PRIVATE apps/standalone/MacWindowZoom.mm)
+        set_target_properties(CyfrinTone_Standalone PROPERTIES OBJCXX_STANDARD 20 OBJCXX_STANDARD_REQUIRED ON)
     endif()
     cyfrin_enable_discrete_standalone_channels(CyfrinTone_Standalone)
     set(artefacts "${CMAKE_CURRENT_BINARY_DIR}/CyfrinTone_artefacts/$<CONFIG>")

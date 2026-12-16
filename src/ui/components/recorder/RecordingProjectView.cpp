@@ -21,8 +21,9 @@ namespace cyfrin::ui
 {
 namespace
 {
-constexpr int rulerHeight = 30, headerWidth = 194, compactHeight = 30;
-constexpr std::array trackHeights { ProjectTimelineSettings::minimumLaneHeight, 88, 124, 176 };
+constexpr int rulerHeight = 30, headerWidth = 216, compactHeight = 30;
+constexpr int standardTrackHeight = 72, expandedTrackHeight = 88;
+constexpr std::array trackHeights { standardTrackHeight, expandedTrackHeight, 124, 176 };
 constexpr int trackHeightMenuStart = 50;
 constexpr int fillTrackHeightMenuItem = trackHeightMenuStart + static_cast<int>(trackHeights.size());
 constexpr auto openFlags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
@@ -38,6 +39,34 @@ const std::array<juce::Colour, ProjectTimelineSettings::trackColourCount> trackC
     accent, juce::Colour(0xff8db8e9), juce::Colour(0xff9fc68c), juce::Colour(0xffe294aa),
     juce::Colour(0xffbfa1e5), juce::Colour(0xff78c9bb) };
 constexpr int maximumTimelineWidth = 4 * 1024 * 1024;
+
+/// Keep painted labels and native controls aligned at both compact and expanded track heights.
+struct TrackHeaderLayout
+{
+    /// Fit the control stack inside the lane while keeping it anchored near the top.
+    TrackHeaderLayout(int top, int laneHeight)
+    {
+        const auto expanded = laneHeight >= expandedTrackHeight;
+        auto area = juce::Rectangle<int> { 0, top, headerWidth, expanded ? expandedTrackHeight : standardTrackHeight };
+        area.reduce(10, 0);
+        area.removeFromTop(expanded ? 6 : 4);
+        auto title = area.removeFromTop(expanded ? 22 : 18);
+        // Align the menu with the header divider while keeping its full click target inside the lane.
+        title.setRight(headerWidth - 2);
+        settings = title.removeFromRight(26);
+        number = title.removeFromLeft(22);
+        name = title.withTrimmedRight(3);
+        meter = area.removeFromRight(22).withTrimmedTop(2).withTrimmedBottom(expanded ? 8 : 4);
+        area.removeFromRight(8);
+        route = area.removeFromTop(expanded ? 15 : 13);
+        area.removeFromTop(expanded ? 3 : 2);
+        actions = area.removeFromTop(expanded ? 20 : 17);
+        area.removeFromTop(expanded ? 3 : 2);
+        mix = area.removeFromTop(expanded ? 18 : 14);
+    }
+
+    juce::Rectangle<int> number, name, settings, route, actions, mix, meter;
+};
 
 /// Format a hardware input using its one-based position in the enabled device channel order.
 juce::String inputName(RecorderInputRange input)
@@ -127,16 +156,20 @@ public:
         {
             const auto index = static_cast<int>(rows.size());
             auto row = std::make_unique<Row>();
-            for (auto* button : { &row->arm, &row->monitor, &row->mute, &row->solo, &row->settings })
+            for (auto* button : std::array<juce::Button*, 5> { &row->arm, &row->monitor, &row->mute, &row->solo, &row->settings })
                 headers.addAndMakeVisible(*button);
             row->arm.setTooltip("Arm this track for recording");
+            row->arm.setToggleable(true);
             row->monitor.setClickingTogglesState(true);
             row->monitor.setTooltip("Hear this armed input while stopped or overdubbing");
             row->monitor.setTitle("Software monitoring for track " + juce::String(index + 1));
             row->monitor.onClick = [this, index] { owner.toggleInputMonitor(index); };
             row->mute.setTooltip("Mute track");
+            row->mute.setToggleable(true);
             row->solo.setTooltip("Solo track");
+            row->solo.setToggleable(true);
             row->settings.setTooltip("Track settings and rig");
+            row->settings.setColour(juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
             row->arm.setTitle("Arm track " + juce::String(index + 1));
             row->mute.setTitle("Mute track " + juce::String(index + 1));
             row->solo.setTitle("Solo track " + juce::String(index + 1));
@@ -150,13 +183,22 @@ public:
             row->gain.setRange(-60.0, 12.0, 0.1);
             row->pan.setRange(-100.0, 100.0, 1.0);
             row->gain.setNumDecimalPlacesToDisplay(1);
-            row->pan.setTextValueSuffix("%");
+            row->gain.setTextValueSuffix(" dB");
+            row->pan.textFromValueFunction = [](double percent)
+            {
+                if (percent == 0.0)
+                    return juce::String("C");
+                return juce::String(percent < 0.0 ? "L " : "R ") + juce::String(juce::roundToInt(std::abs(percent))) + "%";
+            };
             for (auto* slider : { &row->gain, &row->pan })
             {
                 slider->setSliderStyle(juce::Slider::LinearHorizontal);
-                slider->setTextBoxStyle(juce::Slider::TextBoxRight, true, 34, 16);
+                slider->setTextBoxStyle(juce::Slider::TextBoxRight, true, slider == &row->gain ? 51 : 44, 16);
+                slider->setColour(juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
+                slider->setColour(juce::Slider::textBoxTextColourId, secondary);
                 slider->setSliderSnapsToMousePosition(false);
                 slider->setDoubleClickReturnValue(true, 0.0);
+                slider->updateText();
                 headers.addAndMakeVisible(*slider);
             }
             row->gain.onValueChange = [this, index, slider = &row->gain]
@@ -193,6 +235,7 @@ public:
             const auto& track = owner.project.tracks[i];
             auto& row = *rows[i];
             const auto inputTrack = isProjectInputTrack(track.role);
+            row.arm.setVisible(inputTrack);
             row.arm.setEnabled(enabled && inputTrack);
             row.monitor.setVisible(inputTrack);
             row.monitor.setEnabled(owner.canEditMixer() && owner.inputAvailable(static_cast<int>(i)));
@@ -218,7 +261,7 @@ public:
         headers.setTopLeftPosition(-getX(), 0);
     }
 
-    /// Fit controls within the minimum lane height and cover the waveform beneath the fixed header column.
+    /// Keep the fixed header over the waveform and align its controls within each lane.
     void resized() override
     {
         headers.setBounds(-getX(), 0, headerWidth, getHeight());
@@ -226,15 +269,24 @@ public:
         for (std::size_t i = 0; i < rows.size(); ++i)
         {
             auto& row = *rows[i];
-            const auto top = rulerHeight + static_cast<int>(i) * laneHeight;
-            auto buttons = juce::Rectangle<int>(8, top + 29, headerWidth - 16, 16);
-            row.gain.setBounds(8, top + 45, 65, 16);
-            row.pan.setBounds(78, top + 45, 65, 16);
-            row.arm.setBounds(buttons.removeFromLeft(36).reduced(1, 0));
+            const TrackHeaderLayout layout(rulerHeight + static_cast<int>(i) * laneHeight, laneHeight);
+            auto mix = layout.mix;
+            row.gain.setBounds(mix.removeFromLeft(mix.getWidth() / 2));
+            row.pan.setBounds(mix.withTrimmedLeft(5));
+            row.settings.setBounds(layout.settings);
+            auto buttons = layout.actions;
+            const auto buttonWidth = (buttons.getWidth() + 3) / 4;
+            const auto place = [&](juce::Button& button)
+            {
+                button.setBounds(buttons.removeFromLeft(buttonWidth).withTrimmedRight(3));
+            };
             if (isProjectInputTrack(owner.project.tracks[i].role))
-                row.monitor.setBounds(buttons.removeFromLeft(42).reduced(1, 0));
-            for (auto* button : { &row.mute, &row.solo, &row.settings })
-                button->setBounds(buttons.removeFromLeft(32).reduced(1, 0));
+            {
+                place(row.arm);
+                place(row.monitor);
+            }
+            place(row.mute);
+            place(row.solo);
         }
     }
 
@@ -470,7 +522,7 @@ private:
         return owner.viewport.getViewArea().withTrimmedLeft(headerWidth);
     }
 
-    /// Draw track labels and post-fader meters in header coordinates.
+    /// Separate the track identity, routing, and stereo levels inside the fixed header.
     void paintTrackHeaders(juce::Graphics& graphics) const
     {
         graphics.fillAll(recessed);
@@ -487,15 +539,17 @@ private:
                 continue;
             const auto& track = owner.project.tracks[i];
             const auto selected = owner.selectedTrack == static_cast<int>(i);
-            graphics.setColour(selected ? raised.brighter(0.12f) : raised);
-            graphics.fillRect(0, y, headerWidth, laneHeight - 1);
             const auto colour = trackColours[static_cast<std::size_t>(track.colour)];
-            graphics.setColour(colour);
-            graphics.fillRect(0, y + 1, 3, laneHeight - 2);
+            const TrackHeaderLayout layout(y, laneHeight);
+            graphics.setColour(selected ? raised.interpolatedWith(colour, 0.07f) : panel);
+            graphics.fillRect(0, y, headerWidth, laneHeight - 1);
+            graphics.setColour(colour.withAlpha(selected ? 1.0f : 0.70f));
+            graphics.fillRect(0, y, selected ? 3 : 2, laneHeight - 1);
+            graphics.setFont(font(11));
+            graphics.drawText(juce::String(static_cast<int>(i + 1)), layout.number, juce::Justification::centredLeft, false);
             graphics.setColour(foreground);
-            graphics.setFont(font(12, true));
-            graphics.drawFittedText(juce::String(static_cast<int>(i + 1)) + "  " + track.name,
-                { 9, y + 2, headerWidth - 18, 17 }, juce::Justification::centredLeft, 1);
+            graphics.setFont(font(13, true));
+            graphics.drawText(track.name, layout.name, juce::Justification::centredLeft, true);
             graphics.setColour(secondary);
             graphics.setFont(font(11));
             const auto route = track.outputGroup > 0 ? "  |  " + outputNames[track.outputGroup] : juce::String {};
@@ -503,39 +557,48 @@ private:
             if (isProjectInputTrack(track.role))
                 subtitle = subtitle.upToFirstOccurrenceOf(" | ", false, false) + " | " + inputName(track.inputRange())
                     + (isProjectRigTrack(track.role) ? (track.capturesDry(owner.project.captureRigDI) ? " + DI/rig" : " + rig") : "");
-            graphics.drawFittedText(subtitle + route,
-                { 9, y + 17, headerWidth - 18, 12 }, juce::Justification::centredLeft, 1);
+            graphics.drawText(subtitle + route, layout.route, juce::Justification::centredLeft, true);
             if (i < rows.size())
-                paintTrackMeter(graphics, rows[i]->level, y);
+                paintTrackMeter(graphics, rows[i]->level, layout.meter);
         }
+        drawVerticalDivider(graphics, static_cast<float>(headerWidth - 1), 0.0f, static_cast<float>(getHeight()));
     }
 
     /// Own one lane’s controls and the latest metering snapshot on the message thread.
     struct Row
     {
-        juce::TextButton arm { "Arm" }, monitor { "Mon" }, mute { "M" }, solo { "S" }, settings { "..." };
+        juce::TextButton arm { "Arm" }, monitor { "Mon" }, mute { "Mute" }, solo { "Solo" };
+        IconButton settings { "Track settings", IconButton::Icon::verticalEllipsis };
         juce::Slider gain, pan;
         ProjectPlayback::Meter level;
     };
 
-    /// Paint the left and right peak levels over a -60 to 0 dBFS range and mark held clipping in red.
-    static void paintTrackMeter(juce::Graphics& graphics, const ProjectPlayback::Meter& level, int top)
+    /// Draw two bottom-up peak meters over -60 to 0 dBFS and mark held clipping above them.
+    static void paintTrackMeter(juce::Graphics& graphics, const ProjectPlayback::Meter& level, juce::Rectangle<int> area)
     {
-        juce::Rectangle<float> bar(148.0f, static_cast<float>(top + 49), 36.0f, 3.0f);
-        for (const auto peak : level.peak)
+        const auto cap = area.removeFromTop(2).reduced(4, 0);
+        area.removeFromTop(2);
+        auto labels = area.removeFromBottom(9).reduced(2, 0);
+        auto bars = area.reduced(3, 0);
+        for (std::size_t channel = 0; channel < level.peak.size(); ++channel)
         {
+            auto bar = bars.removeFromLeft(6).toFloat();
+            bars.removeFromLeft(4);
             graphics.setColour(recessed);
             graphics.fillRect(bar);
-            const auto db = juce::Decibels::gainToDecibels(peak, -60.0f);
+            const auto db = juce::Decibels::gainToDecibels(level.peak[channel], -60.0f);
             const auto fraction = std::clamp((db + 60.0f) / 60.0f, 0.0f, 1.0f);
-            graphics.setColour(db >= 0.0f ? juce::Colours::tomato : accent);
-            graphics.fillRect(bar.withWidth(bar.getWidth() * fraction));
-            bar.translate(0.0f, 4.0f);
+            graphics.setColour(db >= 0.0f ? juce::Colours::tomato : db >= -6.0f ? accent : green);
+            graphics.fillRect(bar.removeFromBottom(bar.getHeight() * fraction));
+            graphics.setColour(muted);
+            graphics.setFont(font(8));
+            graphics.drawText(channel == 0 ? "L" : "R", labels.removeFromLeft(8), juce::Justification::centred, false);
+            labels.removeFromLeft(2);
         }
         if (level.clipped)
         {
             graphics.setColour(juce::Colours::tomato);
-            graphics.fillRect(185, top + 49, 3, 7);
+            graphics.fillRect(cap);
         }
     }
 
@@ -1444,7 +1507,7 @@ void RecordingProjectView::showTrackSettings(int index)
         return;
     const auto& track = project.tracks.at(static_cast<std::size_t>(index));
     auto* dialog = new StudioAlertWindow("Track settings", "Pan and gain are applied to playback and mixdown.", juce::MessageBoxIconType::NoIcon, this);
-    dialog->addTextEditor("name", track.name, "Track name");
+    dialog->addTextEditor("name", track.name, "Track name", StudioAlertWindow::FieldWidth::full);
     dialog->addTextEditor("gain", juce::String(track.gainDb, 1), "Gain (dB, -60 to +12)");
     dialog->addTextEditor("pan", juce::String(track.pan, 2), "Pan (-1 left to +1 right)");
     dialog->addComboBox("output", outputNames, "Output");
@@ -1536,7 +1599,7 @@ void RecordingProjectView::showRemoveTrack(const juce::String& trackId)
         + juce::String::fromUTF8("” and its clips from the arrangement? The audio files stay on disk. You can undo this edit.");
     auto* dialog = new StudioAlertWindow("Remove track", message, juce::MessageBoxIconType::WarningIcon, this);
     dialog->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
-    dialog->addButton("Remove track", 1);
+    dialog->addDestructiveButton("Remove track", 1);
     dialog->enterModalState(true, juce::ModalCallbackFunction::create(
         [safe = juce::Component::SafePointer(this), projectId = project.id, trackId](int result)
     {
@@ -1649,8 +1712,11 @@ void RecordingProjectView::showLinkedTakeEdit(const juce::String& take, const ju
                : "The name applies to every linked clip and loop pass.",
         remove ? juce::MessageBoxIconType::WarningIcon : juce::MessageBoxIconType::NoIcon, this);
     if (!remove)
-        addTextInput(*dialog, "name", name.upToFirstOccurrenceOf(" | ", false, false).substring(0, 80), "Take name (1 to 80 characters)");
-    dialog->addButton(remove ? "Remove take" : "Rename", 1, juce::KeyPress(juce::KeyPress::returnKey));
+        dialog->addTextEditor("name", name.upToFirstOccurrenceOf(" | ", false, false).substring(0, 80), "Take name (1 to 80 characters)");
+    if (remove)
+        dialog->addDestructiveButton("Remove take", 1, juce::KeyPress(juce::KeyPress::returnKey));
+    else
+        dialog->addButton("Rename", 1, juce::KeyPress(juce::KeyPress::returnKey));
     dialog->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
     dialog->enterModalState(true, juce::ModalCallbackFunction::create(
         [safe = juce::Component::SafePointer(this), dialog, projectId = project.id, take, remove](int result)
@@ -1678,7 +1744,7 @@ void RecordingProjectView::showProjectSettings()
         return;
     }
     auto* dialog = new StudioAlertWindow("Project settings", "Positive offset places new recordings later. Use a measured device offset.", juce::MessageBoxIconType::NoIcon, this);
-    dialog->addTextEditor("name", project.name, "Project name");
+    dialog->addTextEditor("name", project.name, "Project name", StudioAlertWindow::FieldWidth::full);
     dialog->addTextEditor("offset", juce::String(project.recordingOffset), "Recording offset (sample frames)");
     const auto measuredOffset = processor.measuredLoopbackFrames(project.sampleRate);
     if (measuredOffset > 0)
@@ -3228,12 +3294,13 @@ int RecordingProjectView::trackLaneHeightLimit() const noexcept
 {
     // Reserve the ruler and horizontal scrollbar so showing either cannot resize the lanes.
     return std::clamp(viewport.getHeight() - rulerHeight - viewport.getScrollBarThickness(),
-                      ProjectTimelineSettings::minimumLaneHeight, ProjectTimelineSettings::maximumLaneHeight);
+                      standardTrackHeight, ProjectTimelineSettings::maximumLaneHeight);
 }
 
 int RecordingProjectView::trackLaneHeight() const noexcept
 {
-    return std::min(requestedTrackLaneHeight(), trackLaneHeightLimit());
+    // Older projects may request 62 px. Apply the new display minimum without changing the saved setting.
+    return std::clamp(requestedTrackLaneHeight(), standardTrackHeight, trackLaneHeightLimit());
 }
 
 void RecordingProjectView::zoomTrackLanes(int direction, int pointerY)
@@ -3241,7 +3308,7 @@ void RecordingProjectView::zoomTrackLanes(int direction, int pointerY)
     combinedZoomHistory.clear();
     const auto previousHeight = trackLaneHeight();
     const auto limit = trackLaneHeightLimit();
-    const auto height = stepTrackLaneHeight(previousHeight, ProjectTimelineSettings::minimumLaneHeight, limit, direction);
+    const auto height = stepTrackLaneHeight(previousHeight, standardTrackHeight, limit, direction);
     const auto previousScrollY = viewport.getViewPositionY();
     setWaveformDisplay(height == previousHeight ? requestedTrackLaneHeight() : height,
                        stepWaveformHeight(waveformHeight(), direction));
@@ -3261,7 +3328,7 @@ void RecordingProjectView::zoomBoth(int direction, juce::Point<int> pointer)
     else
     {
         next.timeScale = nextTimelineZoom(direction > 0 ? 2.0 : 0.5);
-        const auto height = stepTrackLaneHeight(previousHeight, ProjectTimelineSettings::minimumLaneHeight,
+        const auto height = stepTrackLaneHeight(previousHeight, standardTrackHeight,
                                                 trackLaneHeightLimit(), direction);
         if (height != previousHeight)
             next.laneOverride = height;

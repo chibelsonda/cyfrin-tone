@@ -142,7 +142,7 @@ void PresetLibrary::refreshUserPresets()
             details += entry.metadata.tags.joinIntoString(", ");
         }
         auto row = std::make_unique<PresetRow>(entry.name, details, entry.metadata);
-        row->setAction(String::fromUTF8("…"), "Actions for " + entry.name, [safe, entry](juce::Component& target)
+        row->setAction(PresetRow::Action::menu, "Actions for " + entry.name, [safe, entry](juce::Component& target)
         {
             if (safe)
                 safe->showUserActions(entry, target);
@@ -156,11 +156,13 @@ void PresetLibrary::refreshUserPresets()
     repaint();
 }
 
+/// Bind the favorite star to the preset reference, with an accessible add or remove label.
 void PresetLibrary::setFavoriteAction(PresetRow& row, const PresetReference& entry, bool favorite)
 {
     const auto label = favorite ? "Remove " + row.getName() + " from favorites" : "Add " + row.getName() + " to favorites";
     const SafePointer<PresetLibrary> safe(this);
-    row.setAction(String::fromUTF8(favorite ? "★" : "☆"), label, [safe, entry, favorite](juce::Component&)
+    const auto glyph = favorite ? PresetRow::Action::removeFavorite : PresetRow::Action::addFavorite;
+    row.setAction(glyph, label, [safe, entry, favorite](juce::Component&)
     {
         // Refresh after the click so the button can finish dispatching its callback.
         juce::MessageManager::callAsync([safe, entry, favorite]
@@ -168,7 +170,7 @@ void PresetLibrary::setFavoriteAction(PresetRow& row, const PresetReference& ent
             if (safe)
                 safe->changeFavorite(entry, !favorite);
         });
-    }, favorite);
+    });
 }
 
 void PresetLibrary::addFavorite(const juce::File& file)

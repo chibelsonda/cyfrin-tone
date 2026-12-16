@@ -14,51 +14,7 @@ namespace
 constexpr int compactToolbarWidth = 1040;
 } // namespace
 
-class StudioToolbar::MaximizeButton final : public juce::TextButton
-{
-public:
-    MaximizeButton() : TextButton("Maximize window")
-    {
-        setTitle("Maximize window");
-        setTooltip("Maximize window (F11)");
-    }
-
-    void setStateLabel(bool enabled)
-    {
-        if (maximized == enabled)
-            return;
-        maximized = enabled;
-        setButtonText(enabled ? "Restore window" : "Maximize window");
-        setTitle(getButtonText());
-        setTooltip(enabled ? "Restore window (F11 or Esc)" : "Maximize window (F11)");
-    }
-
-    void paintButton(Graphics& graphics, bool hovered, bool pressed) override
-    {
-        getLookAndFeel().drawButtonBackground(graphics, *this, findColour(buttonColourId), hovered, pressed);
-        const auto centre = getLocalBounds().toFloat().getCentre();
-        const auto corner = maximized ? 3.5f : 7.0f;
-        const auto endpoint = maximized ? 7.0f : 3.5f;
-
-        juce::Path corners;
-        for (auto x : { -1.0f, 1.0f })
-        {
-            for (auto y : { -1.0f, 1.0f })
-            {
-                corners.startNewSubPath(centre.x + x * endpoint, centre.y + y * corner);
-                corners.lineTo(centre.x + x * corner, centre.y + y * corner);
-                corners.lineTo(centre.x + x * corner, centre.y + y * endpoint);
-            }
-        }
-        graphics.setColour(maximized ? accent : foreground);
-        graphics.strokePath(corners, juce::PathStrokeType(1.35f, juce::PathStrokeType::curved,
-                                                        juce::PathStrokeType::rounded));
-    }
-
-private:
-    bool maximized = false;
-};
-
+/// Bind preset and workspace navigation, global bypass, and the standalone gear.
 StudioToolbar::StudioToolbar(Processor& processor) : midiSwitches(processor.standaloneMidiSwitches())
 {
     preset.setTitle("Current preset");
@@ -130,9 +86,9 @@ StudioToolbar::StudioToolbar(Processor& processor) : midiSwitches(processor.stan
 
     if (processor.wrapperType == juce::AudioProcessor::wrapperType_Standalone)
     {
-        maximize = std::make_unique<MaximizeButton>();
-        maximize->onClick = [this] { if (onMaximizeToggle) onMaximizeToggle(); };
-        addAndMakeVisible(*maximize);
+        settings.setTooltip("Settings, including Audio/MIDI Settings");
+        settings.onClick = [this] { if (onWindowSettings) onWindowSettings(settings); };
+        addAndMakeVisible(settings);
     }
 }
 
@@ -143,14 +99,6 @@ int StudioToolbar::selectedPreset() const { return preset.getSelectedId(); }
 void StudioToolbar::setPresetName(const String& name)
 {
     preset.setText(name, juce::dontSendNotification);
-}
-
-bool StudioToolbar::supportsWindowMaximize() const noexcept { return maximize != nullptr; }
-
-void StudioToolbar::setWindowMaximized(bool enabled)
-{
-    if (maximize != nullptr)
-        maximize->setStateLabel(enabled);
 }
 
 /// Swap sidebar controls for the Studio return action when a secondary workspace opens.
@@ -227,7 +175,7 @@ void StudioToolbar::refresh()
     }
 }
 
-/// Draw one toolbar strip around a recessed, three-part preset selector.
+/// Draw the compact brand and MIDI status alongside the recessed preset selector.
 void StudioToolbar::paint(Graphics& graphics)
 {
     drawChrome(graphics, getLocalBounds(), false);
@@ -245,40 +193,40 @@ void StudioToolbar::paint(Graphics& graphics)
     }
 
     const auto compact = getWidth() < compactToolbarWidth;
-    graphics.drawImage(appIcon(), { 15.0f, 8.0f, 42.0f, 42.0f });
+    constexpr auto logoSize = 36.0f;
+    graphics.drawImage(appIcon(), { 15.0f, (getHeight() - logoSize) / 2.0f, logoSize, logoSize });
     if (returnToStudio.isVisible())
     {
         if (rigIsLearning)
-            drawText(graphics, "LISTENING FOR MIDI", { 65, 34, 133, 13 }, 10, accent);
+            drawText(graphics, "LISTENING FOR MIDI", { 65, 26, 133, 13 }, 10, accent);
         return;
     }
     if (compact && !rigIsLearning)
     {
-        drawText(graphics, "CYFRIN TONE", { 62, 12, 113, 34 }, 15, foreground,
+        drawText(graphics, "CYFRIN TONE", { 62, 0, 113, getHeight() }, 15, foreground,
                  juce::Justification::centredLeft, true);
     }
     else
     {
-        drawText(graphics, "CYFRIN TONE", { 64, 9, 130, 25 }, compact ? 15.0f : 18.0f, foreground,
+        drawText(graphics, "CYFRIN TONE", { 64, 4, 130, 22 }, compact ? 15.0f : 18.0f, foreground,
                  juce::Justification::centredLeft, true);
         drawText(graphics, rigIsLearning ? "LISTENING FOR MIDI" : "GUITAR STUDIO",
-                 { 65, 34, 133, 13 }, 10, rigIsLearning ? accent : secondary);
+                 { 65, 26, 133, 13 }, 10, rigIsLearning ? accent : secondary);
     }
 }
 
-/// Fit the preset selector between brand controls and the available navigation buttons.
+/// Center the controls in the compact strip and give the preset selector the remaining width.
 void StudioToolbar::resized()
 {
     const auto compact = getWidth() < compactToolbarWidth;
-    returnToStudio.setBounds(62, rigIsLearning ? 7 : (height - desktopButtonHeight) / 2,
-                             compact ? 111 : 128, rigIsLearning ? 26 : desktopButtonHeight);
-    presetsPanel.setBounds(compact ? 174 : 201, (height - desktopButtonHeight) / 2,
-                           iconButtonWidth, desktopButtonHeight);
-    auto area = getLocalBounds().reduced(13, (height - desktopButtonHeight) / 2);
-    if (maximize != nullptr)
+    auto area = getLocalBounds().withSizeKeepingCentre(getWidth(), desktopButtonHeight).reduced(13, 0);
+    returnToStudio.setBounds(62, rigIsLearning ? 2 : area.getY(),
+                             compact ? 111 : 128, rigIsLearning ? 24 : area.getHeight());
+    presetsPanel.setBounds(compact ? 174 : 201, area.getY(), iconButtonWidth, area.getHeight());
+    if (settings.isVisible())
     {
-        maximize->setBounds(area.removeFromRight(iconButtonWidth));
-        area.removeFromRight(10);
+        settings.setBounds(area.removeFromRight(iconButtonWidth));
+        area.removeFromRight(6);
     }
     if (gearPanel.isVisible())
     {

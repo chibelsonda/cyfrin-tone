@@ -2,6 +2,7 @@
 
 #include "core/graph/SignalRouting.h"
 #include "ui/components/gear/GearTile.h"
+#include "ui/controls/IconButton.h"
 #include "ui/hardware/StudioDevices.h"
 
 #include <array>
@@ -42,6 +43,7 @@ public:
     std::function<void(View)> onViewChange;
 
 private:
+    /// Catalog category shown by the four filter buttons.
     enum class Filter { all, amps, pedals, cabinets };
     /// Select the catalog category, reset the scroll position, and refresh visible cards.
     void setFilter(Filter filter);
@@ -58,9 +60,12 @@ private:
     std::array<juce::Label, deviceCategoryNames.size()> sectionLabels;
     juce::Component cards;
     juce::Viewport scroller;
-    juce::TextButton listView { "List" }, tilesView { "Tiles" };
-    std::array<juce::TextButton, 4> tabs { juce::TextButton { "All" }, juce::TextButton { "Amps" },
-                                          juce::TextButton { "Pedals" }, juce::TextButton { "Cabs" } };
+    IconButton listView { "List", IconButton::Icon::listView };
+    IconButton tilesView { "Tiles", IconButton::Icon::tileView };
+    std::array<IconButton, 4> tabs { IconButton { "All", IconButton::Icon::allGear },
+                                     IconButton { "Amps", IconButton::Icon::ampHead },
+                                     IconButton { "Pedals", IconButton::Icon::stompbox },
+                                     IconButton { "Cabs", IconButton::Icon::speakerCabinet } };
     juce::TextEditor search;
     juce::TextButton clearSearch { "Clear" };
     juce::Label noResults;

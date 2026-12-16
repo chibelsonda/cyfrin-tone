@@ -20,9 +20,11 @@ public:
     struct WindowControls
     {
         virtual ~WindowControls() = default;
-        virtual bool isWindowMaximized() const = 0;
-        virtual void setWindowMaximized(bool enabled) = 0;
+        /// Open the standalone audio and MIDI configuration dialog on the message thread.
         virtual void showAudioSettings() = 0;
+        /// Show the standalone settings and state commands anchored to the header gear.
+        virtual void showWindowSettings(juce::Component& anchor) = 0;
+        /// Return the window-owned device bridge for the editor's capture workspace.
         virtual NamReampDevice* namReampDevice() noexcept = 0;
     };
 

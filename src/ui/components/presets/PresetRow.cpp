@@ -13,16 +13,44 @@ PresetRow::PresetRow(String name, String description, PresetMetadata metadata)
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
 }
 
-void PresetRow::setAction(String icon, const String& label, std::function<void(juce::Component&)> invoke, bool highlighted)
+void PresetRow::ActionButton::setGlyph(Action next)
 {
-    action.setButtonText(std::move(icon));
+    glyph = next;
+    setButtonText(glyph == Action::menu ? String::fromUTF8("…") : String {});
+    repaint();
+}
+
+/// Paint favorite stars without a button surface, using shape and color to show the saved state.
+void PresetRow::ActionButton::paintButton(Graphics& graphics, bool hovered, bool down)
+{
+    if (glyph == Action::menu)
+    {
+        juce::TextButton::paintButton(graphics, hovered, down);
+        return;
+    }
+
+    const auto favorite = glyph == Action::removeFavorite;
+    const auto emphasized = hovered || hasKeyboardFocus(false);
+    const auto colour = favorite ? accent : foreground;
+    graphics.setColour(down ? colour.withMultipliedAlpha(0.7f) : emphasized ? colour.brighter(0.2f) : colour);
+    juce::Path star;
+    star.addStar(getLocalBounds().toFloat().getCentre(), 5, 3.15f, 7.25f);
+    if (favorite)
+        graphics.fillPath(star);
+    else
+        graphics.strokePath(star, juce::PathStrokeType(emphasized ? 1.4f : 1.15f, juce::PathStrokeType::curved));
+}
+
+void PresetRow::setAction(Action glyph, const String& label, std::function<void(juce::Component&)> invoke)
+{
+    action.setGlyph(glyph);
     action.setTitle(label);
     action.setTooltip(label);
-    action.setColour(juce::TextButton::textColourOffId, highlighted ? accent : foreground);
     action.onClick = [this, invoke = std::move(invoke)] { invoke(action); };
     addAndMakeVisible(action);
 }
 
+/// Keep the trailing action's hit target aligned with the row center.
 void PresetRow::resized()
 {
     if (action.isVisible())

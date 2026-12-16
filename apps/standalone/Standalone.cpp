@@ -12,15 +12,20 @@
 #undef Point
 
 #include "apps/plugin/Processor.h"
+#include "features/looper/PerformanceLooper.h"
 #include "features/midi/MidiPresetPrograms.h"
 #include "features/midi/MidiSwitches.h"
 #include "features/recorder/Recorder.h"
 #include "ui/screens/Editor.h"
 #include "ui/theme/StudioTheme.h"
 
-#if JUCE_LINUX
+#if JUCE_MAC
+#include "apps/standalone/MacWindowZoom.h"
+#elif JUCE_LINUX
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
+// Xlib uses this name for an event constant. Window shortcuts use the JUCE type.
+#undef KeyPress
 #endif
 
 #include <algorithm>
@@ -33,6 +38,9 @@ namespace
 constexpr auto midiAssignments = "midiSwitchAssignments";
 constexpr auto midiPresetAssignments = "midiPresetAssignments";
 constexpr auto clearLiveTails = "clearLiveTails";
+constexpr auto looperLevel = "looperLevelDb";
+constexpr auto looperQuantize = "looperBarQuantization";
+constexpr auto looperTempoSync = "looperTempoSync";
 
 #if JUCE_LINUX
 class X11Maximize final
@@ -98,139 +106,26 @@ private:
     bool available = false;
 };
 
-class WindowResizeBorder final : public juce::ResizableBorderComponent
-{
-public:
-    explicit WindowResizeBorder(juce::ResizableWindow& window)
-        : ResizableBorderComponent(&window, window.getConstrainer()), target(window) {}
-
-    void mouseDown(const juce::MouseEvent& event) override
-    {
-        // JUCE's X11 resize handoff sends the move/resize request without a mouse
-        // button. GNOME can then reapply the resize on the next click.
-        originalBounds = target.getBounds();
-        dragStart = event.getScreenPosition();
-        zone = Zone::fromPositionOnBorder(getLocalBounds(), getBorderThickness(), event.getPosition());
-        if (auto* constrainer = target.getConstrainer())
-            constrainer->resizeStart();
-    }
-
-    void mouseDrag(const juce::MouseEvent& event) override
-    {
-        const auto bounds = zone.resizeRectangleBy(originalBounds, event.getScreenPosition() - dragStart);
-        if (auto* constrainer = target.getConstrainer())
-            constrainer->setBoundsForComponent(&target, bounds, zone.isDraggingTopEdge(), zone.isDraggingLeftEdge(),
-                                              zone.isDraggingBottomEdge(), zone.isDraggingRightEdge());
-        else
-            target.setBounds(bounds);
-    }
-
-    void mouseUp(const juce::MouseEvent&) override
-    {
-        if (auto* constrainer = target.getConstrainer())
-            constrainer->resizeEnd();
-    }
-
-private:
-    juce::ResizableWindow& target;
-    juce::Rectangle<int> originalBounds;
-    juce::Point<int> dragStart;
-    Zone zone;
-};
 #endif
 
-class WindowTitleButton final : public juce::Button
-{
-public:
-    explicit WindowTitleButton(int type)
-        : Button(type == juce::DocumentWindow::minimiseButton ? "Minimize window"
-                 : type == juce::DocumentWindow::closeButton ? "Close window" : "Maximize window"),
-          buttonType(type)
-    {
-        setTooltip(buttonType == juce::DocumentWindow::maximiseButton
-                       ? juce::String("Maximize or restore window (F11)") : getName());
-    }
-
-    void paintButton(juce::Graphics& graphics, bool hovered, bool pressed) override
-    {
-        const auto bounds = getLocalBounds().toFloat();
-        if (hovered || pressed)
-        {
-            const auto hoverColour = buttonType == juce::DocumentWindow::closeButton ? juce::Colours::red : ui::foreground;
-            graphics.setColour(hoverColour.withAlpha(pressed ? 0.20f : 0.11f));
-            graphics.fillRoundedRectangle(bounds.reduced(2.0f), 3.0f);
-        }
-
-        const auto glyph = bounds.withSizeKeepingCentre(12.0f, 12.0f);
-        graphics.setColour(ui::foreground);
-        if (buttonType == juce::DocumentWindow::minimiseButton)
-        {
-            graphics.drawHorizontalLine(juce::roundToInt(glyph.getCentreY()), glyph.getX(), glyph.getRight());
-        }
-        else if (buttonType == juce::DocumentWindow::closeButton)
-        {
-            graphics.drawLine({ glyph.getTopLeft(), glyph.getBottomRight() }, 1.3f);
-            graphics.drawLine({ glyph.getTopRight(), glyph.getBottomLeft() }, 1.3f);
-        }
-        else if (getToggleState())
-        {
-            graphics.drawRect(glyph.withTrimmedLeft(3.0f).withTrimmedBottom(3.0f), 1.2f);
-            const auto front = bounds.withSizeKeepingCentre(9.0f, 9.0f).translated(-1.5f, 1.5f);
-            graphics.setColour(ui::background);
-            graphics.fillRect(front);
-            graphics.setColour(ui::foreground);
-            graphics.drawRect(front, 1.2f);
-        }
-        else
-        {
-            graphics.drawRect(glyph, 1.2f);
-        }
-    }
-
-private:
-    int buttonType;
-};
-
-class WindowLook final : public juce::LookAndFeel_V4
-{
-public:
-    WindowLook()
-        : LookAndFeel_V4(ColourScheme(ui::background, ui::panel, ui::raised, ui::border, ui::foreground,
-                                      ui::accent, ui::foreground, ui::amberDark, ui::foreground))
-    {
-    }
-
-    juce::Button* createDocumentWindowButton(int buttonType) override
-    {
-        return new WindowTitleButton(buttonType);
-    }
-
-    juce::Label* createSliderTextBox(juce::Slider& slider) override
-    {
-        auto* label = LookAndFeel_V4::createSliderTextBox(slider);
-        ui::centreEditableLabel(*label);
-        return label;
-    }
-};
-
+/// Owns desktop window commands and the device bridge shared by the standalone editor.
 class StandaloneWindow final : public juce::StandaloneFilterWindow, public Editor::WindowControls, private juce::Timer
 {
 public:
-    /// Initialize the NAM bridge against the same device manager as the standalone DSP callback.
+    /// Install the native frame and bind the NAM bridge to the standalone device manager.
     StandaloneWindow(const juce::String& title, std::unique_ptr<juce::StandalonePluginHolder> holder)
         : StandaloneFilterWindow(title, ui::background, std::move(holder)),
           reamp(getDeviceManager(), pluginHolder->namReamp, [this] { return reampStartError(); })
     {
-        setLookAndFeel(&look);
         setTitleBarButtonsRequired(minimiseButton | maximiseButton | closeButton, false);
+        setUsingNativeTitleBar(true);
+        // The JUCE wrapper's Options button belongs to its custom title bar. Keep it out of keyboard navigation.
+        for (auto* child : getChildren())
+            if (child->getName() == "Options")
+                child->setVisible(false);
+
         setIcon(ui::appIcon());
 #if JUCE_LINUX
-        if (resizableBorder != nullptr)
-        {
-            resizableBorder = std::make_unique<WindowResizeBorder>(*this);
-            Component::addChildComponent(resizableBorder.get());
-            resized();
-        }
         if (auto* peer = getPeer())
             peer->setIcon(ui::appIcon());
 #endif
@@ -244,7 +139,6 @@ public:
         stopTimer();
         reamp.cancel();
         clearContentComponent();
-        setLookAndFeel(nullptr);
     }
 
     /// Send the title bar and native window close through the Recorder-aware application quit path.
@@ -254,55 +148,82 @@ public:
             app->systemRequestedQuit();
     }
 
-    void maximiseButtonPressed() override { setWindowMaximized(!isWindowMaximized()); }
     void showAudioSettings() override { pluginHolder->showAudioSettingsDialog(); }
+
+    void showWindowSettings(juce::Component& anchor) override
+    {
+        // Use the wrapper's command IDs so settings and state files follow its existing paths.
+        juce::PopupMenu menu;
+        menu.addItem(1, "Audio/MIDI Settings...");
+        menu.addSeparator();
+        menu.addItem(2, "Save current state...");
+        menu.addItem(3, "Load a saved state...");
+        menu.addSeparator();
+        menu.addItem(4, "Reset to default state");
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(anchor).withDeletionCheck(*this),
+            [safe = SafePointer<StandaloneWindow>(this)](int result)
+            {
+                if (safe != nullptr)
+                    safe->handleMenuResult(result);
+            });
+    }
+
     NamReampDevice* namReampDevice() noexcept override { return &reamp; }
 
-    bool isWindowMaximized() const override
+private:
+    /// Handle desktop shortcuts after the focused editor control has had a chance to consume them.
+    bool keyPressed(const juce::KeyPress& key) override
+    {
+        if (key == juce::KeyPress(juce::KeyPress::F11Key))
+        {
+            setWindowMaximized(!isWindowMaximized());
+            return true;
+        }
+        if (key == juce::KeyPress(juce::KeyPress::escapeKey) && isWindowMaximized())
+        {
+            setWindowMaximized(false);
+            return true;
+        }
+        return juce::StandaloneFilterWindow::keyPressed(key);
+    }
+
+    /// Read the desktop maximize state so the keyboard shortcuts can restore it.
+    bool isWindowMaximized() const
     {
 #if JUCE_MAC
-        return normalWindowBounds.has_value();
-#else
-#if JUCE_LINUX
+        return isFullScreen() || isMacWindowZoomed(nativeWindowHandle());
+#elif JUCE_LINUX
         if (x11Maximize.isAvailable())
-            return x11Maximize.isMaximized(x11Window());
-#endif
+            return x11Maximize.isMaximized(reinterpret_cast<Window>(nativeWindowHandle()));
+        return fallbackRestoreBounds.has_value();
+#else
         return isFullScreen();
 #endif
     }
 
-    void setWindowMaximized(bool enabled) override
+    /// Invoke the platform window operation from a desktop shortcut.
+    void setWindowMaximized(bool enabled)
     {
 #if JUCE_MAC
-        // AppKit fullscreen moves the window to a separate Space and disables minimization there.
-        if (enabled)
+        // The green native control can enter full screen. F11 uses AppKit zoom for the work area.
+        if (!enabled && isFullScreen())
         {
-            const auto& displays = juce::Desktop::getInstance().getDisplays();
-            if (const auto* display = displays.getDisplayForRect(getScreenBounds()))
-            {
-                normalWindowBounds = getBounds();
-                setBounds(display->userArea);
-            }
-        }
-        else if (normalWindowBounds)
-        {
-            const auto bounds = *normalWindowBounds;
-            normalWindowBounds.reset();
-            setBounds(bounds);
-        }
-#else
-#if JUCE_LINUX
-        if (const auto window = x11Window(); x11Maximize.isAvailable() && window != None)
-        {
-            x11Maximize.request(window, enabled);
+            if (auto* peer = getPeer())
+                peer->setFullScreen(false);
             return;
         }
-#endif
+        setMacWindowZoomed(nativeWindowHandle(), enabled);
+#elif JUCE_LINUX
+        if (const auto window = reinterpret_cast<Window>(nativeWindowHandle()); x11Maximize.isAvailable() && window != None)
+            x11Maximize.request(window, enabled);
+        else
+            maximizeWithoutWindowManager(enabled);
+#else
+        // With a native title bar JUCE maps this to the OS maximize and restore operations on Windows.
         setFullScreen(enabled);
 #endif
     }
 
-private:
     /// Reject competing audio tasks and require both user-controlled mute switches before a raw send.
     juce::String reampStartError() const
     {
@@ -330,20 +251,44 @@ private:
             editor->setStandaloneInputStatus(available, static_cast<bool>(muted.getValue()));
     }
 
-#if JUCE_LINUX
-    Window x11Window() const
+#if JUCE_MAC || JUCE_LINUX
+    /// Return the native handle owned by the current peer, which JUCE may replace on a style change.
+    void* nativeWindowHandle() const
     {
         const auto* peer = getPeer();
-        return peer != nullptr ? reinterpret_cast<Window>(peer->getNativeHandle()) : None;
+        return peer != nullptr ? peer->getNativeHandle() : nullptr;
+    }
+#endif
+
+#if JUCE_LINUX
+    /// Preserve keyboard maximize on X11 sessions without EWMH maximize support.
+    void maximizeWithoutWindowManager(bool enabled)
+    {
+        if (enabled && !fallbackRestoreBounds)
+        {
+            if (const auto* display = juce::Desktop::getInstance().getDisplays().getDisplayForRect(getScreenBounds()))
+            {
+                fallbackRestoreBounds = getBounds();
+                auto workArea = display->userArea;
+                if (const auto* peer = getPeer())
+                    if (const auto frame = peer->getFrameSizeIfPresent())
+                        frame->subtractFrom(workArea);
+                setBounds(workArea);
+            }
+        }
+        else if (!enabled && fallbackRestoreBounds)
+        {
+            const auto bounds = *fallbackRestoreBounds;
+            fallbackRestoreBounds.reset();
+            setBounds(bounds);
+        }
     }
 
     X11Maximize x11Maximize;
-#elif JUCE_MAC
-    std::optional<juce::Rectangle<int>> normalWindowBounds;
+    std::optional<juce::Rectangle<int>> fallbackRestoreBounds;
 #endif
 
     NamReampDevice reamp;
-    WindowLook look;
 };
 } // namespace
 
@@ -353,8 +298,7 @@ public:
     const juce::String getApplicationName() override { return "Cyfrin Tone"; }
     const juce::String getApplicationVersion() override { return JucePlugin_VersionString; }
 
-    // The holder restores the device and plug-in state before the window creates
-    // the editor. MIDI assignments live in the standalone application settings.
+    /// Restore the audio device, rig, and standalone controls before creating the editor.
     void initialise(const juce::String&) override
     {
         juce::LookAndFeel::setDefaultLookAndFeel(&ui::modalLook());
@@ -385,6 +329,12 @@ public:
                 processor->standaloneMidiPresets()->restoreAssignments(*saved);
             processor->setLiveTailMode(settings->getBoolValue(clearLiveTails) ? Processor::LiveTailMode::clear
                                                                             : Processor::LiveTailMode::keepMatching);
+            if (auto* looper = processor->standaloneLooper())
+            {
+                looper->setLevel(static_cast<float>(settings->getDoubleValue(looperLevel, PerformanceLooper::maximumLevel)));
+                looper->setBarQuantization(settings->getBoolValue(looperQuantize));
+                looper->setTempoSync(settings->getBoolValue(looperTempoSync));
+            }
         }
         window = std::make_unique<StandaloneWindow>(getApplicationName(), std::move(holder));
         window->setVisible(true);
@@ -422,6 +372,7 @@ public:
         quit();
     }
 
+    /// Save standalone preferences while the processor is available, then destroy the window.
     void shutdown() override
     {
         if (auto* settings = properties.getUserSettings(); window != nullptr && settings != nullptr)
@@ -430,6 +381,12 @@ public:
                 settings->setValue(midiAssignments, processor->standaloneMidiSwitches()->saveAssignments().get());
                 settings->setValue(midiPresetAssignments, processor->standaloneMidiPresets()->saveAssignments().get());
                 settings->setValue(clearLiveTails, processor->liveTailMode() == Processor::LiveTailMode::clear);
+                if (const auto* looper = processor->standaloneLooper())
+                {
+                    settings->setValue(looperLevel, looper->level());
+                    settings->setValue(looperQuantize, looper->barQuantization());
+                    settings->setValue(looperTempoSync, looper->tempoSync());
+                }
             }
         window.reset();
         juce::LookAndFeel::setDefaultLookAndFeel(nullptr);

@@ -1,10 +1,12 @@
 #include "apps/standalone/AudioSettingsView.h"
+#include "ui/theme/StudioTheme.h"
 
 #include <algorithm>
 #include <utility>
 
 namespace cyfrin
 {
+/// Build the tabbed hardware settings panel around the shared standalone device manager.
 AudioSettingsView::AudioSettingsView(juce::AudioDeviceManager& manager, juce::Value& muted, InputNoiseMeasurement& noise,
                                      InputGainCalibration& calibration, AudioPeakHold& peaks, AudioLoopbackMeasurement& loopback,
                                      std::function<juce::AudioProcessor*()> processor,
@@ -28,8 +30,8 @@ AudioSettingsView::AudioSettingsView(juce::AudioDeviceManager& manager, juce::Va
     levels.setViewedComponent(&status, false);
     levels.setScrollBarsShown(true, false);
     levels.setTitle("Signal levels and input calibration");
-    const auto colour = findColour(juce::ResizableWindow::backgroundColourId);
-    tabs.setTabBarDepth(32);
+    const auto colour = ui::panel;
+    tabs.setTabBarDepth(30);
     tabs.addTab("Devices", colour, &devices, false);
     tabs.addTab("Levels", colour, &levels, false);
     tabs.addTab("Diagnostics", colour, &status.diagnosticsPage(), false);
@@ -37,21 +39,25 @@ AudioSettingsView::AudioSettingsView(juce::AudioDeviceManager& manager, juce::Va
 
     const auto* display = juce::Desktop::getInstance().getDisplays().getDisplayForPoint(juce::Desktop::getMousePosition());
     const auto height = display != nullptr ? std::clamp(display->userArea.getHeight() - 56, 320, 560) : 560;
-    setSize(540, height);
+    setSize(600, height);
 }
 
+/// Draw the settings surface and its divider beneath the mute control.
 void AudioSettingsView::paint(juce::Graphics& graphics)
 {
-    graphics.fillAll(findColour(juce::ResizableWindow::backgroundColourId));
+    ui::drawPanel(graphics, getLocalBounds());
+    if (muteInput.isVisible())
+        ui::drawDivider(graphics, 16.0f, static_cast<float>(getWidth() - 16), static_cast<float>(tabs.getY() - 5));
 }
 
+/// Align the tabs and keep their device and level lists vertically scrollable.
 void AudioSettingsView::resized()
 {
-    auto area = getLocalBounds().reduced(12, 8);
+    auto area = getLocalBounds().reduced(16, 12);
     if (muteInput.isVisible())
     {
         muteInput.setBounds(area.removeFromTop(28));
-        area.removeFromTop(6);
+        area.removeFromTop(10);
     }
     tabs.setBounds(area);
     selector.setSize(std::max(0, devices.getWidth() - devices.getScrollBarThickness()), selector.getHeight());

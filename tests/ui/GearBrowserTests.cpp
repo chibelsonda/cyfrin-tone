@@ -92,6 +92,7 @@ void verifyBypassTiles()
 }
 } // namespace
 
+/// Check the icon controls and catalog results through the browser's normal click callbacks.
 void runGearBrowserTests()
 {
     verifyBypassArtwork();
@@ -99,6 +100,16 @@ void runGearBrowserTests()
     GearBrowser browser;
     browser.setSize(360, 700);
     auto& cards = *findChild<juce::Viewport>(browser).getViewedComponent();
+    auto& list = findChild<IconButton>(browser, "List");
+    auto& tiles = findChild<IconButton>(browser, "Tiles");
+    auto& all = findChild<IconButton>(browser, "All");
+    auto& amps = findChild<IconButton>(browser, "Amps");
+    auto& pedals = findChild<IconButton>(browser, "Pedals");
+    auto& cabs = findChild<IconButton>(browser, "Cabs");
+    for (auto* button : { &list, &tiles, &all, &amps, &pedals, &cabs })
+        expect(button->isToggleable() && button->getTitle().isNotEmpty() && button->getTooltip() == button->getTitle(),
+               "Each Gear icon needs a toggle state, accessible title, and matching tooltip");
+    expect(list.getToggleState() && all.getToggleState(), "Gear should start in List with All selected");
 
     const auto expectFullCatalog = [&]
     {
@@ -115,7 +126,8 @@ void runGearBrowserTests()
     };
 
     expectFullCatalog();
-    findChild<juce::TextButton>(browser, "Tiles").onClick();
+    tiles.onClick();
+    expect(tiles.getToggleState() && !list.getToggleState(), "Tiles should replace the List selection");
     expectFullCatalog();
 
     std::optional<AmpModel> pickedAmp;
@@ -123,11 +135,19 @@ void runGearBrowserTests()
     findChild<GearTile>(cards, juce::String::fromUTF8(ampDevices[index(AmpModel::loxley)].title)).onClick();
     expect(pickedAmp == AmpModel::loxley, "All should let the user select a factory amp");
 
-    findChild<juce::TextButton>(browser, "Amps").onClick();
+    amps.onClick();
     expect(visibleGear(cards).size() == static_cast<int>(ampModelNames.size()), "Amps should show only factory amps");
-    findChild<juce::TextButton>(browser, "Cabs").onClick();
+    cabs.onClick();
     expect(visibleGear(cards).size() == static_cast<int>(cabinetModels.size()), "Cabs should show only factory cabinets");
-    findChild<juce::TextButton>(browser, "All").onClick();
+    pedals.onClick();
+    expect(pedals.getToggleState() && !amps.getToggleState() && !cabs.getToggleState() && !all.getToggleState(),
+           "Only the selected Gear category should be highlighted");
+    expect(visibleGear(cards).size() == static_cast<int>(studioDevices.size()) - 2,
+           "Pedals should show the complete factory pedal catalog only");
+    list.onClick();
+    expect(list.getToggleState() && !tiles.getToggleState() && pedals.getToggleState(),
+           "Changing the view should preserve the category selection");
+    all.onClick();
 
     auto& search = findChild<juce::TextEditor>(browser);
     search.setText("bass", false);

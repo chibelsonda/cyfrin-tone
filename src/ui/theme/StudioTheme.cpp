@@ -4,6 +4,7 @@
 #include <CyfrinIconData.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace cyfrin::ui
@@ -53,13 +54,6 @@ void centreTextInput(juce::TextEditor& editor, int leftIndent, juce::Justificati
 {
     editor.setIndents(leftIndent, 0);
     editor.setJustification(alignment);
-}
-
-void addTextInput(juce::AlertWindow& dialog, const String& name, const String& value, const String& label)
-{
-    dialog.addTextEditor(name, value, label);
-    if (auto* editor = dialog.getTextEditor(name))
-        centreTextInput(*editor);
 }
 
 void centreEditableLabel(juce::Label& label)
@@ -206,13 +200,6 @@ juce::LookAndFeel& modalLook()
     return look;
 }
 
-StudioAlertWindow::StudioAlertWindow(const String& title, const String& message, juce::MessageBoxIconType icon,
-                                     juce::Component* associatedComponent)
-    : AlertWindow(title, message, icon, associatedComponent)
-{
-    setLookAndFeel(&modalLook());
-}
-
 /// Install the Studio palette for JUCE defaults and apply the shared control colors.
 StudioLook::StudioLook()
     : LookAndFeel_V4(ColourScheme(background, panel, raised, border, foreground, accent, foreground, amberDark, foreground)),
@@ -250,9 +237,41 @@ juce::AlertWindow* StudioLook::createAlertWindow(const String& title, const Stri
                                                const String& button2, const String& button3, juce::MessageBoxIconType icon,
                                                int buttonCount, juce::Component* associatedComponent)
 {
-    auto* alert = LookAndFeel_V2::createAlertWindow(title, message, button1, button2, button3, icon, buttonCount,
-                                                  associatedComponent);
-    alert->setLookAndFeel(&modalLook());
+    auto* alert = new StudioAlertWindow(title, message, icon, associatedComponent);
+    using Key = juce::KeyPress;
+    if (buttonCount == 1)
+    {
+        alert->addButton(button1, 0, Key(Key::escapeKey), Key(Key::returnKey));
+        return alert;
+    }
+
+    // Match JUCE's result IDs and shortcuts so existing alert callbacks keep their meaning.
+    const std::array captions { button1, button2, button3 };
+    const auto shortcutFor = [](const String& caption)
+    {
+        return caption.isNotEmpty() ? Key(static_cast<int>(juce::CharacterFunctions::toLowerCase(caption[0]))) : Key {};
+    };
+    const auto firstShortcut = shortcutFor(button1);
+    const auto secondShortcut = shortcutFor(button2);
+    const auto distinctSecond = secondShortcut != firstShortcut ? secondShortcut : Key {};
+    for (int index = 0; index < std::min(buttonCount, 3); ++index)
+    {
+        const auto last = index + 1 == buttonCount;
+        const auto result = last ? 0 : index + 1;
+        const auto letter = index == 0 ? firstShortcut : index == 1 ? distinctSecond : Key {};
+        const auto& caption = captions[static_cast<std::size_t>(index)];
+        if (icon == juce::MessageBoxIconType::WarningIcon && index == 0)
+        {
+            alert->addDestructiveButton(caption, result, buttonCount == 2 ? Key(Key::returnKey) : letter);
+            if (buttonCount == 2)
+                alert->getButton(0)->addShortcut(letter);
+        }
+        else
+        {
+            alert->addButton(caption, result, last ? Key(Key::escapeKey) : buttonCount == 2 ? Key(Key::returnKey) : Key {},
+                             letter);
+        }
+    }
     return alert;
 }
 
@@ -289,8 +308,10 @@ void StudioLook::drawComboBox(Graphics& graphics, int width, int height, bool pr
         surface = foreground.withAlpha(0.065f);
     graphics.setColour(surface);
     graphics.fillRoundedRectangle(bounds, controlRadius);
-    if (box.hasKeyboardFocus(true))
-        drawOutline(graphics, bounds, controlRadius, accent, focusThickness);
+    const auto focused = box.hasKeyboardFocus(true) || box.isPopupActive();
+    if (focused || box.isColourSpecified(juce::ComboBox::outlineColourId))
+        drawOutline(graphics, bounds, controlRadius, focused ? accent : box.findColour(juce::ComboBox::outlineColourId),
+                    focused ? focusThickness : dividerThickness);
 
     const auto x = bounds.getRight() - 20.0f;
     const auto y = bounds.getCentreY();

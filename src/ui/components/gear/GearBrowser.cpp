@@ -20,19 +20,26 @@ void updateCatalog(std::span<std::unique_ptr<GearTile>> tiles, std::size_t model
 }
 } // namespace
 
+/// Build and label the view and category controls, then register the catalog cards.
 GearBrowser::GearBrowser()
 {
     listView.setTitle("Show gear as a list");
+    listView.setTooltip(listView.getTitle());
     tilesView.setTitle("Show gear as tiles");
+    tilesView.setTooltip(tilesView.getTitle());
+    listView.setRadioGroupId(2);
+    tilesView.setRadioGroupId(2);
     listView.setToggleState(true, juce::dontSendNotification);
     listView.onClick = [this] { setView(View::list); };
     tilesView.onClick = [this] { setView(View::tiles); };
     addAndMakeVisible(listView);
     addAndMakeVisible(tilesView);
+    constexpr std::array<const char*, 4> filterLabels { "Show all gear", "Show amps", "Show pedals", "Show cabinets" };
     for (std::size_t i = 0; i < tabs.size(); ++i)
     {
         auto& tab = tabs[i];
-        tab.setTitle("Show " + tab.getButtonText().toLowerCase() + " gear");
+        tab.setTitle(filterLabels[i]);
+        tab.setTooltip(filterLabels[i]);
         tab.setRadioGroupId(1);
         tab.onClick = [this, i] { setFilter(static_cast<Filter>(i)); };
         addAndMakeVisible(tab);
@@ -272,15 +279,16 @@ void GearBrowser::paint(Graphics& graphics)
              juce::Justification::centredLeft, true);
 }
 
+/// Lay out the icon controls above the search field and fit cards to the selected view.
 void GearBrowser::resized()
 {
     auto area = getLocalBounds().reduced(8, 8);
     constexpr int gap = 4;
     auto header = area.removeFromTop(35).reduced(0, 3);
-    tilesView.setBounds(header.removeFromRight(42).withHeight(compactButtonHeight));
+    tilesView.setBounds(header.removeFromRight(iconButtonWidth).withHeight(compactButtonHeight));
     header.removeFromRight(gap);
-    listView.setBounds(header.removeFromRight(38).withHeight(compactButtonHeight));
-    auto filters = area.removeFromTop(28);
+    listView.setBounds(header.removeFromRight(iconButtonWidth).withHeight(compactButtonHeight));
+    auto filters = area.removeFromTop(compactButtonHeight);
     for (std::size_t i = 0; i < tabs.size(); ++i)
     {
         const auto remaining = static_cast<int>(tabs.size() - i);

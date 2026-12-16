@@ -41,7 +41,69 @@ bool isBuiltInIcon(Icon icon)
         || icon == Icon::chevronLeft || icon == Icon::chevronRight || icon == Icon::chevronUp || icon == Icon::chevronDown
         || icon == Icon::skipToStart || icon == Icon::skipToEnd
         || icon == Icon::mixer || icon == Icon::speaker || icon == Icon::speakerOff || icon == Icon::metronome
-        || icon == Icon::undo || icon == Icon::redo;
+        || icon == Icon::undo || icon == Icon::redo || icon == Icon::listView || icon == Icon::tileView
+        || icon == Icon::allGear || icon == Icon::ampHead || icon == Icon::stompbox || icon == Icon::speakerCabinet
+        || icon == Icon::verticalEllipsis;
+}
+
+/// Build distinct Gear view and category silhouettes on the shared 16-unit grid.
+juce::Path gearIconPath(Icon icon)
+{
+    juce::Path path;
+    switch (icon)
+    {
+        case Icon::listView:
+            for (const auto y : { 3.5f, 8.0f, 12.5f })
+            {
+                path.startNewSubPath(2.0f, y);
+                path.lineTo(2.6f, y);
+                path.startNewSubPath(5.7f, y);
+                path.lineTo(14.0f, y);
+            }
+            break;
+        case Icon::tileView:
+            for (const auto x : { 2.0f, 9.5f })
+                for (const auto y : { 2.0f, 9.5f })
+                    path.addRoundedRectangle(x, y, 4.5f, 4.5f, 0.65f);
+            break;
+        case Icon::allGear:
+            path.startNewSubPath(1.5f, 5.5f);
+            path.lineTo(8.0f, 2.0f);
+            path.lineTo(14.5f, 5.5f);
+            path.lineTo(8.0f, 9.0f);
+            path.closeSubPath();
+            path.startNewSubPath(1.5f, 9.0f);
+            path.lineTo(8.0f, 12.5f);
+            path.lineTo(14.5f, 9.0f);
+            break;
+        case Icon::ampHead:
+            path.addRoundedRectangle(1.1f, 4.8f, 13.8f, 7.8f, 1.3f);
+            path.startNewSubPath(5.4f, 4.7f);
+            path.lineTo(5.4f, 3.0f);
+            path.lineTo(10.6f, 3.0f);
+            path.lineTo(10.6f, 4.7f);
+            for (const auto x : { 4.1f, 8.0f, 11.9f })
+            {
+                path.startNewSubPath(x, 9.0f);
+                path.lineTo(x, 9.6f);
+            }
+            break;
+        case Icon::stompbox:
+            path.addRoundedRectangle(3.4f, 1.5f, 9.2f, 13.0f, 1.25f);
+            path.startNewSubPath(6.1f, 5.1f);
+            path.lineTo(6.1f, 5.7f);
+            path.startNewSubPath(9.9f, 5.1f);
+            path.lineTo(9.9f, 5.7f);
+            path.addEllipse(6.9f, 9.0f, 2.2f, 2.2f);
+            break;
+        case Icon::speakerCabinet:
+            path.addRoundedRectangle(2.4f, 1.8f, 11.2f, 12.4f, 1.2f);
+            path.addEllipse(5.1f, 5.1f, 5.8f, 5.8f);
+            break;
+        default:
+            break;
+    }
+    return path;
 }
 
 /// Paint utility strokes on a 16-unit grid so they scale with the shared icon bounds.
@@ -118,6 +180,9 @@ void drawLineIcon(juce::Graphics& graphics, Icon icon, juce::Rectangle<float> bo
         path.lineTo(9.5f, 6.3f);
         path.cubicTo(15.2f, 6.3f, 15.2f, 13.4f, 9.5f, 13.4f);
     }
+    else
+        path = gearIconPath(icon);
+
     auto transform = juce::AffineTransform::scale(bounds.getWidth() / 16.0f).translated(bounds.getPosition());
     if (icon == Icon::redo)
         transform = juce::AffineTransform::scale(-1.0f, 1.0f).translated(16.0f, 0.0f).followedBy(transform);
@@ -138,6 +203,13 @@ void drawBuiltInIcon(juce::Graphics& graphics, Icon icon, juce::Rectangle<float>
         const auto bar = shape.withWidth(shape.getWidth() * 0.33f);
         graphics.fillRoundedRectangle(bar, 0.6f);
         graphics.fillRoundedRectangle(bar.withRightX(shape.getRight()), 0.6f);
+    }
+    else if (icon == Icon::verticalEllipsis)
+    {
+        const auto diameter = bounds.getWidth() * 0.17f;
+        const auto dot = juce::Rectangle<float>(diameter, diameter);
+        for (const auto position : { 0.25f, 0.5f, 0.75f })
+            graphics.fillEllipse(dot.withCentre({ bounds.getCentreX(), bounds.getY() + bounds.getHeight() * position }));
     }
     else if (icon == Icon::panelLeft || icon == Icon::panelRight)
     {

@@ -51,6 +51,8 @@ public:
     bool prepareForQuit();
     /// Return to Studio after loading an arrangement track's saved rig for editing.
     std::function<void()> onEditRigInStudio;
+    /// Report a user-selected, 1-based waveform palette ID on the message thread.
+    std::function<void(int)> onWaveformColourChange;
 
 private:
     class FullscreenCamera;
@@ -108,9 +110,9 @@ private:
     void chooseRecoveryFolder();
     /// Open the mixer for the active Recorder timeline.
     void showMixer();
-    /// Offer waveform display settings and edits available for the current take.
+    /// Offer take edits and persist a waveform height chosen through the menu.
     void showTimelineMenu();
-    /// Append trim, fades, gains, and history commands for the selected editable take.
+    /// Append edits, history, and the saved visibility toggle for additional take stems.
     void appendTakeEditActions(juce::PopupMenu& menu);
     void showTakeEditDialog();
     void showTrackGainDialog();
