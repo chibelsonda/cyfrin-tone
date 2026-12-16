@@ -1069,13 +1069,13 @@ void RecordingProjectView::resized()
         if (compact)
             title.setBounds(toolbar);
         auto tools = compact ? area.removeFromTop(compactHeight + 4).reduced(12, 0) : toolbar;
-        right(tools, exportButton, 100);
-        right(tools, fit, 34);
-        right(tools, zoomIn, 26);
-        right(tools, zoomOut, 26);
+        right(tools, exportButton, compact ? 83 : 100);
+        right(tools, fit, compact ? 31 : 34);
+        right(tools, zoomIn, compact ? 24 : 26);
+        right(tools, zoomOut, compact ? 24 : 26);
         tools.removeFromRight(6);
-        right(tools, timelineMenu, 68);
-        right(tools, clips, 42);
+        right(tools, timelineMenu, compact ? 60 : 68);
+        right(tools, clips, compact ? 38 : 42);
         if (!compact)
             title.setBounds(tools);
     }

@@ -357,12 +357,12 @@ RecorderView::RecorderView(Processor& owner, const juce::Value& colour)
     play.setTitle("Play recorded take");
     play.setTooltip("Play the selected track from this take");
     pause.setTitle("Pause recording");
-    for (auto* component : std::array<juce::Component*, 11> { &takeActions, &playbackSource, &takeChoice,
-        &exportButton, &reampButton, &addBacking, &backingName, &backingControls, &playBackingWithRecord, &addBackingLane,
-        &addTakeToArrangement })
+    for (auto* component : std::array<juce::Component*, 6> { &takeActions, &playbackSource, &takeChoice,
+        &exportButton, &reampButton, &addTakeToArrangement })
         addAndMakeVisible(*component);
     addChildComponent(backing);
-    backing.setDetailsVisible(false);
+    backing.onEmbeddedHeightChanged = [this] { resized(); repaint(); };
+    backing.onAddToArrangement = [this] { addBackingToArrangement(); };
     const auto depth = preferences.getIntValue("bits", 24);
     if (depth == 16 || depth == 24 || depth == 32)
         captureBits = depth;
@@ -371,9 +371,8 @@ RecorderView::RecorderView(Processor& owner, const juce::Value& colour)
     if (!saveDry && !saveProcessed)
         saveDry = saveProcessed = true;
     saveInputGainDI = preferences.getBoolValue("inputGainDI", false);
-    playBackingWithRecord.setToggleState(preferences.getBoolValue("linkBacking", true), juce::dontSendNotification);
-    playBackingWithRecord.setTooltip("Start the backing track at its playhead when recording begins");
-    playBackingWithRecord.onClick = [this] { saveCapturePreferences(); };
+    backing.setPlayWithRecord(preferences.getBoolValue("linkBacking", true));
+    backing.onPlayWithRecordChanged = [this] { saveCapturePreferences(); };
     savePracticeMix = preferences.getBoolValue("practiceMix", false);
     saveBackingTrack = preferences.getBoolValue("backingStem", false);
     countIn = std::clamp(preferences.getIntValue("countIn", 1), 1, RecordingProject::maximumCountInBars + 1);
@@ -436,10 +435,6 @@ RecorderView::RecorderView(Processor& owner, const juce::Value& colour)
     };
     takeActions.setTooltip("Refresh saved takes or open the selected take's folder");
     takeActions.onClick = [this] { showTakeActions(); };
-    addBacking.setTooltip("Open an audio file to play along with your guitar");
-    addBacking.onClick = [this] { backing.chooseTrack(); };
-    addBackingLane.setTooltip("Copy this backing file to a new track at the arrangement playhead");
-    addBackingLane.onClick = [this] { addBackingToArrangement(); };
     addTakeToArrangement.setTooltip("Copy the selected take source into the project at its playhead");
     addTakeToArrangement.onClick = [this]
     {
@@ -447,15 +442,6 @@ RecorderView::RecorderView(Processor& owner, const juce::Value& colour)
         if (take && projects->hasProject() && audio.existsAsFile() && showArrangement(true))
             projects->importAudio(audio);
     };
-    backingControls.setTooltip("Show or hide backing playback, looping, speed, and volume");
-    backingControls.onClick = [this]
-    {
-        backingExpanded = !backingExpanded;
-        resized();
-        repaint();
-    };
-    backingName.setFont(font(13.0f));
-    backingName.setColour(juce::Label::textColourId, secondary);
     exportButton.setTitle("Export saved take");
     exportButton.setTooltip("Export audio stems or deliver a saved performance video");
     exportButton.onClick = [this]
@@ -610,6 +596,7 @@ bool RecorderView::showArrangement(bool show)
     combinedTakeZoomHistory.clear();
     takePanStart.reset();
     projects->setVisible(show);
+    backing.setVisible(!show);
     displayedState.reset();
     if (show)
     {
@@ -907,7 +894,7 @@ void RecorderView::startTake()
 {
     if (Recorder::busy(recorder.state()) || readingCameraModes)
         return;
-    const auto linkBacking = playBackingWithRecord.getToggleState();
+    const auto linkBacking = backing.playsWithRecord();
     if (linkBacking && practice.isChangingTrack())
         return;
     if (!saveProcessed && videoOptions && videoOptions->audio == VideoAudio::processed)
@@ -1073,7 +1060,7 @@ void RecorderView::saveCapturePreferences()
     preferences.setValue("dry", saveDry);
     preferences.setValue("processed", saveProcessed);
     preferences.setValue("inputGainDI", saveInputGainDI);
-    preferences.setValue("linkBacking", playBackingWithRecord.getToggleState());
+    preferences.setValue("linkBacking", backing.playsWithRecord());
     preferences.setValue("practiceMix", savePracticeMix);
     preferences.setValue("backingStem", saveBackingTrack);
     preferences.setValue("countIn", countIn);
@@ -2793,27 +2780,16 @@ void RecorderView::timerCallback()
         preferences.setValue("backingFile", rememberedBacking.getFullPathName());
     }
     const auto live = showsLiveTimeline();
-    if (backingLoaded != hasBacking || displayedLiveTimeline != live)
+    if (displayedLiveTimeline != live)
     {
-        if (displayedLiveTimeline != live)
-        {
-            combinedTakeZoomHistory.clear();
-            takePanStart.reset();
-        }
-        backingLoaded = hasBacking;
+        combinedTakeZoomHistory.clear();
+        takePanStart.reset();
         displayedLiveTimeline = live;
         resized();
         repaint();
     }
-    const auto backingText = updatingBacking ? String::fromUTF8("Opening backing track…")
-        : imported.error.isNotEmpty() ? imported.error : imported.file.getFileName();
-    backingName.setText(backingText, juce::dontSendNotification);
-    backingName.setTooltip(backingText);
-    addBacking.setEnabled(!active && !updatingBacking);
-    addBackingLane.setEnabled(hasBacking && !updatingBacking && canSwitch && projects->canAddBacking());
-    if (hasBacking)
-        addBackingLane.setTooltip("Add " + imported.file.getFileName() + " to a new track at the arrangement playhead");
-    playBackingWithRecord.setEnabled(!active && !updatingBacking);
+    backing.setRecorderControlsEnabled(!active && !updatingBacking,
+                                       hasBacking && !updatingBacking && canSwitch && projects->canAddBacking());
     videoButton.setToggleState(videoOptions.has_value() || reviewingVideo, juce::dontSendNotification);
     videoButton.setIcon(videoOptions || reviewingVideo || readingCameraModes ? IconButton::Icon::video : IconButton::Icon::videoOff);
     videoButton.setEnabled(!active && !readingCameras && !readingCameraModes);
@@ -2858,7 +2834,7 @@ void RecorderView::timerCallback()
         const auto recording = state == Recorder::State::recording;
         const auto paused = state == Recorder::State::paused;
         record.setEnabled(!active && ready && canSwitch && !readingCameraModes
-                          && !(playBackingWithRecord.getToggleState() && updatingBacking));
+                          && !(backing.playsWithRecord() && updatingBacking));
         play.setEnabled(take && canSwitch && !playing && !readingEdit && player.isPrepared());
         const auto takeStart = take ? static_cast<double>(takeEdit.start) / take->sampleRate : 0.0;
         const auto pausedTake = !active && !arrangementVisible && take && auditionPosition > takeStart;
@@ -3188,7 +3164,8 @@ void RecorderView::paint(Graphics& graphics)
 {
     drawPanel(graphics, getLocalBounds());
     drawChrome(graphics, getLocalBounds().withHeight(std::max(status.getBottom(), heading.getBottom())), false);
-    drawDivider(graphics, 0.0f, static_cast<float>(getWidth()), static_cast<float>(timelineArea.getY() - 1));
+    if (!timelineArea.isEmpty())
+        drawDivider(graphics, 0.0f, static_cast<float>(getWidth()), static_cast<float>(timelineArea.getY() - 1));
     drawText(graphics, "Recorder", heading, 21.0f, foreground, juce::Justification::centredLeft, true);
     if (!cameraArea.isEmpty())
     {
@@ -3206,6 +3183,9 @@ void RecorderView::paint(Graphics& graphics)
                                   static_cast<float>(cameraDivider.getCentreY() + 18));
     }
 
+    if (!takeSetup.isEmpty())
+        drawText(graphics, "Press Record to start a performance take.", takeSetup, 14.0f, secondary,
+                 juce::Justification::centredLeft);
     if (arrangementVisible || !graphics.clipRegionIntersects(timelineArea))
         return;
 
@@ -3322,7 +3302,7 @@ void RecorderView::resized()
     if (videoButton.isVisible())
         rightButton(transport, videoButton, utilityWidth);
     transport.removeFromRight(8);
-    auto tabs = transport.removeFromRight(176).reduced(0, 2);
+    auto tabs = transport.removeFromRight(195).reduced(0, 2);
     arrangementTab.setBounds(tabs.removeFromLeft(91));
     tabs.removeFromLeft(2);
     reviewTab.setBounds(tabs);
@@ -3339,56 +3319,55 @@ void RecorderView::resized()
     // Leave a full-width line for messages when the transport uses most of the row.
     status.setBounds(compact ? body.removeFromTop(20) : transport);
 
-    const auto showPracticePlayer = !arrangementVisible;
-    for (auto* control : std::array<juce::Component*, 9> { &takeChoice, &playbackSource, &timelineButton, &reampButton,
-             &exportButton, &takeActions, &takeZoomOut, &takeZoomIn, &takeFit })
-        control->setVisible(showPracticePlayer);
-    addTakeToArrangement.setVisible(showPracticePlayer && take.has_value());
-    if (showPracticePlayer)
+    const auto reviewing = !arrangementVisible;
+    const auto live = reviewing && showsLiveTimeline();
+    const auto hasSavedTake = reviewing && take.has_value();
+    const auto hasTimeline = hasSavedTake || live;
+    takeSetup = {};
+    takeChoice.setVisible(reviewing);
+    takeActions.setVisible(reviewing);
+    for (auto* control : std::array<juce::Component*, 4> { &playbackSource, &reampButton, &exportButton, &addTakeToArrangement })
+        control->setVisible(hasSavedTake);
+    for (auto* control : std::array<juce::Component*, 4> { &timelineButton, &takeZoomOut, &takeZoomIn, &takeFit })
+        control->setVisible(hasTimeline);
+    if (reviewing)
     {
         auto browser = body.removeFromTop(compactButtonHeight + 4);
-        rightButton(browser, takeFit, 34);
-        rightButton(browser, takeZoomIn, 26);
-        rightButton(browser, takeZoomOut, 26);
-        browser.removeFromRight(6);
-        rightButton(browser, takeActions, utilityWidth);
-        rightButton(browser, exportButton, 90);
-        rightButton(browser, reampButton, 90);
-        rightButton(browser, timelineButton, 91);
-        if (take)
-            rightButton(browser, addTakeToArrangement, 128);
-        rightButton(browser, playbackSource, 124);
-        takeChoice.setBounds(browser.reduced(0, 2));
-        body.removeFromTop(3);
-    }
-    const auto showBackingWaveform = showPracticePlayer && backingLoaded;
-    backing.setVisible(showBackingWaveform);
-    addBacking.setVisible(showPracticePlayer && !backingLoaded);
-    addBackingLane.setVisible(showBackingWaveform);
-    backingControls.setVisible(showBackingWaveform);
-    playBackingWithRecord.setVisible(showBackingWaveform);
-    backingName.setVisible(showPracticePlayer && !backingLoaded);
-    if (showPracticePlayer)
-    {
-        if (showBackingWaveform)
+        if (hasTimeline)
         {
-            backing.setDetailsVisible(backingExpanded);
-            const auto height = backingExpanded ? std::clamp(body.getHeight() / 3, 172, 225) : 124;
-            backing.setBounds(body.removeFromBottom(height));
-            body.removeFromBottom(5);
+            rightButton(browser, takeFit, 34);
+            rightButton(browser, takeZoomIn, 26);
+            rightButton(browser, takeZoomOut, 26);
+            browser.removeFromRight(6);
         }
-        auto backingBar = body.removeFromBottom(compactButtonHeight + 4);
-        if (showBackingWaveform)
+        if (hasSavedTake)
         {
-            backingControls.setButtonText(backingExpanded ? "Fewer controls" : "More controls");
-            leftButton(backingBar, addBackingLane, 173);
-            leftButton(backingBar, playBackingWithRecord, 136);
-            leftButton(backingBar, backingControls, 110);
+            rightButton(browser, takeActions, utilityWidth);
+            rightButton(browser, exportButton, 90);
+            rightButton(browser, reampButton, 90);
+            rightButton(browser, timelineButton, 91);
+            rightButton(browser, addTakeToArrangement, 128);
+            rightButton(browser, playbackSource, 124);
+            takeChoice.setBounds(browser.reduced(0, 2));
         }
         else
-            leftButton(backingBar, addBacking, 142);
-        backingName.setBounds(backingBar);
-        body.removeFromBottom(6);
+        {
+            if (live)
+                rightButton(browser, timelineButton, 91);
+            leftButton(browser, takeChoice, std::min(330, browser.getWidth()));
+            leftButton(browser, takeActions, utilityWidth);
+        }
+        body.removeFromTop(3);
+        if (hasTimeline)
+        {
+            backing.setBounds(body.removeFromBottom(backing.embeddedHeight()));
+            body.removeFromBottom(5);
+        }
+        else
+        {
+            backing.setBounds(body.removeFromTop(backing.embeddedHeight()));
+            body.removeFromTop(8);
+        }
     }
 
     if (arrangementVisible)
@@ -3414,6 +3393,15 @@ void RecorderView::resized()
         return;
     }
 
+    if (!hasTimeline)
+    {
+        timelineArea = timelineRuler = takeTrackArea = {};
+        takeTimelineScroll.setVisible(false);
+        takeTrackScroll.setVisible(false);
+        takeSetup = body.removeFromTop(28).withTrimmedLeft(12);
+        return;
+    }
+
     // Keep the ruler and waveform x coordinates steady when the vertical scrollbar appears.
     constexpr int scrollSize = 12;
     const auto trackScrollArea = body.removeFromRight(scrollSize);
@@ -3421,7 +3409,6 @@ void RecorderView::resized()
     timelineArea = body;
     timelineRuler = body.removeFromTop(26).withTrimmedLeft(trackHeaderWidth);
     thumbnailLane = {};
-    const auto live = showsLiveTimeline();
     if (!live && !timelineThumbnails.empty() && body.getHeight() >= 150)
     {
         thumbnailLane = body.removeFromTop(45);

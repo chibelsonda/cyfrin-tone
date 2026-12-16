@@ -18,31 +18,67 @@ namespace
 {
 constexpr std::array speeds { AudioFilePlayer::minimumSpeed, 0.6f, 0.7f, 0.75f, 0.8f, 0.9f, 1.0f, 1.1f, 1.25f,
                               AudioFilePlayer::maximumSpeed };
+constexpr int embeddedMargin = 6, embeddedRowHeight = 30, embeddedNoticeHeight = 19, embeddedWaveHeight = 58;
+}
+
+void PracticeView::Playhead::paint(juce::Graphics& graphics)
+{
+    if (owner.layout == Layout::workspace)
+        juce::Slider::paint(graphics);
+    else if (hasKeyboardFocus(false))
+        drawOutline(graphics, getLocalBounds().toFloat(), controlRadius, accent);
+}
+
+void PracticeView::Playhead::mouseDown(const juce::MouseEvent& event)
+{
+    definingLoop = owner.layout == Layout::embedded && event.mods.isShiftDown() && event.mods.isLeftButtonDown();
+    if (definingLoop)
+        owner.mouseDown(event.getEventRelativeTo(&owner));
+    else
+        juce::Slider::mouseDown(event);
+}
+
+/// Continue the gesture selected at pointer-down even if Shift changes during the drag.
+void PracticeView::Playhead::mouseDrag(const juce::MouseEvent& event)
+{
+    if (definingLoop)
+        owner.mouseDrag(event.getEventRelativeTo(&owner));
+    else
+        juce::Slider::mouseDrag(event);
+}
+
+/// Commit the seek or A/B range on release through the same backing transport.
+void PracticeView::Playhead::mouseUp(const juce::MouseEvent& event)
+{
+    if (definingLoop)
+        owner.mouseUp(event.getEventRelativeTo(&owner));
+    else
+        juce::Slider::mouseUp(event);
+    definingLoop = false;
 }
 
 PracticeView::PracticeView(Processor& owner, const juce::Value& colour, Layout viewLayout)
     : processor(owner), practice(*owner.standalonePractice()), recorder(*owner.standaloneRecorder()),
-      colourSelection(colour), layout(viewLayout)
+      colourSelection(colour), layout(viewLayout), position(*this)
 {
     setOpaque(layout == Layout::workspace);
     setTitle(layout == Layout::workspace ? "Practice" : "Backing track");
     formats.registerBasicFormats();
-    for (auto* child : std::array<juce::Component*, 21> { &open, &play, &stop, &setA, &setB, &loop, &clearLoop, &loopTimes,
+    for (auto* child : std::array<juce::Component*, 16> { &open, &play, &stop, &setA, &setB, &loop, &clearLoop, &loopTimes,
                                                         &position, &backingLevel, &guitarLevel, &trackName,
-                                                        &time, &message, &speed, &keepPitch, &speedLabel,
-                                                        &transpose, &transposeLabel, &backingLabel, &guitarLabel })
+                                                        &time, &message, &backingLabel, &guitarLabel })
         addAndMakeVisible(*child);
     guitarLabel.setVisible(layout == Layout::workspace);
     guitarLevel.setVisible(layout == Layout::workspace);
     if (layout == Layout::workspace)
     {
-        addAndMakeVisible(openSession);
-        addAndMakeVisible(saveSession);
+        addAndMakeVisible(sessionMenu);
+        addAndMakeVisible(playbackMenu);
         addChildComponent(locateBacking);
-        openSession.setTooltip("Open a saved practice session and restore its backing settings");
-        saveSession.setTooltip("Save the current backing track, loop, playhead, and playback settings");
-        openSession.onClick = [this] { chooseSession(false); };
-        saveSession.onClick = [this] { chooseSession(true); };
+        sessionMenu.setTooltip("Open or save a Practice session");
+        sessionMenu.onClick = [this] { showSessionMenu(); };
+        playbackMenu.setTooltip("Backing track speed, pitch and transposition");
+        playbackMenu.onClick = [this] { showPlaybackMenu(); };
         locateBacking.setTooltip("Choose the new location of the session's backing audio");
         locateBacking.onClick = [this] { chooseTrack(true); };
         metronome = std::make_unique<MetronomeControls>(processor);
@@ -51,6 +87,7 @@ PracticeView::PracticeView(Processor& owner, const juce::Value& colour, Layout v
         addChildComponent(*tuner);
         tunerButton.setClickingTogglesState(true);
         tunerButton.setTitle("Show chromatic tuner");
+        tunerButton.setTooltip("Show or hide the chromatic tuner");
         tunerButton.setColour(juce::TextButton::buttonOnColourId, amberDark);
         tunerButton.setColour(juce::TextButton::textColourOnId, accent);
         tunerButton.onClick = [this]
@@ -61,6 +98,26 @@ PracticeView::PracticeView(Processor& owner, const juce::Value& colour, Layout v
             repaint();
         };
         addAndMakeVisible(tunerButton);
+    }
+    else
+    {
+        open.setButtonText("Import backing track");
+        playbackMenu.setButtonText("Playback options");
+        playbackMenu.onClick = [this] { showPlaybackMenu(); };
+        addChildComponent(playbackMenu);
+        addChildComponent(waveformToggle);
+        addChildComponent(playWithRecord);
+        playWithRecord.setTooltip("Start the backing track at its cue when recording begins");
+        playWithRecord.onClick = [this] { if (onPlayWithRecordChanged) onPlayWithRecordChanged(); };
+        waveformToggle.onClick = [this]
+        {
+            waveformExpanded = !waveformExpanded;
+            if (onEmbeddedHeightChanged)
+                onEmbeddedHeightChanged();
+            repaint();
+        };
+        position.setWantsKeyboardFocus(true);
+        position.setScrollWheelEnabled(false);
     }
 
     open.setTitle("Import a backing track");
@@ -79,8 +136,7 @@ PracticeView::PracticeView(Processor& owner, const juce::Value& colour, Layout v
     };
     stop.setTitle("Stop backing track");
     stop.setTooltip("Stop backing playback and return to the cue start");
-    if (layout == Layout::embedded)
-        stop.setIcon(IconButton::Icon::stop);
+    stop.setIcon(IconButton::Icon::stop);
     stop.onClick = [this] { if (transportReady()) practice.backingTrack().stop(); };
     setA.setTitle("Set loop start");
     setA.setTooltip("Mark A at the playhead");
@@ -109,55 +165,10 @@ PracticeView::PracticeView(Processor& owner, const juce::Value& colour, Layout v
     clearLoop.onClick = [this] { if (transportReady()) practice.setLoopSelection({}); };
     loopTimes.setFont(font(12.0f));
     loopTimes.setColour(juce::Label::textColourId, secondary);
-    speedLabel.setText("Speed", juce::dontSendNotification);
-    transposeLabel.setText("Transpose", juce::dontSendNotification);
-    for (auto* label : { &speedLabel, &transposeLabel })
-    {
-        label->setFont(font(12.0f));
-        label->setColour(juce::Label::textColourId, secondary);
-    }
-    speed.setTitle("Backing track speed");
-    speed.setTooltip("Change the backing track speed");
-    for (std::size_t i = 0; i < speeds.size(); ++i)
-        speed.addItem(String(juce::roundToInt(speeds[i] * 100.0f)) + "%", static_cast<int>(i) + 1);
-    speed.onChange = [this]
-    {
-        if (const auto item = speed.getSelectedItemIndex(); item >= 0 && transportReady())
-        {
-            auto settings = practice.backingTrack().playbackSettings();
-            settings.speed = speeds[static_cast<std::size_t>(item)];
-            practice.setPlaybackSettings(settings);
-        }
-    };
-    keepPitch.setClickingTogglesState(true);
-    keepPitch.setTitle("Keep backing track pitch when changing speed");
-    keepPitch.setTooltip("Keep the selected pitch when changing the backing track speed");
-    keepPitch.onClick = [this]
-    {
-        if (transportReady())
-        {
-            auto settings = practice.backingTrack().playbackSettings();
-            settings.keepPitch = keepPitch.getToggleState();
-            practice.setPlaybackSettings(settings);
-        }
-    };
-    transpose.setTitle("Backing track transposition in semitones");
-    transpose.setTooltip("Shift the backing track by up to an octave without changing playback speed");
-    for (auto semitones = AudioFilePlayer::minimumTranspose; semitones <= AudioFilePlayer::maximumTranspose; ++semitones)
-        transpose.addItem((semitones > 0 ? "+" : "") + String(semitones) + " st",
-                          semitones - AudioFilePlayer::minimumTranspose + 1);
-    transpose.onChange = [this]
-    {
-        if (const auto index = transpose.getSelectedItemIndex(); index >= 0 && transportReady())
-        {
-            auto settings = practice.backingTrack().playbackSettings();
-            settings.semitones = static_cast<std::int16_t>(index + AudioFilePlayer::minimumTranspose);
-            practice.setPlaybackSettings(settings);
-        }
-    };
 
     position.setTitle("Backing track playhead");
-    position.setTooltip("Drag or use the arrow keys to seek");
+    position.setTooltip(layout == Layout::embedded ? "Click, drag, or use the arrow keys to seek. Shift-drag to set an A/B loop."
+                                                   : "Drag or use the arrow keys to seek");
     position.setSliderStyle(juce::Slider::LinearHorizontal);
     position.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
     position.setRange(0.0, 1.0, 0.001);
@@ -172,6 +183,8 @@ PracticeView::PracticeView(Processor& owner, const juce::Value& colour, Layout v
     {
         if (!seeking && transportReady())
             practice.backingTrack().seek(position.getValue());
+        if (layout == Layout::embedded)
+            repaint(waveArea);
     };
 
     const auto initLevel = [](juce::Slider& slider, juce::Label& label, const char* name, float level)
@@ -187,8 +200,10 @@ PracticeView::PracticeView(Processor& owner, const juce::Value& colour, Layout v
         label.setFont(font(13.0f));
     };
     initLevel(backingLevel, backingLabel, "Backing track", practice.backingLevel());
+    backingLevel.setTitle("Backing track level");
+    backingLevel.setTooltip("Adjust backing playback level in dB");
     initLevel(guitarLevel, guitarLabel, "Guitar", practice.guitarLevel());
-    for (auto* slider : { &position, &backingLevel, &guitarLevel })
+    for (auto* slider : std::array<juce::Slider*, 3> { &position, &backingLevel, &guitarLevel })
     {
         slider->setColour(juce::Slider::thumbColourId, accent);
         slider->setColour(juce::Slider::trackColourId, copperEdge);
@@ -204,8 +219,7 @@ PracticeView::PracticeView(Processor& owner, const juce::Value& colour, Layout v
     time.setJustificationType(juce::Justification::centredRight);
     message.setFont(font(12.0f));
     message.setColour(juce::Label::textColourId, secondary);
-    if (layout == Layout::embedded)
-        message.setJustificationType(juce::Justification::centredRight);
+    message.setVisible(false);
 
     timerCallback();
     startTimerHz(18);
@@ -218,17 +232,21 @@ void PracticeView::visibilityChanged()
     refreshTuner();
 }
 
-void PracticeView::setDetailsVisible(bool visible)
+int PracticeView::embeddedHeight() const noexcept
 {
-    if (layout != Layout::embedded || detailsVisible == visible)
-        return;
-    detailsVisible = visible;
-    for (auto* child : std::array<juce::Component*, 12> { &setA, &setB, &loop, &clearLoop, &loopTimes, &keepPitch,
-                                                        &speed, &speedLabel, &transpose, &transposeLabel,
-                                                        &backingLevel, &backingLabel })
-        child->setVisible(visible);
-    resized();
-    repaint();
+    return 2 * embeddedMargin + embeddedRowHeight + (message.isVisible() ? embeddedNoticeHeight : 0)
+        + (displayedFile != juce::File {} && waveformExpanded ? embeddedWaveHeight : 0);
+}
+
+void PracticeView::setPlayWithRecord(bool enabled)
+{
+    playWithRecord.setToggleState(enabled, juce::dontSendNotification);
+}
+
+void PracticeView::setRecorderControlsEnabled(bool canLink, bool canAddToArrangement)
+{
+    playWithRecord.setEnabled(canLink);
+    canAddBacking = canAddToArrangement;
 }
 
 void PracticeView::refreshTuner()
@@ -239,7 +257,7 @@ void PracticeView::refreshTuner()
 
 void PracticeView::chooseTrack(bool relink)
 {
-    if (chooserOpen || !transportReady())
+    if (chooserOpen || !transportReady() || (layout == Layout::embedded && Recorder::busy(recorder.state())))
         return;
     auto location = displayedFile.getParentDirectory();
     if (relink)
@@ -260,6 +278,8 @@ void PracticeView::chooseTrack(bool relink)
             if (auto* self = safe.getComponent())
             {
                 self->chooserOpen = false;
+                if (self->layout == Layout::embedded && Recorder::busy(self->recorder.state()))
+                    return;
                 if (const auto chosen = selection.getResult(); self->transportReady() && chosen != juce::File {})
                 {
                     if (relink)
@@ -269,6 +289,63 @@ void PracticeView::chooseTrack(bool relink)
                 }
             }
         });
+}
+
+void PracticeView::showSessionMenu()
+{
+    const auto current = practice.importStatus();
+    const auto safe = juce::Component::SafePointer(this);
+    juce::PopupMenu menu;
+    menu.addItem("Open session...", [safe] { if (safe) safe->chooseSession(false); });
+    menu.addItem("Save session...", current.file != juce::File {}, false,
+                 [safe] { if (safe) safe->chooseSession(true); });
+    if (current.missingBacking)
+        menu.addItem("Locate backing track...", [safe] { if (safe) safe->chooseTrack(true); });
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(sessionMenu).withDeletionCheck(*this));
+}
+
+void PracticeView::showPlaybackMenu()
+{
+    const auto current = practice.backingTrack().playbackSettings();
+    const auto safe = juce::Component::SafePointer(this);
+    const auto change = [safe](auto update)
+    {
+        if (safe && safe->transportReady())
+        {
+            auto settings = safe->practice.backingTrack().playbackSettings();
+            update(settings);
+            safe->practice.setPlaybackSettings(settings);
+        }
+    };
+    juce::PopupMenu tempo, pitch, menu;
+    if (layout == Layout::embedded)
+    {
+        menu.addItem("Replace track...", open.isEnabled(), false, [safe] { if (safe) safe->chooseTrack(); });
+        menu.addItem("Add backing to Arrangement", canAddBacking, false, [safe]
+        {
+            if (safe && safe->canAddBacking && safe->onAddToArrangement)
+                safe->onAddToArrangement();
+        });
+        menu.addSeparator();
+        juce::PopupMenu points;
+        points.addSectionHeader(loopTimes.getText());
+        points.addItem("Set A at playhead", setA.isEnabled(), false, [safe] { if (safe) safe->setA.onClick(); });
+        points.addItem("Set B at playhead", setB.isEnabled(), false, [safe] { if (safe) safe->setB.onClick(); });
+        points.addItem("Loop playback", loop.isEnabled(), loop.getToggleState(), [safe] { if (safe) safe->toggleBackingLoop(); });
+        points.addItem("Clear A/B points", clearLoop.isEnabled(), false, [safe] { if (safe) safe->clearLoop.onClick(); });
+        menu.addSubMenu("A/B loop", points);
+    }
+    for (const auto value : speeds)
+        tempo.addItem(String(juce::roundToInt(value * 100.0f)) + "%", true, current.speed == value,
+                      [change, value] { change([value](auto& settings) { settings.speed = value; }); });
+    for (auto value = AudioFilePlayer::minimumTranspose; value <= AudioFilePlayer::maximumTranspose; ++value)
+        pitch.addItem((value > 0 ? "+" : "") + String(value) + " st", true, current.semitones == value,
+                      [change, value] { change([value](auto& settings) { settings.semitones = static_cast<std::int16_t>(value); }); });
+    menu.addSubMenu("Speed", tempo);
+    menu.addSubMenu("Transpose", pitch);
+    menu.addItem("Keep pitch", true, current.keepPitch,
+                 [change] { change([](auto& settings) { settings.keepPitch = !settings.keepPitch; }); });
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(playbackMenu).withDeletionCheck(*this));
 }
 
 void PracticeView::chooseSession(bool forSave)
@@ -320,6 +397,7 @@ void PracticeView::chooseSession(bool forSave)
 bool PracticeView::isInterestedInFileDrag(const juce::StringArray& files)
 {
     return files.size() == 1 && transportReady() && !chooserOpen
+        && (layout != Layout::embedded || !Recorder::busy(recorder.state()))
         && formats.findFormatForFileExtension(juce::File(files[0]).getFileExtension()) != nullptr;
 }
 
@@ -356,6 +434,8 @@ void PracticeView::timerCallback()
     if (layout == Layout::embedded && !isShowing())
         return;
 
+    const auto oldHeight = embeddedHeight();
+    const auto hadTrack = displayedFile != juce::File {};
     refreshTuner();
     if (metronome && isShowing())
         metronome->refresh();
@@ -374,7 +454,10 @@ void PracticeView::timerCallback()
     {
         displayedRevision = imported.revision;
         displayedFile = imported.file;
-        waveform.setSource(new juce::FileInputSource(displayedFile));
+        if (displayedFile == juce::File {})
+            waveform.clear();
+        else
+            waveform.setSource(new juce::FileInputSource(displayedFile));
         trackName.setText(displayedFile.getFileName(), juce::dontSendNotification);
         trackName.setTooltip(displayedFile.getFullPathName());
     }
@@ -389,9 +472,9 @@ void PracticeView::timerCallback()
         && track.isPlaying(AudioFilePlayer::Playback::recording);
     const auto controlsReady = transportReady();
     const auto editable = loaded && controlsReady;
-    open.setEnabled(controlsReady && !chooserOpen);
-    openSession.setEnabled(controlsReady && !chooserOpen);
-    saveSession.setEnabled(editable && !chooserOpen);
+    open.setEnabled(controlsReady && !chooserOpen && (layout != Layout::embedded || !Recorder::busy(recorder.state())));
+    sessionMenu.setEnabled(controlsReady && !chooserOpen);
+    playbackMenu.setEnabled(controlsReady);
     const auto showLocate = layout == Layout::workspace && imported.missingBacking.has_value();
     if (locateBacking.isVisible() != showLocate)
     {
@@ -412,24 +495,16 @@ void PracticeView::timerCallback()
                           : playing ? "Pause backing track" : "Play backing track";
     play.setTitle(playLabel);
     play.setTooltip(playLabel);
-    if (layout == Layout::embedded)
-        play.setIcon(playingWithTake ? IconButton::Icon::none : playing ? IconButton::Icon::pause : IconButton::Icon::play);
+    play.setIcon(playing ? IconButton::Icon::pause : IconButton::Icon::play);
     const auto start = imported.loop.enabled && imported.loop.a ? *imported.loop.a : 0.0;
     stop.setEnabled(editable && (playing || track.position() > start));
-    speed.setEnabled(controlsReady);
-    keepPitch.setEnabled(controlsReady);
-    transpose.setEnabled(controlsReady);
-    if (controlsReady)
-    {
-        const auto settings = track.playbackSettings();
-        keepPitch.setToggleState(settings.keepPitch, juce::dontSendNotification);
-        transpose.setSelectedItemIndex(settings.semitones - AudioFilePlayer::minimumTranspose, juce::dontSendNotification);
-        const auto selectedSpeed = std::find(speeds.begin(), speeds.end(), settings.speed);
-        if (selectedSpeed != speeds.end())
-            speed.setSelectedItemIndex(static_cast<int>(selectedSpeed - speeds.begin()), juce::dontSendNotification);
-        else
-            speed.setText(String(juce::roundToInt(settings.speed * 100.0f)) + "%", juce::dontSendNotification);
-    }
+    const auto settings = track.playbackSettings();
+    playbackMenu.setTooltip("Speed " + String(juce::roundToInt(settings.speed * 100.0f)) + "% | Transpose "
+                            + String(settings.semitones) + " st | Keep pitch " + (settings.keepPitch ? "on" : "off")
+                            + (layout == Layout::embedded && imported.loop.enabled ? " | A/B loop on" : ""));
+    if (layout == Layout::embedded)
+        playbackMenu.setToggleState(imported.loop.enabled || settings.speed != 1.0f || settings.semitones != 0,
+                                    juce::dontSendNotification);
     position.setEnabled(editable);
     setA.setEnabled(editable);
     setB.setEnabled(editable && imported.loop.a.has_value());
@@ -473,6 +548,18 @@ void PracticeView::timerCallback()
     }
     message.setText(notice, juce::dontSendNotification);
     message.setTooltip(notice);
+    const auto messageChanged = message.isVisible() != notice.isNotEmpty();
+    message.setVisible(notice.isNotEmpty());
+    if (layout == Layout::embedded)
+    {
+        const auto heightChanged = embeddedHeight() != oldHeight;
+        if (heightChanged && onEmbeddedHeightChanged)
+            onEmbeddedHeightChanged();
+        else if (heightChanged || loaded != hadTrack)
+            resized();
+    }
+    else if (messageChanged)
+        resized();
     time.setText(transportTime(seeking ? position.getValue() : track.position()) + " / " + transportTime(duration),
                  juce::dontSendNotification);
     if (isShowing())
@@ -483,20 +570,28 @@ void PracticeView::timerCallback()
 void PracticeView::paint(Graphics& graphics)
 {
     drawPanel(graphics, getLocalBounds());
-    drawChrome(graphics, getLocalBounds().withHeight(heading.getBottom()), layout == Layout::embedded);
     const auto compact = layout == Layout::embedded;
-    drawText(graphics, compact ? "Backing track" : "Practice", heading, compact ? 15.0f : 22.0f, foreground,
-             juce::Justification::centredLeft, true);
+    drawChrome(graphics, compact ? getLocalBounds().withHeight(waveArea.isEmpty() ? getHeight() : waveArea.getY())
+                                 : getLocalBounds().withHeight(workspaceHeaderBottom), compact);
+    if (!compact)
+        drawText(graphics, "Practice", heading, 22.0f, foreground, juce::Justification::centredLeft, true);
+    if (waveArea.isEmpty())
+        return;
 
     graphics.setColour(recessed);
     graphics.fillRect(waveArea);
     drawDivider(graphics, 0.0f, static_cast<float>(getWidth()), static_cast<float>(waveArea.getY()));
     const auto plot = waveformBounds();
-    graphics.setColour(inactive);
-    graphics.drawHorizontalLine(plot.getCentreY(), static_cast<float>(plot.getX()), static_cast<float>(plot.getRight()));
-
     auto& track = practice.backingTrack();
     const auto length = track.duration();
+    if (!compact && length <= 0.0)
+    {
+        drawText(graphics, "Drop an audio file here or choose Import track", plot, 14.0f, secondary,
+                 juce::Justification::centred);
+        return;
+    }
+    graphics.setColour(inactive);
+    graphics.drawHorizontalLine(plot.getCentreY(), static_cast<float>(plot.getX()), static_cast<float>(plot.getRight()));
     if (length > 0.0 && !plot.isEmpty())
     {
         auto selection = practice.importStatus().loop;
@@ -539,7 +634,12 @@ void PracticeView::paint(Graphics& graphics)
 
 juce::Rectangle<int> PracticeView::waveformBounds() const noexcept
 {
-    return waveArea.reduced(10, layout == Layout::embedded ? 4 : 12);
+    if (layout != Layout::embedded || waveArea.isEmpty())
+        return waveArea.reduced(10, 12);
+    // Use the slider's own endpoints so clicks, seeks, and A/B marks share the same horizontal scale.
+    const auto first = position.getX() + juce::roundToInt(position.getPositionOfValue(position.getMinimum()));
+    const auto last = position.getX() + juce::roundToInt(position.getPositionOfValue(position.getMaximum()));
+    return { first, waveArea.getY() + 4, std::max(0, last - first + 1), std::max(0, waveArea.getHeight() - 8) };
 }
 
 double PracticeView::timeAt(int x) const noexcept
@@ -579,44 +679,35 @@ void PracticeView::mouseUp(const juce::MouseEvent& event)
     repaint(waveArea);
 }
 
-/// Use the available width for the backing track in both Practice and Review take.
-void PracticeView::resized()
+void PracticeView::layoutWorkspace()
 {
-    const auto compact = layout == Layout::embedded;
-    auto body = getLocalBounds().reduced(compact ? 12 : 16, compact ? 7 : 10);
-    heading = body.removeFromTop(compact ? 23 : 38);
-    if (compact)
-        message.setBounds(heading.removeFromRight(std::min(480, heading.getWidth() / 2)));
-    if (metronome)
+    auto body = getLocalBounds().reduced(12, 0).withTrimmedTop(5);
+    auto row = body.removeFromTop(compactButtonHeight + 4).reduced(0, 2);
+    sessionMenu.setBounds(row.removeFromRight(75));
+    row.removeFromRight(4);
+    tunerButton.setBounds(row.removeFromRight(34));
+    row.removeFromRight(8);
+    metronome->setBounds(row.removeFromRight(MetronomeControls::preferredWidth));
+    heading = row.removeFromLeft(83);
+    open.setBounds(row.removeFromLeft(102));
+    row.removeFromLeft(4);
+    play.setBounds(row.removeFromLeft(34));
+    row.removeFromLeft(4);
+    stop.setBounds(row.removeFromLeft(34));
+
+    auto track = body.removeFromTop(compactButtonHeight + 4).reduced(0, 2);
+    time.setBounds(track.removeFromRight(135));
+    track.removeFromRight(6);
+    playbackMenu.setBounds(track.removeFromRight(79));
+    track.removeFromRight(8);
+    loopTimes.setBounds(track.removeFromRight(144));
+    for (auto* button : { &clearLoop, &loop, &setB, &setA })
     {
-        metronome->setBounds(heading.removeFromRight(MetronomeControls::preferredWidth));
-        heading.removeFromRight(12);
-        auto tunerControl = heading.removeFromRight(80);
-        tunerButton.setBounds(tunerControl.withSizeKeepingCentre(tunerControl.getWidth(), 28));
+        button->setBounds(track.removeFromRight(54));
+        track.removeFromRight(4);
     }
-    if (tuner && tuner->isVisible())
-    {
-        tuner->setBounds(body.removeFromTop(80));
-        body.removeFromTop(8);
-    }
-    auto transport = body.removeFromTop(compact ? compactButtonHeight : desktopButtonHeight);
-    open.setBounds(transport.removeFromLeft(108));
-    transport.removeFromLeft(6);
-    play.setBounds(transport.removeFromLeft(compact ? 62 : 82));
-    transport.removeFromLeft(6);
-    stop.setBounds(transport.removeFromLeft(compact ? iconButtonWidth : 70));
-    transport.removeFromLeft(12);
-    time.setBounds(transport.removeFromRight(152));
-    if (!compact)
-    {
-        transport.removeFromRight(10);
-        saveSession.setBounds(transport.removeFromRight(104));
-        transport.removeFromRight(6);
-        openSession.setBounds(transport.removeFromRight(104));
-        transport.removeFromRight(12);
-    }
-    trackName.setBounds(transport);
-    if (!compact)
+    trackName.setBounds(track);
+    if (message.isVisible() || locateBacking.isVisible())
     {
         auto feedback = body.removeFromTop(28);
         if (locateBacking.isVisible())
@@ -626,47 +717,77 @@ void PracticeView::resized()
         }
         message.setBounds(feedback);
     }
-    if (!detailsVisible)
+    workspaceHeaderBottom = body.getY();
+    if (tuner->isVisible())
     {
-        position.setBounds(body.removeFromBottom(18));
-        waveArea = body.reduced(0, 2).withX(0).withWidth(getWidth());
-        return;
+        tuner->setBounds(body.removeFromTop(80));
+        body.removeFromTop(6);
     }
-    auto loopControls = body.removeFromTop(compact ? 25 : 30);
-    transpose.setBounds(loopControls.removeFromRight(78));
-    transposeLabel.setBounds(loopControls.removeFromRight(66));
-    loopControls.removeFromRight(8);
-    speed.setBounds(loopControls.removeFromRight(80));
-    speedLabel.setBounds(loopControls.removeFromRight(46));
-    loopControls.removeFromRight(8);
-    keepPitch.setBounds(loopControls.removeFromRight(87));
-    loopControls.removeFromRight(8);
-    for (auto* button : { &setA, &setB, &loop, &clearLoop })
-    {
-        button->setBounds(loopControls.removeFromLeft(62));
-        loopControls.removeFromLeft(6);
-    }
-    loopTimes.setBounds(loopControls);
-    body.removeFromTop(compact ? 5 : 8);
 
-    auto levels = body.removeFromBottom(compact ? 29 : 58);
-    if (compact)
-    {
-        backingLabel.setBounds(levels.removeFromLeft(85));
-        backingLevel.setBounds(levels.removeFromLeft(std::min(290, levels.getWidth())));
-    }
-    else
-    {
-        auto left = levels.removeFromLeft((levels.getWidth() - 22) / 2);
-        levels.removeFromLeft(22);
-        backingLabel.setBounds(left.removeFromTop(23));
-        backingLevel.setBounds(left);
-        guitarLabel.setBounds(levels.removeFromTop(23));
-        guitarLevel.setBounds(levels);
-    }
-    body.removeFromBottom(compact ? 2 : 6);
-    position.setBounds(body.removeFromBottom(compact ? 20 : 26));
-    body.removeFromBottom(3);
+    auto levels = body.removeFromBottom(compactButtonHeight + 4).reduced(0, 2);
+    const auto groupWidth = std::min(310, (levels.getWidth() - 14) / 2);
+    auto backing = levels.removeFromLeft(groupWidth);
+    backingLabel.setBounds(backing.removeFromLeft(83));
+    backingLevel.setBounds(backing);
+    levels.removeFromLeft(14);
+    auto guitar = levels.removeFromLeft(groupWidth);
+    guitarLabel.setBounds(guitar.removeFromLeft(49));
+    guitarLevel.setBounds(guitar);
+    position.setBounds(body.removeFromBottom(22));
     waveArea = body.withX(0).withWidth(getWidth());
 }
+
+/// Keep the embedded Recorder player compact while giving standalone Practice its own toolbars.
+void PracticeView::resized()
+{
+    if (layout == Layout::workspace)
+    {
+        layoutWorkspace();
+        return;
+    }
+    const auto loaded = displayedFile != juce::File {};
+    for (auto* control : std::array<juce::Component*, 8> { &play, &stop, &trackName, &time, &backingLevel,
+             &waveformToggle, &playWithRecord, &playbackMenu })
+        control->setVisible(loaded);
+    for (auto* control : std::array<juce::Component*, 6> { &setA, &setB, &loop, &clearLoop, &loopTimes, &backingLabel })
+        control->setVisible(false);
+    open.setVisible(!loaded);
+    position.setVisible(loaded && waveformExpanded);
+    waveformToggle.setIcon(waveformExpanded ? IconButton::Icon::chevronUp : IconButton::Icon::chevronDown);
+    waveformToggle.setButtonText(waveformExpanded ? "Hide backing waveform" : "Show backing waveform");
+    waveformToggle.setTooltip(waveformToggle.getButtonText());
+
+    auto body = getLocalBounds().reduced(12, embeddedMargin);
+    auto row = body.removeFromTop(embeddedRowHeight).reduced(0, 1);
+    if (message.isVisible())
+        message.setBounds(body.removeFromTop(embeddedNoticeHeight));
+    waveArea = {};
+
+    if (!loaded)
+    {
+        open.setBounds(row.removeFromLeft(155));
+        return;
+    }
+
+    play.setBounds(row.removeFromLeft(33));
+    row.removeFromLeft(4);
+    stop.setBounds(row.removeFromLeft(33));
+    row.removeFromLeft(6);
+    playWithRecord.setBounds(row.removeFromLeft(137));
+    row.removeFromLeft(8);
+    waveformToggle.setBounds(row.removeFromRight(32));
+    row.removeFromRight(4);
+    playbackMenu.setBounds(row.removeFromRight(108));
+    row.removeFromRight(6);
+    backingLevel.setBounds(row.removeFromRight(127));
+    row.removeFromRight(8);
+    time.setBounds(row.removeFromRight(126));
+    trackName.setBounds(row);
+    if (waveformExpanded)
+    {
+        waveArea = body.withTrimmedTop(4).withX(0).withWidth(getWidth());
+        position.setBounds(waveArea.reduced(7, 3));
+    }
+}
+
 } // namespace cyfrin::ui

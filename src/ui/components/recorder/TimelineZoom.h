@@ -10,7 +10,7 @@
 
 namespace cyfrin::ui
 {
-/// Minimum time span in seconds for ordinary zoom in Review take.
+/// Minimum time span in seconds for ordinary zoom in Takes & Video.
 inline constexpr double minimumTimelineSpan = 0.05;
 
 /** Keep the advancing playhead within the leading three quarters of the visible time range.

@@ -40,7 +40,7 @@ public:
     void mouseMove(const juce::MouseEvent& event) override;
     /// Commit the last pointer position and release the pan or resize gesture.
     void mouseUp(const juce::MouseEvent& event) override;
-    /// Route the vertical, horizontal, and combined wheel gestures in Review take.
+    /// Route the vertical, horizontal, and combined wheel gestures in Takes & Video.
     void mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) override;
     /// Accept one supported audio file for the arrangement or backing player when capture is idle.
     bool isInterestedInFileDrag(const juce::StringArray& files) override;
@@ -190,21 +190,21 @@ private:
     std::optional<double> nextTakeTimelineSpan(bool live, double factor) const;
     /// Apply the requested span around the playhead or pointer, or restore Fit.
     void applyTakeTimelineSpan(bool live, std::optional<double> span, std::optional<double> pointerFraction);
-    /// Reset the current Review take timeline to its full extent.
+    /// Reset the current Takes & Video timeline to its full extent.
     void fitTakeTimeline();
-    /// Update the scrollbar in seconds and the availability of the Review take controls.
+    /// Update the scrollbar in seconds and the availability of the Takes & Video controls.
     void updateTakeZoomControls();
-    /// Resize the Review take lane stack around a pointer position in component logical pixels.
+    /// Resize the Takes & Video lane stack around a pointer position in component logical pixels.
     void zoomTakeLanes(int direction, int pointerY);
     /// Resize time and lanes together, restoring both prior scales when retracing a step.
     void zoomTakeBoth(int direction, double pointerFraction, int pointerY);
     /// Apply a lane height while keeping the pointed track in view.
     void applyTakeLaneHeight(int height, int pointerY);
-    /// Position the Review take lanes inside the vertically scrollable area.
+    /// Position the Takes & Video lanes inside the vertically scrollable area.
     void layoutTakeLanes();
     /// Move the visible time range to the requested start in seconds and synchronize its scrollbar.
     void panTakeTimeline(double start);
-    /// Pan the Review take timeline horizontally in seconds or vertically in logical pixels.
+    /// Pan the Takes & Video timeline horizontally in seconds or vertically in logical pixels.
     void scrollBarMoved(juce::ScrollBar* bar, double start) override;
     /// Draw the saved source over the selected time span, including the shaded trim margins.
     void drawWaveform(juce::Graphics& graphics, juce::Rectangle<int> area, const juce::String& caption,
@@ -226,7 +226,7 @@ private:
     IconButton goToEnd { "Go to end", IconButton::Icon::skipToEnd };
     IconButton takeActions { "Take files", IconButton::Icon::folder };
     juce::TextButton exportButton { juce::String::fromUTF8("Export…") };
-    juce::TextButton arrangementTab { "Arrangement" }, reviewTab { "Review take" };
+    juce::TextButton arrangementTab { "Arrangement" }, reviewTab { "Takes & Video" };
     std::unique_ptr<RecordingProjectView> projects;
     juce::TextButton reampButton { juce::String::fromUTF8("Reamp…") };
     IconButton videoButton { "Video off", IconButton::Icon::videoOff };
@@ -238,12 +238,10 @@ private:
     juce::ScrollBar takeTimelineScroll { false };
     juce::ScrollBar takeTrackScroll { true };
     IconButton mixerButton { "Mixer", IconButton::Icon::mixer };
-    juce::TextButton addBacking { "Add backing track" }, backingControls { "Backing controls" };
-    juce::TextButton addBackingLane { "Add backing to Arrangement" }, addTakeToArrangement { "Add to Arrangement" };
-    juce::ToggleButton playBackingWithRecord { "Play with Record" };
+    juce::TextButton addTakeToArrangement { "Add to Arrangement" };
     juce::ComboBox playbackSource, takeChoice;
     juce::Value colourSelection;
-    juce::Label status, elapsed, backingName;
+    juce::Label status, elapsed;
     juce::AudioFormatManager formats;
     juce::AudioThumbnailCache cache { 6 };
     juce::AudioThumbnail dryWave { 256, formats, cache }, wetWave { 256, formats, cache }, alternateWave { 256, formats, cache };
@@ -271,7 +269,7 @@ private:
     std::optional<double> takePanStart; // Visible start in seconds when the middle-button drag began.
     juce::File thumbnailSource;
     std::vector<juce::Image> timelineThumbnails;
-    bool showAllTracks = true, backingExpanded = false, backingLoaded = false, previewExpanded = true;
+    bool showAllTracks = true, previewExpanded = true;
     struct PreviewWindow { int second = -1; juce::Image frames; };
     std::array<PreviewWindow, 2> reviewWindows;
     int reviewRequest = -1;
@@ -288,7 +286,7 @@ private:
     std::unique_ptr<FullscreenCamera> fullscreenPreview;
     juce::File latestSeen, pendingSelection, lastExport, lastReamp, pendingReampSelection, rememberedBacking;
     std::unique_ptr<juce::FileChooser> chooser, outputChooser;
-    juce::Rectangle<int> heading, cameraArea, cameraDivider, timelineArea, timelineRuler, dryLane, wetLane;
+    juce::Rectangle<int> heading, cameraArea, cameraDivider, timelineArea, timelineRuler, dryLane, wetLane, takeSetup;
     juce::Rectangle<int> thumbnailLane, backingLane, microphoneLane, takeTrackArea;
     int takeLaneHeight = 0, minimumTakeLaneHeight = 0, takeTrackOffset = 0, takeWaveformHeight = 1;
     std::optional<Recorder::State> displayedState;

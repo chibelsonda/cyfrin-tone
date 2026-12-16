@@ -38,11 +38,14 @@ bool isBuiltInIcon(Icon icon)
 {
     return icon == Icon::record || icon == Icon::play || icon == Icon::pause || icon == Icon::stop
         || icon == Icon::panelLeft || icon == Icon::panelRight || icon == Icon::spectrum || icon == Icon::scope || icon == Icon::tuner
-        || icon == Icon::chevronLeft || icon == Icon::chevronRight || icon == Icon::skipToStart || icon == Icon::skipToEnd
-        || icon == Icon::mixer;
+        || icon == Icon::chevronLeft || icon == Icon::chevronRight || icon == Icon::chevronUp || icon == Icon::chevronDown
+        || icon == Icon::skipToStart || icon == Icon::skipToEnd
+        || icon == Icon::mixer || icon == Icon::speaker || icon == Icon::speakerOff || icon == Icon::metronome
+        || icon == Icon::undo || icon == Icon::redo;
 }
 
-void drawAnalysisIcon(juce::Graphics& graphics, Icon icon, juce::Rectangle<float> bounds)
+/// Paint utility strokes on a 16-unit grid so they scale with the shared icon bounds.
+void drawLineIcon(juce::Graphics& graphics, Icon icon, juce::Rectangle<float> bounds)
 {
     juce::Path path;
     if (icon == Icon::spectrum)
@@ -74,7 +77,50 @@ void drawAnalysisIcon(juce::Graphics& graphics, Icon icon, juce::Rectangle<float
         path.startNewSubPath(8.0f, 10.0f);
         path.lineTo(8.0f, 14.25f);
     }
-    const auto transform = juce::AffineTransform::scale(bounds.getWidth() / 16.0f).translated(bounds.getPosition());
+    else if (icon == Icon::speaker || icon == Icon::speakerOff)
+    {
+        path.startNewSubPath(1.5f, 6.0f);
+        path.lineTo(4.5f, 6.0f);
+        path.lineTo(8.5f, 2.7f);
+        path.lineTo(8.5f, 13.3f);
+        path.lineTo(4.5f, 10.0f);
+        path.lineTo(1.5f, 10.0f);
+        path.closeSubPath();
+        if (icon == Icon::speakerOff)
+        {
+            path.startNewSubPath(11.0f, 6.0f);
+            path.lineTo(15.0f, 10.0f);
+            path.startNewSubPath(15.0f, 6.0f);
+            path.lineTo(11.0f, 10.0f);
+        }
+        else
+        {
+            path.startNewSubPath(11.7f, 4.0f);
+            path.quadraticTo(15.7f, 8.0f, 11.7f, 12.0f);
+        }
+    }
+    else if (icon == Icon::metronome)
+    {
+        path.startNewSubPath(2.8f, 14.0f);
+        path.lineTo(6.1f, 2.1f);
+        path.lineTo(9.9f, 2.1f);
+        path.lineTo(13.2f, 14.0f);
+        path.closeSubPath();
+        path.startNewSubPath(8.0f, 10.4f);
+        path.lineTo(13.0f, 4.1f);
+    }
+    else if (icon == Icon::undo || icon == Icon::redo)
+    {
+        path.startNewSubPath(5.5f, 2.8f);
+        path.lineTo(2.0f, 6.3f);
+        path.lineTo(5.5f, 9.8f);
+        path.startNewSubPath(2.0f, 6.3f);
+        path.lineTo(9.5f, 6.3f);
+        path.cubicTo(15.2f, 6.3f, 15.2f, 13.4f, 9.5f, 13.4f);
+    }
+    auto transform = juce::AffineTransform::scale(bounds.getWidth() / 16.0f).translated(bounds.getPosition());
+    if (icon == Icon::redo)
+        transform = juce::AffineTransform::scale(-1.0f, 1.0f).translated(16.0f, 0.0f).followedBy(transform);
     graphics.strokePath(path, juce::PathStrokeType(1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded),
                         transform);
 }
@@ -130,21 +176,23 @@ void drawBuiltInIcon(juce::Graphics& graphics, Icon icon, juce::Rectangle<float>
             graphics.fillRoundedRectangle(x - 1.6f, handle - 1.1f, 4.2f, 2.2f, 0.65f);
         }
     }
-    else if (icon == Icon::chevronLeft || icon == Icon::chevronRight)
+    else if (icon == Icon::chevronLeft || icon == Icon::chevronRight || icon == Icon::chevronUp || icon == Icon::chevronDown)
     {
         const auto centre = bounds.getCentre();
-        const auto left = icon == Icon::chevronLeft;
+        const auto left = icon == Icon::chevronLeft || icon == Icon::chevronUp;
         const auto offset = bounds.getWidth() * (left ? 0.15f : -0.15f);
         const auto halfHeight = bounds.getHeight() * 0.23f;
         juce::Path chevron;
         chevron.startNewSubPath(centre.x + offset, centre.y - halfHeight);
         chevron.lineTo(centre.x - offset, centre.y);
         chevron.lineTo(centre.x + offset, centre.y + halfHeight);
+        if (icon == Icon::chevronUp || icon == Icon::chevronDown)
+            chevron.applyTransform(juce::AffineTransform::rotation(juce::MathConstants<float>::halfPi, centre.x, centre.y));
         graphics.strokePath(chevron, juce::PathStrokeType(1.55f, juce::PathStrokeType::curved,
                                                         juce::PathStrokeType::rounded));
     }
     else
-        drawAnalysisIcon(graphics, icon, bounds);
+        drawLineIcon(graphics, icon, bounds);
 }
 } // namespace
 

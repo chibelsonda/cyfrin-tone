@@ -34,14 +34,43 @@ public:
     void filesDropped(const juce::StringArray& files, int x, int y) override;
     /// Open a chooser for a new backing track.
     void chooseTrack(bool relink = false);
-    void setDetailsVisible(bool visible);
+    /// Return the logical height of the embedded transport, optional status, and waveform.
+    int embeddedHeight() const noexcept;
+    /// Restore the Recorder preference for starting the backing track with a take.
+    void setPlayWithRecord(bool enabled);
+    bool playsWithRecord() const noexcept { return playWithRecord.getToggleState(); }
+    /// Apply the Recorder's current capture and project-edit availability to embedded commands.
+    void setRecorderControlsEnabled(bool canLink, bool canAddToArrangement);
+    std::function<void()> onEmbeddedHeightChanged, onPlayWithRecordChanged, onAddToArrangement;
     /// Toggle the valid A/B loop through the shared Practice transport.
     void toggleBackingLoop();
 
 private:
+    /// Use the standard slider for keyboard and accessibility seeking while Recorder paints its waveform underneath.
+    class Playhead final : public juce::Slider
+    {
+    public:
+        explicit Playhead(PracticeView& view) : owner(view) {}
+        void paint(juce::Graphics& graphics) override;
+        /// Reserve Shift-drag for the owner's A/B selection gesture in the embedded player.
+        void mouseDown(const juce::MouseEvent& event) override;
+        void mouseDrag(const juce::MouseEvent& event) override;
+        void mouseUp(const juce::MouseEvent& event) override;
+
+    private:
+        PracticeView& owner;
+        bool definingLoop = false;
+    };
+
     /// Refresh transport controls and load a waveform when the embedded player is visible.
     void timerCallback() override;
     void refreshTuner();
+    /// Offer practice-session file commands without adding controls to the embedded Recorder player.
+    void showSessionMenu();
+    /// Offer playback settings and the embedded player's loop, file, and project commands.
+    void showPlaybackMenu();
+    /// Fit the Practice toolbars and level strip while leaving the center to the backing waveform.
+    void layoutWorkspace();
     /// Choose a saved practice session and apply its persisted controls.
     void chooseSession(bool forSave);
     bool transportLocked() const noexcept;
@@ -57,16 +86,17 @@ private:
     const Layout layout;
     std::unique_ptr<MetronomeControls> metronome;
     std::unique_ptr<TunerView> tuner;
-    juce::TextButton tunerButton { "Tuner" };
+    IconButton tunerButton { "Tuner", IconButton::Icon::tuner };
     juce::TextButton open { "Import track" };
     IconButton play { "Play" }, stop { "Stop" };
-    juce::TextButton openSession { "Open session" }, saveSession { "Save session" };
+    juce::TextButton sessionMenu { "Session" }, playbackMenu { "Playback" };
     juce::TextButton locateBacking { "Locate backing track" };
     juce::TextButton setA { "Set A" }, setB { "Set B" }, loop { "Loop" }, clearLoop { "Clear" };
-    juce::TextButton keepPitch { "Keep pitch" };
-    juce::ComboBox speed, transpose;
-    juce::Slider position, backingLevel, guitarLevel;
-    juce::Label trackName, time, message, loopTimes, speedLabel, transposeLabel, backingLabel, guitarLabel;
+    Playhead position;
+    juce::Slider backingLevel, guitarLevel;
+    IconButton waveformToggle { "Show or hide backing waveform", IconButton::Icon::chevronDown };
+    juce::ToggleButton playWithRecord { "Play with Record" };
+    juce::Label trackName, time, message, loopTimes, backingLabel, guitarLabel;
     juce::AudioFormatManager formats;
     juce::AudioThumbnailCache cache { 2 };
     juce::AudioThumbnail waveform { 512, formats, cache };
@@ -74,7 +104,8 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Rectangle<int> heading, waveArea;
     unsigned displayedRevision = 0;
-    bool seeking = false, chooserOpen = false, detailsVisible = true;
+    int workspaceHeaderBottom = 0;
+    bool seeking = false, chooserOpen = false, waveformExpanded = true, canAddBacking = false;
     std::optional<double> selectionStart, selectionEnd;
 };
 } // namespace cyfrin::ui

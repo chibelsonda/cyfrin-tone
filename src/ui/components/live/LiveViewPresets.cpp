@@ -217,8 +217,10 @@ void LiveView::refreshNavigationButtons(bool canGoBack, bool canGoForward, std::
         if (!button.isColourSpecified(juce::TextButton::textColourOffId) || button.findColour(juce::TextButton::textColourOffId) != colour)
             button.setColour(juce::TextButton::textColourOffId, colour);
         const auto binding = switches.binding(target);
-        const auto hint = juce::String("Right-click or Shift+F10 for MIDI Learn");
-        button.setTooltip(binding.kind == MidiSwitches::Kind::none ? hint : midiBindingText(binding) + "\n" + hint);
+        auto hint = button.getTitle();
+        if (binding.kind != MidiSwitches::Kind::none)
+            hint += " · " + midiBindingText(binding);
+        button.setTooltip(hint + "\nRight-click or Shift+F10 for MIDI Learn");
     };
     update(previous, canGoBack, MidiSwitches::Target::livePrevious);
     update(next, canGoForward, MidiSwitches::Target::liveNext);
@@ -226,7 +228,7 @@ void LiveView::refreshNavigationButtons(bool canGoBack, bool canGoForward, std::
 
 void LiveView::layoutPresets()
 {
-    constexpr int height = 62;
+    constexpr int height = 52;
     const auto listHeight = static_cast<int>(presets.size()) * height;
     const auto scrollWidth = listHeight > presetScroll.getHeight() ? presetScroll.getScrollBarThickness() : 0;
     const auto width = std::max(0, presetScroll.getWidth() - scrollWidth);

@@ -1,16 +1,17 @@
 #pragma once
 
 #include "features/midi/MidiSwitches.h"
+#include "ui/controls/IconButton.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
 namespace cyfrin::ui
 {
 /// Button that exposes MIDI assignments without replacing its primary click action.
-class MidiMenuButton : public juce::TextButton
+class MidiMenuButton : public IconButton
 {
 public:
-    using TextButton::TextButton;
+    using IconButton::IconButton;
     void mouseDown(const juce::MouseEvent& event) override;
     bool keyPressed(const juce::KeyPress& key) override;
 

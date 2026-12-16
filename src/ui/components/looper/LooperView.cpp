@@ -52,7 +52,7 @@ LooperView::LooperView(Processor& processor)
 {
     setOpaque(true);
     setTitle("Looper");
-    for (auto* button : { &record, &play, &overdub, &stop, &undo, &redo, &clear, &exportButton })
+    for (auto* button : std::array<juce::Button*, 8> { &record, &play, &overdub, &stop, &undo, &redo, &exportButton, &settings })
         addAndMakeVisible(*button);
 
     record.setColour(juce::TextButton::buttonColourId, amberDark);
@@ -62,34 +62,18 @@ LooperView::LooperView(Processor& processor)
     stop.setTooltip("Stop and keep the loop");
     undo.setTooltip("Remove the most recent overdub");
     redo.setTooltip("Restore the most recently undone overdub");
-    clear.setTooltip("Discard the loop");
     record.onClick = [this] { send(Command::record); };
     play.onClick = [this] { send(Command::play); };
     overdub.onClick = [this] { send(Command::overdub); };
     stop.onClick = [this] { send(Command::stop); };
     undo.onClick = [this] { send(Command::undo); };
     redo.onClick = [this] { send(Command::redo); };
-    clear.onClick = [this] { send(Command::clear); };
     exportButton.setTooltip("Save the recorded loop and its overdubs as a stereo WAV");
     exportButton.onClick = [this] { chooseExportFile(); };
     exportNotice.setFont(font(12.0f));
     exportNotice.setColour(juce::Label::textColourId, secondary);
     addAndMakeVisible(exportNotice);
-    midiButton.setTooltip("Enable or learn MIDI footswitch assignments");
-    midiButton.onClick = [this] { showFootswitchMenu(); };
-    addAndMakeVisible(midiButton);
-
-    quantize.setTooltip("Finish the first recording at the end of a 4/4 bar using the Practice tempo at Record");
-    quantize.setClickingTogglesState(true);
-    quantize.setToggleState(looper.barQuantization(), juce::dontSendNotification);
-    quantize.onClick = [this] { looper.setBarQuantization(quantize.getToggleState()); };
-    addAndMakeVisible(quantize);
-
-    tempoSync.setTooltip("Follow the Practice BPM with a whole-bar recording. Pitch follows playback speed.");
-    tempoSync.setClickingTogglesState(true);
-    tempoSync.setToggleState(looper.tempoSync(), juce::dontSendNotification);
-    tempoSync.onClick = [this] { looper.setTempoSync(tempoSync.getToggleState()); };
-    addAndMakeVisible(tempoSync);
+    settings.onClick = [this] { showSettings(); };
 
     levelLabel.setText("Loop level", juce::dontSendNotification);
     levelLabel.setColour(juce::Label::textColourId, secondary);
@@ -125,7 +109,31 @@ void LooperView::visibilityChanged()
         midiSwitches.cancelLooperLearn();
 }
 
-void LooperView::showFootswitchMenu()
+void LooperView::showSettings()
+{
+    const auto current = looper.status();
+    const auto safe = juce::Component::SafePointer(this);
+    juce::PopupMenu menu;
+    menu.addItem("Bar quantize", current.state != State::recording, looper.barQuantization(), [safe]
+    {
+        if (safe && safe->looper.status().state != State::recording)
+            safe->looper.setBarQuantization(!safe->looper.barQuantization());
+    });
+    const auto canSync = current.state != State::overdubbing
+        && (current.capturedBars > 0 || (current.state == State::empty && looper.barQuantization()));
+    menu.addItem("Tempo sync", canSync, looper.tempoSync(), [safe]
+    {
+        if (safe)
+            safe->looper.setTempoSync(!safe->looper.tempoSync());
+    });
+    menu.addSubMenu("MIDI footswitch", footswitchMenu());
+    menu.addSeparator();
+    menu.addItem("Clear loop", current.state != State::empty && current.state != State::unavailable, false,
+                 [safe] { if (safe) safe->send(Command::clear); });
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(settings).withDeletionCheck(*this));
+}
+
+juce::PopupMenu LooperView::footswitchMenu()
 {
     const auto enabled = midiSwitches.looperEnabled();
     const auto learning = midiSwitches.learning();
@@ -159,7 +167,7 @@ void LooperView::showFootswitchMenu()
         if (auto* view = safe.getComponent())
             view->midiSwitches.resetLooper();
     });
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&midiButton).withDeletionCheck(*this));
+    return menu;
 }
 
 void LooperView::chooseExportFile()
@@ -259,31 +267,27 @@ void LooperView::timerCallback()
     const auto available = status.state != State::unavailable;
     undo.setEnabled(available && status.canUndo);
     redo.setEnabled(available && status.canRedo);
-    quantize.setEnabled(!recording);
     const auto learning = midiSwitches.learning() < MidiSwitches::Target::rigBypass;
-    midiButton.setButtonText(learning ? "Listening for MIDI" : "MIDI footswitch");
-    midiButton.setToggleState(learning || midiSwitches.looperEnabled(), juce::dontSendNotification);
-    tempoSync.setEnabled(!overdubbing && (status.capturedBars > 0
-                                         || (status.state == State::empty && looper.barQuantization())));
-    clear.setEnabled(recording || playing || stored);
+    settings.setTooltip(learning ? "MIDI Learn is active. Press the footswitch to assign it."
+                                 : "Loop timing, MIDI footswitches, and clear loop");
+    settings.setToggleState(learning || midiSwitches.looperEnabled(), juce::dontSendNotification);
     exportButton.setEnabled(!exporting && !recording && !overdubbing && status.length > 0);
     if (isShowing())
     {
-        repaint(heading);
+        repaint(feedback);
+        repaint(clock);
         repaint(timeline);
     }
 }
 
-/// Draw the looper as a transport strip, recording lane and lower settings strip.
+/// Draw the loop clock above a progress rail that follows capture length or playback position.
 void LooperView::paint(juce::Graphics& graphics)
 {
     graphics.fillAll(recessed);
     drawChrome(graphics, getLocalBounds().withHeight(timeline.getY()), false);
-    auto dock = getLocalBounds().withTop(level.getY() - 6);
-    drawChrome(graphics, dock, true);
-    drawText(graphics, "Looper", heading, 22.0f, foreground, juce::Justification::centredLeft, true);
+    drawText(graphics, "Looper", heading, 21.0f, foreground, juce::Justification::centredLeft, true);
     const auto active = status.state == State::recording || status.state == State::playing || status.state == State::overdubbing;
-    drawText(graphics, statusText(status), heading, 13.0f, active ? accent : secondary, juce::Justification::centredRight);
+    drawText(graphics, statusText(status), feedback, 13.0f, active ? accent : secondary, juce::Justification::centredLeft);
 
     if (status.state == State::unavailable)
         return;
@@ -294,12 +298,10 @@ void LooperView::paint(juce::Graphics& graphics)
     else if (status.state == State::recording)
         total = status.queuedEnd > 0 ? status.queuedEnd : status.recordingLimit;
     const auto current = layingDownLoop ? status.length : status.position;
-    auto rail = timeline.reduced(0, 12);
-    const auto times = rail.removeFromTop(36);
     const auto effectiveRate = status.sampleRate * status.playbackSpeed;
     drawText(graphics, transportTime(current / effectiveRate) + "  /  " + transportTime(total / effectiveRate),
-             times, 17.0f, foreground);
-    const auto track = rail.removeFromTop(12).toFloat();
+             clock, 15.0f, accent, juce::Justification::centredLeft);
+    const auto track = timeline.withTrimmedTop(8).withHeight(8).toFloat();
     graphics.setColour(raised);
     graphics.fillRect(track);
     if (total > 0 && current > 0)
@@ -309,34 +311,34 @@ void LooperView::paint(juce::Graphics& graphics)
     }
 }
 
-/// Fit transport controls near the heading and leave the center width for loop progress.
+/// Group transport and file controls above the loop level, status, and time readout.
 void LooperView::resized()
 {
-    auto body = getLocalBounds().reduced(16, 8);
-    heading = body.removeFromTop(34);
-    midiButton.setBounds(heading.withSizeKeepingCentre(126, compactButtonHeight));
-    exportNotice.setBounds(body.removeFromBottom(22));
-    auto levelRow = body.removeFromBottom(compactButtonHeight + 4);
-    tempoSync.setBounds(levelRow.removeFromRight(116).reduced(0, 2));
-    levelRow.removeFromRight(8);
-    quantize.setBounds(levelRow.removeFromRight(116).reduced(0, 2));
-    levelRow.removeFromRight(14);
-    levelLabel.setBounds(levelRow.removeFromLeft(85));
-    level.setBounds(levelRow.removeFromLeft(std::min(340, levelRow.getWidth())));
-    body.removeFromTop(5);
-    auto controls = body.removeFromTop(desktopButtonHeight);
-    controls = controls.withWidth(std::min(760, controls.getWidth()));
-    body.removeFromTop(7);
-    timeline = body;
-    constexpr int gap = 8;
-    const std::array buttons { &record, &play, &overdub, &stop, &undo, &redo, &clear, &exportButton };
-    const auto buttonCount = static_cast<int>(buttons.size());
-    for (int i = 0; i < buttonCount; ++i)
+    auto body = getLocalBounds().reduced(12, 0).withTrimmedTop(5);
+    auto row = body.removeFromTop(compactButtonHeight + 4).reduced(0, 2);
+    heading = row.removeFromLeft(82);
+    settings.setBounds(row.removeFromRight(34));
+    row.removeFromRight(4);
+    exportButton.setBounds(row.removeFromRight(92));
+    const auto place = [&row](juce::Button& button, int width)
     {
-        const auto remaining = buttonCount - i;
-        const auto width = (controls.getWidth() - (remaining - 1) * gap) / remaining;
-        buttons[static_cast<std::size_t>(i)]->setBounds(controls.removeFromLeft(width));
-        controls.removeFromLeft(gap);
-    }
+        button.setBounds(row.removeFromLeft(width));
+        row.removeFromLeft(4);
+    };
+    place(record, 78);
+    place(play, 32);
+    place(overdub, 76);
+    place(stop, 32);
+    row.removeFromLeft(8);
+    place(undo, 32);
+    place(redo, 32);
+    clock = row.removeFromLeft(150).reduced(6, 0);
+    auto detail = body.removeFromTop(compactButtonHeight + 4).reduced(0, 2);
+    level.setBounds(detail.removeFromRight(std::min(225, detail.getWidth() / 3)));
+    levelLabel.setBounds(detail.removeFromRight(73));
+    detail.removeFromRight(12);
+    feedback = detail.removeFromLeft(166);
+    exportNotice.setBounds(detail);
+    timeline = body;
 }
 } // namespace cyfrin::ui

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ui/controls/IconButton.h"
+
 #include <juce_gui_basics/juce_gui_basics.h>
 
 namespace cyfrin { class Metronome; class Processor; }
@@ -10,8 +12,9 @@ namespace cyfrin::ui
 class MetronomeControls final : public juce::Component
 {
 public:
+    /// Bind the metronome toggle, tempo controls, and click level to standalone Practice.
     explicit MetronomeControls(Processor& processor);
-    static constexpr int preferredWidth = 582;
+    static constexpr int preferredWidth = 440;
     /// Update visible controls from the current click and tempo state.
     void refresh();
     void resized() override;
@@ -20,7 +23,8 @@ public:
 private:
     Processor& processor;
     Metronome& click;
-    juce::TextButton enabled { "Metronome" }, tap { "Tap" };
+    IconButton enabled { "Metronome", IconButton::Icon::metronome };
+    juce::TextButton tap { "Tap" };
     juce::Slider tempo, volume;
     juce::Label volumeLabel;
     juce::Rectangle<int> beatArea;

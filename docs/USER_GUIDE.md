@@ -100,27 +100,27 @@ Select a result to use it in your rig. Click **Clear** to browse the current tab
 
 ## Record a guitar take
 
-Open **Recorder** in the standalone toolbar and click **Review take**. The workspace fills the window, with transport controls above the timeline. Use **Settings → Choose recording folder** to change the destination. The default is **Cyfrin Tone/Recordings** under Music, with Documents as the fallback. Recorder remembers your chosen folder, WAV format, stem choices, and count-in settings between launches.
+Open **Recorder** in the standalone toolbar and click **Takes & Video**. The setup view opens with Record, camera, and backing controls. The take timeline appears when recording starts or you select a saved take. Open **Recorder settings → Capture settings → Choose recording folder** to change the destination. The default is **Cyfrin Tone/Recordings** under Music, with Documents as the fallback. Recorder remembers your chosen folder, WAV format, stem choices, and count-in settings between launches.
 
 Click **Record**. The dot turns red while the take is recording. Use the pause bars to pause and the triangle in that same button to resume. Click the stop square to finish the take. Hover over any transport icon to see its action. Recorder defaults to 24-bit WAV at the audio device's sample rate. **Dry DI.wav** captures the selected guitar input before the rig. **Processed.wav** captures the rig output. Both files share a start time and length. The processed audio includes the rig's DSP latency. Recorder leaves out paused intervals and stops after 30 minutes of captured audio.
 
-Use **Settings** to choose 16-bit PCM, 24-bit PCM, or 32-bit float WAV and select the guitar stems to save. At least one guitar stem is required. **Save Input Gain DI** adds a separate WAV after the engine's input gain and before the rack. Reamping continues to use the raw Dry DI. Video with the processed guitar soundtrack requires the Processed stem. The menu shows the free space on the recording volume. If space falls below the reserve, Recorder stops and attempts to finish the take. After an interruption, choose **Settings → Recover interrupted take** and select the folder containing the partial WAVs. Recovery copies readable checkpoints to a new take folder.
+Use **Capture settings** to choose 16-bit PCM, 24-bit PCM, or 32-bit float WAV and select the guitar stems to save. At least one guitar stem is required. **Save Input Gain DI** adds a separate WAV after the engine's input gain and before the rack. Reamping continues to use the raw Dry DI. Video with the processed guitar soundtrack requires the Processed stem. The menu shows the free space on the recording volume. If space falls below the reserve, Recorder stops and attempts to finish the take. After an interruption, choose **Capture settings → Recover interrupted take** and select the folder containing the partial WAVs. Recovery copies readable checkpoints to a new take folder.
 
-For a separate microphone stem, enable two inputs under **Options → Audio/MIDI Settings** and choose **Settings → Use second input for microphone**. The first enabled input feeds the guitar rig. The second saves an independent mono **Microphone.wav**. It starts muted in the monitor mix. Open **Mixer**, enable it, and unmute the microphone only when your monitoring setup is ready.
+For a separate microphone stem, enable two inputs under **Options → Audio/MIDI Settings** and choose **Capture settings → Use second input for microphone**. The first enabled input feeds the guitar rig. The second saves an independent mono **Microphone.wav**. It starts muted in the monitor mix. Open **Mixer**, enable it, and unmute the microphone only when your monitoring setup is ready.
 
-**Settings → Count-in** defaults to **Off**. Choose **1 bar** or **2 bars** to hear four or eight beats before the take starts. The count uses the tempo and click level from **Practice**, including when the metronome is off. While counting, **Stop** cancels the take and preserves the previous recording. The lead-in stays out of both WAVs. With **Play with Record** checked in the backing section, the backing track starts with the take on the next downbeat.
+**Capture settings → Count-in** defaults to **Off**. Choose **1 bar** or **2 bars** to hear four or eight beats before the take starts. The count uses the tempo and click level from **Practice**, including when the metronome is off. While counting, **Stop** cancels the take and preserves the previous recording. The lead-in stays out of both WAVs. With **Play with Record** checked in the backing section, the backing track starts with the take on the next downbeat.
 
-To record over music, drop a mono or stereo MP3, WAV, AIFF, FLAC, or Ogg Vorbis file on Recorder or click **Add backing track**. The imported waveform stays visible below the take timeline. Click the waveform to cue the song and open **More controls** for loop points, speed, pitch, and volume. With **Play with Record** checked, **Record** starts the backing at the cue and follows the take's pause, resume, and stop controls. Recorder remembers the last imported audio file and opens it paused on restart. Use a saved Practice session to restore the cue and loop settings as well.
+To record over music, drop a mono or stereo MP3, WAV, AIFF, FLAC, or Ogg Vorbis file on **Takes & Video** or click **Import backing track**. Click or drag the waveform to cue the song, or focus it and use the arrow keys. Shift-drag to set an A/B loop. **Playback options** provides loop points, speed, transpose, pitch preservation, track replacement, and **Add backing to Arrangement**. Volume and **Play with Record** are beside the backing transport. With **Play with Record** checked, recording starts the backing at the cue and follows the take's pause, resume, and stop controls. Recorder remembers the last imported audio file and opens it paused on restart. Use a saved Practice session to restore the cue and loop settings as well.
 
 Enable **Save practice mix** before recording to save **Practice Mix.wav** alongside the guitar stems. The stereo file captures the processed guitar, backing, and any microphone audio enabled in the monitor mix. It shares the guitar stems’ start, length, sample rate, and bit depth. Count-in clicks, metronome clicks, and paused intervals stay out of the mix. A mono monitor is saved identically in both channels. The **Mixer** provides volume, pan, mute, solo for input channels, peak and RMS readings, and an optional master limiter. Use **Restore take mix** to recall the settings from the start of a saved take.
 
 Enable **Save backing stem** to save **Backing Track.wav** as a separate stereo file aligned with the guitar stems. It captures the backing player's speed, pitch, and loops before the monitor volume. Choose **Backing track** in the playback selector to audition it or in **Export…** to convert it to WAV or FLAC.
 
-**Settings → Waveform color** changes the take and backing waveforms for the current app session. The backing track and A/B markers are shared with Practice.
+**Capture settings → Waveform color** changes the take and backing waveforms for the current app session. The backing track and A/B markers are shared with Practice.
 
-Open **Saved take** to select a recording. The list shows complete takes in the chosen folder, newest first, with their durations. Recorder selects a new take after saving it. On restart, it reopens the current recordings folder when available. Choose a different parent folder under **Settings** to browse another library, or use **Files → Refresh saved takes** after moving take folders.
+Open **Saved take** to select a recording. The list shows complete takes in the chosen folder, newest first, with their durations. Recorder selects a new take after saving it. On restart, it reopens the current recordings folder when available. Choose a different parent folder under **Capture settings** to browse another library, or use **Take files → Refresh saved takes** after moving take folders.
 
-The **Dry DI** and **Processed** waveforms grow as you record. They hold their position during Pause and continue from the same point when you resume. After Stop, the saved take opens for playback. Select **Dry DI**, **Processed**, or **Practice mix** when available, then click **Play**. **Files → Show take files** opens the selected take’s folder so you can drag the WAVs onto tracks in your DAW.
+The **Dry DI** and **Processed** waveforms grow as you record. They hold their position during Pause and continue from the same point when you resume. After Stop, the saved take opens for playback. Select **Dry DI**, **Processed**, or **Practice mix** when available, then click **Play**. **Take files → Show take files** opens the selected take’s folder so you can drag the WAVs onto tracks in your DAW.
 
 Click the shared time ruler or a saved waveform to seek. The ruler and playhead align the guitar, saved backing, microphone, and video lanes. Use **Take options** to set the in and out points, fades, common gain, track gains, and video delay, zoom to the edited range, toggle the separate backing and microphone lanes, or undo and redo edits in the current session. Edits are saved in **Take Edit.json** and applied during preview and new exports.
 
@@ -128,13 +128,13 @@ To export a take, click **Export…** and choose the available audio stems or pr
 
 ## Arrange and overdub a song
 
-Open **Recorder** and choose **New project** or **Open project** to arm inputs, import backing audio, and arrange clips. To use a saved take in your project, choose the take and source, then choose **Add to Arrangement**. The project retains the original recordings and supports mixdown and aligned stems. [Multitrack project guide](RECORDING_PROJECTS.md)
+Open **Recorder** and choose **New project** or **Open project** to arm inputs, import backing audio, and arrange clips. To use a saved take in your project, open **Takes & Video**, select the take and source, then choose **Add to Arrangement**. The project retains the original recordings and supports mixdown and aligned stems. [Multitrack project guide](RECORDING_PROJECTS.md)
 
 ## Record a performance video
 
-Open **Recorder** and click **Review take** to use the performance timeline for audio and video capture. **Arrangement** returns to your project. The camera controls and live preview are available on both timelines.
+Open **Recorder** and click **Takes & Video** to use the performance timeline for audio and video capture. **Arrangement** returns to your project. The camera controls and live preview are available on both timelines.
 
-In the standalone Recorder, click **Video off**, select your webcam, then choose **Processed guitar** or **Practice mix** for the video soundtrack. Practice mix includes the backing track at your monitor levels and also saves the mix as a WAV.
+In the standalone Recorder, click the **Video** icon, select your webcam, then choose **Processed guitar** or **Practice mix** for the video soundtrack. Practice mix includes the backing track at your monitor levels and also saves the mix as a WAV.
 
 Use **Video → Camera microphone** to select a microphone exposed alongside the webcam. It starts off. Recorder keeps the microphone in the camera source and saves a separate **Camera Microphone.wav** aligned to the take without adding it to the MP4 soundtrack. If the microphone fails to open, Recorder retries with the camera alone. When there is readable audio in the source, **Recover camera microphone stem** can regenerate the WAV. Processed guitar video exports compensate for the starting rig's reported DSP latency. Use the timeline's video delay adjustment to correct a measured offset.
 
@@ -142,7 +142,7 @@ Install FFmpeg with `libx264`, AAC, and the camera input for your OS. Recorder u
 
 **Camera preview** opens beside the timeline when video is on. Drag the divider to resize it or choose **Fullscreen** to fill the Recorder workspace. Press **Esc** or select **Exit fullscreen** to return to the timeline. **Hide preview** frees timeline space while the current video capture continues. Choose **Camera capture format** for modes reported by the device. Recorder prefers 1080p at 30 fps, then 720p at 30 fps, when advertised. **Compatible mode** uses the default input and caps the encoded picture at 720p. Use **Video framing** for a centered landscape, portrait, or square crop. **Mirror preview** affects the live view. The preview can stay visible during count-in, recording, and pause. Choose **Video off** or leave Recorder to release the camera between takes.
 
-Click **Record** and wait for the camera to open. The existing count-in, pause, resume, and stop controls also apply to the video. The camera stays active until you stop. The exported video omits the count-in and paused intervals. After **Stop**, Recorder shows export progress as it saves `Performance.mp4` beside the guitar WAVs. Use **Files → Show take files** or **Open saved video** in the Video menu to find it.
+Click **Record** and wait for the camera to open. The existing count-in, pause, resume, and stop controls also apply to the video. The camera stays active until you stop. The exported video omits the count-in and paused intervals. After **Stop**, Recorder shows export progress as it saves `Performance.mp4` beside the guitar WAVs. Use **Take files → Show take files** or **Open saved video** in the Video menu to find it.
 
 **Cancel video** stops the export and keeps the saved WAVs, `Camera Source.mkv`, and `Video Timeline.json`. Select the take in **Saved takes** and choose **Retry video export** from the Video menu. The source camera file includes everything the camera captured while it was active. Keep the source and timing files with the take to retry the export later. Camera interruptions may leave partial footage in the take folder. Recorder reports the failure and saves any complete WAVs it can finalize.
 
@@ -170,17 +170,17 @@ Open **Practice** in the standalone toolbar. Select **Import track** and choose 
 
 Drag across the waveform to select and enable a loop. You can also seek to the start of the section and click **Set A**, then seek to the end and click **Set B**. A loop needs at least 50 ms. **Loop** toggles repeat and keeps the marks. **Clear** removes them. While looping, **Stop** returns to A and seeking stays within the marked section.
 
-Use **Speed** in Practice or in Recorder's **Backing track** panel to choose 50%–150% playback. Use **Transpose** to shift the key by up to 12 semitones in either direction at the selected speed. Turn on **Keep pitch** to make that shift relative to the original key at any speed. With **Keep pitch** off, Transpose adds to the pitch change from Speed. The waveform, playhead, and A/B markers use the original file times. Choose the speed and pitch settings before starting a linked take.
+In Practice, open **Playback → Speed**, or use **Playback options → Speed** in Recorder’s backing player to choose 50%–150% playback. Use **Playback → Transpose** in Practice to shift the key by up to 12 semitones in either direction at the selected speed. Turn on **Keep pitch** to make that shift relative to the original key at any speed. With **Keep pitch** off, Transpose adds to the pitch change from Speed. The waveform, playhead, and A/B markers use the original file times. Choose the speed and pitch settings before starting a linked take.
 
 Use **Backing track** and **Guitar** to balance what you hear. The guitar slider applies while the backing track plays. You can close the Practice panel and keep playing while you adjust your rig. If you record from the Recorder panel, the saved WAV pair contains the guitar. Backing track playback remains in the monitor mix.
 
 ## Save and reopen a Practice session
 
-In **Practice**, click **Save session** after importing a backing track. The `.cyfrinpractice` file saves the backing track location, playhead, A/B markers and loop state, speed, **Keep pitch**, transposition, and the backing and guitar monitor levels. To reopen it, click **Open session**. Playback stays paused at the saved position until you press **Play**. Recorder’s backing panel uses the restored settings too.
+In **Practice**, choose **Session → Save session** after importing a backing track. The `.cyfrinpractice` file saves the backing track location, playhead, A/B markers and loop state, speed, **Keep pitch**, transposition, and the backing and guitar monitor levels. To reopen it, choose **Session → Open session**. Playback stays paused at the saved position until you press **Play**. Recorder’s backing panel uses the restored settings too.
 
 Keep the backing audio with the session. If they are inside the same project folder, move that folder together to preserve the relative path to the audio.
 
-If the backing audio has moved, open the session and click **Locate backing track**. Choose the audio at its new location. Practice restores the session’s saved settings and pauses at the saved cue. Click **Save session** to store the new link. If the selected file is unreadable or too short for the saved cue or loop, choose another file.
+If the backing audio has moved, open the session and click **Locate backing track**. Choose the audio at its new location. Practice restores the session’s saved settings and pauses at the saved cue. Choose **Session → Save session** to store the new link. If the selected file is unreadable or too short for the saved cue or loop, choose another file.
 
 ## Practice with the metronome
 
@@ -190,11 +190,11 @@ The metronome runs with or without a backing track and continues when you switch
 
 ## Use the performance looper
 
-Open **Looper** in the standalone toolbar. Click **Record**, play through your rig, then click **Play** to finish the capture and repeat it. **Stop** keeps the loop for replay, including when you stop during recording. Click **Clear** to discard it and start another. Capture is limited to 30 seconds and starts playing automatically when it reaches its limit.
+Open **Looper** in the standalone toolbar. Click **Record**, play through your rig, then click **Play** to finish the capture and repeat it. **Stop** keeps the loop for replay, including when you stop during recording. Click **Looper settings → Clear loop** to discard it and start another. Capture is limited to 30 seconds and starts playing automatically when it reaches its limit.
 
-For a whole-bar loop, set the BPM in **Practice** and enable **Bar quantize** before pressing **Record**. Recording begins immediately and counts four beats per bar from that point. Press **Play** while recording to queue playback at the next bar end. **Stop** ends capture immediately. With quantization enabled, the recording limit is the last full bar within 30 seconds.
+For a whole-bar loop, set the BPM in **Practice** and enable **Looper settings → Bar quantize** before pressing **Record**. Recording begins immediately and counts four beats per bar from that point. Press **Play** while recording to queue playback at the next bar end. **Stop** ends capture immediately. With quantization enabled, the recording limit is the last full bar within 30 seconds.
 
-Enable **Tempo sync** to have a whole-bar loop follow changes to the **Practice** BPM without resetting its playhead. Pitch follows playback speed. Overdub at the captured tempo or turn off **Tempo sync** to layer guitar at the recorded speed. A tempo change during an overdub takes effect when the pass ends.
+Enable **Looper settings → Tempo sync** to have a whole-bar loop follow changes to the **Practice** BPM without resetting its playhead. Pitch follows playback speed. Overdub at the captured tempo or turn off **Tempo sync** to layer guitar at the recorded speed. A tempo change during an overdub takes effect when the pass ends.
 
 While the loop plays, click **Overdub** and play another part. Recording continues across loop repeats until you click **Overdub** again or press **Stop**. **Undo** removes that whole pass, and **Redo** restores it. Both work while stopped or playing and preserve the playhead. Undo during an active overdub also ends that pass. Starting another overdub replaces the previous pass in the undo history.
 
@@ -208,7 +208,7 @@ Loops are held in memory. Reconnecting the device at the same sample rate keeps 
 
 ### Control the Looper with a MIDI footswitch
 
-Enable your controller under **Options → Audio/MIDI Settings → Active MIDI inputs**. In **Looper**, open **MIDI footswitch** and choose **Enable MIDI footswitches**. This setting lasts for the current app session, and the controls work with the Looper panel closed.
+Enable your controller under **Options → Audio/MIDI Settings → Active MIDI inputs**. In **Looper**, open **Looper settings → MIDI footswitch** and choose **Enable MIDI footswitches**. This setting lasts for the current app session, and the controls work with the Looper panel closed.
 
 To use the default assignments, send a MIDI Control Change value of 127 on press and 0 on release, on any MIDI channel. The app responds to values 64–127.
 
@@ -219,7 +219,7 @@ To use the default assignments, send a MIDI Control Change value of 127 on press
 | 82 | Undo the last overdub. |
 | 83 | Redo the last undone overdub. |
 
-To assign your own switch, open **MIDI footswitch**, choose **Learn** for the action, then press the switch. The app learns a CC press or a Note On and remembers its MIDI channel. The learning press only assigns the switch. Press it again to run the action. Assigning a switch already in use moves it to the selected action. CC 102 stays assigned to rig bypass.
+To assign your own switch, open **Looper settings → MIDI footswitch**, choose **Learn** for the action, then press the switch. The app learns a CC press or a Note On and remembers its MIDI channel. The learning press only assigns the switch. Press it again to run the action. Assigning a switch already in use moves it to the selected action. CC 102 stays assigned to rig bypass.
 
 Use **Cancel MIDI Learn** to keep the current assignment or **Reset default assignments** to restore CC 80–83. The Linux standalone app saves assignments when you close it. Enable the footswitches again after relaunch.
 
@@ -279,7 +279,7 @@ The learned switches follow the same order and stop at the same ends as the on-s
 
 ### Choose how Live preset recalls handle tails
 
-Use the menu beside **Previous** in Live. **Keep matching tails** lets a compatible delay or reverb continue when its routing and controls match. Synced delays also need the same tempo. A bypassed destination effect can finish its tail while new notes pass dry. Stonefield can also finish its old decay after a compatible recall loads a different IR.
+Open **Live settings → Preset transitions**. **Keep matching tails** lets a compatible delay or reverb continue when its routing and controls match. Synced delays also need the same tempo. A bypassed destination effect can finish its tail while new notes pass dry. Stonefield can also finish its old decay after a compatible recall loads a different IR.
 
 On a Live recall, the last one or two consecutive compatible delays or reverbs, including Stonefield, can ring for up to four seconds if the new preset removes them. This works at the end of a serial rack, under **After join**, or at the end of **Branch A** or **Branch B**. Both branches can ring together using their outgoing level, pan, mute, Blend, and ABY settings.
 

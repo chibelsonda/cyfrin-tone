@@ -64,16 +64,17 @@ void MetronomeControls::refresh()
     }
 }
 
+/// Fit the click toggle, BPM editor, and beat display beside a compact level control.
 void MetronomeControls::resized()
 {
     auto row = getLocalBounds().withSizeKeepingCentre(getWidth(), 28);
-    enabled.setBounds(row.removeFromLeft(103));
-    row.removeFromLeft(6);
-    tempo.setBounds(row.removeFromLeft(136));
-    row.removeFromLeft(6);
-    tap.setBounds(row.removeFromLeft(46));
-    beatArea = row.removeFromLeft(70);
-    volumeLabel.setBounds(row.removeFromLeft(64));
+    enabled.setBounds(row.removeFromLeft(34));
+    row.removeFromLeft(4);
+    tempo.setBounds(row.removeFromLeft(128));
+    row.removeFromLeft(4);
+    tap.setBounds(row.removeFromLeft(42));
+    beatArea = row.removeFromLeft(52);
+    volumeLabel.setBounds(row.removeFromLeft(61));
     volume.setBounds(row);
 }
 

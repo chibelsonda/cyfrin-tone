@@ -172,7 +172,7 @@ private:
     void chooseBacking();
     /// Import audio with the generic selected-lane behavior or a dedicated backing lane.
     void importAudio(const juce::File& source, ProjectTrackRole role);
-    /// Offer stereo formats and aligned stems for the full project or current loop region.
+    /// Offer range-based mixdowns and stems, as well as a portable copy of the project.
     void showExportMenu();
     /// Confirm which rig assets may be shared, then export the arrangement to a new project folder.
     void choosePortableProjectExport();
@@ -318,6 +318,7 @@ private:
     void undo(bool redo);
     /// Retain existing thumbnail workers for clips that still reference the same source.
     void reloadThumbnails();
+    /// Synchronize arrangement commands, track input monitoring, and mixer meters on the message thread.
     void refresh();
     void report(juce::String message);
     std::int64_t visibleFrames() const noexcept;

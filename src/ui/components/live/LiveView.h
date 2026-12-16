@@ -68,6 +68,8 @@ private:
     /// Apply queued MIDI actions in arrival order, limiting message-thread work per tick.
     void timerCallback() override;
     void layoutLists();
+    /// Offer transition and preset navigation MIDI settings from the performance toolbar.
+    void showSettings();
 
     Processor& processor;
     TunerView tuner;
@@ -75,10 +77,10 @@ private:
     LiveSetlistControls setlists;
     LiveScenesPanel scenes;
     juce::Label presetName, currentCue, tempo, notice, nextAssets;
-    MidiMenuButton previous { "Previous" }, next { "Next" };
-    juce::ComboBox presetTails;
+    MidiMenuButton previous { "Previous", IconButton::Icon::chevronLeft }, next { "Next", IconButton::Icon::chevronRight };
     juce::TextButton tap { "Tap tempo" };
-    juce::TextButton tunerButton { "Tuner" }, mute { "Mute output" };
+    IconButton tunerButton { "Tuner", IconButton::Icon::tuner }, mute { "Mute output", IconButton::Icon::speaker };
+    IconButton settings { "Live settings", IconButton::Icon::settings };
     juce::Component presetList, switchGrid;
     juce::Viewport presetScroll, switchScroll;
     std::vector<PresetButton> presets;
