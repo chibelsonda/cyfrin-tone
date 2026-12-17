@@ -439,6 +439,12 @@ Find Oxide under **Gear → Pedals → Distortion**. Start with **Drive** 40%, *
 
 Find Daybreak under **Gear → Pedals → Distortion**. Start before a clean amp with **Drive** 36%, **Headroom** 38%, **Tone** 50%, and **Level** −7 dB. Increase Headroom to keep more of your attack clean at the same Drive setting, or lower it to get breakup from lighter picking. Turn Tone above center for more treble and use Level to match bypassed volume.
 
+### Redvale Drive I and II
+
+Find both pedals under **Gear → Pedals → Distortion**. Drive I pushes the mids into the amp and keeps some of the pick attack at high input levels. Drive II clips sooner, and **Hi Peak** adds presence. Both have **Drive**, **Tone**, and **Level** controls. Load **Redvale Neck Crunch** to hear Drive I into Normal Crunch or **Redvale Low Rhythm** to hear Drive II with Hi Peak into Overdrive.
+
+**Redvale Pedal Crunch** runs Relay into Drive II with **Hi Peak**, then into the Normal channel with **Bright** enabled. **Redvale Plain Clean** uses the Normal channel with a light plate for a simpler clean sound. Find both under **Presets → Factory**.
+
 ## Choose an amplifier
 
 Open **Gear → Amps** to choose an amplifier. The catalog changes the selected amp slot and opens its controls. If the rig has no amp, choosing a model adds one. Select an amp tile first to change its model in a dual-amp rig. Each amp slot retains its own model and controls.
@@ -454,6 +460,7 @@ Use the quality selector beside **Parameters** for a circuit amp. **Standard (4�
 - **Rookwell 45** is a British vintage crunch amp. Turn **Ch. Mix** toward **Normal** for a fuller voicing or toward **Bright** for leaner lows and more high-frequency bite. Switch **Boost** on to drive the shared gain stage harder. **Rookwell Crunch** starts at 42% Bright with Boost and Ember bypassed.
 - **Northwick 80** is a British classic rock amp. Switch **Lead** on for extra preamp gain and a tighter low end. Turn up **Damping** to increase low-frequency feedback in the power stage. The valve window follows the amp's Power switch. **Northwick Rock** starts with Lead and Ember bypassed.
 - **Loxley 90** is a British hot-rodded lead amp. Turn up **Focus** to push upper mids into the gain stages. Switch **Cascade** on for more compression and sustain. The four valves light when Power is on. **Loxley Lead** starts with Cascade on, Focus at 48%, and Ember bypassed.
+- **Redvale 100** has separate Gain and Volume controls for its Normal and Overdrive channels. The **Channel** lever selects Overdrive when engaged. **Bright** and **Crunch** shape the Normal channel. **Presence** shapes the upper frequencies and **Depth** adjusts low-end resonance. **Standby** mutes the amp stage, and **Power** bypasses or enables the amp. **Redvale Default** recalls the dry factory Overdrive tone. **Redvale SLO Lead** pairs Overdrive with **Redvale 4×12**, a gate, quarter-note ping-pong delay, and plate reverb. The cabinet's **Factory mic** is voiced for that lead setup.
 - **Juniper 35** is a boutique blues amp voiced for clean notes under a light touch and breakup under a stronger attack. Turn up **Bloom** for more compression and harmonic change after hard-picked notes. Switch **Fat** on to push more low mids into the preamp. **Juniper Blues** starts with Bloom at 58%, Fat on, and Ember bypassed.
 - **Orison 55** is a boutique melodic lead amp. Turn up **Sustain** to lift quieter notes and compress harder attacks before the preamp. Switch **Silk** on to soften the highs between gain stages. **Orison Lead** starts with Sustain at 56%, Silk on, and Ember bypassed.
 - **Strata 120** is a modern progressive metal amp. Lower **Low Drive** to keep palm-muted notes tighter, or raise it for more low-string saturation. Switch **Contour** on to cut low mids around 360 Hz. **Strata Rhythm** starts with Low Drive at 28%, Contour on, and Ember bypassed.
@@ -663,6 +670,18 @@ Bypass a delay or reverb pedal to let its tail decay while new notes pass dry. R
 
 Choose **Tidelight** in **Gear → Pedals** or in **Add effect**. **Rate** sets the modulation speed in hertz, **Depth** sets how far the delays sweep, **Width** spreads the left and right modulation phases, and **Mix** blends the chorus with the dry signal. At 0% Width, the channels modulate together. At 100% Mix, you hear only the modulated signal. Click the pedal's footswitch to bypass it.
 
+### Use Redvale Chorus
+
+Choose **Redvale Chorus** in **Gear → Pedals → Modulation**. **Delay** sets the center in milliseconds, and **Depth** sets how far the two taps move to either side of it. **Rate** controls the sweep speed. **Mix** adds the moving taps over the dry signal. Load **Redvale Clean Chorus** for a stronger sweep and **Redvale Single Coil Clean** for a subtler one.
+
+In **Presets → Factory**, **Redvale Ambient Clean** pairs a slow chorus with fixed 260 ms alternating echoes and a long Highvault tail. **Redvale Clean Dot8** uses the same slow chorus with Daymark dotted-eighth echoes and a short Silverline plate. Change the DAW tempo or the standalone rig tempo to move the Clean Dot8 repeats.
+
+**Redvale Soft Repeats** uses Normal Bright with a faster chorus, Driftwood repeats fixed at 347 ms, and a light Highvault tail. **Redvale Warm & Clean** pairs Normal Bright with slower Relay compression and a fuller Highvault tail.
+
+**Redvale Crunch** puts the Normal channel in Bright Crunch and adds a light plate. **Redvale Dirty Arpeggios** adds chorus before the same amp mode, then paired quarter-note echoes that follow the DAW or standalone rig tempo.
+
+**Redvale Far Far Away** feeds fixed 174 ms Crosswind echoes into a fully wet Highvault reverb. **Redvale Korny Shoegaze** combines Relay and Redvale Chorus with tempo-synced dotted-quarter echoes and a dark Highvault tail.
+
 ### Use Slipstream stereo flanger
 
 Choose **Slipstream** in **Gear → Pedals**. **Rate** sets the sweep speed, **Depth** sets its range, and **Width** spreads the left and right modulation phases. **Feedback** sets how much of the delayed signal returns through the effect. Negative values invert the return. Set **Mix** near 50% to hear the strongest sweep from the interaction of the dry and delayed signals.
@@ -713,7 +732,9 @@ Choose **Windlass** under **Gear → Pedals → Delay**. Set **Time** from 50 to
 
 ### Use Crosswind ping-pong delay
 
-Choose **Crosswind** under **Gear → Pedals → Delay**. Set **Start** to Left or Right to place the first repeat. Each later repeat moves to the opposite side. **Time** sets the interval from 35 to 1000 ms, and **Sync** locks it to the selected beat division. The pedal sums the stereo input for the echoes and preserves both dry channels. **Feedback** sets the number of repeats, and **Mix** sets their level relative to the dry signal.
+Choose **Crosswind** under **Gear → Pedals → Delay**. Set **Start** to Left or Right to place the first repeat. Each later repeat moves to the opposite side. **Time** sets the interval from 35 to 1000 ms. Turn on **Sync** to choose a beat division, including **Dotted quarter** for repeats every 1.5 beats. The pedal sums the stereo input for the echoes and preserves both dry channels. **Feedback** sets the number of repeats, and **Mix** sets their level relative to the dry signal.
+
+Open **Parameters** and turn on **Paired repeats** to hear two equally loud echoes one beat division apart, one on each side. Feedback then controls how much quieter the next pair is. **Redvale SLO Lead** uses paired quarter-note echoes.
 
 ### Use Undertow reverse delay
 

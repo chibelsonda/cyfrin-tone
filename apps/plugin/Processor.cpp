@@ -111,7 +111,12 @@ constexpr int ampOversamplingVersion = 111;
 constexpr int selectableDriveOversamplingVersion = 112;
 constexpr int cabinetRoomVersion = 113;
 constexpr int cabinetMicPositionVersion = 114;
-constexpr int stateVersion = cabinetMicPositionVersion;
+constexpr int redvaleChannelVersion = 115;
+constexpr int pingPongPairsVersion = 116;
+constexpr int redvaleDriveVersion = 117;
+constexpr int redvaleChorusVersion = 118;
+constexpr int pingPongDottedQuarterVersion = 119;
+constexpr int stateVersion = pingPongDottedQuarterVersion;
 
 constexpr std::array recentRackAdditions {
     std::pair { Effect::transparentOverdrive, transparentOverdriveVersion },
@@ -160,7 +165,10 @@ constexpr std::array recentRackAdditions {
     std::pair { Effect::adaptiveGate, noiseControlVersion },
     std::pair { Effect::studioGate, noiseControlVersion },
     std::pair { Effect::keyedGate, noiseControlVersion },
-    std::pair { Effect::spectralSuppressor, noiseControlVersion }
+    std::pair { Effect::spectralSuppressor, noiseControlVersion },
+    std::pair { Effect::redvaleDriveOne, redvaleDriveVersion },
+    std::pair { Effect::redvaleDriveTwo, redvaleDriveVersion },
+    std::pair { Effect::redvaleChorus, redvaleChorusVersion }
 };
 
 bool requiresExpandedCabinetMicrophones(CabinetModel model, CabinetMicrophone mic) noexcept
@@ -175,13 +183,14 @@ constexpr std::array cabinetControlIntroductions {
     std::pair { Param::cabPan, cabinetPanVersion },
     std::pair { Param::cabRoom, cabinetRoomVersion }
 };
-// Existing DAW envelopes store normalized coordinates rather than circuit IDs.
+// Existing DAW envelopes store normalized coordinates. Redvale uses an unused
+// coordinate to retain every previously published amplifier selection.
 constexpr std::array hostAmpOrder { AmpModel::vesper, AmpModel::juniper, AmpModel::loxley, AmpModel::fieldnote,
                                     AmpModel::orison, AmpModel::northwick, AmpModel::marlow, AmpModel::sterling,
                                     AmpModel::alder, AmpModel::crownline, AmpModel::trestle, AmpModel::ironwake, AmpModel::strata,
-                                    AmpModel::rookwell, AmpModel::harbor };
+                                    AmpModel::rookwell, AmpModel::redvale, AmpModel::harbor };
 constexpr std::array hostAmpPositions { 0.0f, 0.0625f, 0.125f, 0.25f, 0.3125f, 0.375f,
-                                        0.4375f, 0.5f, 0.5625f, 0.625f, 0.6875f, 0.75f, 0.8125f, 0.875f, 1.0f };
+                                        0.4375f, 0.5f, 0.5625f, 0.625f, 0.6875f, 0.75f, 0.8125f, 0.875f, 0.9375f, 1.0f };
 static_assert(hostAmpOrder.size() == ampModelNames.size() && hostAmpPositions.size() == hostAmpOrder.size());
 
 constexpr std::array ampControlIntroductions { Param::ampDepth, Param::ampBias, Param::ampResonance,
@@ -427,10 +436,16 @@ StateLayout layoutForVersion(int version) noexcept
         case abyVersion: return { phaseInverterSlotCount, index(Param::stereoBalanceOn) };
         case stereoBalanceVersion: return { stereoBalanceSlotCount, index(Param::standardGateOn) };
         case noiseControlVersion:
-        case a2SizeVersion: return { slotCount, index(Param::driveOversampling) };
-        case driveOversamplingVersion: return { slotCount, index(Param::ampOversampling) };
-        case ampOversamplingVersion: return { slotCount, index(Param::britishOversampling) };
-        case selectableDriveOversamplingVersion: return { slotCount, index(Param::cabRoom) };
+        case a2SizeVersion: return { preRedvaleDriveSlotCount, index(Param::driveOversampling) };
+        case driveOversamplingVersion: return { preRedvaleDriveSlotCount, index(Param::ampOversampling) };
+        case ampOversamplingVersion: return { preRedvaleDriveSlotCount, index(Param::britishOversampling) };
+        case selectableDriveOversamplingVersion: return { preRedvaleDriveSlotCount, index(Param::cabRoom) };
+        case cabinetRoomVersion:
+        case cabinetMicPositionVersion: return { preRedvaleDriveSlotCount, index(Param::redvaleNormalGain) };
+        case redvaleChannelVersion: return { preRedvaleDriveSlotCount, index(Param::pingPongPairs) };
+        case pingPongPairsVersion: return { preRedvaleDriveSlotCount, index(Param::redvaleDriveOneOn) };
+        case redvaleDriveVersion: return { preRedvaleChorusSlotCount, index(Param::redvaleChorusOn) };
+        case redvaleChorusVersion: return { slotCount, index(Param::pingPongDottedQuarter) };
         default: return { slotCount, parameterCount };
     }
 }
@@ -757,7 +772,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameters(
         // Preserve host parameter ordering. Quality controls are appended with their own version.
         const auto belongsToOriginalGroup = [](Param param)
         {
-            return param != Param::expanderKnee && !isOversamplingParameter(param);
+            return param != Param::expanderKnee && param != Param::pingPongPairs
+                && param != Param::pingPongDottedQuarter && !isOversamplingParameter(param);
         };
         forEachEffectParameter(effect, [&](Param param)
         {
@@ -811,6 +827,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameters(
     addCopy(Effect::amp, Param::ampModel, 40);
     for (const auto& [control, model] : ampModelControls)
     {
+        if (control >= Param::redvaleNormalGain)
+            continue;
         const auto& info = parameters[index(control)];
         const auto nextRelease = std::upper_bound(ampControlIntroductions.begin(), ampControlIntroductions.end(), control);
         const auto introduced = firstAmpControlVersion - 1 + static_cast<int>(nextRelease - ampControlIntroductions.begin());
@@ -845,7 +863,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameters(
     add(Param::abyMode, juce::ParameterID(routingMode.id, abyVersion), routingMode.name);
     // Append modules introduced after the routing controls in host parameter order.
     for (const auto& [effect, version] : recentRackAdditions)
-        if (version > abyVersion)
+        if (version > abyVersion && version < redvaleDriveVersion)
             addEffect(effect, version);
     const auto& knee = parameters[index(Param::expanderKnee)];
     add(Param::expanderKnee, juce::ParameterID(knee.id, noiseControlVersion), "Expander Knee");
@@ -865,6 +883,24 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameters(
     }
     // Append the new cabinet control so existing host parameter positions stay stable.
     addCabinetControl(Param::cabRoom, cabinetRoomVersion);
+    for (const auto& [control, model] : ampModelControls)
+    {
+        if (control < Param::redvaleNormalGain)
+            continue;
+        const auto& info = parameters[index(control)];
+        add(control, juce::ParameterID(info.id, redvaleChannelVersion), "Redvale " + juce::String(info.name));
+        addCopy(Effect::amp, control, redvaleChannelVersion);
+    }
+    const auto& repeatPairs = parameters[index(Param::pingPongPairs)];
+    add(Param::pingPongPairs, juce::ParameterID(repeatPairs.id, pingPongPairsVersion), "Ping-Pong Delay Paired repeats");
+    addCopy(Effect::pingPong, Param::pingPongPairs, pingPongPairsVersion);
+    addEffect(Effect::redvaleDriveOne, redvaleDriveVersion);
+    addEffect(Effect::redvaleDriveTwo, redvaleDriveVersion);
+    addEffect(Effect::redvaleChorus, redvaleChorusVersion);
+    const auto& dottedQuarter = parameters[index(Param::pingPongDottedQuarter)];
+    add(Param::pingPongDottedQuarter, juce::ParameterID(dottedQuarter.id, pingPongDottedQuarterVersion),
+        "Ping-Pong Delay Dotted quarter");
+    addCopy(Effect::pingPong, Param::pingPongDottedQuarter, pingPongDottedQuarterVersion);
     return layout;
 }
 
@@ -1764,6 +1800,8 @@ void Processor::getStateInformation(juce::MemoryBlock& destination)
             }
             if (asset.cabinet.model != CabinetModel::foundry)
                 root.setAttribute(cabinetModelAttribute(key.slot), cabinetModels[index(asset.cabinet.model)].id);
+            if (asset.cabinet.model == CabinetModel::redvale)
+                version = std::max(version, redvaleChannelVersion);
             if (asset.cabinet.microphone != CabinetMicrophone::factory)
             {
                 version = std::max(version, cabinetMicrophoneVersion);
@@ -1838,6 +1876,15 @@ void Processor::getStateInformation(juce::MemoryBlock& destination)
         version = std::max(version, ampOversamplingVersion);
     if (std::ranges::any_of(selectableDriveOversampling, [&](const auto& item) { return hasEditedValue(item.second); }))
         version = std::max(version, selectableDriveOversamplingVersion);
+    if (ampModelFor(param(snapshot, Param::ampModel)) == AmpModel::redvale
+        || ampModelFor(param(copies, Param::ampModel)) == AmpModel::redvale
+        || std::ranges::any_of(ampModelControls, [&](const auto& item)
+           { return item.first >= Param::redvaleNormalGain && hasEditedValue(item.first); }))
+        version = std::max(version, redvaleChannelVersion);
+    if (hasEditedValue(Param::pingPongPairs))
+        version = std::max(version, pingPongPairsVersion);
+    if (hasEditedValue(Param::pingPongDottedQuarter))
+        version = std::max(version, pingPongDottedQuarterVersion);
     root.setAttribute("version", version);
     root.setAttribute("parallel", static_cast<int>(chain.parallel.encode(parallelFieldBits(version))));
     const auto [encodedSlots, parameterLimit] = layoutForVersion(version);

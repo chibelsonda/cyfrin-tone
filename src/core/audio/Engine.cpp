@@ -333,6 +333,8 @@ void Engine::prepareRig(double rate, RigAssets assets, CabinetConvolution mode, 
         bank.tubeSaturation.prepare(sampleRate);
         bank.tapeSaturation.prepare(sampleRate);
         bank.cleanCrunch.prepare(sampleRate);
+        bank.redvaleDriveOne.prepare(sampleRate);
+        bank.redvaleDriveTwo.prepare(sampleRate);
         bank.equalizer.prepare(sampleRate);
         bank.graphicEqualizer.prepare(sampleRate);
         bank.toneStackEqualizer.prepare(sampleRate);
@@ -347,6 +349,7 @@ void Engine::prepareRig(double rate, RigAssets assets, CabinetConvolution mode, 
         bank.chorus.prepare(sampleRate);
         bank.analogChorus.prepare(sampleRate);
         bank.dimensionChorus.prepare(sampleRate);
+        bank.redvaleChorus.prepare(sampleRate);
         bank.flanger.prepare(sampleRate);
         bank.throughZeroFlanger.prepare(sampleRate);
         bank.phaser.prepare(sampleRate);
@@ -472,6 +475,8 @@ void Engine::setTargets(const std::array<Values, bankCount>& settings, double bp
         bank.tubeSaturation.configure(controls, immediate);
         bank.tapeSaturation.configure(controls, immediate);
         bank.cleanCrunch.configure(controls, immediate);
+        bank.redvaleDriveOne.configure(controls, immediate);
+        bank.redvaleDriveTwo.configure(controls, immediate);
         bank.equalizer.configure(controls, immediate);
         bank.graphicEqualizer.configure(controls, immediate);
         bank.toneStackEqualizer.configure(controls, immediate);
@@ -486,6 +491,7 @@ void Engine::setTargets(const std::array<Values, bankCount>& settings, double bp
         bank.chorus.configure(controls, immediate);
         bank.analogChorus.configure(controls, immediate);
         bank.dimensionChorus.configure(controls, immediate);
+        bank.redvaleChorus.configure(controls, immediate);
         bank.flanger.configure(controls, immediate);
         bank.throughZeroFlanger.configure(controls, immediate);
         bank.phaser.configure(controls, immediate);
@@ -877,6 +883,8 @@ Stereo Engine::processEffect(Slot slot, Stereo input, bool stereoOutput) noexcep
         case Effect::tubeSaturation: processed = bank.tubeSaturation.process(input); break;
         case Effect::tapeSaturation: processed = bank.tapeSaturation.process(input); break;
         case Effect::cleanCrunch: processed = bank.cleanCrunch.process(input); break;
+        case Effect::redvaleDriveOne: processed = bank.redvaleDriveOne.process(input); break;
+        case Effect::redvaleDriveTwo: processed = bank.redvaleDriveTwo.process(input); break;
         case Effect::amp:
         {
             const auto analog = bank.amp.process(input);
@@ -907,6 +915,7 @@ Stereo Engine::processEffect(Slot slot, Stereo input, bool stereoOutput) noexcep
         case Effect::chorus: processed = bank.chorus.process(input); break;
         case Effect::analogChorus: processed = bank.analogChorus.process(input); break;
         case Effect::dimensionChorus: processed = bank.dimensionChorus.process(input); break;
+        case Effect::redvaleChorus: processed = bank.redvaleChorus.process(input); break;
         case Effect::flanger: processed = bank.flanger.process(input); break;
         case Effect::phaser: processed = bank.phaser.process(input); break;
         case Effect::multiStagePhaser: processed = bank.multiStagePhaser.process(input); break;

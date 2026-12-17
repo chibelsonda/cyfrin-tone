@@ -7,6 +7,7 @@
 #include "features/cabinets/Cabinet.h"
 #include "features/effects/drive/BluesOverdrive.h"
 #include "features/effects/drive/CleanCrunchDrive.h"
+#include "features/effects/drive/RedvaleDrive.h"
 #include "features/effects/drive/BritishDistortion.h"
 #include "features/effects/drive/EmberDistortion.h"
 #include "features/effects/drive/GermaniumFuzz.h"
@@ -53,6 +54,7 @@
 #include "features/effects/modulation/StereoChorus.h"
 #include "features/effects/modulation/AnalogChorus.h"
 #include "features/effects/modulation/DimensionChorus.h"
+#include "features/effects/modulation/RedvaleChorus.h"
 #include "features/effects/modulation/StereoFlanger.h"
 #include "features/effects/modulation/ThroughZeroFlanger.h"
 #include "features/effects/modulation/StereoTremolo.h"
@@ -479,6 +481,8 @@ private:
         TubeSaturation tubeSaturation;
         TapeSaturation tapeSaturation;
         CleanCrunchDrive cleanCrunch;
+        RedvaleDrive redvaleDriveOne { RedvaleDrive::Voice::one };
+        RedvaleDrive redvaleDriveTwo { RedvaleDrive::Voice::two };
         Equalizer equalizer;
         GraphicEqualizer graphicEqualizer;
         ToneStackEqualizer toneStackEqualizer;
@@ -493,6 +497,7 @@ private:
         StereoChorus chorus;
         AnalogChorus analogChorus;
         DimensionChorus dimensionChorus;
+        RedvaleChorus redvaleChorus;
         StereoFlanger flanger;
         ThroughZeroFlanger throughZeroFlanger;
         FourStagePhaser phaser;

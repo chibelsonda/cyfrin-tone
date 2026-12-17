@@ -24,7 +24,7 @@ constexpr std::array driveStages {
     Effect::drive, Effect::transparentOverdrive, Effect::bluesOverdrive, Effect::midBoostOverdrive,
     Effect::britishDistortion, Effect::hardClipDistortion, Effect::modernDistortion, Effect::metalDistortion,
     Effect::siliconFuzz, Effect::germaniumFuzz, Effect::octaveFuzz, Effect::tubeSaturation, Effect::tapeSaturation,
-    Effect::cleanCrunch
+    Effect::cleanCrunch, Effect::redvaleDriveOne, Effect::redvaleDriveTwo
 };
 constexpr unsigned probeHz = 7001;
 constexpr float probePeak = 0.25f;

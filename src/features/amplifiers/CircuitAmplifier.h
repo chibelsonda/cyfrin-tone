@@ -12,6 +12,7 @@
 #include "features/amplifiers/JazzCleanAmplifier.h"
 #include "features/amplifiers/ModernGainAmplifier.h"
 #include "features/amplifiers/ProgressiveMetalAmplifier.h"
+#include "features/amplifiers/RedvaleAmplifier.h"
 #include "features/amplifiers/TweedAmplifier.h"
 #include "features/amplifiers/ValveAmplifier.h"
 #include "features/amplifiers/VintageCleanAmplifier.h"
@@ -62,7 +63,7 @@ private:
         std::tuple<ValveAmplifier, VintageCleanAmplifier, BlackPanelAmplifier, TweedAmplifier,
                    ModernGainAmplifier, ClassAAmplifier, VintageCrunchAmplifier, ClassicRockAmplifier,
                    HotRoddedLeadAmplifier, BoutiqueBluesAmplifier, BoutiqueMelodicLeadAmplifier, ProgressiveMetalAmplifier,
-                   JazzCleanAmplifier, AcousticPreamplifier, BassAmplifier> circuits;
+                   JazzCleanAmplifier, AcousticPreamplifier, BassAmplifier, RedvaleAmplifier> circuits;
         static_assert(std::tuple_size_v<decltype(circuits)> == ampModelNames.size());
         std::array<Smoother, ampModelNames.size()> weights {};
         std::size_t selectedModel = index(AmpModel::vesper);

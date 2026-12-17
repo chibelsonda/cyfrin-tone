@@ -105,7 +105,8 @@ constexpr std::array cabinetProjections {
     CabinetProjection { { 0.50f, 0.522f }, 1.448f, 1.123f },
     CabinetProjection { { 0.50f, 0.607f }, 1.37f, 1.52f },
     CabinetProjection { { 0.554f, 0.552f }, 1.23f, 1.62f },
-    CabinetProjection { { 0.50f, 0.521f }, 1.1893f, 1.266f }
+    CabinetProjection { { 0.50f, 0.521f }, 1.1893f, 1.266f },
+    CabinetProjection { { 0.50f, 0.50f }, 1.20f, 1.16f }
 };
 static_assert(cabinetProjections.size() == cabinetModels.size());
 
@@ -531,7 +532,9 @@ juce::Rectangle<float> CabinetPanel::microphoneArtBounds(CabinetMicrophone posit
 
     const auto placement = adjustedCabinetMicPlacement(shownModel, position, adjustment);
     const auto& anchor = capsule(position);
-    const auto width = art.getWidth() * (projection.horizontalScale / cabinetProjections.back().horizontalScale);
+    // The capsule asset sizes were calibrated against the Crossbeam projection.
+    const auto width = art.getWidth()
+        * (projection.horizontalScale / cabinetProjections[index(CabinetModel::crossbeam)].horizontalScale);
     const auto height = width * anchor.aspect;
     const auto x = art.getX() + art.getWidth() * (projection.origin.x
         - projection.horizontalScale * static_cast<float>(placement.horizontalOffset));

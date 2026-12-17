@@ -22,11 +22,17 @@ namespace
 constexpr int harmonyKeyWidth = 92;
 constexpr int freezeStateWidth = 120;
 
+/// Finish of a fitted toggle lever. Shared switches use their existing sprites.
+enum class LeverTip { shared, black, nickel };
+
+/// Normalized panel position and optional sprite and legend for mounted hardware.
 struct Anchor
 {
     float x = 0, y = 0, width = 0, travel = 0, height = 0;
-    bool brass = false;
-    String treadleSprite;
+    String sprite;
+    String legend;
+    float legendY = 0.0f;
+    LeverTip leverTip = LeverTip::shared;
     bool valid() const noexcept { return width > 0; }
     StudioControl::Style style() const noexcept
     {
@@ -47,15 +53,23 @@ struct Anchor
     }
 };
 
+/// Fitted panel metadata shared by the device artwork, mounted controls and input overlay.
 struct PanelLayout
 {
     std::array<Anchor, parameterCount> controls {};
-    Anchor footswitch, indicator;
+    Anchor footswitch, indicator, inputLegend;
     String panelAsset;
     juce::Image poweredPanel;
+    juce::Image toggleCollar;
+    juce::Image inputConnection;
+    juce::Point<float> plugCentre;
+    float connectionWidth = 0.0f;
     bool mounted = false;
+    bool drawLegends = false;
+    bool numberedDials = false;
 };
 
+/// Decode a normalized panel anchor and its optional control sprite from the manifest.
 Anchor readAnchor(const juce::var& value)
 {
     const auto boundedCoordinate = [](const juce::var& number)
@@ -77,21 +91,45 @@ Anchor readAnchor(const juce::var& value)
         return {};
     const auto sprite = value.getProperty("sprite", {}).toString();
     const auto validWidth = treadle ? fits(x, width) : width > 0 && width < 0.3f;
+    const auto legendY = boundedCoordinate(value.getProperty("legendY", {}));
+    const auto tip = value.getProperty("lever_tip", {}).toString();
+    auto leverTip = LeverTip::shared;
+    if (tip == "black")
+        leverTip = LeverTip::black;
+    else if (tip == "nickel")
+        leverTip = LeverTip::nickel;
     return x > 0 && x < 1 && y > 0 && y < 1 && validWidth
-        ? Anchor { x, y, width, travel, height, sprite == "knob_brass.png",
-                   treadle ? sprite.replaceCharacter('.', '_') : String {} } : Anchor {};
+        ? Anchor { x, y, width, travel, height, sprite.replaceCharacter('.', '_'), value.getProperty("label", {}).toString(),
+                   legendY > 0.0f && legendY < 1.0f ? legendY : 0.0f, leverTip } : Anchor {};
 }
 
+/// Load panel artwork, mounted control finishes and normalized input connection geometry.
 PanelLayout readLayout(const char* assetId)
 {
     PanelLayout panel;
     const auto item = hardwareManifestEntry(assetId);
+    panel.drawLegends = item.getProperty("draw_legends", false);
+    panel.numberedDials = item.getProperty("numbered_dials", false);
+    panel.inputLegend = readAnchor(item.getProperty("input_legend", {}));
+    const auto connection = item.getProperty("input_connection", {});
+    if (panel.inputLegend.valid() && connection.isObject())
+    {
+        const auto asset = connection.getProperty("sprite", {}).toString().replaceCharacter('.', '_');
+        panel.connectionWidth = static_cast<float>(connection.getProperty("width", 0.0));
+        panel.plugCentre = { static_cast<float>(connection.getProperty("plugX", 0.0)),
+                             static_cast<float>(connection.getProperty("plugY", 0.0)) };
+        if (asset.isNotEmpty() && panel.connectionWidth > 0.0f)
+            panel.inputConnection = hardwareImage(asset.toRawUTF8());
+    }
     panel.indicator = readAnchor(item.getProperty("indicator", {}));
     panel.footswitch = readAnchor(item.getProperty("switch", {}));
     panel.panelAsset = item.getProperty("panel", {}).toString().replaceCharacter('.', '_');
     const auto poweredPanel = item.getProperty("powered_panel", {}).toString();
     if (poweredPanel.isNotEmpty())
         panel.poweredPanel = hardwareImage(poweredPanel.replaceCharacter('.', '_').toRawUTF8());
+    const auto toggleCollar = item.getProperty("toggle_collar", {}).toString();
+    if (toggleCollar.isNotEmpty())
+        panel.toggleCollar = hardwareImage(toggleCollar.replaceCharacter('.', '_').toRawUTF8());
     const auto controls = item.getProperty("controls", {});
     if (const auto* mountedControls = controls.getArray())
     {
@@ -111,6 +149,51 @@ PanelLayout readLayout(const char* assetId)
     return panel;
 }
 
+/// Print the registered control legends on the photographed faceplate at the current artwork scale.
+void paintPanelLegends(Graphics& graphics, const PanelLayout& panel, Rectangle<float> image)
+{
+    const auto ink = Colour(0xff30221a);
+    const auto fontHeight = image.getHeight() * 0.032f;
+    const auto paint = [&](const Anchor& anchor)
+    {
+        if (anchor.legend.isEmpty() || anchor.legendY <= 0.0f)
+            return;
+        const auto width = image.getWidth() * 0.073f;
+        const auto text = Rectangle<float>(width, fontHeight * 1.45f)
+            .withCentre({ image.getX() + anchor.x * image.getWidth(), image.getY() + anchor.legendY * image.getHeight() });
+        drawText(graphics, anchor.legend, text.toNearestInt(), fontHeight, ink, juce::Justification::centred, true);
+    };
+    paint(panel.inputLegend);
+    for (const auto& anchor : panel.controls)
+        paint(anchor);
+}
+
+/// Engrave a 0–10 scale in normalized travel using the live pointer's centre and rotation angles.
+void paintNumberedDial(Graphics& graphics, juce::Slider& slider)
+{
+    const auto dial = slider.getLookAndFeel().getSliderLayout(slider).sliderBounds.toFloat()
+        .translated(static_cast<float>(slider.getX()), static_cast<float>(slider.getY()));
+    const auto centre = dial.getCentre();
+    const auto diameter = std::min(dial.getWidth(), dial.getHeight());
+    const auto numeralHeight = diameter * 0.19f;
+    const auto stroke = std::max(0.55f, diameter * 0.020f);
+    const auto angles = slider.getRotaryParameters();
+    constexpr int maximumLevel = 10;
+    graphics.setColour(Colour(0xff30221a));
+    graphics.setFont(font(numeralHeight, true));
+    for (int level = 0; level <= maximumLevel; ++level)
+    {
+        const auto proportion = static_cast<float>(level) / static_cast<float>(maximumLevel);
+        const auto angle = juce::jmap(proportion, angles.startAngleRadians, angles.endAngleRadians);
+        const juce::Point<float> radial { std::sin(angle), -std::cos(angle) };
+        const auto inner = level % 5 == 0 ? 0.46f : 0.49f;
+        graphics.drawLine({ centre + radial * (diameter * inner), centre + radial * (diameter * 0.55f) }, stroke);
+        const auto label = Rectangle<float>(numeralHeight * 1.55f, numeralHeight * 1.25f)
+            .withCentre(centre + radial * (diameter * 0.64f));
+        graphics.drawText(String(level), label, juce::Justification::centred, false);
+    }
+}
+
 juce::Image panelArtwork(const StudioDevice& device, const PanelLayout& layout)
 {
     if (auto image = renderPedalArtwork(device, PedalArtwork::panel); image.isValid())
@@ -119,9 +202,11 @@ juce::Image panelArtwork(const StudioDevice& device, const PanelLayout& layout)
     return hardwareImage(asset.toRawUTF8());
 }
 
+/// Interactive stage switch whose fitted artwork follows the bound button state.
 class PhysicalSwitch final : public juce::Button
 {
 public:
+    /// Set up an accessible toggle and load the shared lever artwork when needed.
     PhysicalSwitch(String label, String tooltip, bool isLever = false)
         : Button(label), lever(isLever)
     {
@@ -137,20 +222,26 @@ public:
         }
     }
 
-    void positionOnPanel(Rectangle<float> mount)
+    /// Fit the switch to the panel while maintaining a hit target outside the visible hardware.
+    void positionOnPanel(Rectangle<float> mount, const juce::Image& panelCollar, LeverTip tip)
     {
         const auto hitBounds = mount.toNearestInt().expanded(4);
         leverBounds = mount - hitBounds.getPosition().toFloat();
+        collar = panelCollar;
+        leverTip = tip;
         setBounds(hitBounds);
         repaint();
     }
 
+    /// Paint the fitted or shared lever in its current detent and show mouse and keyboard feedback.
     void paintButton(Graphics& graphics, bool, bool down) override
     {
         const auto area = getLocalBounds().toFloat().reduced(1.5f);
-        if (lever)
+        if (lever && leverTip != LeverTip::shared && collar.isValid())
+            drawFittedLever(graphics);
+        else if (lever)
         {
-            drawBallPivot(graphics);
+            drawBallPivot(graphics, leverBounds);
             graphics.drawImage(getToggleState() ? on : off, leverBounds, juce::RectanglePlacement::stretchToFit);
         }
         if (down)
@@ -162,10 +253,11 @@ public:
             drawHardwareFocus(graphics, area);
     }
 private:
-    void drawBallPivot(Graphics& graphics) const
+    /// Keep the steel ball centered on the bushing in both detents.
+    static void drawBallPivot(Graphics& graphics, Rectangle<float> mount)
     {
-        const auto diameter = leverBounds.getWidth() * 0.24f;
-        const auto ball = leverBounds.withSizeKeepingCentre(diameter, diameter);
+        const auto diameter = mount.getWidth() * 0.24f;
+        const auto ball = mount.withSizeKeepingCentre(diameter, diameter);
         const auto highlight = ball.getPosition() + juce::Point<float>(diameter * 0.34f, diameter * 0.27f);
         juce::ColourGradient steel(Colour(0xffcccdd0), highlight, Colour(0xff242529),
                                    ball.getBottomRight(), true);
@@ -174,8 +266,40 @@ private:
         graphics.fillEllipse(ball);
     }
 
+    /// Composite the fixed nickel collar with a movable shaft and tip lit from the upper left.
+    void drawFittedLever(Graphics& graphics) const
+    {
+        const auto blackTip = leverTip == LeverTip::black;
+        const auto size = leverBounds.getWidth() * (blackTip ? 0.52f : 0.64f);
+        const auto centre = leverBounds.getCentre();
+        const auto mount = leverBounds.withSizeKeepingCentre(size, size);
+        const auto shadow = mount.reduced(size * 0.10f).translated(size * 0.04f, size * 0.08f);
+        juce::ColourGradient contact(juce::Colours::black.withAlpha(0.40f), shadow.getCentre(),
+                                     juce::Colours::transparentBlack, shadow.getBottomRight(), true);
+        graphics.setGradientFill(contact);
+        graphics.fillEllipse(shadow);
+        graphics.drawImage(collar, mount);
+        drawBallPivot(graphics, mount);
+
+        const auto tipCentre = centre.translated(0.0f, size * (getToggleState() ? -0.36f : 0.36f));
+        const auto shaftWidth = size * 0.16f;
+        const auto shaft = Rectangle<float>(centre, tipCentre).withSizeKeepingCentre(
+            shaftWidth, std::abs(tipCentre.y - centre.y) + shaftWidth);
+        juce::ColourGradient steel(Colour(0xff746d64), shaft.getTopLeft(), Colour(0xff3a3632), shaft.getTopRight(), false);
+        steel.addColour(0.37, Colour(0xfff5eee3));
+        graphics.setGradientFill(steel);
+        graphics.fillRoundedRectangle(shaft, shaftWidth * 0.5f);
+
+        const auto cap = Rectangle<float>(size * 0.27f, size * 0.20f).withCentre(tipCentre);
+        juce::ColourGradient finish(blackTip ? Colour(0xff827e77) : Colour(0xfffaf2e4), cap.getTopLeft(),
+                                    blackTip ? Colour(0xff171618) : Colour(0xff625950), cap.getBottomRight(), false);
+        graphics.setGradientFill(finish);
+        graphics.fillRoundedRectangle(cap, cap.getHeight() * 0.42f);
+    }
+
     bool lever;
-    juce::Image off, on;
+    LeverTip leverTip = LeverTip::shared;
+    juce::Image off, on, collar;
     Rectangle<float> leverBounds;
 };
 
@@ -567,7 +691,9 @@ public:
 
             const auto i = index(param);
             const auto& anchor = layout.controls[i];
-            auto control = std::make_unique<StudioControl>(parameters[i], anchor.style(), anchor.treadleSprite);
+            const auto style = anchor.style();
+            auto control = std::make_unique<StudioControl>(parameters[i], style,
+                                                           style == StudioControl::Style::treadle ? anchor.sprite : String {});
             const auto id = Processor::parameterId(slot, param);
             addChildComponent(control->title);
             addChildComponent(control->slider);
@@ -588,6 +714,11 @@ public:
         if (effectOf(slot) == Effect::expander)
         {
             addControl(Param::expanderKnee);
+            ++controlCount;
+        }
+        if (effectOf(slot) == Effect::pingPong)
+        {
+            addControl(Param::pingPongPairs);
             ++controlCount;
         }
         refresh();
@@ -702,7 +833,7 @@ public:
         }
     }
 
-    /// Paint the hardware and its power indicator over the stage, retaining the device silhouette when bypassed.
+    /// Paint the panel, fitted input connection, engraved scales and pilot light over the Studio backdrop.
     void paint(Graphics& graphics) override
     {
         drawPanel(graphics, getLocalBounds());
@@ -723,6 +854,25 @@ public:
         if (art.isValid())
         {
             graphics.drawImage(art, imageBounds, juce::RectanglePlacement::stretchToFit);
+            if (physical() && layout.inputConnection.isValid())
+            {
+                // Align the plug's centre in its transparent sprite to the socket on the faceplate.
+                const auto plug = layout.inputLegend.bounds(imageBounds).getCentre();
+                const auto width = imageBounds.getWidth() * layout.connectionWidth;
+                const auto height = width / layout.inputConnection.getBounds().toFloat().getAspectRatio();
+                const auto bounds = Rectangle<float>(plug.x - layout.plugCentre.x * width,
+                                                     plug.y - layout.plugCentre.y * height, width, height);
+                const juce::Graphics::ScopedSaveState clip(graphics);
+                graphics.reduceClipRegion(stage);
+                graphics.drawImage(inputArtwork.forDisplay(layout.inputConnection, active), bounds);
+            }
+            if (layout.drawLegends && physical())
+                paintPanelLegends(graphics, layout, imageBounds);
+            if (layout.numberedDials && physical())
+                for (const auto& control : mountedControls)
+                    if (control != nullptr && control->slider.isVisible()
+                        && control->slider.getSliderStyle() == juce::Slider::RotaryHorizontalVerticalDrag)
+                        paintNumberedDial(graphics, control->slider);
             if (active && layout.indicator.valid() && (!freezeStatus.isVisible() || holdingFreeze))
             {
                 const auto light = layout.indicator.bounds(imageBounds);
@@ -735,7 +885,7 @@ public:
         }
     }
 
-    /// Keep controls inset within the header and project mounted knobs onto the full-width stage.
+    /// Keep controls inset within the header and fit mounted hardware to the full-width stage.
     void resized() override
     {
         auto area = getLocalBounds();
@@ -828,7 +978,7 @@ public:
         {
             control.setVisible(visible && anchor.valid());
             if (control.isVisible())
-                control.positionOnPanel(anchor.bounds(imageBounds));
+                control.positionOnPanel(anchor.bounds(imageBounds), layout.toggleCollar, anchor.leverTip);
         };
         placeSwitch(footswitch, layout.footswitch, physical());
         placeSwitch(ampPower, layout.controls[index(Param::ampOn)], panelArt.isValid());
@@ -837,7 +987,7 @@ public:
 
         const auto isAmp = effectOf(deviceSlot) == Effect::amp;
         const auto extraCount = isAmp ? std::ranges::count_if(ampModelControls,
-            [this](const auto& binding) { return binding.second == shownAmp; }) : 0;
+            [this](const auto& binding) { return ampModelUsesControl(binding, shownAmp); }) : 0;
         const auto visibleControls = usingCapture ? 3 + static_cast<int>(showingA2Size) : controlCount + static_cast<int>(extraCount);
         const auto width = std::min(104, shelf.getWidth() / visibleControls);
         shelf = shelf.withSizeKeepingCentre(width * visibleControls, shelf.getHeight());
@@ -881,18 +1031,21 @@ public:
             const auto anchor = layout.controls[i];
             const auto relevant = !isAmp || i < index(Param::ampDepth)
                 || std::ranges::any_of(ampModelControls, [i, this](const auto& binding)
-                   { return index(binding.first) == i && binding.second == shownAmp; });
+                   { return index(binding.first) == i && ampModelUsesControl(binding, shownAmp); });
             const auto mounted = toggle != nullptr ? toggle->button.isVisible() : relevant && physical() && anchor.valid();
             if (control != nullptr)
             {
                 control->show(mounted);
                 if (mounted)
                 {
-                    control->slider.getProperties().set("brassKnob", anchor.brass);
+                    // Amp model changes reuse these controls with new faceplate anchors.
+                    if (control->slider.getProperties().set("panelKnob", anchor.sprite))
+                        control->slider.repaint();
                     control->mount(anchor.bounds(imageBounds).toNearestInt());
                 }
             }
-            const auto showField = relevant && !usingCapture && (precision || !mounted);
+            const auto showField = relevant && !usingCapture
+                && (precision || (i == index(Param::pingPongPairs) ? !physical() : !mounted));
             numeric[i]->setVisible(showField);
             if (showField)
             {
@@ -931,6 +1084,7 @@ private:
 
     Processor& processor;
     HardwareArtwork& artwork;
+    HardwareArtwork inputArtwork;
     Slot deviceSlot;
     AmpModel shownAmp = AmpModel::vesper;
     String name, description;
@@ -947,7 +1101,7 @@ private:
     bool holdingFreeze = false;
     PhysicalSwitch footswitch { "Effect footswitch", "Enable or bypass this effect" };
     PhysicalSwitch ampPower { "Amp Power", "Switch this amplifier on or off", true };
-    std::array<MountedToggle, 18> mountedToggles {{
+    std::array<MountedToggle, 22> mountedToggles {{
         { Param::ampBright, "Bright", "Switch the Sterling Bright circuit on or off" },
         { Param::ampTight, "Tight", "Reduce low frequencies before the Ironwake gain stages" },
         { Param::ampChime, "Chime", "Lift high frequencies before the Crownline gain stage" },
@@ -960,6 +1114,10 @@ private:
         { Param::ampPad, "Pad", "Attenuate the Marlow input by 6 dB" },
         { Param::ampNotch, "Notch", "Enable the Alder sweepable notch filter" },
         { Param::ampDeep, "Deep", "Boost the Trestle low end around 47 Hz" },
+        { Param::redvaleOverdrive, "Overdrive channel", "Switch between Redvale Normal and Overdrive" },
+        { Param::redvaleBright, "Normal bright", "Lift high frequencies on the Redvale Normal channel" },
+        { Param::redvaleCrunch, "Normal crunch", "Add clipping to the Redvale Normal channel" },
+        { Param::redvaleStandby, "Standby", "Mute the Redvale amplifier output while keeping it enabled" },
         { Param::phaseInvertLeft, "Invert left polarity", "Reverse the polarity of the left channel" },
         { Param::phaseInvertRight, "Invert right polarity", "Reverse the polarity of the right channel" },
         { Param::studioGateLookahead, "3 ms Lookahead", "Delay audio by 3 ms so the gate can react before it arrives" },

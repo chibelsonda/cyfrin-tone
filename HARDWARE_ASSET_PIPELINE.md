@@ -16,6 +16,12 @@ Blender 4.5 LTS still provides knob, lever, treadle, and microphone layers. The 
 
 Each registered control uses a parameter ID from the portable parameter table. Its normalized anchor is relative to the stage image, with the origin at the upper left. The native editor maps the anchor to the image's fitted bounds so the control moves with the art when the window resizes. Keep stage and preview assets separate when a preview crops away cables. Register new image resources in the desktop CMake image list. [Native anchor mapping](src/ui/hardware/HardwareStage.cpp) · [Asset validator](tools/blender/validate_assets.py)
 
+For a mounted knob, `sprite` selects the cap texture while the native slider draws the position marker. An amplifier can also define an `input_connection` sprite for the Studio stage. Its `width` is a fraction of the fitted panel width. The normalized `plugX` and `plugY` coordinates identify the plug centre within the sprite and align it to the panel's `input_legend` anchor.
+
+An amp panel with native legends can set `numbered_dials` to draw 0–10 labels and tick marks around its mounted knobs. The scale follows each slider's rotary travel. The Parameters view continues to display the stored values in their original units.
+
+A stage panel can define a `toggle_collar` RGBA sprite centered on the switch pivot. A mounted toggle opts into the artwork with `lever_tip` set to `black` or `nickel`. Studio draws the lever in its current position around the fixed collar.
+
 ```sh
 blender -b -t 8 --python-exit-code 1 --python tools/blender/generate_assets.py -- \
   --samples 48 --resolution 1440 --sources out/blender

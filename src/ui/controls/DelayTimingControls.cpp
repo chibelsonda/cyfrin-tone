@@ -3,11 +3,14 @@
 #include "apps/plugin/Processor.h"
 #include "ui/theme/StudioTheme.h"
 
+#include <cmath>
+
 namespace cyfrin::ui
 {
 namespace
 {
 constexpr int syncWidth = 49, divisionWidth = 118, tapWidth = 40, tempoWidth = 70, gap = 5;
+constexpr int dottedQuarterId = static_cast<int>(delayDivisions.size()) + 1;
 } // namespace
 
 DelayTimingControls::DelayTimingControls(Processor& owner, Slot slot, DelayTiming timing) : processor(owner)
@@ -39,9 +42,42 @@ DelayTimingControls::DelayTimingControls(Processor& owner, Slot slot, DelayTimin
     auto& state = processor.automation();
     syncLink = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(state,
         Processor::parameterId(slot, timing.sync), sync);
-    divisionLink = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(state,
-        Processor::parameterId(slot, timing.division), division);
+    const auto divisionId = Processor::parameterId(slot, timing.division);
+    if (timing.division == Param::pingPongDivision)
+    {
+        // Preserve the original four automation values while showing the additional choice in the same menu.
+        division.addItem(pingPongDottedQuarterDivision.name, dottedQuarterId);
+        crosswindDivisionLink = std::make_unique<juce::ParameterAttachment>(*state.getParameter(divisionId), [this](float value)
+        {
+            crosswindDivisionId = static_cast<int>(std::lround(value)) + 1;
+            refreshCrosswindDivision();
+        });
+        dottedQuarterLink = std::make_unique<juce::ParameterAttachment>(
+            *state.getParameter(Processor::parameterId(slot, Param::pingPongDottedQuarter)), [this](float value)
+        {
+            dottedQuarter = value >= 0.5f;
+            refreshCrosswindDivision();
+        });
+        division.onChange = [this]
+        {
+            const auto selection = division.getSelectedId();
+            if (selection == 0)
+                return;
+            if (selection != dottedQuarterId)
+                crosswindDivisionLink->setValueAsCompleteGesture(static_cast<float>(selection - 1));
+            dottedQuarterLink->setValueAsCompleteGesture(selection == dottedQuarterId ? 1.0f : 0.0f);
+        };
+        crosswindDivisionLink->sendInitialUpdate();
+        dottedQuarterLink->sendInitialUpdate();
+    }
+    else
+        divisionLink = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(state, divisionId, division);
     refresh();
+}
+
+void DelayTimingControls::refreshCrosswindDivision()
+{
+    division.setSelectedId(dottedQuarter ? dottedQuarterId : crosswindDivisionId, juce::dontSendNotification);
 }
 
 int DelayTimingControls::preferredWidth() const noexcept

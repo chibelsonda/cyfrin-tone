@@ -152,6 +152,7 @@ public:
     juce::Font getComboBoxFont(juce::ComboBox&) override;
     juce::Font getPopupMenuFont() override;
     juce::Label* createSliderTextBox(juce::Slider&) override;
+    /// Draw the selected panel cap and its live position marker, or the default precision dial.
     void drawRotarySlider(Graphics& graphics, int x, int y, int width, int height, float position,
                           float startAngle, float endAngle, juce::Slider& slider) override;
     void drawLinearSlider(Graphics& graphics, int x, int y, int width, int height, float position,
@@ -159,7 +160,7 @@ public:
     int getSliderThumbRadius(juce::Slider& slider) override;
 
 private:
-    juce::Image knob, brassKnob;
+    juce::Image knob;
 };
 
 inline int panelFaderHalfHeight(float width) noexcept

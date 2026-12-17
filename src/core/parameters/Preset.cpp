@@ -630,7 +630,29 @@ const std::array<Parameter, parameterCount> parameters {{
     { "silicon_fuzz_oversampling", "Oversampling", "", 0, 1, 1, 1 },
     { "germanium_fuzz_oversampling", "Oversampling", "", 0, 1, 0, 1 },
     { "octave_fuzz_oversampling", "Oversampling", "", 0, 1, 0, 1 },
-    { "cab_room", "Room", "%", 0, 100, 0, 1 }
+    { "cab_room", "Room", "%", 0, 100, 0, 1 },
+    { "redvale_normal_gain", "Normal gain", "%", 0, 100, 50, 1 },
+    { "redvale_normal_master", "Normal master", "dB", -24, 6, -4, 0.1f },
+    { "redvale_overdrive", "Overdrive channel", "", 0, 1, 1, 1, true },
+    { "redvale_bright", "Normal bright", "", 0, 1, 0, 1, true },
+    { "redvale_crunch", "Normal crunch", "", 0, 1, 0, 1, true },
+    { "redvale_standby", "Standby", "", 0, 1, 0, 1, true },
+    { "ping_pong_pairs", "Paired repeats", "", 0, 1, 0, 1, true },
+    { "redvale_drive_one_on", "Redvale Drive I", "", 0, 1, 0, 1, true },
+    { "redvale_drive_one_gain", "Drive", "%", 0, 100, 25, 0.1f },
+    { "redvale_drive_one_tone", "Tone", "%", 0, 100, 50, 0.1f },
+    { "redvale_drive_one_level", "Level", "%", 0, 100, 65, 0.1f },
+    { "redvale_drive_two_on", "Redvale Drive II", "", 0, 1, 0, 1, true },
+    { "redvale_drive_two_gain", "Drive", "%", 0, 100, 25, 0.1f },
+    { "redvale_drive_two_tone", "Tone", "%", 0, 100, 50, 0.1f },
+    { "redvale_drive_two_level", "Level", "%", 0, 100, 65, 0.1f },
+    { "redvale_drive_two_peak", "Hi Peak", "", 0, 1, 0, 1, true },
+    { "redvale_chorus_on", "Redvale Chorus", "", 0, 1, 0, 1, true },
+    { "redvale_chorus_rate", "Rate", "Hz", 0.1f, 6, 1.442f, 0.001f },
+    { "redvale_chorus_depth", "Depth", "ms", 0, 3, 0.7f, 0.01f },
+    { "redvale_chorus_delay", "Delay", "ms", 4, 25, 10.4f, 0.01f },
+    { "redvale_chorus_mix", "Mix", "%", 0, 100, 100, 0.1f },
+    { "ping_pong_dotted_quarter", "Dotted quarter", "", 0, 1, 0, 1, true }
 }};
 
 const std::array<Param, effectCount> effectSwitches { Param::gateOn, Param::compOn, Param::driveOn, Param::ampOn,
@@ -649,7 +671,8 @@ const std::array<Param, effectCount> effectSwitches { Param::gateOn, Param::comp
     Param::detuneOn, Param::harmonyOn, Param::expressionPitchOn, Param::polyPitchOn, Param::freezeOn, Param::swellOn,
     Param::feedbackOn, Param::guitarSynthOn, Param::stereoWidthOn, Param::phaseInverterOn, Param::stereoBalanceOn,
     Param::standardGateOn, Param::hardGateOn, Param::softGateOn, Param::adaptiveGateOn,
-    Param::studioGateOn, Param::keyedGateOn, Param::spectralSuppressorOn };
+    Param::studioGateOn, Param::keyedGateOn, Param::spectralSuppressorOn,
+    Param::redvaleDriveOneOn, Param::redvaleDriveTwoOn, Param::redvaleChorusOn };
 
 Values defaults() noexcept
 {
@@ -671,6 +694,802 @@ Values bounded(Values values) noexcept
     }
     return values;
 }
+
+namespace
+{
+/// Initialize the common gate, amp, and cabinet settings for a Redvale factory rig.
+Values redvaleRigValues(std::span<const Effect> chain)
+{
+    auto values = defaults();
+    for (const auto control : effectSwitches)
+        values[index(control)] = 0.0f;
+    for (const auto effect : chain)
+        values[index(effectSwitches[static_cast<std::size_t>(effect)])] = 1.0f;
+    values[index(Param::gateThreshold)] = -80.0f;
+    values[index(Param::ampModel)] = static_cast<float>(index(AmpModel::redvale));
+    values[index(Param::cabLowCut)] = 25.0f;
+    values[index(Param::cabHighCut)] = 14000.0f;
+    return values;
+}
+
+/// Build the native Redvale lead rig from the measured overdrive, cabinet, and time-effect settings.
+Preset redvaleLeadPreset()
+{
+    static constexpr std::array chain { Effect::gate, Effect::amp, Effect::cabinet, Effect::pingPong,
+                                        Effect::plateReverb };
+    auto values = redvaleRigValues(chain);
+    // Crosswind and Silverline blend down the dry path. Set the factory output
+    // trim from the two full-rig DI comparisons after matching their wet returns.
+    values[index(Param::output)] = 2.1f;
+    values[index(Param::ampGain)] = 82.0f;
+    values[index(Param::ampBass)] = 0.0f;
+    values[index(Param::ampMiddle)] = 0.0f;
+    values[index(Param::ampTreble)] = 1.0f;
+    values[index(Param::ampPresence)] = 1.0f;
+    values[index(Param::ampDepth)] = 3.0f;
+    values[index(Param::ampMaster)] = -4.0f;
+    values[index(Param::pingPongTime)] = 500.0f;
+    values[index(Param::pingPongSync)] = 1.0f;
+    values[index(Param::pingPongDivision)] = 0.0f;
+    values[index(Param::pingPongPairs)] = 1.0f;
+    values[index(Param::pingPongFeedback)] = 12.0f;
+    values[index(Param::pingPongMix)] = 17.0f;
+    values[index(Param::platePreDelay)] = 42.0f;
+    values[index(Param::plateSize)] = 121.0f;
+    values[index(Param::plateDecay)] = 2.31f;
+    values[index(Param::plateDamping)] = 14000.0f;
+    values[index(Param::plateDiffusion)] = 87.0f;
+    values[index(Param::plateLowCut)] = 170.0f;
+    values[index(Param::plateHighCut)] = 2120.0f;
+    values[index(Param::plateWidth)] = 87.0f;
+    values[index(Param::plateMix)] = 14.0f;
+    return { "redvale-lead", "Redvale SLO Lead", "Lead", values, CabinetModel::redvale, chain };
+}
+
+/// Pair Drive I with the Normal channel's Bright and Crunch settings, voicing EQ, and a short plate.
+Preset redvaleNeckCrunchPreset()
+{
+    static constexpr std::array chain { Effect::gate, Effect::redvaleDriveOne, Effect::amp, Effect::cabinet,
+                                        Effect::plateReverb, Effect::tenBandEq };
+    auto values = redvaleRigValues(chain);
+    values[index(Param::output)] = 0.8f;
+    values[index(Param::redvaleDriveOneGain)] = 17.2f;
+    values[index(Param::redvaleDriveOneTone)] = 100.0f;
+    values[index(Param::redvaleDriveOneLevel)] = 89.2f;
+    values[index(Param::redvaleOverdrive)] = 0.0f;
+    values[index(Param::redvaleCrunch)] = 1.0f;
+    values[index(Param::redvaleBright)] = 1.0f;
+    values[index(Param::ampBass)] = 0.0f;
+    values[index(Param::ampMiddle)] = -3.0f;
+    values[index(Param::ampTreble)] = 4.0f;
+    values[index(Param::ampPresence)] = 2.0f;
+    values[index(Param::ampDepth)] = -1.5f;
+    values[index(Param::platePreDelay)] = 42.0f;
+    values[index(Param::plateDecay)] = 0.55f;
+    values[index(Param::plateDamping)] = 14000.0f;
+    values[index(Param::plateMix)] = 9.0f;
+    values[index(Param::tenBandEq125)] = -1.7f;
+    values[index(Param::tenBandEq250)] = -0.3f;
+    values[index(Param::tenBandEq500)] = 0.9f;
+    values[index(Param::tenBandEq1k)] = -4.9f;
+    values[index(Param::tenBandEq2k)] = -0.4f;
+    values[index(Param::tenBandEq4k)] = 1.3f;
+    values[index(Param::tenBandEq8k)] = 0.7f;
+    values[index(Param::tenBandEq16k)] = 0.4f;
+    return { "redvale-neck-crunch", "Redvale Neck Crunch", "Crunch", values, CabinetModel::redvale, chain };
+}
+
+/// Pair the low-drive Hi Peak setting with a saturated Redvale channel and the measured rhythm voicing.
+Preset redvaleLowRhythmPreset()
+{
+    static constexpr std::array chain { Effect::gate, Effect::redvaleDriveTwo, Effect::amp, Effect::cabinet,
+                                        Effect::tenBandEq };
+    auto values = redvaleRigValues(chain);
+    values[index(Param::output)] = -1.6f;
+    values[index(Param::redvaleDriveTwoGain)] = 0.0f;
+    values[index(Param::redvaleDriveTwoTone)] = 76.5f;
+    values[index(Param::redvaleDriveTwoLevel)] = 84.0f;
+    values[index(Param::redvaleDriveTwoPeak)] = 1.0f;
+    values[index(Param::ampGain)] = 77.0f;
+    values[index(Param::ampMaster)] = -10.0f;
+    values[index(Param::ampBass)] = -3.0f;
+    values[index(Param::ampMiddle)] = 1.5f;
+    values[index(Param::ampTreble)] = 2.0f;
+    values[index(Param::ampPresence)] = 3.0f;
+    values[index(Param::ampDepth)] = -2.0f;
+    values[index(Param::tenBandEq31)] = 0.4f;
+    values[index(Param::tenBandEq62)] = -11.3f;
+    values[index(Param::tenBandEq125)] = -1.7f;
+    values[index(Param::tenBandEq250)] = -3.7f;
+    values[index(Param::tenBandEq500)] = -4.0f;
+    values[index(Param::tenBandEq1k)] = -3.4f;
+    values[index(Param::tenBandEq4k)] = 1.9f;
+    values[index(Param::tenBandEq8k)] = 2.7f;
+    values[index(Param::tenBandEq16k)] = 1.5f;
+    return { "redvale-low-rhythm", "Redvale Low Rhythm", "Rhythm", values, CabinetModel::redvale, chain };
+}
+
+/// Stack both overdrives into Normal Clean, then add eighth-note triplet echoes and a short plate.
+Preset redvaleStackedDrivePreset()
+{
+    static constexpr std::array chain { Effect::gate, Effect::redvaleDriveOne, Effect::redvaleDriveTwo,
+                                        Effect::amp, Effect::cabinet, Effect::bucketBrigade, Effect::plateReverb,
+                                        Effect::tenBandEq };
+    auto values = redvaleRigValues(chain);
+    values[index(Param::output)] = 10.0f;
+    values[index(Param::redvaleDriveOneGain)] = 5.2f;
+    values[index(Param::redvaleDriveOneTone)] = 71.8f;
+    values[index(Param::redvaleDriveOneLevel)] = 79.0f;
+    values[index(Param::redvaleDriveTwoGain)] = 89.1f;
+    values[index(Param::redvaleDriveTwoTone)] = 62.5f;
+    values[index(Param::redvaleDriveTwoLevel)] = 61.7f;
+    values[index(Param::redvaleDriveTwoPeak)] = 1.0f;
+    values[index(Param::redvaleOverdrive)] = 0.0f;
+    values[index(Param::redvaleNormalGain)] = 29.0f;
+    values[index(Param::redvaleNormalMaster)] = -1.0f;
+    values[index(Param::ampBass)] = 7.0f;
+    values[index(Param::ampMiddle)] = -2.0f;
+    values[index(Param::ampTreble)] = 0.0f;
+    values[index(Param::ampPresence)] = 2.0f;
+    values[index(Param::ampDepth)] = -2.0f;
+    values[index(Param::bbdTime)] = 167.0f;
+    values[index(Param::bbdSync)] = 1.0f;
+    values[index(Param::bbdDivision)] = 3.0f;
+    values[index(Param::bbdFeedback)] = 12.0f;
+    values[index(Param::bbdModulation)] = 0.0f;
+    values[index(Param::bbdMix)] = 12.0f;
+    values[index(Param::platePreDelay)] = 42.0f;
+    values[index(Param::plateDecay)] = 1.05f;
+    values[index(Param::plateDamping)] = 14000.0f;
+    values[index(Param::plateMix)] = 20.0f;
+    values[index(Param::tenBandEq31)] = 0.7f;
+    values[index(Param::tenBandEq62)] = 1.2f;
+    values[index(Param::tenBandEq125)] = 0.1f;
+    values[index(Param::tenBandEq250)] = 0.8f;
+    values[index(Param::tenBandEq500)] = 1.1f;
+    values[index(Param::tenBandEq1k)] = -6.8f;
+    values[index(Param::tenBandEq2k)] = -0.7f;
+    values[index(Param::tenBandEq4k)] = 2.3f;
+    values[index(Param::tenBandEq8k)] = 1.6f;
+    values[index(Param::tenBandEq16k)] = 0.8f;
+    return { "redvale-stacked-drive", "Redvale Stacked Drive", "Lead", values, CabinetModel::redvale, chain };
+}
+
+/// Set the measured Relay gain envelope and Redvale Chorus center and excursion for a clean rig.
+void setRedvaleCleanPedals(Values& values, bool singleCoil)
+{
+    values[index(Param::compThreshold)] = singleCoil ? -37.7f : -28.5f;
+    values[index(Param::compRatio)] = singleCoil ? 3.1f : 2.8f;
+    values[index(Param::compAttack)] = 1.0f;
+    values[index(Param::compRelease)] = singleCoil ? 49.0f : 78.0f;
+    values[index(Param::compMakeup)] = singleCoil ? 10.5f : 2.3f;
+    values[index(Param::redvaleChorusRate)] = 1.442f;
+    values[index(Param::redvaleChorusDepth)] = singleCoil ? 0.28f : 0.71f;
+    values[index(Param::redvaleChorusDelay)] = singleCoil ? 7.62f : 10.42f;
+    values[index(Param::redvaleChorusMix)] = singleCoil ? 13.0f : 100.0f;
+    values[index(Param::redvaleOverdrive)] = 0.0f;
+}
+
+/// Recall the higher-mix clean chorus with paired quarter-note echoes.
+Preset redvaleCleanChorusPreset()
+{
+    static constexpr std::array chain { Effect::gate, Effect::compressor, Effect::redvaleChorus, Effect::amp,
+                                        Effect::cabinet, Effect::pingPong, Effect::plateReverb, Effect::tenBandEq };
+    auto values = redvaleRigValues(chain);
+    setRedvaleCleanPedals(values, false);
+    values[index(Param::output)] = 6.4f;
+    values[index(Param::redvaleNormalGain)] = 27.0f;
+    values[index(Param::redvaleNormalMaster)] = -1.0f;
+    values[index(Param::ampBass)] = 0.0f;
+    values[index(Param::ampMiddle)] = -2.0f;
+    values[index(Param::ampTreble)] = 3.7f;
+    values[index(Param::ampPresence)] = 2.0f;
+    values[index(Param::ampDepth)] = 0.0f;
+    values[index(Param::pingPongSync)] = 1.0f;
+    values[index(Param::pingPongPairs)] = 1.0f;
+    values[index(Param::pingPongFeedback)] = 32.0f;
+    values[index(Param::pingPongMix)] = 17.0f;
+    values[index(Param::platePreDelay)] = 42.0f;
+    values[index(Param::plateSize)] = 121.0f;
+    values[index(Param::plateDecay)] = 2.62f;
+    values[index(Param::plateDamping)] = 14000.0f;
+    values[index(Param::plateDiffusion)] = 87.0f;
+    values[index(Param::plateLowCut)] = 170.0f;
+    values[index(Param::plateHighCut)] = 4300.0f;
+    values[index(Param::plateWidth)] = 87.0f;
+    values[index(Param::plateMix)] = 30.5f;
+    values[index(Param::tenBandEq31)] = 0.6f;
+    values[index(Param::tenBandEq62)] = 1.1f;
+    values[index(Param::tenBandEq250)] = 1.5f;
+    values[index(Param::tenBandEq500)] = 0.7f;
+    values[index(Param::tenBandEq1k)] = -5.7f;
+    values[index(Param::tenBandEq2k)] = -0.2f;
+    values[index(Param::tenBandEq4k)] = 2.7f;
+    values[index(Param::tenBandEq8k)] = 1.3f;
+    values[index(Param::tenBandEq16k)] = 0.5f;
+    return { "redvale-clean-chorus", "Redvale Clean Chorus", "Clean", values, CabinetModel::redvale, chain };
+}
+
+/// Recall the lower-mix chorus with stronger clean compression and a sustained plate.
+Preset redvaleSingleCoilCleanPreset()
+{
+    static constexpr std::array chain { Effect::gate, Effect::compressor, Effect::redvaleChorus, Effect::amp,
+                                        Effect::cabinet, Effect::plateReverb, Effect::tenBandEq };
+    auto values = redvaleRigValues(chain);
+    setRedvaleCleanPedals(values, true);
+    values[index(Param::output)] = 3.0f;
+    values[index(Param::redvaleNormalGain)] = 88.9f;
+    values[index(Param::redvaleNormalMaster)] = 3.7f;
+    values[index(Param::ampBass)] = -4.0f;
+    values[index(Param::ampMiddle)] = -5.5f;
+    values[index(Param::ampTreble)] = 5.5f;
+    values[index(Param::ampPresence)] = 1.0f;
+    values[index(Param::ampDepth)] = 1.0f;
+    values[index(Param::cabLowCut)] = 60.0f;
+    values[index(Param::tenBandEq31)] = 0.4f;
+    values[index(Param::tenBandEq62)] = -4.3f;
+    values[index(Param::tenBandEq125)] = -2.4f;
+    values[index(Param::tenBandEq250)] = -0.7f;
+    values[index(Param::tenBandEq500)] = -2.3f;
+    values[index(Param::tenBandEq1k)] = -6.5f;
+    values[index(Param::tenBandEq4k)] = 3.1f;
+    values[index(Param::tenBandEq8k)] = 1.1f;
+    values[index(Param::tenBandEq16k)] = 0.5f;
+    values[index(Param::platePreDelay)] = 60.0f;
+    values[index(Param::plateSize)] = 121.0f;
+    values[index(Param::plateDecay)] = 4.95f;
+    values[index(Param::plateDamping)] = 14000.0f;
+    values[index(Param::plateDiffusion)] = 87.0f;
+    values[index(Param::plateLowCut)] = 200.0f;
+    values[index(Param::plateHighCut)] = 8000.0f;
+    values[index(Param::plateWidth)] = 87.0f;
+    values[index(Param::plateMix)] = 20.5f;
+    return { "redvale-single-coil-clean", "Redvale Single Coil Clean", "Clean", values, CabinetModel::redvale, chain };
+}
+
+/// Set the shared clean channel, slow chorus and fast compressor for the dotted-eighth rigs.
+Values redvaleDottedCleanValues(std::span<const Effect> chain)
+{
+    auto values = redvaleRigValues(chain);
+    values[index(Param::redvaleOverdrive)] = 0.0f;
+    values[index(Param::redvaleNormalMaster)] = -1.0f;
+    values[index(Param::ampPresence)] = 2.0f;
+    values[index(Param::compThreshold)] = -34.9f;
+    values[index(Param::compRatio)] = 3.1f;
+    values[index(Param::compAttack)] = 1.0f;
+    values[index(Param::compRelease)] = 58.0f;
+    values[index(Param::redvaleChorusRate)] = 0.1f;
+    values[index(Param::redvaleChorusDelay)] = 17.04f;
+    values[index(Param::redvaleChorusDepth)] = 3.0f;
+    values[index(Param::redvaleChorusMix)] = 100.0f;
+    return values;
+}
+
+/// Recall the 173 BPM internal dotted-eighth echoes and a long, gradually building stereo tail.
+Preset redvaleAmbientCleanPreset()
+{
+    static constexpr std::array chain { Effect::gate, Effect::compressor, Effect::redvaleChorus, Effect::amp,
+                                        Effect::cabinet, Effect::pingPong, Effect::cathedralReverb, Effect::tenBandEq };
+    auto values = redvaleDottedCleanValues(chain);
+    values[index(Param::output)] = 8.3f;
+    values[index(Param::compMakeup)] = 5.5f;
+    values[index(Param::redvaleNormalGain)] = 40.0f;
+    values[index(Param::pingPongTime)] = 260.0f;
+    values[index(Param::pingPongPairs)] = 1.0f;
+    values[index(Param::pingPongFeedback)] = 46.0f;
+    values[index(Param::pingPongMix)] = 35.0f;
+    // Highvault reaches the measured long decay within its supported range.
+    values[index(Param::cathedralPreDelay)] = 20.0f;
+    values[index(Param::cathedralSize)] = 92.0f;
+    values[index(Param::cathedralDecay)] = 6.97f;
+    values[index(Param::cathedralDamping)] = 9701.0f;
+    values[index(Param::cathedralHighCut)] = 8205.0f;
+    values[index(Param::cathedralLowCut)] = 108.0f;
+    values[index(Param::cathedralDiffusion)] = 94.0f;
+    values[index(Param::cathedralWidth)] = 97.0f;
+    values[index(Param::cathedralModulation)] = 44.0f;
+    values[index(Param::cathedralMix)] = 72.0f;
+    values[index(Param::tenBandEq31)] = -0.4f;
+    values[index(Param::tenBandEq62)] = -0.9f;
+    values[index(Param::tenBandEq125)] = -2.8f;
+    values[index(Param::tenBandEq250)] = -2.7f;
+    values[index(Param::tenBandEq500)] = 3.6f;
+    values[index(Param::tenBandEq1k)] = -7.6f;
+    values[index(Param::tenBandEq2k)] = 1.8f;
+    values[index(Param::tenBandEq4k)] = 3.1f;
+    values[index(Param::tenBandEq8k)] = 1.3f;
+    values[index(Param::tenBandEq16k)] = 0.6f;
+    return { "redvale-ambient-clean", "Redvale Ambient Clean", "Ambient", values, CabinetModel::redvale, chain };
+}
+
+/// Recall a straight stereo repeat synced to the host's dotted eighth, followed by a short plate.
+Preset redvaleCleanDot8Preset()
+{
+    static constexpr std::array chain { Effect::gate, Effect::compressor, Effect::redvaleChorus, Effect::amp,
+                                        Effect::cabinet, Effect::digitalDelay, Effect::plateReverb, Effect::tenBandEq };
+    auto values = redvaleDottedCleanValues(chain);
+    values[index(Param::output)] = 9.0f;
+    values[index(Param::compMakeup)] = 7.8f;
+    values[index(Param::redvaleNormalGain)] = 27.0f;
+    values[index(Param::ampMiddle)] = -2.0f;
+    values[index(Param::ampDepth)] = -0.5f;
+    values[index(Param::digitalDelayTime)] = 375.0f;
+    values[index(Param::digitalDelaySync)] = 1.0f;
+    values[index(Param::digitalDelayDivision)] = 2.0f;
+    values[index(Param::digitalDelayFeedback)] = 32.0f;
+    values[index(Param::digitalDelayDamping)] = 5100.0f;
+    values[index(Param::digitalDelayMix)] = 53.0f;
+    values[index(Param::platePreDelay)] = 41.0f;
+    values[index(Param::plateSize)] = 97.0f;
+    values[index(Param::plateDecay)] = 1.53f;
+    values[index(Param::plateDamping)] = 13392.0f;
+    values[index(Param::plateHighCut)] = 4709.0f;
+    values[index(Param::plateLowCut)] = 100.0f;
+    values[index(Param::plateDiffusion)] = 58.0f;
+    values[index(Param::plateWidth)] = 93.0f;
+    values[index(Param::plateModulation)] = 33.0f;
+    values[index(Param::plateMix)] = 9.0f;
+    values[index(Param::tenBandEq31)] = -0.9f;
+    values[index(Param::tenBandEq62)] = -1.9f;
+    values[index(Param::tenBandEq125)] = -3.7f;
+    values[index(Param::tenBandEq250)] = 0.5f;
+    values[index(Param::tenBandEq500)] = 1.0f;
+    values[index(Param::tenBandEq1k)] = -3.9f;
+    values[index(Param::tenBandEq2k)] = -0.2f;
+    values[index(Param::tenBandEq4k)] = 3.2f;
+    values[index(Param::tenBandEq8k)] = 1.4f;
+    values[index(Param::tenBandEq16k)] = 0.6f;
+    return { "redvale-clean-dot8", "Redvale Clean Dot8", "Clean", values, CabinetModel::redvale, chain };
+}
+
+/// Set the shared Bright Normal channel voicing for Soft Repeats and Warm & Clean.
+Values redvaleBrightCleanValues(std::span<const Effect> chain)
+{
+    auto values = redvaleRigValues(chain);
+    values[index(Param::redvaleOverdrive)] = 0.0f;
+    values[index(Param::redvaleBright)] = 1.0f;
+    values[index(Param::redvaleNormalGain)] = 50.0f;
+    values[index(Param::ampBass)] = 3.0f;
+    values[index(Param::ampMiddle)] = 1.0f;
+    values[index(Param::ampTreble)] = 1.4f;
+    values[index(Param::ampDepth)] = 1.5f;
+    return values;
+}
+
+/// Recall the modulated clean rig with fixed 347 ms stereo echoes and a low-level long tail.
+Preset redvaleSoftRepeatsPreset()
+{
+    static constexpr std::array chain { Effect::gate, Effect::compressor, Effect::redvaleChorus, Effect::amp,
+                                        Effect::cabinet, Effect::bucketBrigade, Effect::cathedralReverb, Effect::tenBandEq };
+    auto values = redvaleBrightCleanValues(chain);
+    values[index(Param::output)] = 0.7f;
+    values[index(Param::gateThreshold)] = -85.0f;
+    values[index(Param::compThreshold)] = -17.2f;
+    values[index(Param::compRatio)] = 2.5f;
+    values[index(Param::compAttack)] = 1.1f;
+    values[index(Param::compRelease)] = 173.0f;
+    values[index(Param::compMakeup)] = 6.7f;
+    values[index(Param::redvaleChorusRate)] = 3.074f;
+    values[index(Param::redvaleChorusDelay)] = 17.38f;
+    values[index(Param::redvaleChorusDepth)] = 0.54f;
+    values[index(Param::redvaleChorusMix)] = 73.0f;
+    values[index(Param::redvaleNormalMaster)] = 0.0f;
+    values[index(Param::ampPresence)] = 1.0f;
+    values[index(Param::bbdTime)] = 347.0f;
+    values[index(Param::bbdFeedback)] = 60.0f;
+    values[index(Param::bbdModulation)] = 0.0f;
+    values[index(Param::bbdMix)] = 24.0f;
+    values[index(Param::cathedralPreDelay)] = 26.0f;
+    values[index(Param::cathedralSize)] = 91.0f;
+    values[index(Param::cathedralDecay)] = 6.82f;
+    values[index(Param::cathedralDamping)] = 8437.0f;
+    values[index(Param::cathedralHighCut)] = 9066.0f;
+    values[index(Param::cathedralLowCut)] = 93.0f;
+    values[index(Param::cathedralDiffusion)] = 97.0f;
+    values[index(Param::cathedralWidth)] = 88.0f;
+    values[index(Param::cathedralModulation)] = 20.0f;
+    values[index(Param::cathedralMix)] = 14.0f;
+    values[index(Param::tenBandEq31)] = 0.2f;
+    values[index(Param::tenBandEq62)] = 0.4f;
+    values[index(Param::tenBandEq125)] = -0.1f;
+    values[index(Param::tenBandEq250)] = -0.9f;
+    values[index(Param::tenBandEq500)] = 4.8f;
+    values[index(Param::tenBandEq1k)] = -6.7f;
+    values[index(Param::tenBandEq2k)] = -1.2f;
+    values[index(Param::tenBandEq4k)] = 3.1f;
+    values[index(Param::tenBandEq8k)] = 0.7f;
+    values[index(Param::tenBandEq16k)] = 0.3f;
+    return { "redvale-soft-repeats", "Redvale Soft Repeats", "Clean", values, CabinetModel::redvale, chain };
+}
+
+/// Recall slower compression and a darker, more prominent long tail on the Bright Normal channel.
+Preset redvaleWarmCleanPreset()
+{
+    static constexpr std::array chain { Effect::gate, Effect::compressor, Effect::amp, Effect::cabinet,
+                                        Effect::cathedralReverb, Effect::tenBandEq };
+    auto values = redvaleBrightCleanValues(chain);
+    values[index(Param::output)] = 1.5f;
+    values[index(Param::gateThreshold)] = -90.0f;
+    values[index(Param::compThreshold)] = -21.8f;
+    values[index(Param::compRatio)] = 1.9f;
+    values[index(Param::compAttack)] = 9.4f;
+    values[index(Param::compRelease)] = 124.0f;
+    values[index(Param::compMakeup)] = 5.5f;
+    values[index(Param::redvaleNormalMaster)] = -1.0f;
+    values[index(Param::ampPresence)] = 1.3f;
+    values[index(Param::cathedralPreDelay)] = 32.0f;
+    values[index(Param::cathedralSize)] = 98.0f;
+    values[index(Param::cathedralDecay)] = 6.12f;
+    values[index(Param::cathedralDamping)] = 6555.0f;
+    values[index(Param::cathedralHighCut)] = 4691.0f;
+    values[index(Param::cathedralLowCut)] = 113.0f;
+    values[index(Param::cathedralDiffusion)] = 76.0f;
+    values[index(Param::cathedralWidth)] = 90.0f;
+    values[index(Param::cathedralModulation)] = 43.0f;
+    values[index(Param::cathedralMix)] = 38.0f;
+    values[index(Param::tenBandEq31)] = -0.3f;
+    values[index(Param::tenBandEq62)] = -0.7f;
+    values[index(Param::tenBandEq125)] = -2.5f;
+    values[index(Param::tenBandEq250)] = -0.4f;
+    values[index(Param::tenBandEq500)] = 3.4f;
+    values[index(Param::tenBandEq1k)] = -6.3f;
+    values[index(Param::tenBandEq2k)] = -0.6f;
+    values[index(Param::tenBandEq4k)] = 3.8f;
+    values[index(Param::tenBandEq8k)] = 1.5f;
+    values[index(Param::tenBandEq16k)] = 0.6f;
+    return { "redvale-warm-clean", "Redvale Warm & Clean", "Clean", values, CabinetModel::redvale, chain };
+}
+
+/// Recall Normal Clean with a light plate and the calibrated Redvale cabinet voicing.
+Preset redvalePlainCleanPreset()
+{
+    static constexpr std::array chain { Effect::gate, Effect::amp, Effect::cabinet, Effect::plateReverb,
+                                        Effect::tenBandEq };
+    auto values = redvaleRigValues(chain);
+    values[index(Param::output)] = 0.4f;
+    values[index(Param::redvaleOverdrive)] = 0.0f;
+    values[index(Param::redvaleNormalGain)] = 45.0f;
+    values[index(Param::redvaleNormalMaster)] = -1.0f;
+    values[index(Param::ampPresence)] = 2.0f;
+    values[index(Param::platePreDelay)] = 32.0f;
+    values[index(Param::plateSize)] = 141.0f;
+    values[index(Param::plateDecay)] = 1.16f;
+    values[index(Param::plateDamping)] = 11984.0f;
+    values[index(Param::plateHighCut)] = 13129.0f;
+    values[index(Param::plateLowCut)] = 97.0f;
+    values[index(Param::plateDiffusion)] = 58.0f;
+    values[index(Param::plateWidth)] = 86.0f;
+    values[index(Param::plateModulation)] = 30.0f;
+    values[index(Param::plateMix)] = 21.0f;
+    values[index(Param::tenBandEq31)] = 0.1f;
+    values[index(Param::tenBandEq125)] = -1.2f;
+    values[index(Param::tenBandEq250)] = -0.6f;
+    values[index(Param::tenBandEq500)] = -1.0f;
+    values[index(Param::tenBandEq1k)] = -5.2f;
+    values[index(Param::tenBandEq2k)] = 1.3f;
+    values[index(Param::tenBandEq4k)] = 3.6f;
+    values[index(Param::tenBandEq8k)] = 1.5f;
+    values[index(Param::tenBandEq16k)] = 0.7f;
+    return { "redvale-plain-clean", "Redvale Plain Clean", "Clean", values, CabinetModel::redvale, chain };
+}
+
+/// Run Relay into Drive II with Hi Peak, followed by Normal Bright and a short plate.
+Preset redvalePedalCrunchPreset()
+{
+    static constexpr std::array chain { Effect::gate, Effect::compressor, Effect::redvaleDriveTwo, Effect::amp,
+                                        Effect::cabinet, Effect::plateReverb, Effect::tenBandEq };
+    auto values = redvaleRigValues(chain);
+    values[index(Param::output)] = 7.3f;
+    values[index(Param::compThreshold)] = -28.6f;
+    values[index(Param::compRatio)] = 2.7f;
+    values[index(Param::compAttack)] = 1.0f;
+    values[index(Param::compRelease)] = 78.0f;
+    values[index(Param::compMakeup)] = 2.3f;
+    values[index(Param::redvaleDriveTwoGain)] = 71.7f;
+    values[index(Param::redvaleDriveTwoTone)] = 21.3f;
+    values[index(Param::redvaleDriveTwoLevel)] = 70.0f;
+    values[index(Param::redvaleDriveTwoPeak)] = 1.0f;
+    values[index(Param::redvaleOverdrive)] = 0.0f;
+    values[index(Param::redvaleBright)] = 1.0f;
+    values[index(Param::redvaleNormalGain)] = 27.0f;
+    values[index(Param::redvaleNormalMaster)] = -1.0f;
+    values[index(Param::ampMiddle)] = -3.0f;
+    values[index(Param::ampPresence)] = 2.0f;
+    values[index(Param::ampDepth)] = 2.0f;
+    values[index(Param::platePreDelay)] = 35.0f;
+    values[index(Param::plateSize)] = 141.0f;
+    values[index(Param::plateDecay)] = 1.34f;
+    values[index(Param::plateDamping)] = 12490.0f;
+    values[index(Param::plateHighCut)] = 3528.0f;
+    values[index(Param::plateLowCut)] = 134.0f;
+    values[index(Param::plateDiffusion)] = 96.0f;
+    values[index(Param::plateWidth)] = 82.0f;
+    values[index(Param::plateModulation)] = 29.0f;
+    values[index(Param::plateMix)] = 33.0f;
+    values[index(Param::tenBandEq31)] = 0.9f;
+    values[index(Param::tenBandEq62)] = 1.6f;
+    values[index(Param::tenBandEq125)] = 0.9f;
+    values[index(Param::tenBandEq250)] = -0.7f;
+    values[index(Param::tenBandEq500)] = -1.2f;
+    values[index(Param::tenBandEq1k)] = -7.9f;
+    values[index(Param::tenBandEq2k)] = -1.5f;
+    values[index(Param::tenBandEq4k)] = 5.1f;
+    values[index(Param::tenBandEq8k)] = 2.1f;
+    values[index(Param::tenBandEq16k)] = 0.9f;
+    return { "redvale-pedal-crunch", "Redvale Pedal Crunch", "Crunch", values, CabinetModel::redvale, chain };
+}
+
+/// Recall the Normal channel in Bright Crunch with a short, low-level plate tail.
+Preset redvaleCrunchPreset()
+{
+    static constexpr std::array chain { Effect::gate, Effect::amp, Effect::cabinet, Effect::plateReverb,
+                                        Effect::tenBandEq };
+    auto values = redvaleRigValues(chain);
+    values[index(Param::output)] = 1.8f;
+    values[index(Param::redvaleOverdrive)] = 0.0f;
+    values[index(Param::redvaleCrunch)] = 1.0f;
+    values[index(Param::redvaleBright)] = 1.0f;
+    values[index(Param::redvaleNormalGain)] = 81.0f;
+    values[index(Param::redvaleNormalMaster)] = -5.5f;
+    values[index(Param::ampBass)] = 0.0f;
+    values[index(Param::ampMiddle)] = 0.0f;
+    values[index(Param::ampTreble)] = 1.0f;
+    values[index(Param::ampPresence)] = 0.7f;
+    values[index(Param::platePreDelay)] = 31.0f;
+    values[index(Param::plateSize)] = 144.0f;
+    values[index(Param::plateDecay)] = 1.77f;
+    values[index(Param::plateDamping)] = 13954.0f;
+    values[index(Param::plateHighCut)] = 15415.0f;
+    values[index(Param::plateLowCut)] = 99.0f;
+    values[index(Param::plateDiffusion)] = 64.0f;
+    values[index(Param::plateWidth)] = 96.0f;
+    values[index(Param::plateModulation)] = 11.0f;
+    values[index(Param::plateMix)] = 12.5f;
+    values[index(Param::tenBandEq31)] = 0.3f;
+    values[index(Param::tenBandEq62)] = 0.6f;
+    values[index(Param::tenBandEq125)] = -0.4f;
+    values[index(Param::tenBandEq250)] = -0.8f;
+    values[index(Param::tenBandEq500)] = 0.8f;
+    values[index(Param::tenBandEq1k)] = -3.8f;
+    values[index(Param::tenBandEq2k)] = -0.4f;
+    values[index(Param::tenBandEq4k)] = 0.7f;
+    values[index(Param::tenBandEq8k)] = 0.3f;
+    values[index(Param::tenBandEq16k)] = 0.2f;
+    return { "redvale-crunch", "Redvale Crunch", "Crunch", values, CabinetModel::redvale, chain };
+}
+
+/// Feed Redvale Chorus into Bright Crunch and recall paired quarter-note echoes at the current tempo.
+Preset redvaleDirtyArpeggiosPreset()
+{
+    static constexpr std::array chain { Effect::gate, Effect::redvaleChorus, Effect::amp, Effect::cabinet,
+                                        Effect::pingPong, Effect::plateReverb, Effect::tenBandEq };
+    auto values = redvaleRigValues(chain);
+    values[index(Param::output)] = 9.0f;
+    values[index(Param::gateThreshold)] = -75.0f;
+    values[index(Param::redvaleChorusRate)] = 2.06f;
+    values[index(Param::redvaleChorusDelay)] = 11.18f;
+    values[index(Param::redvaleChorusDepth)] = 0.67f;
+    values[index(Param::redvaleChorusMix)] = 29.0f;
+    values[index(Param::redvaleOverdrive)] = 0.0f;
+    values[index(Param::redvaleCrunch)] = 1.0f;
+    values[index(Param::redvaleBright)] = 1.0f;
+    values[index(Param::redvaleNormalGain)] = 44.0f;
+    values[index(Param::redvaleNormalMaster)] = -7.8f;
+    values[index(Param::ampBass)] = 0.0f;
+    values[index(Param::ampMiddle)] = -0.2f;
+    values[index(Param::ampTreble)] = 4.9f;
+    values[index(Param::ampPresence)] = 0.0f;
+    values[index(Param::pingPongSync)] = 1.0f;
+    values[index(Param::pingPongDivision)] = 0.0f;
+    values[index(Param::pingPongPairs)] = 1.0f;
+    values[index(Param::pingPongFeedback)] = 18.0f;
+    values[index(Param::pingPongMix)] = 29.0f;
+    values[index(Param::platePreDelay)] = 31.0f;
+    values[index(Param::plateSize)] = 146.0f;
+    values[index(Param::plateDecay)] = 3.06f;
+    values[index(Param::plateDamping)] = 13380.0f;
+    values[index(Param::plateHighCut)] = 6407.0f;
+    values[index(Param::plateLowCut)] = 121.0f;
+    values[index(Param::plateDiffusion)] = 63.0f;
+    values[index(Param::plateWidth)] = 92.0f;
+    values[index(Param::plateModulation)] = 40.0f;
+    values[index(Param::plateMix)] = 29.0f;
+    values[index(Param::tenBandEq31)] = 0.4f;
+    values[index(Param::tenBandEq62)] = 0.7f;
+    values[index(Param::tenBandEq125)] = -1.2f;
+    values[index(Param::tenBandEq250)] = -1.2f;
+    values[index(Param::tenBandEq500)] = 0.8f;
+    values[index(Param::tenBandEq1k)] = -5.0f;
+    values[index(Param::tenBandEq2k)] = -0.3f;
+    values[index(Param::tenBandEq4k)] = 3.2f;
+    values[index(Param::tenBandEq8k)] = 1.6f;
+    values[index(Param::tenBandEq16k)] = 0.7f;
+    return { "redvale-dirty-arpeggios", "Redvale Dirty Arpeggios", "Crunch", values, CabinetModel::redvale, chain };
+}
+
+/// Feed fixed eighth-note echo pairs into a fully wet, long Highvault tail.
+Preset redvaleFarFarAwayPreset()
+{
+    static constexpr std::array chain { Effect::gate, Effect::compressor, Effect::amp, Effect::cabinet,
+                                        Effect::pingPong, Effect::cathedralReverb, Effect::tenBandEq };
+    auto values = redvaleRigValues(chain);
+    values[index(Param::output)] = 4.9f;
+    values[index(Param::gateThreshold)] = -90.0f;
+    values[index(Param::compThreshold)] = -21.8f;
+    values[index(Param::compRatio)] = 1.9f;
+    values[index(Param::compAttack)] = 9.3f;
+    values[index(Param::compRelease)] = 124.0f;
+    values[index(Param::compMakeup)] = 8.2f;
+    values[index(Param::redvaleOverdrive)] = 0.0f;
+    values[index(Param::redvaleBright)] = 1.0f;
+    values[index(Param::redvaleNormalGain)] = 26.0f;
+    values[index(Param::redvaleNormalMaster)] = 1.0f;
+    values[index(Param::ampBass)] = 3.6f;
+    values[index(Param::ampMiddle)] = 1.4f;
+    values[index(Param::ampTreble)] = 2.6f;
+    values[index(Param::ampPresence)] = 2.3f;
+    values[index(Param::ampDepth)] = 2.8f;
+    values[index(Param::pingPongTime)] = 174.0f;
+    values[index(Param::pingPongPairs)] = 1.0f;
+    values[index(Param::pingPongFeedback)] = 70.0f;
+    values[index(Param::pingPongMix)] = 49.0f;
+    values[index(Param::cathedralPreDelay)] = 30.0f;
+    values[index(Param::cathedralSize)] = 97.0f;
+    values[index(Param::cathedralDecay)] = 8.94f;
+    values[index(Param::cathedralDamping)] = 9519.0f;
+    values[index(Param::cathedralHighCut)] = 13486.0f;
+    values[index(Param::cathedralLowCut)] = 77.0f;
+    values[index(Param::cathedralDiffusion)] = 96.0f;
+    values[index(Param::cathedralWidth)] = 94.0f;
+    values[index(Param::cathedralModulation)] = 39.0f;
+    values[index(Param::cathedralMix)] = 100.0f;
+    values[index(Param::tenBandEq31)] = -0.9f;
+    values[index(Param::tenBandEq62)] = -1.9f;
+    values[index(Param::tenBandEq125)] = -4.5f;
+    values[index(Param::tenBandEq250)] = 0.7f;
+    values[index(Param::tenBandEq500)] = 3.1f;
+    values[index(Param::tenBandEq1k)] = -6.6f;
+    values[index(Param::tenBandEq2k)] = -0.6f;
+    values[index(Param::tenBandEq4k)] = 5.4f;
+    values[index(Param::tenBandEq8k)] = 2.3f;
+    values[index(Param::tenBandEq16k)] = 1.0f;
+    return { "redvale-far-far-away", "Redvale Far Far Away", "Ambient", values, CabinetModel::redvale, chain };
+}
+
+/// Recall the compressed chorus rig with tempo-synced dotted-quarter echoes and a dark reverb tail.
+Preset redvaleKornyShoegazePreset()
+{
+    static constexpr std::array chain { Effect::gate, Effect::compressor, Effect::redvaleChorus, Effect::amp,
+                                        Effect::cabinet, Effect::pingPong, Effect::cathedralReverb, Effect::tenBandEq };
+    auto values = redvaleRigValues(chain);
+    values[index(Param::input)] = 3.0f;
+    values[index(Param::output)] = 7.8f;
+    values[index(Param::gateThreshold)] = -67.4f;
+    values[index(Param::compThreshold)] = -34.0f;
+    values[index(Param::compRatio)] = 3.4f;
+    values[index(Param::compAttack)] = 1.0f;
+    values[index(Param::compRelease)] = 31.0f;
+    values[index(Param::compMakeup)] = 18.0f;
+    values[index(Param::redvaleChorusRate)] = 3.123f;
+    values[index(Param::redvaleChorusDelay)] = 19.15f;
+    values[index(Param::redvaleChorusDepth)] = 0.85f;
+    values[index(Param::redvaleChorusMix)] = 73.0f;
+    values[index(Param::redvaleOverdrive)] = 0.0f;
+    values[index(Param::redvaleBright)] = 1.0f;
+    values[index(Param::redvaleNormalGain)] = 100.0f;
+    values[index(Param::redvaleNormalMaster)] = -5.0f;
+    values[index(Param::ampBass)] = 2.9f;
+    values[index(Param::ampMiddle)] = 1.3f;
+    values[index(Param::ampTreble)] = 6.0f;
+    values[index(Param::ampPresence)] = 3.2f;
+    values[index(Param::ampDepth)] = 2.0f;
+    values[index(Param::pingPongSync)] = 1.0f;
+    values[index(Param::pingPongDottedQuarter)] = 1.0f;
+    values[index(Param::pingPongPairs)] = 1.0f;
+    values[index(Param::pingPongFeedback)] = 33.0f;
+    values[index(Param::pingPongMix)] = 20.0f;
+    values[index(Param::cathedralPreDelay)] = 22.0f;
+    values[index(Param::cathedralSize)] = 99.0f;
+    values[index(Param::cathedralDecay)] = 7.39f;
+    values[index(Param::cathedralDamping)] = 5693.0f;
+    values[index(Param::cathedralHighCut)] = 2728.0f;
+    values[index(Param::cathedralLowCut)] = 110.0f;
+    values[index(Param::cathedralDiffusion)] = 73.0f;
+    values[index(Param::cathedralWidth)] = 85.0f;
+    values[index(Param::cathedralModulation)] = 23.0f;
+    values[index(Param::cathedralMix)] = 30.0f;
+    values[index(Param::tenBandEq31)] = 0.9f;
+    values[index(Param::tenBandEq62)] = 1.7f;
+    values[index(Param::tenBandEq125)] = 1.0f;
+    values[index(Param::tenBandEq250)] = -0.7f;
+    values[index(Param::tenBandEq500)] = 1.1f;
+    values[index(Param::tenBandEq1k)] = -5.4f;
+    values[index(Param::tenBandEq2k)] = -2.4f;
+    values[index(Param::tenBandEq4k)] = 3.6f;
+    values[index(Param::tenBandEq8k)] = 0.3f;
+    values[index(Param::tenBandEq16k)] = 0.1f;
+    return { "redvale-korny-shoegaze", "Redvale Korny Shoegaze", "Ambient", values, CabinetModel::redvale, chain };
+}
+
+/// Push the Overdrive channel with Drive II at minimum Drive and retain the dry rhythm response.
+Preset redvaleAllRoundPreset()
+{
+    static constexpr std::array chain { Effect::gate, Effect::redvaleDriveTwo, Effect::amp, Effect::cabinet,
+                                        Effect::tenBandEq };
+    auto values = redvaleRigValues(chain);
+    values[index(Param::output)] = 0.0f;
+    values[index(Param::gateThreshold)] = -77.0f;
+    values[index(Param::redvaleDriveTwoGain)] = 0.0f;
+    values[index(Param::redvaleDriveTwoTone)] = 68.4f;
+    values[index(Param::redvaleDriveTwoLevel)] = 89.1f;
+    values[index(Param::redvaleDriveTwoPeak)] = 1.0f;
+    values[index(Param::ampGain)] = 26.0f;
+    values[index(Param::ampMaster)] = -8.0f;
+    values[index(Param::ampBass)] = 2.0f;
+    values[index(Param::ampMiddle)] = 3.8f;
+    values[index(Param::ampTreble)] = 1.6f;
+    values[index(Param::ampPresence)] = 2.3f;
+    return { "redvale-all-round", "Redvale All-round", "Rhythm", values, CabinetModel::redvale, chain };
+}
+
+/// Recall a lightly driven Overdrive channel with Drive I and a low-level short plate.
+Preset redvaleBoxyRockPreset()
+{
+    static constexpr std::array chain { Effect::gate, Effect::redvaleDriveOne, Effect::amp, Effect::cabinet,
+                                        Effect::plateReverb, Effect::tenBandEq };
+    auto values = redvaleRigValues(chain);
+    values[index(Param::output)] = 0.0f;
+    values[index(Param::gateThreshold)] = -85.0f;
+    values[index(Param::redvaleDriveOneGain)] = 0.0f;
+    values[index(Param::redvaleDriveOneTone)] = 67.5f;
+    values[index(Param::redvaleDriveOneLevel)] = 64.5f;
+    values[index(Param::ampGain)] = 25.0f;
+    values[index(Param::ampMaster)] = 1.0f;
+    values[index(Param::ampBass)] = 0.0f;
+    values[index(Param::ampMiddle)] = 0.0f;
+    values[index(Param::ampTreble)] = 1.8f;
+    values[index(Param::ampPresence)] = 1.7f;
+    values[index(Param::platePreDelay)] = 34.0f;
+    values[index(Param::plateSize)] = 141.0f;
+    values[index(Param::plateDecay)] = 0.74f;
+    values[index(Param::plateDamping)] = 9712.0f;
+    values[index(Param::plateHighCut)] = 7524.0f;
+    values[index(Param::plateLowCut)] = 105.0f;
+    values[index(Param::plateDiffusion)] = 58.0f;
+    values[index(Param::plateWidth)] = 77.0f;
+    values[index(Param::plateModulation)] = 22.0f;
+    values[index(Param::plateMix)] = 14.0f;
+    return { "redvale-boxy-rock", "Redvale Boxy Rock", "Crunch", values, CabinetModel::redvale, chain };
+}
+
+/// Recall the non-artist Default voicing with the Overdrive channel and no preamp pedals or ambience.
+Preset redvaleDefaultPreset()
+{
+    static constexpr std::array chain { Effect::gate, Effect::amp, Effect::cabinet, Effect::tenBandEq };
+    auto values = redvaleRigValues(chain);
+    values[index(Param::output)] = 0.6f;
+    values[index(Param::ampGain)] = 90.0f;
+    values[index(Param::ampMaster)] = -7.0f;
+    values[index(Param::ampBass)] = 4.2f;
+    values[index(Param::ampMiddle)] = 3.8f;
+    values[index(Param::ampTreble)] = 4.0f;
+    values[index(Param::ampPresence)] = 2.4f;
+    values[index(Param::redvaleNormalGain)] = 69.0f;
+    values[index(Param::redvaleNormalMaster)] = -0.5f;
+    values[index(Param::redvaleBright)] = 1.0f;
+    values[index(Param::redvaleCrunch)] = 1.0f;
+    values[index(Param::tenBandEq31)] = 0.1f;
+    values[index(Param::tenBandEq125)] = -1.6f;
+    values[index(Param::tenBandEq250)] = -3.2f;
+    values[index(Param::tenBandEq500)] = -3.1f;
+    values[index(Param::tenBandEq1k)] = -1.3f;
+    values[index(Param::tenBandEq2k)] = -0.1f;
+    values[index(Param::tenBandEq4k)] = 4.3f;
+    values[index(Param::tenBandEq8k)] = 2.2f;
+    values[index(Param::tenBandEq16k)] = 1.0f;
+    return { "redvale-default", "Redvale Default", "Rhythm", values, CabinetModel::redvale, chain };
+}
+} // namespace
 
 std::span<const Preset> factoryPresets()
 {
@@ -962,9 +1781,28 @@ std::span<const Preset> studioPresets()
         };
         const auto noise = noiseControlPresets();
         std::vector<Preset> result;
-        result.reserve(current.size() + noise.size());
+        result.reserve(current.size() + noise.size() + 19);
         result.insert(result.end(), current.begin(), current.end());
         result.insert(result.end(), noise.begin(), noise.end());
+        result.push_back(redvaleLeadPreset());
+        result.push_back(redvaleNeckCrunchPreset());
+        result.push_back(redvaleLowRhythmPreset());
+        result.push_back(redvaleStackedDrivePreset());
+        result.push_back(redvaleCleanChorusPreset());
+        result.push_back(redvaleSingleCoilCleanPreset());
+        result.push_back(redvaleAmbientCleanPreset());
+        result.push_back(redvaleCleanDot8Preset());
+        result.push_back(redvaleSoftRepeatsPreset());
+        result.push_back(redvaleWarmCleanPreset());
+        result.push_back(redvalePlainCleanPreset());
+        result.push_back(redvalePedalCrunchPreset());
+        result.push_back(redvaleCrunchPreset());
+        result.push_back(redvaleDirtyArpeggiosPreset());
+        result.push_back(redvaleFarFarAwayPreset());
+        result.push_back(redvaleKornyShoegazePreset());
+        result.push_back(redvaleAllRoundPreset());
+        result.push_back(redvaleBoxyRockPreset());
+        result.push_back(redvaleDefaultPreset());
         return result;
     }();
     return presets;

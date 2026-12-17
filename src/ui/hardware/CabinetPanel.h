@@ -60,6 +60,7 @@ private:
     juce::Rectangle<float> previewDestination() const;
     juce::Rectangle<float> cabinetArtBounds() const;
     /// Project a microphone image using the nominal hardware anchors and its fine lateral offset.
+    /// Project a positioned microphone onto the active cabinet artwork using the reference capsule scale.
     juce::Rectangle<float> microphoneArtBounds(CabinetMicrophone position, CabinetMicAdjustment adjustment) const;
     /// Return the hit bounds for a microphone capsule in panel coordinates.
     juce::Rectangle<float> capsuleBounds(CabinetMicrophone position, CabinetMicAdjustment adjustment = {}) const;

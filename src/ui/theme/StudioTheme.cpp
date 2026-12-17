@@ -203,7 +203,7 @@ juce::LookAndFeel& modalLook()
 /// Install the Studio palette for JUCE defaults and apply the shared control colors.
 StudioLook::StudioLook()
     : LookAndFeel_V4(ColourScheme(background, panel, raised, border, foreground, accent, foreground, amberDark, foreground)),
-      knob(hardwareImage("knob_png")), brassKnob(hardwareImage("knob_brass_png"))
+      knob(hardwareImage("knob_png"))
 {
     setColour(juce::TextButton::buttonColourId, raised);
     setColour(juce::TextButton::buttonOnColourId, amberDark);
@@ -466,7 +466,9 @@ void StudioLook::drawRotarySlider(Graphics& graphics, int x, int y, int width, i
 
     const auto scale = mounted ? 1.99f : 1.64f;
     const auto knobBounds = Rectangle<float>(radius * scale, radius * scale).withCentre(centre);
-    const auto& cap = mounted && brassKnob.isValid() && static_cast<bool>(slider.getProperties()["brassKnob"]) ? brassKnob : knob;
+    const auto knobAsset = mounted ? slider.getProperties()["panelKnob"].toString() : String {};
+    const auto panelCap = knobAsset.isNotEmpty() ? hardwareImage(knobAsset.toRawUTF8()) : juce::Image {};
+    const auto& cap = panelCap.isValid() ? panelCap : knob;
     if (cap.isValid())
     {
         graphics.setOpacity(alpha);

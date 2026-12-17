@@ -36,7 +36,8 @@ enum class Slot : unsigned
     swell, swell2, feedbackSimulator, feedbackSimulator2, guitarSynth, guitarSynth2, stereoWidth, stereoWidth2,
     phaseInverter, phaseInverter2, stereoBalance, stereoBalance2,
     standardGate, standardGate2, hardGate, hardGate2, softGate, softGate2, adaptiveGate, adaptiveGate2,
-    studioGate, studioGate2, keyedGate, keyedGate2, spectralSuppressor, spectralSuppressor2, count
+    studioGate, studioGate2, keyedGate, keyedGate2, spectralSuppressor, spectralSuppressor2,
+    redvaleDriveOne, redvaleDriveOne2, redvaleDriveTwo, redvaleDriveTwo2, redvaleChorus, redvaleChorus2, count
 };
 
 constexpr auto slotCount = static_cast<std::size_t>(Slot::count);
@@ -117,6 +118,8 @@ constexpr auto guitarSynthSlotCount = static_cast<std::size_t>(Slot::stereoWidth
 constexpr auto stereoWidthSlotCount = static_cast<std::size_t>(Slot::phaseInverter);
 constexpr auto phaseInverterSlotCount = static_cast<std::size_t>(Slot::phaseInverter2) + 1;
 constexpr auto stereoBalanceSlotCount = static_cast<std::size_t>(Slot::standardGate);
+constexpr auto preRedvaleDriveSlotCount = static_cast<std::size_t>(Slot::redvaleDriveOne);
+constexpr auto preRedvaleChorusSlotCount = static_cast<std::size_t>(Slot::redvaleChorus);
 constexpr std::size_t bankCount = 2;
 using RackOrder = std::array<Slot, slotCount>;
 
@@ -269,7 +272,10 @@ inline constexpr std::array slotsByEffect {
     EffectSlots { Slot::adaptiveGate, Slot::adaptiveGate2 },
     EffectSlots { Slot::studioGate, Slot::studioGate2 },
     EffectSlots { Slot::keyedGate, Slot::keyedGate2 },
-    EffectSlots { Slot::spectralSuppressor, Slot::spectralSuppressor2 }
+    EffectSlots { Slot::spectralSuppressor, Slot::spectralSuppressor2 },
+    EffectSlots { Slot::redvaleDriveOne, Slot::redvaleDriveOne2 },
+    EffectSlots { Slot::redvaleDriveTwo, Slot::redvaleDriveTwo2 },
+    EffectSlots { Slot::redvaleChorus, Slot::redvaleChorus2 }
 };
 static_assert(slotsByEffect.size() == effectCount && slotCount == bankCount * effectCount);
 

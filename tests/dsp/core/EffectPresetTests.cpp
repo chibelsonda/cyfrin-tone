@@ -11,6 +11,7 @@ namespace cyfrin::test
 {
 namespace
 {
+/// Verify the effect file format, including optional settings added after its first release.
 void effectPresetFiles()
 {
     using cyfrin::Effect;
@@ -182,6 +183,26 @@ void effectPresetFiles()
            "Bucket-brigade preset omitted its tempo settings");
     const auto tape = cyfrin::effectPresetParameters(Effect::tapeEcho);
     expect(tape.size() == 8 && tape.back() == Param::tapeDivision, "Tape preset omitted a control or its beat length");
+    const std::string legacyCrosswind = "CyfrinEffect 1\nping_pong\nping_pong_time=500\nping_pong_feedback=12\n"
+                                        "ping_pong_start=0\nping_pong_mix=17\nping_pong_sync=1\nping_pong_division=0\n";
+    const auto ordinaryEcho = cyfrin::decodeEffectPreset(legacyCrosswind);
+    const auto pairedEcho = cyfrin::decodeEffectPreset(legacyCrosswind + "ping_pong_pairs=1\n");
+    const auto pingPongParams = cyfrin::effectPresetParameters(Effect::pingPong);
+    const auto pairPosition = static_cast<std::size_t>(std::ranges::find(pingPongParams, Param::pingPongPairs)
+                                                     - pingPongParams.begin());
+    expect(pairPosition < pingPongParams.size() && ordinaryEcho && pairedEcho
+           && ordinaryEcho->settings[pairPosition] == 0 && pairedEcho->settings[pairPosition] == 1
+           && cyfrin::encodeEffectPreset(*ordinaryEcho).find("ping_pong_pairs") == std::string::npos
+           && cyfrin::encodeEffectPreset(*pairedEcho).find("ping_pong_pairs=1\n") != std::string::npos,
+           "Crosswind presets did not preserve paired repeats or the legacy default");
+    const auto dottedQuarter = cyfrin::decodeEffectPreset(legacyCrosswind + "ping_pong_dotted_quarter=1\n");
+    const auto dottedQuarterPosition = static_cast<std::size_t>(
+        std::ranges::find(pingPongParams, Param::pingPongDottedQuarter) - pingPongParams.begin());
+    expect(dottedQuarterPosition < pingPongParams.size() && ordinaryEcho && dottedQuarter
+           && ordinaryEcho->settings[dottedQuarterPosition] == 0 && dottedQuarter->settings[dottedQuarterPosition] == 1
+           && cyfrin::encodeEffectPreset(*ordinaryEcho).find("ping_pong_dotted_quarter") == std::string::npos
+           && cyfrin::encodeEffectPreset(*dottedQuarter).find("ping_pong_dotted_quarter=1\n") != std::string::npos,
+           "Crosswind presets did not preserve dotted-quarter sync or the legacy default");
 
     constexpr std::string_view cabinet = "CyfrinEffect 1\ncabinet\ncab_low_cut=64\ncab_high_cut=7400\n";
     const auto singleMic = cyfrin::decodeEffectPreset(cabinet);

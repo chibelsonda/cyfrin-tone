@@ -10,7 +10,7 @@
 namespace cyfrin
 {
 /// Stable factory cabinet model identifiers stored in the rig.
-enum class CabinetModel { foundry, bedrock, bramble, anvil, windrow, kindling, lark, crossbeam };
+enum class CabinetModel { foundry, bedrock, bramble, anvil, windrow, kindling, lark, crossbeam, redvale };
 /// Stable factory microphone and placement choices for cabinet voicing.
 enum class CabinetMicrophone
 {
@@ -96,7 +96,8 @@ inline constexpr std::array cabinetModels {
     CabinetModelInfo { CabinetModel::windrow, "windrow-2x10", "Windrow 2×10" },
     CabinetModelInfo { CabinetModel::kindling, "kindling-1x8", "Kindling 1×8" },
     CabinetModelInfo { CabinetModel::lark, "lark-1x10", "Lark 1×10" },
-    CabinetModelInfo { CabinetModel::crossbeam, "crossbeam-4x10", "Crossbeam 4×10" }
+    CabinetModelInfo { CabinetModel::crossbeam, "crossbeam-4x10", "Crossbeam 4×10" },
+    CabinetModelInfo { CabinetModel::redvale, "redvale-4x12", "Redvale 4×12" }
 };
 
 constexpr auto index(CabinetModel model) noexcept { return static_cast<std::size_t>(model); }

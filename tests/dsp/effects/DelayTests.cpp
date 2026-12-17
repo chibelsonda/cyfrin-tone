@@ -317,6 +317,7 @@ void tapeEchoRack()
     }
 }
 
+/// Verify alternating and paired stereo taps, dry passthrough, and timing automation.
 void pingPongDsp()
 {
     using namespace cyfrin;
@@ -353,6 +354,54 @@ void pingPongDsp()
     delay.configure(values, 120, true);
     expect(delay.process({ -0.2f, 0.4f }) == Stereo { -0.2f, 0.4f }, "Ping-pong delay changed the dry stereo signal");
 
+    values[index(Param::pingPongPairs)] = 1;
+    values[index(Param::pingPongMix)] = 100;
+    for (const auto firstSide : { 0u, 1u })
+    {
+        delay.prepare(sampleRate);
+        values[index(Param::pingPongStart)] = static_cast<float>(firstSide);
+        delay.configure(values, 120, true);
+        std::array<float, 4> peaks {};
+        for (int frame = 0; frame <= 4 * tap; ++frame)
+        {
+            const auto echo = delay.process(frame == 0 ? Stereo { 0.4f, 0.4f } : Stereo {});
+            if (frame == 0 || frame % tap != 0)
+                continue;
+            const auto repeat = static_cast<std::size_t>(frame / tap - 1);
+            const auto side = (firstSide + repeat) % 2;
+            peaks[repeat] = echo[side];
+            expect(std::abs(echo[1 - side]) < 1.0e-6f, "A paired echo arrived on the wrong side");
+        }
+        expect(peaks[0] > 0.05f && peaks[2] > 0.01f && peaks[2] < 0.6f * peaks[0]
+               && std::abs(peaks[0] - peaks[1]) < 1.0e-6f && std::abs(peaks[2] - peaks[3]) < 1.0e-6f,
+               "Paired echoes did not keep equal levels within each pair and decay between pairs");
+    }
+    values[index(Param::pingPongDottedQuarter)] = 1;
+    values[index(Param::pingPongDivision)] = 1;
+    values[index(Param::pingPongStart)] = 0;
+    values[index(Param::pingPongFeedback)] = 0;
+    // Check both taps at the longest synchronized interval and preserve the free-time setting.
+    const auto checkPair = [&](double bpm, bool synced, int firstTap)
+    {
+        values[index(Param::pingPongSync)] = synced ? 1.0f : 0.0f;
+        delay.prepare(sampleRate);
+        delay.configure(values, bpm, true);
+        std::array<int, 2> arrivals {};
+        for (int frame = 0; frame <= 2 * firstTap; ++frame)
+        {
+            const auto output = delay.process(frame == 0 ? Stereo { 0.4f, 0.4f } : Stereo {});
+            for (std::size_t channel = 0; channel < output.size(); ++channel)
+                if (arrivals[channel] == 0 && output[channel] > 0.03f)
+                    arrivals[channel] = frame;
+        }
+        expect(arrivals == std::array { firstTap, 2 * firstTap }, "Crosswind missed its paired sync or free-time taps");
+    };
+    checkPair(120, true, 3 * sampleRate / 4);
+    checkPair(30, true, 3 * sampleRate);
+    checkPair(120, false, tap);
+    values[index(Param::pingPongDottedQuarter)] = 0;
+    values[index(Param::pingPongDivision)] = 0;
+    values[index(Param::pingPongPairs)] = 0;
     for (const auto rate : { 22050.0, 48000.0, 192000.0 })
     {
         delay.prepare(rate);
@@ -369,6 +418,7 @@ void pingPongDsp()
             {
                 values[index(Param::pingPongTime)] = frame == block ? 1000 : frame == 3 * block ? 35 : 80;
                 values[index(Param::pingPongStart)] = frame == block ? 1.0f : 0.0f;
+                values[index(Param::pingPongPairs)] = frame == block + block / 5 ? 1.0f : 0.0f;
                 delay.configure(values, 120, false);
             }
             const auto sample = static_cast<float>(0.2 * std::sin(2 * std::numbers::pi * 255 * frame / rate));

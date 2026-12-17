@@ -167,7 +167,13 @@ inline constexpr std::array<StudioDevice, effectCount> studioDevices {{
     { Effect::keyedGate, DeviceCategory::dynamics, "keyed_gate", "Signal Guardian",
       "Use a clean guitar key to gate the rig after a noisy amp", "Keyed Noise Gate" },
     { Effect::spectralSuppressor, DeviceCategory::dynamics, "spectral_suppressor", "Quiet Spectrum",
-      "Continuous four-band noise reduction with learned noise floors", "Continuous Noise Suppressor" }
+      "Continuous four-band noise reduction with learned noise floors", "Continuous Noise Suppressor" },
+    { Effect::redvaleDriveOne, DeviceCategory::distortion, "redvale_drive_one", "Redvale Drive I",
+      "Mid-focused overdrive", "Mid-focused overdrive" },
+    { Effect::redvaleDriveTwo, DeviceCategory::distortion, "redvale_drive_two", "Redvale Drive II",
+      "Tight overdrive with Hi Peak", "Tight overdrive with Hi Peak" },
+    { Effect::redvaleChorus, DeviceCategory::modulation, "redvale_chorus", "Redvale Chorus",
+      "Two moving delay taps per channel", "Two-voice chorus" }
 }};
 
 inline constexpr std::array ampDevices {
@@ -199,7 +205,9 @@ inline constexpr std::array ampDevices {
     StudioDevice { Effect::amp, DeviceCategory::amps, "alder_preamp", ampModelNames[index(AmpModel::alder)],
                    "Acoustic pickup preamplifier", "Acoustic preamplifier" },
     StudioDevice { Effect::amp, DeviceCategory::amps, "trestle_amp", ampModelNames[index(AmpModel::trestle)],
-                   "Bass amplifier with parallel overdrive", "Bass amplifier" }
+                   "Bass amplifier with parallel overdrive", "Bass amplifier" },
+    StudioDevice { Effect::amp, DeviceCategory::amps, "redvale_amp", ampModelNames[index(AmpModel::redvale)],
+                   "American high-gain lead amplifier with Depth and Presence", "American high-gain lead" }
 };
 static_assert(ampDevices.size() == ampModelNames.size());
 
@@ -219,7 +227,9 @@ inline constexpr std::array cabinetDevices {
     StudioDevice { Effect::cabinet, DeviceCategory::cabinets, "lark_cabinet", cabinetModels[index(CabinetModel::lark)].name,
                    "Compact open-back guitar cabinet", "Open-back guitar cabinet" },
     StudioDevice { Effect::cabinet, DeviceCategory::cabinets, "crossbeam_cabinet", cabinetModels[index(CabinetModel::crossbeam)].name,
-                   "Four-speaker open-back guitar cabinet", "Open-back guitar cabinet" }
+                   "Four-speaker open-back guitar cabinet", "Open-back guitar cabinet" },
+    StudioDevice { Effect::cabinet, DeviceCategory::cabinets, "redvale_cabinet", cabinetModels[index(CabinetModel::redvale)].name,
+                   "Closed-back 4×12 with a voiced factory mic blend", "Closed-back guitar cabinet" }
 };
 static_assert(cabinetDevices.size() == cabinetModels.size());
 

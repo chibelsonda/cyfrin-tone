@@ -2,6 +2,7 @@
 #include "features/cabinets/CabinetGeometry.h"
 
 #include "core/dsp/DspPrimitives.h"
+#include "core/dsp/PeakingFilter.h"
 #include "core/dsp/StateVariableFilter.h"
 
 #include <algorithm>
@@ -52,6 +53,52 @@ std::vector<float> foundryImpulse(double sampleRate)
     }
     return impulse;
 }
+
+/**
+ * @brief Synthesize the Redvale factory mic mix from a fitted cabinet magnitude response.
+ *
+ * Runs during cabinet preparation. The low resonance and high-frequency rolloff
+ * come from independent filters fitted to the cab-only reference. The impulse
+ * generated here contains no sampled cabinet response.
+ */
+std::vector<float> redvaleImpulse(double rate)
+{
+    constexpr double durationSeconds = 0.027;
+    std::vector<float> impulse(static_cast<std::size_t>(rate * durationSeconds));
+    const auto boundedHz = [rate](float hz) { return std::min(hz, static_cast<float>(rate * 0.45)); };
+    using Filter = StateVariableFilter<float>;
+    const auto cutoff = [rate, boundedHz](float hz, float q)
+    {
+        return Filter::design(static_cast<float>(prewarpFrequency(rate, boundedHz(hz))), 1.0f / q);
+    };
+    Filter highPass, cone, air;
+    const auto highPassCoefficients = cutoff(110.0f, 1.32f);
+    const auto coneCoefficients = cutoff(5500.0f, 0.524f);
+    const auto airCoefficients = cutoff(8000.0f, 0.869f);
+    // Center frequency in Hz, Q, and gain in dB for the speaker resonance and cancellations.
+    constexpr std::array bands { std::array { 174.0f, 0.84f, 4.34f }, std::array { 505.0f, 6.0f, -2.50f },
+                                 std::array { 2430.0f, 8.0f, -4.94f }, std::array { 7880.0f, 5.77f, -35.0f } };
+    std::array<PeakingFilter, bands.size()> equalizers;
+    for (std::size_t i = 0; i < bands.size(); ++i)
+    {
+        const auto [frequency, q, gain] = bands[i];
+        equalizers[i].prepare(rate);
+        equalizers[i].configure(PeakingFilter::design(rate, boundedHz(frequency), q, gain), true);
+    }
+    const auto level = dbToGain(0.43f);
+    for (std::size_t frame = 0; frame < impulse.size(); ++frame)
+    {
+        const auto input = frame == 0 ? level : 0.0f;
+        const auto response = highPass.process(input, highPassCoefficients);
+        const auto direct = input - response.low - highPassCoefficients.k * response.band;
+        auto sample = Stereo { air.process(cone.process(direct, coneCoefficients).low, airCoefficients).low, 0.0f };
+        for (auto& equalizer : equalizers)
+            sample = equalizer.process(sample);
+        impulse[frame] = sample[0] * tailGain(impulse.size() - frame, rate);
+    }
+    return impulse;
+}
+
 void addArrival(std::span<float> impulse, double seconds, double rate, float gain)
 {
     const auto arrival = seconds * rate;
@@ -257,7 +304,9 @@ constexpr std::array micCabinets {
     MicCabinet { 0.028, 0.81, { 1700, 5300, 4650, 87 }, { 0.00014, 0.09f },
                  { 0.00056, -0.255f }, { 0.00197, -0.105f }, -0.20 },
     MicCabinet { 0.038, 0.94, { 1900, 5850, 5200, 75 }, { 0.00042, 0.14f },
-                 { 0.00078, -0.28f }, { 0.00232, -0.10f }, -0.32 }
+                 { 0.00078, -0.28f }, { 0.00232, -0.10f }, -0.32 },
+    MicCabinet { 0.027, 0.91, { 2550, 5500, 4900, 40 }, { 0.00047, 0.16f },
+                 { 0.00089, -0.23f }, { 0.00171, 0.12f }, 0.0, 110.0, 1.32f }
 };
 static_assert(micCabinets.size() == cabinetModels.size());
 
@@ -519,6 +568,7 @@ std::vector<float> cabinetImpulse(double sampleRate, CabinetModel model, Cabinet
         case CabinetModel::kindling: return kindlingImpulse(sampleRate);
         case CabinetModel::lark: return larkImpulse(sampleRate);
         case CabinetModel::crossbeam: return closeMicImpulse(sampleRate, model, CabinetMicrophone::factory, {});
+        case CabinetModel::redvale: return redvaleImpulse(sampleRate);
         case CabinetModel::foundry: return foundryImpulse(sampleRate);
     }
     return foundryImpulse(sampleRate);

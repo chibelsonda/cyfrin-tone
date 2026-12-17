@@ -716,6 +716,55 @@ void cleanCrunchDriveDsp()
            && std::ranges::all_of(right, [](float value) { return value == 0.0f; }),
            "Daybreak's rack instances lost their independent settings, stereo separation or timing");
 }
+/// Check level, Hi Peak, and the series routing of the two Redvale drive circuits.
+void redvaleDriveDsp()
+{
+    constexpr auto rate = 48000u;
+    auto values = defaults();
+    values[index(Param::output)] = 0.0f;
+    values[index(Param::protection)] = 0.0f;
+    values[index(Param::redvaleDriveTwoPeak)] = 1.0f;
+    const auto energy = [](const Values& settings)
+    {
+        RedvaleDrive drive(RedvaleDrive::Voice::two);
+        drive.prepare(rate);
+        drive.configure(settings, true);
+        double power = 0.0;
+        for (unsigned i = 0; i < rate / 10; ++i)
+        {
+            const auto frame = static_cast<float>(0.02 * std::sin(2.0 * std::numbers::pi * 2400.0 * i / rate));
+            const auto output = drive.process({ frame, 0.0f });
+            expect(output[1] == 0.0f && std::isfinite(output[0]), "Redvale Drive II leaked or produced nonfinite audio");
+            power += static_cast<double>(output[0]) * output[0];
+        }
+        return power;
+    };
+    const auto bright = energy(values);
+    values[index(Param::redvaleDriveTwoPeak)] = 0.0f;
+    expect(bright > 2.0 * energy(values), "Hi Peak did not lift the Redvale Drive II presence range");
+    values[index(Param::redvaleDriveTwoLevel)] = 0.0f;
+    expect(energy(values) == 0.0, "Redvale Drive II Level did not mute its output at zero");
+    values[index(Param::redvaleDriveTwoLevel)] = 65.0f;
+    values[index(Param::redvaleDriveOneOn)] = 1.0f;
+    values[index(Param::redvaleDriveTwoOn)] = 1.0f;
+    const RackChain chain { defaultRackOrder, slotBit(Slot::redvaleDriveOne) | slotBit(Slot::redvaleDriveTwo) };
+    Engine engine;
+    engine.prepare(rate);
+    RedvaleDrive first(RedvaleDrive::Voice::one), second(RedvaleDrive::Voice::two);
+    first.prepare(rate);
+    second.prepare(rate);
+    first.configure(values, true);
+    second.configure(values, true);
+    std::array<float, 1024> left {}, right {}, expected {};
+    left[0] = 0.14f;
+    for (std::size_t i = 0; i < left.size() - Engine::latency; ++i)
+        expected[Engine::latency + i] = second.process(first.process({ left[i], 0.0f }))[0];
+    engine.processRack(left.data(), right.data(), left.size(), chain.renderValues(values), {}, chain.order, 120.0, false);
+    expect(*std::ranges::max_element(left) > 0.005f
+           && std::ranges::equal(left, expected, [](float a, float b) { return std::abs(a - b) < 2.0e-6f; })
+           && std::ranges::all_of(right, [](float value) { return value == 0.0f; }),
+           "Redvale drive routing changed the series signal, stereo isolation or timing");
+}
 } // namespace
 
 void runFuzzAndSaturationTests()
@@ -726,5 +775,6 @@ void runFuzzAndSaturationTests()
     tubeSaturationDsp();
     tapeSaturationDsp();
     cleanCrunchDriveDsp();
+    redvaleDriveDsp();
 }
 } // namespace cyfrin::test

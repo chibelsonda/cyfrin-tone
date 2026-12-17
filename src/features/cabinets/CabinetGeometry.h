@@ -29,7 +29,8 @@ inline constexpr std::array cabinetSpeakerGrids {
     SpeakerGrid { 1, 2, 0.0, 0.28, 0.1270 },
     SpeakerGrid { 1, 1, 0.0, 0.0, 0.1016 },
     SpeakerGrid { 1, 1, 0.0, 0.0, 0.1270 },
-    SpeakerGrid { 2, 2, 0.29, 0.29, 0.1270 }
+    SpeakerGrid { 2, 2, 0.29, 0.29, 0.1270 },
+    SpeakerGrid { 2, 2, 0.34, 0.34, 0.1524 }
 };
 static_assert(cabinetSpeakerGrids.size() == cabinetModels.size());
 

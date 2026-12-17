@@ -25,9 +25,117 @@ ctest --test-dir build/mac-standalone -R '^tone-rig-ranking$' --output-on-failur
 open "build/mac-standalone/CyfrinTone_artefacts/Release/Standalone/Cyfrin Tone.app"
 ```
 
+## Redvale Default and SLO Lead verification
+
+Load **Redvale Default** in Factory to recall the dry Overdrive rig. The reference is the installed non-artist factory **Default**. In the fitted native preset, the repo DI and GuitarJam 001 had level-matched octave-band differences of 0.70 and 0.64 dB. Their raw RMS output differences were +0.37 and −0.23 dB. The complete native render peaked at −7.26 dBFS. [Factory presets](src/core/parameters/Preset.cpp) · [GuitarJam dataset](https://huggingface.co/datasets/Julian-br/GuitarJam)
+
+**Redvale SLO Lead** is the calibrated Redvale Lead factory rig under its reference name. Its factory identifier is `redvale-lead`. The render matched the previous Redvale Lead WAV sample for sample at 48 kHz. The earlier version 116 export imported successfully, and new exports of Default and SLO Lead restored their routes, the Overdrive channel, and SLO Lead's paired quarter-note timing in fresh processors. The macOS Standalone and VST3 builds succeeded, and the `dsp` suite passed.
+
+## Redvale Lead verification
+
+Load **Redvale SLO Lead** from Factory. Earlier exports use the name Redvale Lead. The signal chain contains Hush, Redvale 100, Redvale 4×12, Crosswind, and Silverline. The cabinet uses its factory mic mix. The synchronized delay repeats every quarter note. Export the rig as a `.ct` and import it into a fresh instance to check the native amp and cabinet selections and the effect order.
+
+The local Soldano reference uses the non-artist SLO Lead preset's saved parameters, restored through the licensed VST3's host state. At 48 kHz, compare the complete presets on the same dry guitar passage and compare amp-only and cab-only renders to isolate differences. Use the impulse response for the cabinet and stepped tones at two input levels for the amp. The reference amp and cabinet have separate renders for comparison with the full rig.
+
+On Intel macOS, the Standalone and VST3 Release builds succeeded. The `dsp` and `amp-playing-response` suites passed. The Redvale response test covers independent channel volume, Normal Bright and Crunch, and standby muting. A fresh processor imported the exported Redvale Lead rig, recalled its two time effects and cabinet, and restored a changed Normal gain from a second state export. Studio snapshots verified the interactive faceplate labels and the matching cabinet artwork. [Response test](tests/dsp/AmpResponseTests.cpp) · [Artwork inputs](docs/HARDWARE_ART_PROMPTS.md#redvale-hardware)
+
+Retuning the Overdrive low mids reduced the 160–320 Hz excess on the repo DI from 5.73 to 2.18 dB at the amp output. The level-matched, reference-energy-weighted octave-band difference fell from 1.38 to 0.99 dB for the amp and from 1.97 to 0.99 dB for the full rig. On the last 3.8 seconds, reserved during the initial fit, the full-rig difference fell from 1.64 to 1.14 dB.
+
+A second recording, GuitarJam clip 001, was held back until the filter was selected. At 48 kHz its full-rig difference fell from 3.04 to 1.46 dB. The two full-rig guitar renders had no full-scale samples and were 3.04 and 3.96 dB quieter than their respective references before level matching. During the Overdrive retune, the cabinet-only render and all four Normal switch combinations matched their previous renders sample for sample. [Overdrive implementation](src/features/amplifiers/RedvaleAmplifier.cpp) · [GuitarJam dataset](https://huggingface.co/datasets/Julian-br/GuitarJam)
+
+## Redvale Normal verification
+
+Compare the isolated Normal channel with the cabinet, gate and effects bypassed. The 48 kHz calibration covers Clean and Crunch, each with Bright off and on, at 20%, 50% and 80% Normal gain. The reference's shared tone controls and Normal master are at noon. The native comparison uses 0 dB on the shared tone controls and −4 dB on the Normal master. The fit uses stepped tones from −60 to −14 dBFS peak. Check the result on the repo guitar DI and GuitarJam clip 001 at their original recorded levels and again with 14 dB of input attenuation. The circuit response test checks that a tenfold input increase at 220 Hz produces less output growth in Crunch than in Clean at noon gain. [Response test](tests/dsp/AmpResponseTests.cpp) · [Normal implementation](src/features/amplifiers/RedvaleAmplifier.cpp)
+
+Across the 12 settings, the mean RMS error of tone fundamental levels fell from 5.49 to 1.35 dB. On the two guitar takes at their original levels, the mean level-matched, reference-energy-weighted octave-band differences fell from 2.21 to 0.54 dB and from 1.47 to 0.52 dB, respectively. With Bright off at noon gain, a 22 dB increase in the 220 Hz test tone produced a 20.82 dB increase in Clean and 5.57 dB in Crunch. The reference increased by 21.22 and 6.81 dB. Hard-input harmonic balance at 20% Clean gain still differs from the reference. The rendered Redvale Lead preset matched the previous build sample for sample. [GuitarJam dataset](https://huggingface.co/datasets/Julian-br/GuitarJam)
+
+## Redvale post-effects verification
+
+At 48 kHz and 120 BPM, run an impulse through the isolated Crosswind and Silverline stages and through the licensed reference with the gate, cabinet, amp, and EQ bypassed. Use the bypassed impulse to measure each stage's dry level. Compare the wet echo levels at 500 ms intervals and the plate's late decay. Then render both full rigs on the repo DI and GuitarJam clip 001 at their native input levels and measure the output level before level matching. [Crosswind response test](tests/dsp/effects/DelayTests.cpp) · [Effect preset compatibility](tests/dsp/core/EffectPresetTests.cpp) · [GuitarJam dataset](https://huggingface.co/datasets/Julian-br/GuitarJam)
+
+The reference's first two echoes were within 0.02 dB of each other, with the next pair about 20 dB quieter. Crosswind's paired mode produced equal left and right echoes with a 20.07 dB drop to the next pair. The plate's estimated decay fell within 0.06 s of the 2.05 s reference. The time to reach half the plate's accumulated wet energy moved from 87 to 164 ms, compared with 159 ms in the reference. Its earliest reflections and upper-band decay still differ.
+
+With both effects engaged, the two full-rig RMS level errors moved from −3.05 and −3.97 dB to +0.40 and −0.39 dB. The updated renders stayed below full scale. At unity output with the effects bypassed, the amp-and-cab render was sample-identical. The updated version 116 preset recalled paired repeats and the plate settings in a fresh processor. Version 115 restored ordinary repeats, and effect preset transfer retained the new switch on the duplicate delay slot.
+
+## Redvale drive verification
+
+Capture the isolated Drive I and Drive II references at 48 kHz with the amp, cabinet, and time effects bypassed. Use stepped tones from −65 to −10 dBFS peak for the fit, varying Drive, Tone, Level, and Drive II's Hi Peak setting. Check the two isolated pedals on both guitar recordings separately from the fit. The circuit test checks Hi Peak, Level at zero, and sample agreement between direct processing and the rack with both native overdrives in series. [Drive circuits](src/features/effects/drive/RedvaleDrive.cpp) · [DSP tests](tests/dsp/effects/FuzzAndSaturationTests.cpp)
+
+Redvale Neck Crunch and Redvale Low Rhythm were fitted on the repo DI and GuitarJam 001 through the full rigs. The level-matched, reference-weighted octave-band differences were 0.41 and 0.67 dB for Neck Crunch and 0.37 and 0.49 dB for Low Rhythm. The corresponding output level errors before matching were +0.53, −0.65, +0.45, and −0.51 dB. The newly fitted rhythm rig uses a different amp gain and the factory cabinet blend to reproduce the measured response. Both rigs retain differences in the top octave.
+
+Version 117 exports restored both presets in fresh processors. Effect presets retained the settings when transferred to a duplicate slot, including Hi Peak on Drive II. A version 116 Redvale Lead export recalled its original routing and paired delay. The current Redvale Lead factory render was sample-identical to the earlier post-effects verification render. [Factory rigs](src/core/parameters/Preset.cpp) · [GuitarJam dataset](https://huggingface.co/datasets/Julian-br/GuitarJam)
+
+## Redvale Stacked Drive and preamp effects verification
+
+At 48 kHz and 120 BPM, compare Redvale Stacked Drive with the non-artist Stacked ODs rig. The native route runs Drive I into Drive II, Normal Clean, the cabinet, Driftwood, Silverline and ten-band EQ. The impulse measurement put the first reference echo at 166.88 ms and the native echo at 166.69 ms. Both were 25.62 dB below the dry impulse. The native plate's estimated decay was 0.94 s, compared with 0.91 s for the reference.
+
+On the repo DI and GuitarJam 001, the calibrated full rig had level-matched octave-band differences of 0.45 and 0.87 dB. The raw RMS level errors were −0.20 and +0.24 dB, and the native output stayed below full scale. A fresh processor imported the factory preset with both drive stages in order and recalled the eighth-note triplet. The current Redvale Lead rendered sample for sample as before. [Preset](src/core/parameters/Preset.cpp) · [GuitarJam dataset](https://huggingface.co/datasets/Julian-br/GuitarJam)
+
+Use the stepped 400 Hz probe to fit Relay against the isolated Clean Chorus compressor in Slow and Fast modes and the higher-gain Single Coil Clean setting. Relay's gain-envelope differences were 0.42, 0.52, and 0.74 dB RMS over the measured steady and transient windows. The Fast and Single Coil versions were also within 0.68 dB RMS output level on both recorded guitars. All three effect files imported into Relay. [Compressor](src/features/effects/dynamics/Compressor.cpp)
+
+The pulse train showed two oppositely moving chorus taps in each return for the mono test signal. On Clean Chorus, the measured center was 10.43 ms with a 1.44 Hz sweep and a 0.71 ms fitted half-excursion. Tidelight came within 0.70 dB on the level-matched octave-band metric, while its single tap per channel gave a different impulse response. [Tidelight](src/features/effects/modulation/StereoChorus.cpp)
+
+## Redvale Chorus verification
+
+At 48 kHz, drive Redvale Chorus with a pulse train and compare the center of the delayed tap pairs with the isolated Clean Chorus and Single Coil Clean references. The measured centers were 10.43 and 7.63 ms in the reference and 10.42 and 7.62 ms in Cyfrin. The DSP test verifies unity dry gain, both taps, and channel isolation at 44.1, 48, 96, and 192 kHz. [Chorus implementation](src/features/effects/modulation/RedvaleChorus.cpp) · [DSP test](tests/dsp/effects/ChorusAndFlangerTests.cpp)
+
+The two full factory rigs use Relay before Redvale Chorus and the Normal amp channel. On the repo DI and GuitarJam 001 at 120 BPM, the level-matched octave-band differences were 0.45 and 1.02 dB for Redvale Clean Chorus and 1.08 and 0.27 dB for Redvale Single Coil Clean. The largest absolute raw RMS level difference was 0.33 dB. The wet chorus waveforms still differ from the reference. [Factory presets](src/core/parameters/Preset.cpp) · [GuitarJam dataset](https://huggingface.co/datasets/Julian-br/GuitarJam)
+
+The built-in Redvale Lead and Stacked Drive audio rendered sample for sample as before. A version 117 Stacked Drive preset imported in the current processor, and both version 118 clean presets restored Relay, Chorus, and the amp in order. Their chorus effect settings transferred to a duplicate slot.
+
+## Redvale dotted-eighth rig verification
+
+At 48 kHz, the isolated Ambient Clean reference starts its alternating echoes at 260.33 ms at both 120 and 93 BPM. Redvale Ambient Clean starts at 260.00 ms at both tempos. Clean Dot8 starts at 375.15 and 483.94 ms in the reference, compared with 375.00 and 483.88 ms in Redvale. The native timings were measured through the processor with a host playhead after saving and reimporting each factory rig. A previous Redvale Clean Chorus export also recalled its controls, and its full-rig render matched the earlier build sample for sample.
+
+The macOS Release Standalone and VST3 builds succeeded, and the `dsp` suite passed.
+
+The long Ambient Clean reverb measured 5.38 s in the reference and 5.46 s with Highvault, estimated from the −5 to −25 dB section of the integrated impulse decay. The corresponding short Clean Dot8 tails were 1.43 and 1.38 s. Both rigs share a measured chorus tap center of 17.05 ms, compared with 17.04 ms in Cyfrin. The native sweep reaches ±3 ms, compared with about ±7.3 ms in the reference. The Clean Dot8 first echo has more high-frequency energy in the isolated Cyfrin impulse. The delay mix was fitted to guitar returns.
+
+Across the repo DI and GuitarJam 001, the full Redvale Ambient Clean rig had level-matched octave-band differences of 0.58 and 1.76 dB, and raw RMS errors of −0.13 and +0.46 dB. Redvale Clean Dot8 measured 0.85 and 0.86 dB, with raw RMS errors of −0.01 and +0.02 dB. The native renders stayed below full scale. The factory output trims account for the dry attenuation of the time effects in the complete rigs. [Factory presets](src/core/parameters/Preset.cpp) · [GuitarJam dataset](https://huggingface.co/datasets/Julian-br/GuitarJam)
+
+## Redvale bright clean rig verification
+
+At 48 kHz, Soft Repeats' first echo measured 347.02 ms in the reference and 347.06 ms with Driftwood. The reference used the same interval at 120 and 93 BPM. The native first echo measured 24.66 dB below the direct impulse per channel, compared with 24.60 dB in the reference. Driftwood had less energy near 4 kHz in the first echo. Redvale Chorus reached a tap center of 17.39 ms and an excursion of ±0.53 ms, compared with 17.40 ms and ±0.54 ms.
+
+Relay reproduced the stepped-tone gain curves within 0.20 dB RMS for Soft Repeats and 0.27 dB RMS for Warm & Clean. Highvault's estimated impulse decays were 5.28 and 4.71 s, compared with 5.13 and 4.79 s in the respective references. Both native rigs use the Redvale factory cabinet blend. Warm & Clean's full-rig stereo correlation was 0.92–0.94, compared with 0.90–0.91 in the reference.
+
+On the repo DI and GuitarJam 001, the full Redvale Soft Repeats rig had level-matched octave-band differences of 1.23 and 0.59 dB. Redvale Warm & Clean measured 0.95 and 0.99 dB. Raw RMS differences remained within 0.29 dB across all four renders, and the native output stayed below full scale. The previous Redvale Ambient Clean factory render matched sample for sample. [Factory presets](src/core/parameters/Preset.cpp) · [GuitarJam dataset](https://huggingface.co/datasets/Julian-br/GuitarJam)
+
+Both presets restored their signal chains, Normal Bright channel, compressor attack, and reverb decay in fresh processors. Soft Repeats, which includes Redvale Chorus, exported as version 118. Warm & Clean exported as version 115. The restored Soft Repeats echo measured 347.06 ms through the processor at both 120 and 93 BPM. The macOS Standalone and VST3 Release builds succeeded, and the `dsp` suite passed.
+
+## Redvale Plain Clean and Pedal Crunch verification
+
+At 48 kHz, the Redvale factory mic blend gave the closest cabinet-only match among the nine native mic voicings tested. The level-matched RMS differences across the eight measured bands were 0.92 dB for Plain Clean and 0.81 dB for Pedal Crunch. The native plate decays measured 1.05 and 1.24 s, compared with 1.02 and 1.20 s in the respective references.
+
+Pedal Crunch routes Relay first, then Drive II with Hi Peak, then the Bright Normal channel in Clean mode. Relay followed the reference stepped-tone gain curve within 0.52 dB RMS. On the repo DI and GuitarJam 001, the isolated pair of pedals had level-matched octave-band differences of 1.72 and 1.20 dB. Reversing the native pair in the probe increased the raw level differences from +0.58 and +0.84 dB to −1.74 and −2.84 dB.
+
+On those same guitar takes, the full Plain Clean rig measured 0.58 and 0.75 dB of level-matched octave-band difference. The full Pedal Crunch rig measured 1.06 and 0.82 dB. All four raw RMS differences were within 0.43 dB and all native renders stayed below full scale. Some differences remain at the top of the audible range, especially in Plain Clean on the repo DI. [Factory presets](src/core/parameters/Preset.cpp) · [GuitarJam dataset](https://huggingface.co/datasets/Julian-br/GuitarJam)
+
+Both presets restored the intended signal chain, clean channel, and plate decay in fresh processors. Pedal Crunch also restored both pedal stages and Hi Peak. Plain Clean exported as version 115 and Pedal Crunch as version 117. The Soft Repeats factory render matched the earlier render sample for sample. The macOS Standalone and VST3 builds succeeded, and the `dsp` suite passed.
+
+## Redvale Crunch and Dirty Arpeggios verification
+
+At 48 kHz, both rigs use Bright Normal Crunch and the factory cabinet blend. The cabinet-only level-matched differences were 0.62 dB for Crunch and 1.84 dB for Dirty Arpeggios across the eight measured bands. Silverline decays measured 1.57 and 2.65 s, compared with 1.55 and 2.62 s in the respective references.
+
+Dirty Arpeggios' native chorus and reference both measured a tap center of 11.19 ms and an excursion of ±0.67 ms. At 120 BPM, the first isolated native echo measured 17.03 dB below dry, compared with 16.89 dB in the reference. The fourth echo was 33.58 dB below dry, compared with 33.36 dB in the reference. The first native echo had about 2 dB less energy in the 4 kHz octave.
+
+On the repo DI and GuitarJam 001, Redvale Crunch measured 0.66 and 0.61 dB of level-matched octave-band difference. Redvale Dirty Arpeggios measured 0.37 and 0.78 dB. Raw output RMS errors were +0.45 and −0.34 dB for Crunch, and +0.06 and −0.22 dB for Dirty Arpeggios. All native renders stayed below full scale. The previous Pedal Crunch preset matched its earlier render sample for sample. [Factory presets](src/core/parameters/Preset.cpp) · [GuitarJam dataset](https://huggingface.co/datasets/Julian-br/GuitarJam)
+
+Both factory presets restored the signal chain and Bright Normal Crunch controls in fresh processors. Crunch exported as version 115 and Dirty Arpeggios as version 118. The restored Dirty Arpeggios produced a left and right echo pair at 500.00 and 1000.00 ms at 120 BPM, and at 645.17 and 1290.33 ms at 93 BPM. The macOS Standalone and VST3 builds succeeded, and the `dsp` suite passed.
+
+## Redvale Far Far Away and Korny Shoegaze verification
+
+At 48 kHz, Far Far Away's first isolated echo measured 173.58 ms in the reference and 174.00 ms in the restored native preset at both tested tempos. Korny Shoegaze's first echo measured 749.94 and 967.79 ms in the reference at 120 and 93 BPM. The restored preset measured 750.00 and 967.75 ms, with the opposite-channel echo at 1500.00 and 1935.48 ms. The impulse regression test also checks paired dotted-quarter taps at 30 BPM and verifies that free time still follows the millisecond control. [Delay tests](tests/dsp/effects/DelayTests.cpp)
+
+The Crosswind menu selected dotted quarter in both slots, followed host parameter changes, and restored the original division when the dotted-quarter control was cleared. Each original division still maps to its previous normalized automation value. A version 118 Dirty Arpeggios export recalled paired quarter notes, and its full factory render matched sample for sample. Far Far Away restored its fully wet reverb from version 116. Korny Shoegaze restored version 119 and transferred dotted-quarter sync to a duplicate Crosswind effect. [Effect preset compatibility](tests/dsp/core/EffectPresetTests.cpp)
+
+The native Highvault decays measured 6.76 s for Far Far Away and 5.70 s for Korny Shoegaze, compared with 6.83 and 5.72 s in the references. Far Far Away's isolated reverb return is quieter. The amp, EQ and output settings set the level for the complete rig. Korny Shoegaze's chorus tap center was 19.16 ms in both renders.
+
+On the repo DI and GuitarJam 001, level-matched octave-band differences were 1.31 and 1.47 dB for Far Far Away and 1.08 and 0.99 dB for Korny Shoegaze. Raw RMS output differences were within 0.6 dB across all four renders. Native output stayed below full scale, and the fully wet Far Far Away rig had a wider stereo image on the two takes. The macOS Standalone and VST3 builds succeeded, and the `dsp` suite passed. [Factory presets](src/core/parameters/Preset.cpp) · [GuitarJam dataset](https://huggingface.co/datasets/Julian-br/GuitarJam)
+
 ## Gain stage quality verification
 
-Use the renderer to audit all 15 circuit amps and 14 drive pedals. The command runs each stage on its own with unity Output and the output protection bypassed. It probes amps at 85% Gain and drive pedals at maximum Drive, then applies −6, 0, and +6 dB Input trims to the same dry phrase. Peaks and RMS are sample measurements. The 7,001 Hz stress probe runs at 44.1, 48, and 96 kHz. Its last second reports energy outside DC and the in-band harmonics, relative to the total. That measurement includes folded harmonics and any other non-harmonic energy. The report also lists the engine's declared latency and the 99th-percentile render time of stereo 128-frame blocks. [Audit implementation](tools/audio-analysis/GainStageAudit.cpp)
+Use the renderer to audit all 16 circuit amps and 16 drive pedals. The command runs each stage on its own with unity Output and the output protection bypassed. It probes amps at 85% Gain and drive pedals at maximum Drive, then applies −6, 0, and +6 dB Input trims to the same dry phrase. Peaks and RMS are sample measurements. The 7,001 Hz stress probe runs at 44.1, 48, and 96 kHz. Its last second reports energy outside DC and the in-band harmonics, relative to the total. That measurement includes folded harmonics and any other non-harmonic energy. The report also lists the engine's declared latency and the 99th-percentile render time of stereo 128-frame blocks. [Audit implementation](tools/audio-analysis/GainStageAudit.cpp)
 
 ```sh
 cmake --build --preset core --target cyfrin-render
@@ -56,7 +164,7 @@ The DSP test checks the measured alias-power ordering at 48 kHz, the six-frame i
 
 ### Circuit amp oversampling verification
 
-Run `ctest --preset desktop --output-on-failure -R '^(dsp|amp-playing-response|looper|nam-a2-size)$'`. The amp suite checks all 15 circuits in all three ratios at 48 and 192 kHz. A rapid ratio and model change checks the outgoing transition and final response. Vesper's impulse peak lands at frame six in every mode. A 48 kHz sine probe measures alias residue on Vesper, Ironwake and Orison.
+Run `ctest --preset desktop --output-on-failure -R '^(dsp|amp-playing-response|looper|nam-a2-size)$'`. The amp suite checks all 16 circuits in all three ratios at 48 and 192 kHz. A rapid ratio and model change checks the outgoing transition and final response. Vesper's impulse peak lands at frame six in every mode. A 48 kHz sine probe measures alias residue on Vesper, Ironwake and Orison.
 
 The compact hardware editor test changes both amp slots, verifies version 110 and 111 rig recall, checks effect preset transfer, and rejects a fractional ratio. Linux Studio screenshots at 900 × 640 and 1380 × 850 show the selector beside Parameters without clipping. The NAM test checks that a loaded A2 capture hides the circuit quality control. A separate sample-hash comparison matched the previous fixed 4× build for all 15 circuits at 48 and 192 kHz. Live pickup listening, physical reference comparisons, and native Windows and macOS plug-in verification remain open. [Response tests](tests/dsp/AmpResponseTests.cpp) · [Recall tests](tests/presets/OversamplingRecallTests.cpp) · [Benchmark](PERFORMANCE.md#circuit-amp-oversampling-modes)
 
@@ -732,6 +840,12 @@ REAPER 7.86 on Linux reopened a version 104 rig with two Spanlines and two Count
 Live playback used REAPER's Dummy Audio device at 48 kHz and 256 samples. Spectrum showed the 375 Hz and 750 Hz input tones and the expected 6 dB reduction at both output peaks. Scope showed the distinct input channels and the opposite-polarity processed channels. Freeze held the plot while the rig and meter changed, and Resume showed the new signal. Back to Studio returned from both analyzers in the rebuilt VST3. The desktop test preset passed all nine suites. macOS and Windows host checks remain pending.
 
 ### Photographic hardware verification
+
+Redvale 100 was rendered offscreen on macOS at 1120 × 400 and 760 × 270, with the smaller view also checked in bypass. The right-angle plug seats over the input socket and the cable leaves the stage at its lower edge. All nine mounted controls select the brushed-brass cap, and the Normal Gain control updates the processor parameter. The macOS Standalone and VST3 targets rebuilt successfully. [Stage rendering](src/ui/hardware/HardwareStage.cpp) · [Redvale artwork](docs/HARDWARE_ART_PROMPTS.md#studio-input-cable-and-knob-cap)
+
+The macOS stage renders also covered Redvale's five fitted switch collars. The Channel, Bright, and Crunch levers use black tips, and Standby and Power use nickel tips. All five buttons reflected the preset, updated the corresponding processor parameters, and rendered both lever positions around the fixed collar. Switching from Redvale to Sterling restored the shared switch artwork. [Toggle anchors](assets/hardware/manifest.json) · [Switch collar](docs/HARDWARE_ART_PROMPTS.md#studio-switch-collar)
+
+Redvale's nine mounted knobs show 0–10 numerals and one tick per number. macOS renders at 1120 × 400 and 760 × 270 confirmed all 99 marks. The Normal Gain pointer lined up with 0, 5, and 10 at minimum, midpoint, and maximum travel. [Dial scale rendering](src/ui/hardware/HardwareStage.cpp)
 
 The Gear regression renders bypassed pedal, amp, and cabinet tiles against contrasting colors in the signal chain and both Gear layouts. The casing stays opaque while transparent edges retain their alpha. Linux offscreen captures of Cinder, Sterling 65, and Foundry 4×12 show the routing line outside their silhouettes. The Sterling face darkens while the room backdrop retains its original color. [Shared artwork rendering](src/ui/theme/StudioTheme.cpp)
 

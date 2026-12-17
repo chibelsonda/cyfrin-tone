@@ -242,12 +242,60 @@ void oversamplingTransitions(unsigned rate)
             test.expect(std::abs(actual[0] - incoming[0]) < 0.0001f, "oversampling did not settle on the last circuit and ratio");
     }
 }
+
+/// Verify Redvale's channel controls, Normal breakup and standby at the circuit entry point.
+void redvaleChannelControls()
+{
+    constexpr unsigned rate = 48000;
+    auto settings = defaults();
+    settings[index(Param::ampModel)] = static_cast<float>(index(AmpModel::redvale));
+    const auto level = [](const Values& values, float frequency, float peak = 0.04f)
+    {
+        CircuitAmplifier amp;
+        amp.prepare(rate);
+        amp.configure(values, true);
+        double energy = 0.0;
+        for (unsigned i = 0; i < rate / 5; ++i)
+        {
+            const auto sample = peak * static_cast<float>(std::sin(turn * frequency * i / rate));
+            const auto output = amp.process({ sample, 0.0f })[0];
+            if (i >= rate / 10)
+                energy += static_cast<double>(output) * output;
+        }
+        return std::sqrt(energy * 10.0 / rate);
+    };
+    const ResponseTest test { AmpModel::redvale, rate };
+    const auto overdrive = level(settings, 440.0f);
+    settings[index(Param::redvaleNormalMaster)] = -12.0f;
+    test.expect(level(settings, 440.0f) == overdrive, "Normal master changed the Overdrive channel");
+    settings[index(Param::redvaleOverdrive)] = 0.0f;
+    const auto clean = level(settings, 440.0f);
+    settings[index(Param::ampMaster)] = 3.0f;
+    test.expect(level(settings, 440.0f) == clean, "Overdrive master changed the Normal channel");
+    settings[index(Param::redvaleNormalMaster)] = 0.0f;
+    const auto normal = level(settings, 440.0f);
+    test.expect(normal > 3.5 * clean, "Normal master did not set Normal output level");
+    const auto cleanSoft = level(settings, 220.0f, 0.004f);
+    const auto cleanHard = level(settings, 220.0f);
+    settings[index(Param::redvaleCrunch)] = 1.0f;
+    test.expect(level(settings, 440.0f) > 1.4 * normal, "Crunch did not drive the Normal channel");
+    const auto crunchSoft = level(settings, 220.0f, 0.004f);
+    const auto crunchHard = level(settings, 220.0f);
+    test.expect(cleanHard > 8.5 * cleanSoft && crunchHard < 7.0 * crunchSoft,
+                "Normal Clean and Crunch did not break up at different input levels");
+    const auto dark = level(settings, 4200.0f);
+    settings[index(Param::redvaleBright)] = 1.0f;
+    test.expect(level(settings, 4200.0f) > 1.1 * dark, "Bright did not lift the Normal channel's upper range");
+    settings[index(Param::redvaleStandby)] = 1.0f;
+    test.expect(level(settings, 440.0f) == 0.0, "Standby did not mute the amplifier");
+}
 } // namespace
 
 int main()
 {
     try
     {
+        redvaleChannelControls();
         for (std::size_t i = 0; i < ampModelNames.size(); ++i)
         {
             for (const auto rate : { 44100u, 48000u, 96000u })

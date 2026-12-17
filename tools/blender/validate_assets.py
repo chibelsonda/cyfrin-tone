@@ -34,7 +34,7 @@ def main():
     assert manifest["version"] == 2
     expected = {"amp", "harbor_amp", "sterling_amp", "fieldnote_amp", "ironwake_amp", "crownline_amp",
                 "rookwell_amp", "northwick_amp", "loxley_amp", "juniper_amp", "orison_amp", "strata_amp", "marlow_amp",
-                "alder_preamp", "trestle_amp",
+                "alder_preamp", "trestle_amp", "redvale_amp", "redvale_cabinet",
                 "knob_brass", "amp_toggle_on", "amp_toggle_off", "cabinet", "bedrock_cabinet", "bramble_cabinet",
                 "anvil_cabinet", "windrow_cabinet", "kindling_cabinet", "lark_cabinet", "crossbeam_cabinet",
                 "gate", "compressor", "coil_d1_crossbeam", "coil_d1_on_axis_crossbeam", "coil_d1_25cm_crossbeam",
@@ -99,8 +99,19 @@ def main():
         check_png(item["panel"], tuple(item.get("panel_size", size)))
         if "powered_panel" in item:
             check_png(item["powered_panel"], tuple(item.get("powered_size", size)))
+        if "input_connection" in item:
+            assert item["category"] == "amplifier", item
+            check_anchor(item["input_legend"])
+            connection = item["input_connection"]
+            check_png(connection["sprite"])
+            assert 0 < connection["width"] < 0.3, connection
+            assert all(0 < connection[key] < 1 for key in ("plugX", "plugY")), connection
+        if "toggle_collar" in item:
+            check_png(item["toggle_collar"], (256, 256))
+        if item.get("numbered_dials"):
+            assert item["category"] == "amplifier" and item.get("draw_legends"), item
         if item["category"] == "amplifier":
-            rows = {control["y"] for control in item["controls"] if control["parameter"] != "amp_on"}
+            rows = {control["y"] for control in item["controls"] if control["type"] == "rotary"}
             switches = {control["parameter"] for control in item["controls"] if control["type"] == "toggle"}
             assert "amp_on" in switches
             voicing_switch = amp_voicing_switches.get(item["id"])
@@ -108,15 +119,20 @@ def main():
                 assert voicing_switch in switches, f'{item["id"]} is missing the {voicing_switch} toggle'
             if item["id"] == "loxley_amp":
                 assert "powered_panel" in item
-            assert 1 <= len(rows) <= 2, f'{item["id"]} must have one or two horizontal control rows'
+            assert 1 <= len(rows) <= 2, f'{item["id"]} must have one or two horizontal rotary rows'
         seen = set()
         for control in item["controls"]:
             assert control["parameter"] in parameter_ids and control["parameter"] not in seen
             assert control["label"]
+            if item.get("draw_legends"):
+                assert 0 < control["legendY"] < 1, control
             if "options" in control:
                 assert control["type"] == "rotary" and len(control["options"]) > 1 and all(control["options"]), control
             seen.add(control["parameter"])
             check_anchor(control, 1.0 if control["type"] == "treadle" else 0.3)
+            if "lever_tip" in control:
+                assert control["type"] == "toggle" and "toggle_collar" in item, control
+                assert control["lever_tip"] in {"black", "nickel"}, control
             if control["type"] == "rotary":
                 check_png(control["sprite"], (256, 256))
                 rotary += 1

@@ -43,6 +43,7 @@ add_library(cyfrin_core STATIC
     src/features/amplifiers/BlackPanelAmplifier.cpp
     src/features/amplifiers/TweedAmplifier.cpp
     src/features/amplifiers/ModernGainAmplifier.cpp
+    src/features/amplifiers/RedvaleAmplifier.cpp
     src/features/amplifiers/ClassAAmplifier.cpp
     src/features/amplifiers/VintageCrunchAmplifier.cpp
     src/features/amplifiers/ClassicRockAmplifier.cpp
@@ -79,6 +80,7 @@ add_library(cyfrin_core STATIC
     src/features/effects/drive/TubeSaturation.cpp
     src/features/effects/drive/TapeSaturation.cpp
     src/features/effects/drive/CleanCrunchDrive.cpp
+    src/features/effects/drive/RedvaleDrive.cpp
     src/features/effects/dynamics/Compressor.cpp
     src/features/effects/dynamics/OpticalCompressor.cpp
     src/features/effects/dynamics/FetCompressor.cpp
@@ -124,6 +126,7 @@ add_library(cyfrin_core STATIC
     src/features/effects/modulation/StereoChorus.cpp
     src/features/effects/modulation/AnalogChorus.cpp
     src/features/effects/modulation/DimensionChorus.cpp
+    src/features/effects/modulation/RedvaleChorus.cpp
     src/features/effects/modulation/ThroughZeroFlanger.cpp
     src/features/effects/modulation/StereoFlanger.cpp
     src/features/effects/modulation/FourStagePhaser.cpp
@@ -421,6 +424,7 @@ if(CYFRIN_BUILD_DESKTOP)
         assets/hardware/sterling_amp.png assets/hardware/sterling_amp_panel.png
         assets/hardware/fieldnote_amp.png assets/hardware/fieldnote_amp_panel.png
         assets/hardware/ironwake_amp.png assets/hardware/ironwake_amp_panel.png
+        assets/hardware/redvale_amp.png assets/hardware/redvale_amp_panel.png assets/hardware/redvale_cabinet.png
         assets/hardware/crownline_amp.png assets/hardware/crownline_amp_panel.png
         assets/hardware/rookwell_amp.png assets/hardware/rookwell_amp_panel.png
         assets/hardware/northwick_amp.png assets/hardware/northwick_amp_panel.png
@@ -466,7 +470,9 @@ if(CYFRIN_BUILD_DESKTOP)
         assets/hardware/adaptive_gate_panel.png
         assets/hardware/studio_gate_panel.png
         assets/hardware/keyed_gate_panel.png
-        assets/hardware/spectral_suppressor_panel.png)
+        assets/hardware/spectral_suppressor_panel.png
+        assets/hardware/redvale_input_cable.png assets/hardware/redvale_knob.png
+        assets/hardware/redvale_toggle_collar.png)
     set_target_properties(CyfrinHardware PROPERTIES POSITION_INDEPENDENT_CODE ON)
     target_sources(CyfrinTone PRIVATE
         apps/plugin/Processor.cpp

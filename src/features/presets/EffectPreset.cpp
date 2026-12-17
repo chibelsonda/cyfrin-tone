@@ -27,7 +27,8 @@ constexpr std::array<std::string_view, effectCount> effectIds {
     "dimension_chorus", "through_zero_flanger", "multi_stage_phaser", "digital_delay", "tone_stack_eq", "octaver",
     "pitch_shifter", "detune", "harmonizer", "expression_pitch", "polyphonic_pitch", "freeze", "swell", "feedback_simulator", "guitar_synth",
     "stereo_width", "phase_inverter", "stereo_balance",
-    "standard_gate", "hard_gate", "soft_gate", "adaptive_gate", "studio_gate", "keyed_gate", "spectral_suppressor"
+    "standard_gate", "hard_gate", "soft_gate", "adaptive_gate", "studio_gate", "keyed_gate", "spectral_suppressor",
+    "redvale_drive_one", "redvale_drive_two", "redvale_chorus"
 };
 
 struct ParameterList
@@ -50,6 +51,8 @@ constexpr auto presetParameters = []
         lists[static_cast<std::size_t>(effect)].add(control);
     lists[static_cast<std::size_t>(Effect::drive)].add(Param::driveOversampling);
     lists[static_cast<std::size_t>(Effect::expander)].add(Param::expanderKnee);
+    lists[static_cast<std::size_t>(Effect::pingPong)].add(Param::pingPongPairs);
+    lists[static_cast<std::size_t>(Effect::pingPong)].add(Param::pingPongDottedQuarter);
     auto& amp = lists[static_cast<std::size_t>(Effect::amp)];
     for (const auto id : ampPresetExtras)
         amp.add(id);
@@ -133,7 +136,8 @@ std::string encodeEffectPreset(const EffectPreset& preset)
     for (std::size_t i = 0; i < ids.size(); ++i)
     {
         const auto& control = parameters[index(ids[i])];
-        const auto optional = isOversamplingParameter(ids[i]) || ids[i] == Param::cabRoom
+        const auto optional = isOversamplingParameter(ids[i]) || ids[i] == Param::cabRoom || ids[i] == Param::pingPongPairs
+            || ids[i] == Param::pingPongDottedQuarter
             || std::ranges::find(namCalibrationParams, ids[i]) != namCalibrationParams.end();
         if (preset.settings[i] != control.initial || !optional)
             output << control.id << '=' << preset.settings[i] << '\n';
@@ -208,7 +212,9 @@ std::optional<EffectPreset> decodeEffectPreset(std::string_view text)
         const auto optionalCabinetControl = control == Param::cabMicBlend || control == Param::cabMicInvert
                                          || control == Param::cabMicDelay || control == Param::cabLevel
                                          || control == Param::cabPan || control == Param::cabRoom;
-        if (!optionalCabinetControl && control != Param::expanderKnee && !isOversamplingParameter(control)
+        if (!optionalCabinetControl && control != Param::expanderKnee && control != Param::pingPongPairs
+            && control != Param::pingPongDottedQuarter
+            && !isOversamplingParameter(control)
             && (!isAmp || (control < Param::namCalibrateInput && !optionalAmpControl(control))))
             return std::nullopt;
         preset.settings[i] = parameters[index(control)].initial;

@@ -24,7 +24,8 @@ enum class Effect : unsigned
     analogChorus, dimensionChorus, throughZeroFlanger, multiStagePhaser, digitalDelay, toneStackEq, octaver, pitchShifter,
     detune, harmonizer, expressionPitch, polyphonicPitch, freeze, swell, feedbackSimulator, guitarSynth, stereoWidth,
     phaseInverter, stereoBalance,
-    standardGate, hardGate, softGate, adaptiveGate, studioGate, keyedGate, spectralSuppressor, count
+    standardGate, hardGate, softGate, adaptiveGate, studioGate, keyedGate, spectralSuppressor,
+    redvaleDriveOne, redvaleDriveTwo, redvaleChorus, count
 };
 constexpr auto effectCount = static_cast<std::size_t>(Effect::count);
 using Order = std::array<Effect, effectCount>;
@@ -51,7 +52,8 @@ inline constexpr Order serialOrder { Effect::gate, Effect::compressor, Effect::d
                                     Effect::expressionPitch, Effect::polyphonicPitch, Effect::freeze, Effect::swell,
                                     Effect::feedbackSimulator, Effect::guitarSynth, Effect::stereoWidth, Effect::phaseInverter,
                                     Effect::stereoBalance, Effect::standardGate, Effect::hardGate, Effect::softGate,
-                                    Effect::adaptiveGate, Effect::studioGate, Effect::keyedGate, Effect::spectralSuppressor };
+                                    Effect::adaptiveGate, Effect::studioGate, Effect::keyedGate, Effect::spectralSuppressor,
+                                    Effect::redvaleDriveOne, Effect::redvaleDriveTwo, Effect::redvaleChorus };
 inline constexpr std::array effectNames { "Gate", "Compressor", "Overdrive", "Amplifier",
                                           "Cabinet", "Parametric EQ", "Stereo Delay", "Hall Reverb", "Stereo Chorus",
                                           "Stereo Flanger", "Four-Stage Phaser", "Stereo Tremolo", "Harmonic Tremolo",
@@ -72,7 +74,8 @@ inline constexpr std::array effectNames { "Gate", "Compressor", "Overdrive", "Am
                                           "Expression Pitch", "Polyphonic Pitch", "Freeze", "Swell", "Feedback Simulator", "Guitar Synth",
                                           "Stereo Width", "Phase Inverter", "Stereo Balance",
                                           "Standard Noise Gate", "Hard Noise Gate", "Soft Noise Gate", "Adaptive Noise Gate",
-                                          "Studio Noise Gate", "Keyed Noise Gate", "Continuous Noise Suppressor" };
+                                          "Studio Noise Gate", "Keyed Noise Gate", "Continuous Noise Suppressor",
+                                          "Redvale Drive I", "Redvale Drive II", "Redvale Chorus" };
 static_assert(effectNames.size() == effectCount);
 
 /// Stable parameter indices shared by saved presets, automation, and the DSP tables.
@@ -199,6 +202,12 @@ enum class Param : unsigned
     britishOversampling, modernOversampling, metalOversampling, siliconFuzzOversampling,
     germaniumFuzzOversampling, octaveFuzzOversampling,
     cabRoom,
+    redvaleNormalGain, redvaleNormalMaster, redvaleOverdrive, redvaleBright, redvaleCrunch, redvaleStandby,
+    pingPongPairs,
+    redvaleDriveOneOn, redvaleDriveOneGain, redvaleDriveOneTone, redvaleDriveOneLevel,
+    redvaleDriveTwoOn, redvaleDriveTwoGain, redvaleDriveTwoTone, redvaleDriveTwoLevel, redvaleDriveTwoPeak,
+    redvaleChorusOn, redvaleChorusRate, redvaleChorusDepth, redvaleChorusDelay, redvaleChorusMix,
+    pingPongDottedQuarter,
     count
 };
 constexpr auto parameterCount = static_cast<std::size_t>(Param::count);
@@ -388,7 +397,10 @@ inline constexpr std::array<EffectControls, effectCount> effectControls {{
     { Param::adaptiveGateSensitivity, Param::adaptiveGateHysteresis },
     { Param::studioGateThreshold, Param::studioGateLookahead },
     { Param::keyedGateThreshold, Param::keyedGateLowPass },
-    { Param::spectralSuppressorReduction, Param::spectralSuppressorArtifact }
+    { Param::spectralSuppressorReduction, Param::spectralSuppressorArtifact },
+    { Param::redvaleDriveOneGain, Param::redvaleDriveOneLevel },
+    { Param::redvaleDriveTwoGain, Param::redvaleDriveTwoPeak },
+    { Param::redvaleChorusRate, Param::redvaleChorusMix }
 }};
 
 /// Defines the stable host ID, range, default, and units of one portable control.

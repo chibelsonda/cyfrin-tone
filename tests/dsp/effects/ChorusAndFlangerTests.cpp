@@ -425,6 +425,42 @@ void flangerDsp()
         expect(stereoEnergy > 1.0f, "The flanger did not create stereo motion");
     }
 }
+/// Check the two Redvale chorus tap times, unity dry gain, and independent audio channels.
+void redvaleChorusDsp()
+{
+    for (const auto rate : { 44100.0, 48000.0, 96000.0, 192000.0 })
+    {
+        RedvaleChorus chorus;
+        chorus.prepare(rate);
+        auto values = defaults();
+        values[index(Param::redvaleChorusRate)] = 0.1f;
+        values[index(Param::redvaleChorusDelay)] = 10.0f;
+        values[index(Param::redvaleChorusDepth)] = 2.0f;
+        chorus.configure(values, true);
+        expect(chorus.process({ 0.2f, 0.0f }) == Stereo { 0.2f, 0.0f },
+               "Redvale Chorus changed the simultaneous dry sample");
+        std::array<float, 2> tapPeaks {};
+        for (auto frame = 1; frame < static_cast<int>(rate * 0.016); ++frame)
+        {
+            const auto output = chorus.process({});
+            const auto milliseconds = 1000.0 * frame / rate;
+            expect(output[1] == 0.0f && std::isfinite(output[0]), "Redvale Chorus leaked across channels");
+            if (milliseconds < 7.9)
+                expect(output[0] == 0.0f, "Redvale Chorus produced a tap before the selected excursion");
+            if (milliseconds >= 7.9 && milliseconds < 8.15)
+                tapPeaks[0] = std::max(tapPeaks[0], std::abs(output[0]));
+            if (milliseconds >= 11.9 && milliseconds < 12.15)
+                tapPeaks[1] = std::max(tapPeaks[1], std::abs(output[0]));
+        }
+        expect(tapPeaks[0] > 0.02f && tapPeaks[1] > 0.02f,
+               "The Redvale chorus tap pair missed the two opposite excursions");
+
+        values[index(Param::redvaleChorusMix)] = 0.0f;
+        chorus.configure(values, true);
+        expect(chorus.process({ 0.13f, -0.11f }) == Stereo { 0.13f, -0.11f },
+               "Redvale Chorus Mix failed to preserve both dry channels");
+    }
+}
 } // namespace
 
 void runChorusAndFlangerTests()
@@ -432,6 +468,7 @@ void runChorusAndFlangerTests()
     chorusDsp();
     analogChorusDsp();
     dimensionChorusDsp();
+    redvaleChorusDsp();
     throughZeroFlangerDsp();
     throughZeroFlangerRouting();
     flangerDsp();

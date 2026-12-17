@@ -20,6 +20,9 @@ inline constexpr std::array delayDivisions {
     DelayDivision { "Dotted eighth", 0.75f }, DelayDivision { "Eighth triplet", 1.0f / 3.0f }
 };
 
+/// Crosswind's additional beat length, stored separately to preserve division automation.
+inline constexpr DelayDivision pingPongDottedQuarterDivision { "Dotted quarter", 1.5f };
+
 /// Identifies a delay's time in milliseconds, sync switch, and rhythmic division in the rig snapshot.
 struct DelayTiming
 {
@@ -62,6 +65,7 @@ constexpr bool isDelayDivision(Param id) noexcept
 
 /**
  * @brief Resolve the delay time in milliseconds at the current tempo.
+ * Crosswind's dotted-quarter control overrides its original division when synchronized.
  * @param values Snapshot with a division index in range when sync is enabled.
  * @param timing Parameter IDs for the effect.
  * @param bpm Positive finite tempo in beats per minute.
@@ -70,6 +74,8 @@ inline float delayMilliseconds(const Values& values, DelayTiming timing, double 
 {
     if (param(values, timing.sync) <= 0.5f)
         return param(values, timing.time);
+    if (timing.division == Param::pingPongDivision && param(values, Param::pingPongDottedQuarter) >= 0.5f)
+        return static_cast<float>(60000.0 / bpm) * pingPongDottedQuarterDivision.beats;
     const auto division = static_cast<std::size_t>(std::lround(param(values, timing.division)));
     return static_cast<float>(60000.0 / bpm) * delayDivisions[division].beats;
 }
