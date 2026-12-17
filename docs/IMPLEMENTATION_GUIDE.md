@@ -747,7 +747,7 @@ Implement high-quality speaker cabinet simulation using impulse response convolu
 
 Use efficient partitioned FFT convolution.
 
-The core offers 64- and 128-sample partition modes. All eight modeled cabinets offer draggable lateral placement,
+The core offers 64- and 128-sample partition modes. All nine modeled cabinets offer draggable lateral placement,
 numeric distance and directional aim, and an independent modeled room return at the selected partition latency.
 Licensed measured IR coverage and physical validation remain open.
 
@@ -806,7 +806,7 @@ Provide Eco, Standard, High, and Ultra quality modes where useful.
 
 Quality modes must make measurable tradeoffs rather than simply being cosmetic labels.
 
-All 15 built-in circuit amplifiers and Ember offer 2× Eco, 4× Standard and 8× High per slot with preallocated anti-alias decimation and six frames of latency at every ratio.
+All 16 built-in circuit amplifiers and Ember offer 2× Eco, 4× Standard and 8× High per slot with preallocated anti-alias decimation and six frames of latency at every ratio.
 Older amp and Ember presets use Standard. Redcrest, Gravemark, Slagline, Quill, Patina, and Halation also offer 4× Standard and 8× High per slot. Earlier presets for those pedals recall their original ratios. The remaining drive pedals use stage-specific fixed oversampling and antiderivative anti-aliasing.
 Use CPU, latency, alias-rejection, and listening targets to evaluate additional nonlinear quality modes.
 Cabinet convolution modes provide independent IR quality and latency choices.

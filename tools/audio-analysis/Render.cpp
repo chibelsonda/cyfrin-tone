@@ -188,6 +188,7 @@ void benchmark(const cyfrin::Preset& selected, std::size_t blockSize, std::size_
 }
 } // namespace
 
+/// Dispatch offline measurements and renders. Invalid arguments return a nonzero status.
 int main(int argc, char** argv)
 {
     try
@@ -230,8 +231,8 @@ int main(int argc, char** argv)
             analyze(cyfrin::readWave(argv[2], 64u * 1024u * 1024u, 128u * 1024u * 1024u));
         else if (command == "--analyze-reference")
             analyzeReferenceCommand({ argv + 2, static_cast<std::size_t>(argc - 2) });
-        else if (command == "--audit-gain" && argc == 3)
-            writeGainStageAudit(argv[2], std::cout);
+        else if (command == "--audit-gain" && (argc == 3 || (argc == 4 && std::string_view(argv[3]) == "--protected")))
+            writeGainStageAudit(argv[2], std::cout, argc == 4);
         else if (command == "--calibrate" && argc >= 5)
             calibrateToneCommand(preset(argv[4]), argv[2], argv[3], { argv + 5, static_cast<std::size_t>(argc - 5) });
         else if (command == "--bench" && argc >= 3 && argc <= 5)
@@ -240,7 +241,7 @@ int main(int argc, char** argv)
         {
             std::cerr << "cyfrin-render --presets | --render INPUT.wav OUTPUT.wav PRESET [CAB.wav | --cabinet MODEL] [--set PARAM=VALUE]... [--block-size FRAMES]\n"
                       << "              --analyze FILE.wav | --analyze-reference FILE.wav [--range START END]\n"
-                      << "              --audit-gain DI.wav\n"
+                      << "              --audit-gain DI.wav [--protected]\n"
                       << "              --calibrate REFERENCE.wav DRY.wav PRESET [--range START END] [--di-range START END] [--rank-rigs] [--ab-dir DIRECTORY]\n"
                       << "              --bench PRESET [BLOCK_SIZE [RIG_COUNT]] | --cabinet-ir OUTPUT.wav [MODEL [MIC]]\n";
             return EXIT_FAILURE;

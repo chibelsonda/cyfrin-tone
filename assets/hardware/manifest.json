@@ -7749,6 +7749,205 @@
       "photo_crop": [0.164, 0.019, 0.836, 0.958],
       "jack_inset": 0.222,
       "face_accent": "8a9ae0"
+    },
+    {
+      "id": "redvale_drive_one",
+      "image": "pedal_chassis_narrow.png",
+      "width": 1385,
+      "height": 1136,
+      "title": "REDVALE DRIVE I",
+      "category": "pedal",
+      "panel": "pedal_chassis_narrow.png",
+      "controls": [
+        {
+          "parameter": "redvale_drive_one_gain",
+          "label": "DRIVE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.35102,
+          "y": 0.4082,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "redvale_drive_one_tone",
+          "label": "TONE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.5,
+          "y": 0.4082,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "redvale_drive_one_level",
+          "label": "LEVEL",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.64898,
+          "y": 0.4082,
+          "diameter": 0.1019
+        }
+      ],
+      "switch": {
+        "parameter": "redvale_drive_one_on",
+        "x": 0.5,
+        "y": 0.801,
+        "diameter": 0.091
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.7025,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_narrow.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.232,
+        0.019,
+        0.768,
+        0.957
+      ],
+      "face_accent": "f4ca92"
+    },
+    {
+      "id": "redvale_drive_two",
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
+      "title": "REDVALE DRIVE II",
+      "category": "pedal",
+      "panel": "pedal_chassis_standard.png",
+      "controls": [
+        {
+          "parameter": "redvale_drive_two_gain",
+          "label": "DRIVE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.40869,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "redvale_drive_two_tone",
+          "label": "TONE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.59131,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "redvale_drive_two_level",
+          "label": "LEVEL",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.40869,
+          "y": 0.59375,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "redvale_drive_two_peak",
+          "label": "HI PEAK",
+          "type": "toggle",
+          "x": 0.59131,
+          "y": 0.59375,
+          "diameter": 0.074
+        }
+      ],
+      "switch": {
+        "parameter": "redvale_drive_two_on",
+        "x": 0.5,
+        "y": 0.803,
+        "diameter": 0.091
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ],
+      "face_accent": "ff9a85"
+    },
+    {
+      "id": "redvale_chorus",
+      "image": "pedal_chassis_standard.png",
+      "width": 1385,
+      "height": 1136,
+      "title": "REDVALE CHORUS",
+      "category": "pedal",
+      "panel": "pedal_chassis_standard.png",
+      "controls": [
+        {
+          "parameter": "redvale_chorus_rate",
+          "label": "RATE",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.40869,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "redvale_chorus_depth",
+          "label": "DEPTH",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.59131,
+          "y": 0.4043,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "redvale_chorus_delay",
+          "label": "DELAY",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.40869,
+          "y": 0.59375,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "redvale_chorus_mix",
+          "label": "MIX",
+          "type": "rotary",
+          "sprite": "knob.png",
+          "x": 0.59131,
+          "y": 0.59375,
+          "diameter": 0.1019
+        },
+        {
+          "parameter": "redvale_chorus_wide",
+          "label": "WIDE",
+          "type": "toggle",
+          "x": 0.5,
+          "y": 0.504,
+          "diameter": 0.062
+        }
+      ],
+      "switch": {
+        "parameter": "redvale_chorus_on",
+        "x": 0.5,
+        "y": 0.803,
+        "diameter": 0.091
+      },
+      "indicator": {
+        "x": 0.5,
+        "y": 0.705,
+        "diameter": 0.022
+      },
+      "photo_shell": "pedal_chassis_standard.png",
+      "source": "imagegen",
+      "photo_crop": [
+        0.214,
+        0.019,
+        0.787,
+        0.951
+      ],
+      "face_accent": "a9def5"
     }
   ]
 }

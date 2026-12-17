@@ -1242,13 +1242,17 @@ void dualRigRecording(const juce::File& base)
     placement.sampleRate = rate;
     placement.dual = true;
     placement.saveDry = false;
-    placement.wetLatency = processor.getLatencySamples();
     placement.secondRigStem = 0;
-    placement.secondRigLatency = second->latency();
     Recorder::StartOptions options;
     options.projectInput = project.tracks[0].inputRange();
     options.additionalInputs = { project.tracks[1].inputRange(), project.tracks[2].inputRange() };
+    options.alignProcessed = true;
     options.secondRig = second;
+    const auto drain = [&]
+    {
+        for (int i = 0; i < std::max(processor.getLatencySamples(), second->latency()); i += block.getNumSamples())
+            render(0.0f, 0.0f, 0.0f);
+    };
     options.secondRigStem = 0;
     processor.getStateInformation(options.secondRigState);
     options.projectOverdub = true;
@@ -1261,6 +1265,7 @@ void dualRigRecording(const juce::File& base)
     waitFor([&] { return recorder.state() == Recorder::State::recording; }, "Dual rig writer did not begin capture");
     for (int offset = 0; offset < frames; offset += block.getNumSamples())
         render(0.25f, -0.125f, 1.25f);
+    drain();
     waitFor([&] { return recorder.state() == Recorder::State::saved; }, "Dual rig writer did not save the capture");
     playback.stop();
     playback.setSecondaryRig({});
@@ -1288,6 +1293,8 @@ void dualRigRecording(const juce::File& base)
     expect(project.tracks[0].clips.front().offset == placement.wetLatency
            && project.tracks[1].clips.front().offset == placement.secondRigLatency
            && project.tracks[2].clips.front().offset == 0, "Independent rig latency was not applied to the placed take");
+    for (const auto& track : project.tracks)
+        expect(track.clips.front().length == frames, "Rig drain shortened an aligned track");
     expect(project.renameTake(placement.id, "Duet"), "Could not rename every linked stem");
     for (const auto& track : project.tracks)
         expect(track.clips.front().name.startsWith("Duet |"), "Renaming missed a linked lane");
@@ -1320,6 +1327,7 @@ void dualRigRecording(const juce::File& base)
     waitFor([&] { return recorder.state() == Recorder::State::recording; }, "Writer did not open both DI stems");
     for (int offset = 0; offset < frames; offset += block.getNumSamples())
         render(0.25f, -0.125f, 0.375f);
+    drain();
     waitFor([&] { return recorder.state() == Recorder::State::saved; }, "Both rig DIs were not saved");
     const auto interrupted = recorder.latestTake().value();
     expect(interrupted.hasDry && interrupted.additionalInputs[0] && interrupted.hasSecondRig
@@ -1357,6 +1365,7 @@ void dualRigRecording(const juce::File& base)
         waitFor([&] { return recorder.state() == Recorder::State::recording; }, "Mixed-mode writer did not start");
         for (int offset = 0; offset < frames; offset += block.getNumSamples())
             render(0.25f, -0.125f, 0.375f);
+        drain();
         waitFor([&] { return recorder.state() == Recorder::State::saved; }, "Mixed-mode capture was not saved");
         playback.stop();
         const auto mixed = recorder.latestTake().value();
@@ -1373,6 +1382,135 @@ void dualRigRecording(const juce::File& base)
                "Recovery placed the recorded DI on the wrong linked track");
     }
     processor.releaseResources();
+}
+
+/// Check input timestamps across pause, FIFO wrap, mid-block delay changes and the last input sample.
+void alignedInputClock(const juce::File& base)
+{
+    Recorder recorder;
+    recorder.prepare(rate, 1, 2);
+    Recorder::StartOptions options;
+    options.alignProcessed = true;
+    options.bitsPerSample = 32;
+    expect(recorder.start(base, options), "Could not arm aligned capture");
+    waitFor([&] { return recorder.state() == Recorder::State::recording; }, "Aligned capture did not begin");
+    constexpr int size = 347, blocks = 310;
+    juce::AudioBuffer<float> input(2, size);
+    std::vector<float> reference;
+    int clock = 0;
+    const auto signal = [](int frame) { return static_cast<float>((frame % 127) + 1) / 128.0f; };
+    const auto callback = [&](bool recording)
+    {
+        for (int i = 0; i < size; ++i)
+        {
+            input.setSample(0, i, signal(clock + i));
+            if (recording)
+                reference.push_back(input.getSample(0, i));
+        }
+        recorder.beginBlock(input);
+        auto trace = recorder.inputGainTap().latency;
+        for (int i = 0; i < static_cast<int>(trace.size()); ++i)
+        {
+            const auto frame = clock + i;
+            const int delay = frame >= 30123 && frame < 70009 ? 605 : 280;
+            trace[static_cast<std::size_t>(i)] = delay;
+            for (int channel = 0; channel < 2; ++channel)
+                input.setSample(channel, i, signal(frame - delay));
+        }
+        recorder.endBlock(input);
+        clock += size;
+    };
+    for (int block = 0; block < blocks; ++block)
+    {
+        if (block == 100)
+        {
+            recorder.togglePause();
+            callback(false);
+            recorder.togglePause();
+        }
+        callback(true);
+        if (block % 40 == 0)
+            std::this_thread::sleep_for(5ms);
+    }
+    recorder.stop();
+    callback(false);
+    waitFor([&] { return recorder.state() == Recorder::State::saved; }, "Aligned capture did not finish");
+    const auto take = recorder.latestTake().value();
+    expect(recorder.notice().contains("bridges") && take.frames == size * blocks, "Delay transition lost input frames");
+    for (const auto& file : { take.dryFile(), take.wetFile() })
+    {
+        const auto reader = AudioFilePlayer::openReader(file);
+        juce::AudioBuffer<float> audio(2, size * blocks);
+        expect(reader && reader->lengthInSamples == take.frames && reader->read(&audio, 0, size * blocks, 0, true, true),
+               "Aligned WAV length changed");
+        for (int i = 0; i < size * blocks; ++i)
+            expect(audio.getSample(0, i) == reference[static_cast<std::size_t>(i)], "Rig alignment shifted an input sample");
+    }
+}
+
+/// A rejected overdub can finish an earlier input, but its new frames must never reach disk.
+void interruptedAlignedOverdub(const juce::File& base)
+{
+    Recorder recorder;
+    recorder.prepare(rate, 1, 2);
+    Recorder::StartOptions options;
+    options.projectOverdub = options.alignProcessed = true;
+    options.bitsPerSample = 32;
+    expect(recorder.start(base, options), "Could not arm interrupted overdub");
+    waitFor([&] { return recorder.state() == Recorder::State::recording; }, "Interrupted overdub did not start");
+    constexpr int size = 512, delay = 280;
+    juce::AudioBuffer<float> block(2, size);
+    for (int pass = 0; pass < 2; ++pass)
+    {
+        block.clear();
+        recorder.beginBlock(block);
+        std::ranges::fill(recorder.inputGainTap().latency, delay);
+        for (int i = 0; i < size; ++i)
+            block.setSample(0, i, static_cast<float>(pass * size + i - delay) / size);
+        recorder.endBlock(block);
+        recorder.endProjectBlock(pass == 0);
+    }
+    waitFor([&] { return recorder.state() == Recorder::State::saved; }, "Interrupted overdub did not finalize");
+    const auto take = recorder.latestTake().value();
+    const auto reader = AudioFilePlayer::openReader(take.wetFile());
+    expect(recorder.notice().contains("stalled") && take.frames == size && reader && reader->lengthInSamples == size
+           && reader->read(&block, 0, size, 0, true, true), "Rejected overdub frames reached the file");
+    for (int i = 0; i < size; ++i)
+        expect(block.getSample(0, i) == static_cast<float>(i) / size, "Interrupted overdub lost earlier output");
+}
+
+/// A device stop during post-roll preserves accepted DI and marks the unavailable wet suffix.
+void deviceLossDuringDrain(const juce::File& base)
+{
+    Recorder recorder;
+    recorder.prepare(rate, 1, 2);
+    Recorder::StartOptions options;
+    options.alignProcessed = true;
+    options.bitsPerSample = 32;
+    expect(recorder.start(base, options), "Could not arm device-loss test");
+    waitFor([&] { return recorder.state() == Recorder::State::recording; }, "Device-loss recording did not start");
+    constexpr int size = 512, delay = 280;
+    juce::AudioBuffer<float> block(2, size);
+    block.clear();
+    for (int i = 0; i < size; ++i)
+        block.setSample(0, i, 0.25f);
+    recorder.beginBlock(block);
+    std::ranges::fill(recorder.inputGainTap().latency, delay);
+    recorder.endBlock(block);
+    recorder.stop();
+    recorder.deviceStopped();
+    waitFor([&] { return recorder.state() == Recorder::State::saved; }, "Device loss blocked finalization");
+    const auto take = recorder.latestTake().value();
+    expect(take.frames == size && recorder.notice().contains("silence"), "Missing rig audio was not reported");
+    for (const auto& file : { take.dryFile(), take.wetFile() })
+    {
+        const auto reader = AudioFilePlayer::openReader(file);
+        expect(reader && reader->lengthInSamples == size && reader->read(&block, 0, size, 0, true, true),
+               "Device loss truncated a stem");
+        for (int i = 0; i < size; ++i)
+            expect(block.getSample(0, i) == (file == take.wetFile() && i >= size - delay ? 0.0f : 0.25f),
+                   "Device loss corrupted valid audio or retained a stale sample");
+    }
 }
 
 /// Compare a real rig's captured output with the live monitor and neutral arrangement playback.
@@ -1399,7 +1537,8 @@ void processedTonePlayback(const juce::File& base)
     project.tracks.push_back(guitar);
     playback.setInputMonitor(project.inputMonitorMix(std::array { 0 }));
 
-    juce::AudioBuffer<float> block(2, blockSize), live(2, frames), wet(2, frames);
+    const auto delay = processor.getLatencySamples();
+    juce::AudioBuffer<float> block(2, blockSize), live(2, frames + delay), wet(2, frames);
     juce::MidiBuffer midi;
     block.clear();
     processor.processBlock(block, midi);
@@ -1407,10 +1546,10 @@ void processedTonePlayback(const juce::File& base)
     placement.projectId = project.id;
     placement.primaryTrack = guitar.id;
     placement.sampleRate = project.sampleRate;
-    placement.wetLatency = processor.getLatencySamples();
     placement.dual = true;
     Recorder::StartOptions options;
     options.projectInput = guitar.inputRange();
+    options.alignProcessed = true;
     options.projectOverdub = true;
     options.projectFrameLimit = frames;
     options.projectJournal = placement.serialize();
@@ -1430,6 +1569,13 @@ void processedTonePlayback(const juce::File& base)
         for (int channel = 0; channel < 2; ++channel)
             live.copyFrom(channel, offset, block, channel, 0, blockSize);
     }
+    for (int offset = 0; offset < delay; offset += blockSize)
+    {
+        block.clear();
+        processor.processBlock(block, midi);
+        for (int channel = 0; channel < 2; ++channel)
+            live.copyFrom(channel, frames + offset, block, channel, 0, std::min(blockSize, delay - offset));
+    }
     waitFor([&] { return recorder.state() == Recorder::State::saved; }, "Processed tone capture was not saved");
     playback.stop();
     const auto take = recorder.latestTake().value();
@@ -1440,7 +1586,7 @@ void processedTonePlayback(const juce::File& base)
            "The fixture needs an audible rig output below full scale");
     for (int channel = 0; channel < 2; ++channel)
         for (int i = 0; i < frames; ++i)
-            expect(std::abs(wet.getSample(channel, i) - live.getSample(channel, i)) < 0.000001f,
+            expect(std::abs(wet.getSample(channel, i) - live.getSample(channel, i + delay)) < 0.000001f,
                    "Processed.wav changed the monitored rig with unity track gain and no monitor mix");
 
     const auto placed = placeProjectRecording(project, placement, take);
@@ -1458,7 +1604,7 @@ void processedTonePlayback(const juce::File& base)
     audition();
     for (int channel = 0; channel < 2; ++channel)
         for (int i = 0; i < blockSize; ++i)
-            expect(std::abs(block.getSample(channel, i) - wet.getSample(channel, i + placement.wetLatency)) < 0.000001f,
+            expect(std::abs(block.getSample(channel, i) - wet.getSample(channel, i)) < 0.000001f,
                    "Neutral arrangement playback changed the captured guitar after latency alignment");
 
     project.masterProtection.lowCutHz = 400.0f;
@@ -1673,9 +1819,9 @@ void repeatedOverdub(const juce::File& root)
     placement.loopFrames = period;
     placement.sampleRate = rate;
     placement.offset = -23;
-    placement.wetLatency = latency;
     placement.dual = true;
     Recorder::StartOptions options;
+    options.alignProcessed = true;
     options.saveMicrophone = true;
     options.monoDryInput = 0;
     options.projectOverdub = true;
@@ -1699,6 +1845,9 @@ void repeatedOverdub(const juce::File& root)
         expect(playback.position() == first + done % period, "An overdub loop skipped or repeated a transport frame");
     }
     recorder.stop();
+    juce::AudioBuffer<float> drain(2, latency);
+    drain.clear();
+    processor.processBlock(drain, midi);
     waitFor([&] { return recorder.state() == Recorder::State::saved; }, "Repeated take was not finalized");
     const auto take = recorder.latestTake().value();
     expect(take.frames == total && take.projectJournalFile().existsAsFile(), "Repeated take or its journal was lost");
@@ -1710,7 +1859,8 @@ void repeatedOverdub(const juce::File& root)
     const auto& secondary = project.tracks[1].clips[1];
     const auto& dry = project.tracks[2].clips[1];
     expect(wet.start == first - 23 && dry.start == wet.start && secondary.start == wet.start
-           && wet.offset == period + latency && dry.offset == period && secondary.offset == period && dry.length == period,
+           && wet.offset == period && wet.length == period
+           && project.tracks[0].clips.back().length == 121 && dry.offset == period && secondary.offset == period && dry.length == period,
            "Loop stems did not retain shared placement or source offsets");
 
     project.tracks[0].mute = true;
@@ -2388,6 +2538,9 @@ int main(int argc, char** argv)
         inputMonitoring(project);
         dualRigRecording(folder);
         liveReampAudition(folder);
+        alignedInputClock(folder);
+        interruptedAlignedOverdub(folder);
+        deviceLossDuringDrain(folder);
         processedTonePlayback(folder);
         recorderMidi(project);
         projectMetronome(project);

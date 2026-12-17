@@ -124,13 +124,13 @@ void writeLevels(std::ostream& out, const Levels& levels)
 }
 
 /// Measure one effect between dry input and its output, keeping the other stages outside the comparison.
-void auditStage(std::ostream& out, std::string_view name, Effect stage, Values controls, const Wave& di)
+void auditStage(std::ostream& out, std::string_view name, Effect stage, Values controls, const Wave& di, bool protection)
 {
     const std::array chain { stage };
     const auto effectIndex = static_cast<std::size_t>(stage);
     controls[index(effectSwitches[effectIndex])] = 1.0f;
     controls[index(Param::output)] = 0.0f;
-    controls[index(Param::protection)] = 0.0f;
+    controls[index(Param::protection)] = protection ? 1.0f : 0.0f;
     Preset preset { "audit", "Audit", "", controls, CabinetModel::foundry, chain };
     const auto members = presetRack(preset).included;
 
@@ -153,7 +153,7 @@ void auditStage(std::ostream& out, std::string_view name, Effect stage, Values c
 }
 } // namespace
 
-void writeGainStageAudit(const std::filesystem::path& input, std::ostream& report)
+void writeGainStageAudit(const std::filesystem::path& input, std::ostream& report, bool protection)
 {
     constexpr auto maximumSeconds = 60u;
     const auto di = cyfrin::readWave(input, maximumSeconds * 192000u, 96u * 1024u * 1024u);
@@ -170,7 +170,7 @@ void writeGainStageAudit(const std::filesystem::path& input, std::ostream& repor
         auto values = defaults();
         values[index(Param::ampModel)] = static_cast<float>(i);
         values[index(Param::ampGain)] = 85.0f;
-        auditStage(report, ampModelNames[i], Effect::amp, values, di);
+        auditStage(report, ampModelNames[i], Effect::amp, values, di, protection);
     }
     for (const auto effect : driveStages)
     {
@@ -178,6 +178,6 @@ void writeGainStageAudit(const std::filesystem::path& input, std::ostream& repor
         const auto i = static_cast<std::size_t>(effect);
         const auto gain = effectControls[i].first;
         values[index(gain)] = parameters[index(gain)].maximum;
-        auditStage(report, parameters[index(effectSwitches[i])].id, effect, values, di);
+        auditStage(report, parameters[index(effectSwitches[i])].id, effect, values, di, protection);
     }
 }

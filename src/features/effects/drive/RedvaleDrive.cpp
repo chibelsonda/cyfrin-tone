@@ -42,7 +42,7 @@ constexpr const Calibration& calibration(RedvaleDrive::Voice voice) noexcept
 void RedvaleDrive::prepare(double sampleRate) noexcept
 {
     channels = {};
-    oversampler.prepare(sampleRate);
+    oversampler.prepare(sampleRate, OversamplingMode::high);
     oversampledRate = sampleRate * oversampler.factor();
     const auto& curve = calibration(voice);
     couplingCorner = lowpassCoefficient(curve.couplingHz, oversampledRate);

@@ -652,7 +652,8 @@ const std::array<Parameter, parameterCount> parameters {{
     { "redvale_chorus_depth", "Depth", "ms", 0, 3, 0.7f, 0.01f },
     { "redvale_chorus_delay", "Delay", "ms", 4, 25, 10.4f, 0.01f },
     { "redvale_chorus_mix", "Mix", "%", 0, 100, 100, 0.1f },
-    { "ping_pong_dotted_quarter", "Dotted quarter", "", 0, 1, 0, 1, true }
+    { "ping_pong_dotted_quarter", "Dotted quarter", "", 0, 1, 0, 1, true },
+    { "redvale_chorus_wide", "Wide", "", 0, 1, 0, 1, true }
 }};
 
 const std::array<Param, effectCount> effectSwitches { Param::gateOn, Param::compOn, Param::driveOn, Param::ampOn,
@@ -961,6 +962,7 @@ Values redvaleDottedCleanValues(std::span<const Effect> chain)
     values[index(Param::redvaleChorusRate)] = 0.1f;
     values[index(Param::redvaleChorusDelay)] = 17.04f;
     values[index(Param::redvaleChorusDepth)] = 3.0f;
+    values[index(Param::redvaleChorusWide)] = 1.0f;
     values[index(Param::redvaleChorusMix)] = 100.0f;
     return values;
 }

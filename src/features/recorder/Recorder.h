@@ -58,6 +58,8 @@ public:
         std::optional<bool> saveSecondDry; // Inherits saveDry when no separate mode is supplied.
         std::shared_ptr<PreparedRecordingRig> secondRig;
         juce::MemoryBlock secondRigState;
+        // Align both processed WAVs at capture. The caller must use zero wet offsets in the project journal.
+        bool alignProcessed = false;
         bool projectOverdub = false;
         int projectFrameLimit = 0; // Zero uses the normal Recorder duration limit.
         int projectPreRollFrames = 0; // Device frames to play before a bounded overdub, in place of a count-in.
@@ -78,6 +80,7 @@ public:
         bool capturesBackingTrack = false;
         int projectRigInput = -1; // Enabled device slot for a mono project rig, or -1 for the ordinary rig layout.
         int projectFrames = 0; // Accepted capture frames to advance the arrangement in this callback.
+        bool drainsProject = false; // Call endProjectBlock after monitoring without advancing transport.
         int secondRigInput = -1; // Assigned secondary rig input for the current callback.
     };
 
@@ -141,6 +144,7 @@ public:
     /// Request a writer stop and finalize queued audio asynchronously.
     void stop() noexcept;
     /// Release the audio callback's project span after playback. Commit captured samples only when playback succeeds.
+    /// During post-roll this releases the secondary monitor buffer without advancing project playback.
     /// @param playbackReady Whether the arrangement rendered the entire pre-roll and capture span.
     void endProjectBlock(bool playbackReady) noexcept;
     /// Queue MP4 recovery from existing source footage and the take timeline.
@@ -186,15 +190,16 @@ public:
     Block beginBlock(const juce::AudioBuffer<float>& buffer) noexcept;
     /// Render and capture the second rig before the primary rig overwrites hardware input samples.
     const juce::AudioBuffer<float>* renderSecondRig(const juce::AudioBuffer<float>& input, const Block& block) noexcept;
-    /// Borrow writable FIFO spans for the post-input-gain tap of the current callback block.
+    /// Borrow the post-gain spans and output delay trace until endBlock. Pass this to Engine::processRack
+    /// on every callback, including the final callbacks that drain the rig after a stop.
     RigInputTap inputGainTap() noexcept;
     /// Store changed controls, routing, and preset tail decisions at the current captured frame.
     void captureRigAutomation(const Values& primary, const Values& duplicates, const RackPlayback& playback,
                               double tempo, bool bypass) noexcept;
     /// Queue a control-side asset change and its A2 preference for the take timeline. May lock and inspect the file.
     void noteRigAsset(Slot slot, const juce::File& source, CabinetVoicing cabinet, NamA2Size size = NamA2Size::standard);
-    // Copy the rig output. Monitor taps extend the lifetime of the current FIFO reservation.
-    /// Copy processed frames and commit the block when no monitor taps remain.
+    /// Copy processed frames, including any delayed output following a punch or stop.
+    /// Monitor and project taps can extend the lifetime of the current FIFO reservation.
     void endBlock(const juce::AudioBuffer<float>& buffer) noexcept;
     /// Copy the backing track region into an active capture reservation.
     void copyBacking(const juce::AudioBuffer<float>& buffer, int offset, int frames) noexcept;
@@ -240,7 +245,16 @@ private:
     juce::Result exportVideo(const Take& take);
     void complete(State finalState, juce::String message, std::optional<Take> take = {});
     void copy(const juce::AudioBuffer<float>& buffer, int firstChannel, int channels, int inputChannel = 0) noexcept;
-    /// Publish the reserved frame range to the writer after all enabled taps are complete.
+    /// Audio-thread cursor into the reserved, unpublished portion of the input FIFO.
+    struct WetCursor
+    {
+        int ready = 0;
+    };
+    /// Match rig output to accepted input timestamps. Dropped timeline positions during a route
+    /// transition use the dry input, matching the engine's bypass during route warmup.
+    void alignWet(const juce::AudioBuffer<float>& output, WetCursor& cursor, int destination,
+                  int channels, int dry, int fixedDelay = -1) noexcept;
+    /// Publish only the prefix that has arrived from every rig. Count input frames independently.
     void commitBlock() noexcept;
     /// Map the current captured audio block to the monotonic camera clock.
     void stampVideoBlock(int bufferFrames, int offset, int frames, unsigned revision) noexcept;
@@ -248,6 +262,15 @@ private:
     /// Capture storage is sized before publication of a new take and stays fixed until the writer has finished.
     juce::AudioBuffer<float> samples;
     juce::AbstractFifo fifo { minimumFifoFrames };
+    // The producer owns unpublished frames until drainOpen is closed and copying is false.
+    // The worker can then finalize the pending DI after a lost device or callback timeout.
+    bool alignProcessed = false, draining = false, bridgedTransition = false;
+    std::atomic<bool> drainOpen { false }, awaitingWet { false };
+    int pendingStart = 0, pendingFrames = 0, callbackFrames = 0, secondDryChannel = 0;
+    std::int64_t callbackClock = 0;
+    std::vector<std::int64_t> inputTimes;
+    std::vector<int> outputDelays;
+    WetCursor primaryWet, secondaryWet;
     RecordingWaveform waveform;
     std::thread writer;
     std::atomic<State> status { State::idle };

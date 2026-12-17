@@ -15,7 +15,8 @@ juce::String milliseconds(int samples, double sampleRate)
     return juce::String(samples * 1000.0 / sampleRate, 1) + " ms";
 }
 
-juce::String monitoringLatency(juce::AudioIODevice& device, int rigSamples)
+/// The diagnostic pulse bypasses the rig. Add its DSP delay once to the current hardware round trip.
+juce::String monitoringLatency(juce::AudioIODevice& device, const juce::AudioProcessor* processor)
 {
     const auto rate = device.getCurrentSampleRate();
     const auto input = device.getInputLatencyInSamples();
@@ -23,7 +24,11 @@ juce::String monitoringLatency(juce::AudioIODevice& device, int rigSamples)
     if (rate <= 0.0)
         return "Monitoring latency unavailable";
 
+    const auto rigSamples = processor != nullptr ? processor->getLatencySamples() : 0;
     const auto dsp = "DSP latency " + milliseconds(rigSamples, rate);
+    if (const auto* rig = dynamic_cast<const Processor*>(processor))
+        if (const auto measured = rig->measuredLoopbackFrames(juce::roundToInt(rate)); measured > 0)
+            return "Loopback + DSP " + milliseconds(measured + rigSamples, rate) + "  |  " + dsp;
     if (input < 0 || output < 0 || input + output == 0)
         return "Driver latency unavailable  |  " + dsp;
     return "Estimated monitoring latency " + milliseconds(input + output + rigSamples, rate) + "  |  " + dsp;
@@ -393,11 +398,7 @@ void AudioDeviceStatus::timerCallback()
     if (!hasOutput)
         latency.setText("No output channel selected", juce::dontSendNotification);
     else
-    {
-        const auto* current = processor();
-        latency.setText(hasInput ? monitoringLatency(*device, current != nullptr ? current->getLatencySamples() : 0)
-                                 : juce::String {}, juce::dontSendNotification);
-    }
+        latency.setText(hasInput ? monitoringLatency(*device, processor()) : juce::String {}, juce::dontSendNotification);
 
     const auto driverXRuns = device->getXRunCount();
     const auto status = driverXRuns >= 0 ? "Driver overruns and underruns " + juce::String(driverXRuns)

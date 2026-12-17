@@ -552,6 +552,7 @@ void captureIndependentMicrophone(const juce::File& folder)
     processor.releaseResources();
 }
 
+/// Compare live and offline timing, recall reamp links and verify delayed echoes beyond four seconds.
 void offlineReamp(const juce::File& folder)
 {
     constexpr int rate = 44100, dryFrames = 4097, blockSize = 512;
@@ -635,7 +636,7 @@ void offlineReamp(const juce::File& folder)
     const auto file = reamped.folder.getChildFile("Reamped.wav");
     const auto reader = openWave(file);
     expect(reader && reader->sampleRate == rate && reader->numChannels == 2 && reader->bitsPerSample == 24
-           && reader->lengthInSamples == frames, "Reamp did not preserve timing or write a stereo 24-bit WAV");
+           && reader->lengthInSamples >= frames && savedReampTailSeconds(take, file) > 0, "Reamp did not preserve timing or write a stereo 24-bit WAV");
 
     juce::AudioBuffer<float> actual(2, frames);
     expect(reader->read(&actual, 0, frames, 0, true, true), "Could not read the reamped WAV");
@@ -689,6 +690,23 @@ void offlineReamp(const juce::File& folder)
                    "The reamp audition did not play the selected WAV cleanly");
     player->stop();
 
+    // The second paired echo arrives six seconds after the source at the minimum supported tempo.
+    auto longEcho = rig;
+    longEcho.playback.chain = { defaultRackOrder, slotBit(Slot::pingPong) };
+    longEcho.primary = defaults();
+    for (const auto parameter : { Param::pingPongOn, Param::pingPongPairs, Param::pingPongSync, Param::pingPongDottedQuarter })
+        longEcho.primary[index(parameter)] = 1.0f;
+    longEcho.primary[index(Param::pingPongMix)] = 100.0f;
+    longEcho.primary[index(Param::pingPongFeedback)] = 0.0f;
+    longEcho.tempo = 30.0;
+    const auto extended = reampTake(take, renders, longEcho, false, false);
+    const auto echoFile = extended.folder.getChildFile("Reamped.wav");
+    const auto echoReader = openWave(echoFile);
+    juce::AudioBuffer<float> echoAudio(2, dryFrames);
+    expect(extended.status.wasOk() && savedReampTailSeconds(take, echoFile) >= 6 && echoReader
+           && echoReader->read(&echoAudio, 0, dryFrames, rate * 6, true, true)
+           && echoAudio.getMagnitude(0, dryFrames) > 0.0001f, "Reamp cut off the second slow paired echo");
+
     const auto swappedIr = folder.getChildFile("Alternate test cabinet.wav");
     writeWave(swappedIr.getFullPathName().toStdString(), { rate, { -0.4f, 0.2f, 0.05f }, {} });
     SignalRouting recordedRouting;
@@ -705,7 +723,7 @@ void offlineReamp(const juce::File& folder)
         throw std::runtime_error(withMoves.status.getErrorMessage().toStdString());
     const auto withMovesReader = openWave(withMoves.folder.getChildFile("Reamped.wav"));
     juce::AudioBuffer<float> withMovesAudio(2, dryFrames);
-    expect(withMovesReader && withMovesReader->lengthInSamples == frames && withMoves.warning.contains("changed DSP latency")
+    expect(withMovesReader && withMovesReader->lengthInSamples >= frames && withMoves.warning.contains("changed DSP latency")
         && withMovesReader->read(&withMovesAudio, 0, dryFrames, 0, true, true), "Reamp did not publish the recorded rig changes");
     expect(std::abs(withMovesAudio.getSample(0, eventFrame / 2) - actual.getSample(0, eventFrame / 2)) < 1e-6f,
            "Rig automation affected audio before the saved event");

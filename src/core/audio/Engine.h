@@ -96,13 +96,15 @@ struct ExternalGateKey
     const float* right = nullptr;
 };
 
-/// Optional recording destination after input gain. FIFO wrap can produce two writable spans.
+/// Callback-borrowed input gain spans and optional output delay in frames per rendered sample.
+/// The latency trace follows route changes even when they land partway through a callback.
 struct RigInputTap
 {
     /// Borrowed writable stereo destination and capacity in sample frames for one portion of a recording tap.
     struct Span { float* left = nullptr; float* right = nullptr; std::size_t frames = 0; };
     Span first, second;
     std::size_t offset = 0;
+    std::span<int> latency {};
 };
 struct RackPlayback;
 

@@ -714,7 +714,7 @@ void RecorderView::jumpToBoundary(bool toEnd)
         const auto playing = player.isPlaying();
         const auto tail = auditionItem >= firstReampItem && takeEdit.start == 0 && takeEdit.end == 0
             && takeEdit.fadeIn == 0 && takeEdit.fadeOut == 0 && takeEdit.forTrack(auditionTrack()).gainDb == 0.0f
-            ? reampTailSeconds : 0.0;
+            ? selectedTailSeconds() : 0.0;
         const auto end = playing ? start + player.duration()
             : static_cast<double>(takeEdit.endFrame(take->frames)) / take->sampleRate + tail;
         auditionPosition = toEnd ? end : start;
@@ -942,6 +942,7 @@ void RecorderView::startTake()
     options.mixerState = practice.snapshotMixer();
     options.saveMicrophone = recorder.isMicrophoneInputEnabled();
     options.saveDry = saveDry;
+    options.alignProcessed = true;
     options.saveProcessed = saveProcessed;
     options.saveInputGainDI = saveInputGainDI;
     processor.getStateInformation(options.rigState);
@@ -949,7 +950,7 @@ void RecorderView::startTake()
     if (options.video)
     {
         options.video->preview = cameraPreview;
-        options.video->processedLatencySamples = processor.getLatencySamples();
+        options.video->processedLatencySamples = 0; // The recorded WAV already shares the DI timebase.
     }
     if (linkBacking && track.duration() > 0.0)
     {
@@ -2358,6 +2359,7 @@ void RecorderView::setTake(std::optional<Recorder::Take> selected)
         closeVideoReview();
         player.stop();
         reampVersions.clear();
+        reampTails.clear();
         pendingReampSelection = juce::File {};
     }
     take = std::move(selected);
@@ -2419,7 +2421,7 @@ void RecorderView::locateReamp()
                     {
                         view->writingOutput = false;
                         if (result == ReampLink::incompatible)
-                            view->pendingOutputNotice = "Choose a reamped WAV with this take's sample rate and length, including its four-second tail.";
+                            view->pendingOutputNotice = "Choose a reamped WAV with this take's sample rate and a whole-second tail of 4 to 90 seconds.";
                         else
                         {
                             const auto sessionOnly = result == ReampLink::sessionOnly;
@@ -2467,9 +2469,12 @@ void RecorderView::scanReamps()
     fileJobs.addJob([safe, selection = *take, sessionFiles = std::move(sessionFiles), revision = reampScanRevision]
     {
         auto versions = scanReampVersions(selection, sessionFiles);
+        std::vector<int> tails;
+        for (const auto& file : versions)
+            tails.push_back(savedReampTailSeconds(selection, file));
         if (audioFileJobCancelled())
             return;
-        juce::MessageManager::callAsync([safe, versions = std::move(versions), revision]() mutable
+        juce::MessageManager::callAsync([safe, versions = std::move(versions), tails = std::move(tails), revision]() mutable
         {
             if (auto* self = safe.getComponent())
             {
@@ -2483,6 +2488,7 @@ void RecorderView::scanReamps()
                 const auto previous = self->auditionFile();
                 const auto pending = std::exchange(self->pendingReampSelection, {});
                 self->reampVersions = std::move(versions);
+                self->reampTails = std::move(tails);
                 self->rebuildAuditionChoices(self->player.isPlaying() || pending == juce::File {} ? previous : pending);
                 if (self->auditionFile() != previous)
                     self->player.stop();
@@ -2541,6 +2547,12 @@ void RecorderView::rebuildAuditionChoices(const juce::File& preferred)
     playbackSource.addItem(String::fromUTF8("Locate reamp…"), locateItem);
     playbackSource.setSelectedId(auditionItem, juce::dontSendNotification);
     updateAuditionSource();
+}
+
+double RecorderView::selectedTailSeconds() const noexcept
+{
+    const auto index = static_cast<std::size_t>(auditionItem - firstReampItem);
+    return index < reampTails.size() ? reampTails[index] : 0.0;
 }
 
 juce::File RecorderView::selectedAlternate() const
@@ -2938,7 +2950,7 @@ RecorderView::TimelineRange RecorderView::fullTimelineRange(bool live) const
     }
     if (!take)
         return { 0.0, initialTimelineSeconds };
-    return { 0.0, take->seconds() + (auditionItem >= firstReampItem ? reampTailSeconds : 0.0) };
+    return { 0.0, take->seconds() + selectedTailSeconds() };
 }
 
 RecorderView::TimelineRange RecorderView::timelineRange(bool live) const

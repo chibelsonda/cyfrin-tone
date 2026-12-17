@@ -17,7 +17,8 @@ public:
     /// Prepare the delay lines and rate-dependent return filters at @p sampleRate in Hz.
     void prepare(double sampleRate);
 
-    /// Apply Rate in Hz, Delay and Depth in ms, and additive Mix in percent.
+    /// Apply Rate in Hz, Delay and nominal Depth in ms, and additive Mix in percent.
+    /// Wide scales the 0–3 ms depth control to 0–7.3 ms, keeping the early tap at least 1 ms behind the input.
     void configure(const Values& values, bool immediate) noexcept;
 
     /// Sum the two delayed voices with each channel's unity-gain dry signal.
@@ -31,6 +32,7 @@ private:
         OnePole shelf, firstLowPass, secondLowPass;
     };
 
+    static constexpr float wideDepthMs = 7.3f;
     std::array<Channel, 2> channels;
     StereoLfo lfo;
     Smoother center, depth, mix;

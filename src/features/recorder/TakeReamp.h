@@ -71,8 +71,8 @@ private:
     juce::AudioBuffer<float> view;
 };
 
-// Render the saved DI to a new, latency-compensated stereo WAV on a worker.
-/// Render the take's dry audio through an independent prepared rig.
+/// Render a latency-compensated stereo WAV on a worker through an independent prepared rig.
+/// Allow 4–90 seconds of decay and report a warning if the tail reaches the limit.
 /// @param replayAutomation Replay the original take's automation timeline.
 /// @param registerVersion Add the finished render to the standalone take library.
 /// @param control Optional worker-side cancellation and progress callbacks.
@@ -86,7 +86,7 @@ TakeFileResult reampProjectInput(const Recorder::Take& take, const juce::File& s
 
 /// Build a level-matched A/B phrase from a mono DI and its aligned original processed take on the file worker.
 /// @param dryStart Original DI offset in source frames.
-/// @param wetStart Corresponding processed offset including the starting rig latency.
+/// @param wetStart Corresponding processed offset including any legacy source advance.
 /// @param frames Maximum source frames to audition, capped to 15 seconds for bounded memory and render time.
 ToneComparison makeReampComparison(const juce::File& dry, const juce::File& wet, std::int64_t dryStart,
                                   std::int64_t wetStart, std::int64_t frames, const ReampRig& rig);

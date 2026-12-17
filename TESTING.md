@@ -14,6 +14,37 @@ python3 tools/blender/validate_assets.py
 
 Debug NAM builds enable Eigen's per-call allocation check during inference. The AddressSanitizer/UndefinedBehaviorSanitizer preset tests the portable build. On restricted environments where LeakSanitizer cannot inspect the process, run `ASAN_OPTIONS=detect_leaks=0 ctest --preset sanitized` and report that limitation.
 
+## Recording alignment and hardware quality verification
+
+The December 17, 2026 Linux Release build passed 17 portable tests and 48 desktop tests, including the NAM-enabled standalone processor. The desktop suite ran under an isolated X display. The Linux standalone, VST3 and LV2 targets built successfully.
+
+### Capture and reamp
+
+[Recording project tests](tests/recorder/RecordingProjectTests.cpp) compare the processed output with a live factory rig through the last accepted input frame. The two-rig test preserves both 2,048-frame clips. Loop recording includes the final partial pass. A timestamp fixture changes delay mid-block from 280 to 605 frames and back across a pause and a FIFO wrap. A stalled overdub discards its new samples while retaining earlier delayed output. A simulated device stop during finalization preserves every DI sample, zeroes only the missing processed suffix and checks the warning.
+
+[Recorder tests](tests/recorder/RecorderTests.cpp) verify that a 30 BPM paired repeat survives six seconds after its source. The [reamp worker](src/features/recorder/TakeReamp.cpp) checks both channels at whole-second boundaries after four seconds of decay. Three seconds at or below −90 dBFS end the render. The 90-second cap bounds sustained or self-oscillating returns. Earlier four-second renders remain readable.
+
+### Gain and hardware controls
+
+The [gain audit](tools/audio-analysis/GainStageAudit.cpp) checked 16 amps and 16 drives. The table compares the previous 4× Redvale circuits with 8× at maximum Drive. Values show non-harmonic energy relative to total power in dBr for a 7,001 Hz sine at 0.25 peak. They include aliasing and other residue. Both stages retained the same reported latency.
+
+| Stage | 44.1 kHz before → after | 48 kHz before → after | 96 kHz before → after |
+| --- | ---: | ---: | ---: |
+| Drive I | −23.64 → −32.82 | −26.55 → −29.79 | −30.06 → −42.79 |
+| Drive II | −16.52 → −24.81 | −18.79 → −22.68 | −22.72 → −32.29 |
+
+With protection bypassed, the hottest reference DI run at +6 dB input previously crossed full scale on three Alder samples. The 2 dB output trim reduced that peak from +0.06 to −1.94 dBFS. The reference and neck humbucker runs had zero full-scale samples across all 32 stages at −6, 0 and +6 dB input. A separate bridge stress recording peaked at −0.4 dBFS before trim. At unity input all stages stayed below full scale. Adding 6 dB with protection off drove Alder, Mid Boost and Clean Crunch above full scale. Repeating the stress audit with `--protected` produced zero full-scale samples and a maximum sample peak of −0.56 dBFS. The output ceiling cannot repair an overloaded interface input.
+
+[Chorus tests](tests/dsp/effects/ChorusAndFlangerTests.cpp) check the 9.74 and 24.34 ms tap positions around 17.04 ms. [Compact panel tests](tests/presets/OversamplingRecallTests.cpp) check the knobs on all three Redvale pedals, Hi Peak and Wide, independent Wide recall in version 120 and the standard range in earlier rigs. [Asset validation](tools/blender/validate_assets.py) covers the Gear catalog and verified 128 entries, 548 rotary controls, 15 faders, three treadles and 40 toggles.
+
+The local comparison used the 48 kHz reference DI and nine factory presets. A was built from `c0cfc65` and B from this checkout. All 18 stereo 24-bit clips measured −23 LUFS over the input phrase. These measurements prepare the listening comparison. Human listening and new physical reference captures remain open. Earlier Redvale reference results below describe the versions originally tested.
+
+### Interface and timing
+
+Linux reported the connected UMC204HD as two inputs and four outputs, 24 valid bits in 32-bit samples, with 44.1, 48, 88.2, 96, 176.4 and 192 kHz available. These are reported capabilities. No signal went through the physical interface during this check. A cabled line-level loopback, pickup gain and noise checks, and playback listening remain open. The [diagnostic readout](apps/standalone/AudioDeviceStatus.cpp) uses a valid measured round trip plus rig latency. The project offset applies only the hardware portion when selected.
+
+Two Redvale Stacked Drive rigs ran in series on one callback thread at 48 kHz. Across 12,000 stereo blocks per buffer size the 99th-percentile processing times were 318, 638 and 1,151 μs at 64, 128 and 256 frames respectively. No block exceeded its deadline. This offline benchmark excludes the driver, UI, file writer and device conversion.
+
 ## macOS standalone launch
 
 On December 15, 2026, the NAM-enabled Release standalone built with AppleClang 21 and Eigen 3.4.1 on Intel macOS 26.7.3. Launch Services opened the app bundle, and the bundled executable was still running after launch. The `tone-rig-ranking` test passed on the same build. [Standalone entry point](apps/standalone/Standalone.cpp) · [Rig ranking test](tests/analyzer/ToneRigRankingTests.cpp)
@@ -89,7 +120,7 @@ At 48 kHz, the isolated Ambient Clean reference starts its alternating echoes at
 
 The macOS Release Standalone and VST3 builds succeeded, and the `dsp` suite passed.
 
-The long Ambient Clean reverb measured 5.38 s in the reference and 5.46 s with Highvault, estimated from the −5 to −25 dB section of the integrated impulse decay. The corresponding short Clean Dot8 tails were 1.43 and 1.38 s. Both rigs share a measured chorus tap center of 17.05 ms, compared with 17.04 ms in Cyfrin. The native sweep reaches ±3 ms, compared with about ±7.3 ms in the reference. The Clean Dot8 first echo has more high-frequency energy in the isolated Cyfrin impulse. The delay mix was fitted to guitar returns.
+The long Ambient Clean reverb measured 5.38 s in the reference and 5.46 s with Highvault, estimated from the −5 to −25 dB section of the integrated impulse decay. The corresponding short Clean Dot8 tails were 1.43 and 1.38 s. Both rigs share a measured chorus tap center of 17.05 ms, compared with 17.04 ms in Cyfrin. The original sweep reached ±3 ms. The Wide range now reaches the measured ±7.3 ms. The Clean Dot8 first echo has more high-frequency energy in the isolated Cyfrin impulse. The delay mix was fitted to guitar returns.
 
 Across the repo DI and GuitarJam 001, the full Redvale Ambient Clean rig had level-matched octave-band differences of 0.58 and 1.76 dB, and raw RMS errors of −0.13 and +0.46 dB. Redvale Clean Dot8 measured 0.85 and 0.86 dB, with raw RMS errors of −0.01 and +0.02 dB. The native renders stayed below full scale. The factory output trims account for the dry attenuation of the time effects in the complete rigs. [Factory presets](src/core/parameters/Preset.cpp) · [GuitarJam dataset](https://huggingface.co/datasets/Julian-br/GuitarJam)
 
@@ -135,7 +166,7 @@ On the repo DI and GuitarJam 001, level-matched octave-band differences were 1.3
 
 ## Gain stage quality verification
 
-Use the renderer to audit all 16 circuit amps and 16 drive pedals. The command runs each stage on its own with unity Output and the output protection bypassed. It probes amps at 85% Gain and drive pedals at maximum Drive, then applies −6, 0, and +6 dB Input trims to the same dry phrase. Peaks and RMS are sample measurements. The 7,001 Hz stress probe runs at 44.1, 48, and 96 kHz. Its last second reports energy outside DC and the in-band harmonics, relative to the total. That measurement includes folded harmonics and any other non-harmonic energy. The report also lists the engine's declared latency and the 99th-percentile render time of stereo 128-frame blocks. [Audit implementation](tools/audio-analysis/GainStageAudit.cpp)
+Use the renderer to audit all 16 circuit amps and 16 drive pedals. The command runs each stage on its own with unity Output and protection bypassed by default. Append `--protected` to repeat the audit with the engine’s output ceiling enabled. It probes amps at 85% Gain and drive pedals at maximum Drive, then applies −6, 0, and +6 dB Input trims to the same dry phrase. Peaks and RMS are sample measurements. The 7,001 Hz stress probe runs at 44.1, 48, and 96 kHz. Its last second reports energy outside DC and the in-band harmonics, relative to the total. That measurement includes folded harmonics and any other non-harmonic energy. The report also lists the engine's declared latency and the 99th-percentile render time of stereo 128-frame blocks. [Audit implementation](tools/audio-analysis/GainStageAudit.cpp)
 
 ```sh
 cmake --build --preset core --target cyfrin-render
@@ -154,7 +185,7 @@ The first sweep identified Slagline, Redcrest, Gravemark, and Quill as the large
 
 The timing readings are from a single pinned core on an AMD Ryzen 9 9900X at 48 kHz. The four updated stages took at most 9.3% of a 128-frame deadline in these isolated renders. The machine, host setup, and rest of the rig affect live callback time.
 
-Two Guitar-TECHS direct-input excerpts exercised the same 29 stages at all three input trims. The Wolfgang neck humbucker used channel 1 of Player 2's single notes, trimmed to five seconds and raised by 20.2 dB. The Sire T7 combined single coils used channel 1 of Player 3's excerpt 06, trimmed to four seconds and lowered by 1.7 dB. Each source peaked near −8.4 dBFS before the audit's trim sweep. Across 174 guitar renders on those two inputs, the highest peak was −1.61 dBFS and no sample reached full scale. The hot FreePats run crossed full scale on three samples of the unprotected Alder DI output. In a separate Alder Direct stress render at 85% Gain, +6 dB Input and unity Output, the built-in output protection limited the peak to −0.47 dBFS with zero full-scale frames. [Guitar-TECHS recording setup and attribution](https://guitar-techs.github.io/) · [CC BY 4.0 dataset](https://zenodo.org/records/14963133) · [Sire T7 pickup specifications](https://www.sire-usa.com/products/t7)
+Two Guitar-TECHS direct-input excerpts exercised the same 29 stages at all three input trims. The Wolfgang neck humbucker used channel 1 of Player 2's single notes, trimmed to five seconds and raised by 20.2 dB. The Sire T7 combined single coils used channel 1 of Player 3's excerpt 06, trimmed to four seconds and lowered by 1.7 dB. Each source peaked near −8.4 dBFS before the audit's trim sweep. Across 174 guitar renders on those two inputs, the highest peak was −1.61 dBFS and no sample reached full scale. Before the Alder output trim, the hot FreePats run crossed full scale on three samples of the unprotected Alder DI output. In a separate Alder Direct stress render at 85% Gain, +6 dB Input and unity Output, the built-in output protection limited the peak to −0.47 dBFS with zero full-scale frames. [Guitar-TECHS recording setup and attribution](https://guitar-techs.github.io/) · [CC BY 4.0 dataset](https://zenodo.org/records/14963133) · [Sire T7 pickup specifications](https://www.sire-usa.com/products/t7)
 
 The audition files pair each earlier 4× render with the current 8× render, using the same FreePats phrase, Vesper 50 and Foundry 4×12. Both clips in each pair measure −23 LUFS. Listening comparisons and physical reference measurements remain open.
 
@@ -166,7 +197,7 @@ The DSP test checks the measured alias-power ordering at 48 kHz, the six-frame i
 
 Run `ctest --preset desktop --output-on-failure -R '^(dsp|amp-playing-response|looper|nam-a2-size)$'`. The amp suite checks all 16 circuits in all three ratios at 48 and 192 kHz. A rapid ratio and model change checks the outgoing transition and final response. Vesper's impulse peak lands at frame six in every mode. A 48 kHz sine probe measures alias residue on Vesper, Ironwake and Orison.
 
-The compact hardware editor test changes both amp slots, verifies version 110 and 111 rig recall, checks effect preset transfer, and rejects a fractional ratio. Linux Studio screenshots at 900 × 640 and 1380 × 850 show the selector beside Parameters without clipping. The NAM test checks that a loaded A2 capture hides the circuit quality control. A separate sample-hash comparison matched the previous fixed 4× build for all 15 circuits at 48 and 192 kHz. Live pickup listening, physical reference comparisons, and native Windows and macOS plug-in verification remain open. [Response tests](tests/dsp/AmpResponseTests.cpp) · [Recall tests](tests/presets/OversamplingRecallTests.cpp) · [Benchmark](PERFORMANCE.md#circuit-amp-oversampling-modes)
+The compact hardware editor test changes both amp slots, verifies version 110 and 111 rig recall, checks effect preset transfer, and rejects a fractional ratio. Linux Studio screenshots at 900 × 640 and 1380 × 850 show the selector beside Parameters without clipping. The NAM test checks that a loaded A2 capture hides the circuit quality control. A separate sample-hash comparison matched the previous fixed 4× build for the 15 circuits available then at 48 and 192 kHz. Live pickup listening, physical reference comparisons, and native Windows and macOS plug-in verification remain open. [Response tests](tests/dsp/AmpResponseTests.cpp) · [Recall tests](tests/presets/OversamplingRecallTests.cpp) · [Benchmark](PERFORMANCE.md#circuit-amp-oversampling-modes)
 
 Linux standalone, VST3 and LV2 built successfully. All 46 desktop tests passed across runs. Recorder and Recording Project passed serially after timing out in the parallel run. The synthetic camera cadence test passed on retry.
 
@@ -184,7 +215,7 @@ Linux layouts at 900 × 640 and 1380 × 850 show the Room knob with both microph
 
 ### Fine cabinet microphone placement verification
 
-Run `ctest --preset desktop --output-on-failure -R '^(dsp|cabinet-mic-position|cabinet-room)$'`. DSP checks cover fine placement on all eight cabinets at 48 and 192 kHz, directional pickup loss on a single-driver cabinet, both mic positions in the actual asset builder, and invalid offsets. The desktop test applies a position from the Studio callout, checks independent settings on both mics and both cabinet slots, verifies version 113 and 114 rig recall, and round-trips Recorder asset events. Linux offscreen verification covered the callout at 900 × 640 and 1380 × 850. A compact-view drag changed the first microphone's lateral offset by 41 mm and preserved its distance and the second microphone. The reference Vesper Lead WAVs at 0%, 35%, and 100% Room matched the previous build byte for byte with nominal mic settings. [DSP tests](tests/dsp/cabinets/MicrophoneTests.cpp) · [Studio and recall tests](tests/presets/CabinetMicPositionTests.cpp)
+Run `ctest --preset desktop --output-on-failure -R '^(dsp|cabinet-mic-position|cabinet-room)$'`. DSP checks cover fine placement on the modeled cabinets at 48 and 192 kHz, directional pickup loss on a single-driver cabinet, both mic positions in the actual asset builder, and invalid offsets. The desktop test applies a position from the Studio callout, checks independent settings on both mics and both cabinet slots, verifies version 113 and 114 rig recall, and round-trips Recorder asset events. Linux offscreen verification covered the callout at 900 × 640 and 1380 × 850. A compact-view drag changed the first microphone's lateral offset by 41 mm and preserved its distance and the second microphone. The reference Vesper Lead WAVs at 0%, 35%, and 100% Room matched the previous build byte for byte with nominal mic settings. [DSP tests](tests/dsp/cabinets/MicrophoneTests.cpp) · [Studio and recall tests](tests/presets/CabinetMicPositionTests.cpp)
 
 Linux standalone, VST3, and LV2 built successfully. All 48 desktop tests passed with recording and video tests run serially. Native Windows and macOS verification and physical reference listening remain open.
 
@@ -1419,7 +1450,7 @@ Build with `cmake --build --preset desktop` and run the project tests with `ctes
 
 ### Processed guitar capture and playback
 
-A Linux standalone callback test records a generated guitar-like input through a factory rig. With unity monitor gain and an empty arrangement, both channels of `Processed.wav` match the live rig within 0.000001 in linear sample amplitude. Neutral arrangement playback matches the WAV within the same tolerance after DSP latency compensation, even with a separate live input present. Enabling the project master low cut changes the auditioned signal. The test isolates the application signal path with generated input. [Project test](tests/recorder/RecordingProjectTests.cpp) · [Tone comparison workflow](docs/RECORDING_PROJECTS.md#monitor-an-armed-input)
+A Linux standalone callback test records a generated guitar-like input through a factory rig. With unity monitor gain and an empty arrangement, both channels of `Processed.wav` match the latency-aligned live rig within 0.000001 in linear sample amplitude through the last input frame. Neutral arrangement playback matches the WAV within the same tolerance without a second source advance, even with a separate live input present. Enabling the project master low cut changes the auditioned signal. The test isolates the application signal path with generated input. [Project test](tests/recorder/RecordingProjectTests.cpp) · [Tone comparison workflow](docs/RECORDING_PROJECTS.md#monitor-an-armed-input)
 
 ## Multichannel Recorder inputs
 
@@ -1463,7 +1494,7 @@ The native rerun completed the full 30 minutes at 48 kHz and 256 samples on the 
 
 ## Dual rig recording and live reamp audition
 
-The Linux project callback fixture monitors two independent rigs at once, then records both on the same project clock alongside a third raw input. It verifies separate waveforms for all three lanes, per-rig latency offsets, processed-only capture in 32-bit float WAV, and a raw sample above integer full scale surviving in the float stem. It confirms that portable export carries the second rig snapshot and that checkpoint recovery keeps both linked DI lanes muted and preserves the original checkpoint. The fixture also renames, duplicates, and removes a linked take and checks that reopening the project preserves the underlying WAVs and honors the removal.
+The Linux project callback fixture monitors two independent rigs at once, then records both on the same project clock alongside a third raw input. It verifies separate waveforms for all three lanes, independent per-rig capture alignment, processed-only capture in 32-bit float WAV, and a raw sample above integer full scale surviving in the float stem. It confirms that portable export carries the second rig snapshot and that checkpoint recovery keeps both linked DI lanes muted and preserves the original checkpoint. The fixture also renames, duplicates, and removes a linked take and checks that reopening the project preserves the underlying WAVs and honors the removal.
 
 A separate fixture feeds a recorded DI in place of the hardware input at the Studio rig and checks that stopping returns control to the live input. It verifies that the comparison clips have the same phrase length and match within 0.05 LU. Run `ctest --preset desktop --output-on-failure -R '^recording-project$'`. Linux standalone, VST3, and LV2 built successfully, and all 46 desktop tests passed with the video test run separately. The opt-in 30-minute generated-video run measured −0.125 ms at both ends and 0 ms drift. Physical camera sync and native Windows and macOS acceptance tests remain open. [Project tests](tests/recorder/RecordingProjectTests.cpp) · [Recorder guide](docs/RECORDING_PROJECTS.md)
 

@@ -162,10 +162,13 @@ private:
     /// Queue a recording-folder scan and discard stale results after folder or selection changes.
     void requestTakeScan();
     void updateSavedTakes(std::vector<Recorder::Take> takes);
+    /// Switch takes on the message thread and invalidate the previous audition files and durations.
     void setTake(std::optional<Recorder::Take> selected);
+    /// Choose an existing render and validate its channel count, rate and tail length on the file worker.
     void locateReamp();
     void noteReampVersion(const juce::File& takeFolder, const juce::File& file, bool sessionOnly);
     void requestReampScan();
+    /// Load linked renders and durations off the message thread. Ignore results for a superseded selection.
     void scanReamps();
     /// Refresh available original and alternate stems for the selected take.
     void rebuildAuditionChoices(const juce::File& preferred);
@@ -173,6 +176,8 @@ private:
     void updateAuditionSource();
     juce::File auditionFile() const;
     juce::File selectedAlternate() const;
+    /// Return the selected version's padding from the latest worker scan without reopening audio on the UI thread.
+    double selectedTailSeconds() const noexcept;
     void showMessage(juce::String message);
     /// Stop playback and jump to the start or end of the active Recorder timeline.
     void jumpToBoundary(bool toEnd);
@@ -252,6 +257,7 @@ private:
     juce::File previewTake;
     std::vector<Recorder::Take> savedTakes;
     std::vector<juce::File> reampVersions;
+    std::vector<int> reampTails;
     std::vector<SessionReamp> sessionReamps;
     std::optional<Recorder::Take> take;
     TakeEdit takeEdit;

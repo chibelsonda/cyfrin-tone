@@ -9,6 +9,7 @@
 #include "features/effects/drive/ModernDistortion.h"
 #include "features/effects/drive/OctaveFuzz.h"
 #include "features/effects/drive/SelectableDrive.h"
+#include "features/effects/drive/RedvaleDrive.h"
 #include "features/effects/drive/SiliconFuzz.h"
 
 #include <algorithm>
@@ -200,8 +201,19 @@ void verifyAmpAliasResidue()
 }
 } // namespace
 
+/// Guard high-drive residue at 48 kHz and transitions between selectable oversampling ratios.
 void runDriveAliasingTests()
 {
+    for (const auto voice : { RedvaleDrive::Voice::one, RedvaleDrive::Voice::two })
+    {
+        RedvaleDrive pedal(voice);
+        auto settings = defaults();
+        settings[index(Param::redvaleDriveOneGain)] = settings[index(Param::redvaleDriveTwoGain)] = 100.0f;
+        pedal.prepare(48000);
+        pedal.configure(settings, true);
+        const auto limitDb = voice == RedvaleDrive::Voice::one ? -28.0 : -21.0;
+        expect(measureAliasResidue(pedal) < std::pow(10.0, limitDb / 10.0), "Redvale high-drive residue regressed");
+    }
     verifyEmberOversampling();
     verifyAmpAliasResidue();
     verifyCausalDriveTransitions();

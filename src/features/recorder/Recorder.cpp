@@ -172,6 +172,13 @@ bool Recorder::start(const juce::File& parent, StartOptions options)
     const auto rate = static_cast<int>(format >> rateShift);
     // Checkpoint writes can block on storage. Leave one extra slot for the FIFO's full/empty distinction.
     const auto queueFrames = std::max(minimumFifoFrames, 2 * rate + 1);
+    alignProcessed = options.alignProcessed && options.saveProcessed;
+    drainOpen.store(alignProcessed);
+    awaitingWet.store(false);
+    pendingFrames = pendingStart = 0;
+    callbackClock = 0;
+    primaryWet = secondaryWet = {};
+    draining = bridgedTransition = false;
     captureAutomation = options.rigState.getSize() > 0;
     automation.clear();
     routingAutomation.clear();
@@ -184,6 +191,11 @@ bool Recorder::start(const juce::File& parent, StartOptions options)
         samples.setNotClear();
         samples.clear();
         fifo.setTotalSize(queueFrames);
+        if (alignProcessed)
+        {
+            inputTimes.assign(static_cast<std::size_t>(queueFrames), 0);
+            outputDelays.assign(static_cast<std::size_t>(queueFrames), 0);
+        }
         if (captureAutomation)
         {
             automation.reserve(maximumTakeAutomationEvents);
@@ -217,6 +229,9 @@ bool Recorder::start(const juce::File& parent, StartOptions options)
     requiredInputs = options.saveMicrophone ? std::max(2, needed) : needed;
     additionalInputs = std::move(options.additionalInputs);
     secondRigStem = options.secondRigStem;
+    secondDryChannel = additionalInputChannel;
+    for (int i = 0; i < secondRigStem; ++i)
+        secondDryChannel += additionalInputs[static_cast<std::size_t>(i)].channels;
     recordSecondDry = options.saveSecondDry.value_or(recordDry);
     secondRig = std::move(options.secondRig);
     projectOverdub = options.projectOverdub;
@@ -280,6 +295,7 @@ bool Recorder::start(const juce::File& parent, StartOptions options)
             }
             catch (const std::exception&)
             {
+                drainOpen.store(false);
                 requestStop(State::stopping);
                 while (copying.load())
                     std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -309,10 +325,20 @@ void Recorder::stop() noexcept { requestStop(State::stopping); }
 
 void Recorder::endProjectBlock(bool playbackReady) noexcept
 {
+    if (draining)
+    {
+        commitBlock();
+        return;
+    }
     if (!playbackReady)
     {
         requestStop(State::playbackInterrupted);
-        copying.store(false);
+        // The rejected callback can still contain the delayed end of the previous overdub.
+        // Discard only its new reservation, including any wet samples already matched to it.
+        firstCount = secondCount = 0;
+        primaryWet.ready = std::min(primaryWet.ready, pendingFrames);
+        secondaryWet.ready = std::min(secondaryWet.ready, pendingFrames);
+        commitBlock();
         return;
     }
     const auto frames = firstCount + secondCount;
@@ -483,7 +509,7 @@ juce::String Recorder::notice() const
 
 Recorder::Block Recorder::beginBlock(const juce::AudioBuffer<float>& buffer) noexcept
 {
-    if (!processesAudio(state()) || buffer.getNumSamples() == 0)
+    if ((!processesAudio(state()) && !awaitingWet.load()) || buffer.getNumSamples() == 0)
         return {};
 
     copying.store(true);
@@ -500,7 +526,8 @@ Recorder::Block Recorder::beginBlock(const juce::AudioBuffer<float>& buffer) noe
             current = state();
         }
     }
-    if (!processesAudio(current))
+    const auto drain = !processesAudio(current);
+    if (drain && (!drainOpen.load() || !awaitingWet.load()))
     {
         copying.store(false);
         return {};
@@ -513,6 +540,19 @@ Recorder::Block Recorder::beginBlock(const juce::AudioBuffer<float>& buffer) noe
     }
 
     Block block;
+    callbackFrames = buffer.getNumSamples();
+    draining = drain;
+    if (draining)
+    {
+        // No new input or transport frames. Keep both rigs on their assigned channels until
+        // their delayed output reaches the final accepted source timestamp.
+        firstCount = secondCount = captureOffset = 0;
+        block.drainsProject = projectOverdub;
+        block.projectRigInput = projectRigInput;
+        if (secondRigStem >= 0)
+            block.secondRigInput = additionalInputs[static_cast<std::size_t>(secondRigStem)].first;
+        return block;
+    }
     if (current == State::countingIn)
     {
         block.startsCountIn = remainingCountInFrames == countInFrames;
@@ -557,7 +597,7 @@ Recorder::Block Recorder::beginBlock(const juce::AudioBuffer<float>& buffer) noe
     const auto remaining = limit - captured.load();
     const auto beginCapture = block.countInFrames + block.projectPreRollFrames;
     const auto frames = std::min(buffer.getNumSamples() - beginCapture, remaining);
-    if (frames == 0 || fifo.getFreeSpace() < frames)
+    if (frames == 0 || fifo.getFreeSpace() < frames + pendingFrames)
     {
         requestStop(frames == 0 ? State::limit : State::overrun);
         // If pre-roll already began in this callback, keep its playback handoff without committing audio.
@@ -566,7 +606,25 @@ Recorder::Block Recorder::beginBlock(const juce::AudioBuffer<float>& buffer) noe
             copying.store(false);
         return block;
     }
-    fifo.prepareToWrite(frames, firstStart, firstCount, secondStart, secondCount);
+    fifo.prepareToWrite(pendingFrames + frames, firstStart, firstCount, secondStart, secondCount);
+    if (alignProcessed)
+    {
+        // Reserve after earlier inputs still waiting for their wet samples, even across FIFO wrap.
+        const auto size = fifo.getTotalSize();
+        pendingStart = firstStart;
+        firstStart = (pendingStart + pendingFrames) % size;
+        firstCount = std::min(frames, size - firstStart);
+        secondStart = 0;
+        secondCount = frames - firstCount;
+        for (int i = 0; i < frames; ++i)
+        {
+            const auto position = (firstStart + i) % size;
+            inputTimes[static_cast<std::size_t>(position)] = callbackClock + beginCapture + i;
+            // Unavailable output after device loss must never contain a previous ring traversal.
+            for (const auto channel : { processedChannel, processedChannel + 1, secondRigChannel, secondRigChannel + 1 })
+                samples.setSample(channel, position, 0.0f);
+        }
+    }
     captureOffset = beginCapture;
     if (captureVideo)
         stampVideoBlock(buffer.getNumSamples(), captureOffset, frames, revision);
@@ -600,10 +658,12 @@ const juce::AudioBuffer<float>* Recorder::renderSecondRig(const juce::AudioBuffe
     if (block.secondRigInput < 0)
         return nullptr;
     const auto* wet = secondRig->render(input, block.secondRigInput);
-    if (wet != nullptr)
-        copy(*wet, secondRigChannel, 2);
-    else
+    if (wet == nullptr)
         requestStop(State::overrun);
+    else if (alignProcessed)
+        alignWet(*wet, secondaryWet, secondRigChannel, 2, secondDryChannel, secondRig->latency());
+    else
+        copy(*wet, secondRigChannel, 2);
     return wet;
 }
 
@@ -633,8 +693,12 @@ void Recorder::stampVideoBlock(int bufferFrames, int offset, int frames, unsigne
 
 RigInputTap Recorder::inputGainTap() noexcept
 {
-    if (!copying.load(std::memory_order_relaxed) || !recordInputGainDI)
+    if (!copying.load(std::memory_order_relaxed))
         return {};
+    const auto trace = alignProcessed ? std::span(outputDelays).first(std::min(outputDelays.size(),
+        static_cast<std::size_t>(callbackFrames))) : std::span<int> {};
+    if (!recordInputGainDI)
+        return { {}, {}, 0, trace };
     const auto span = [&](int start, int count) -> RigInputTap::Span
     {
         if (count == 0)
@@ -642,7 +706,7 @@ RigInputTap Recorder::inputGainTap() noexcept
         return { samples.getWritePointer(inputGainChannel, start),
                  rawChannels == 2 ? samples.getWritePointer(inputGainChannel + 1, start) : nullptr, static_cast<std::size_t>(count) };
     };
-    return { span(firstStart, firstCount), span(secondStart, secondCount), static_cast<std::size_t>(captureOffset) };
+    return { span(firstStart, firstCount), span(secondStart, secondCount), static_cast<std::size_t>(captureOffset), trace };
 }
 
 void Recorder::copy(const juce::AudioBuffer<float>& buffer, int firstChannel, int channels, int inputChannel) noexcept
@@ -658,13 +722,48 @@ void Recorder::copy(const juce::AudioBuffer<float>& buffer, int firstChannel, in
     }
 }
 
+void Recorder::alignWet(const juce::AudioBuffer<float>& output, WetCursor& cursor, int destination,
+                        int channels, int dry, int fixedDelay) noexcept
+{
+    const auto reserved = pendingFrames + firstCount + secondCount;
+    const auto size = fifo.getTotalSize();
+    const auto count = std::min(output.getNumSamples(), size);
+    for (int i = 0; i < count && cursor.ready < reserved; ++i)
+    {
+        const auto delay = fixedDelay >= 0 ? fixedDelay : outputDelays[static_cast<std::size_t>(i)];
+        const auto source = callbackClock + i - delay;
+        // Increasing latency repeats source positions. Decreasing it can skip some while
+        // the routing fade is on the dry path. Consume every accepted input exactly once.
+        while (cursor.ready < reserved)
+        {
+            const auto position = (pendingStart + cursor.ready) % size;
+            const auto time = inputTimes[static_cast<std::size_t>(position)];
+            if (time > source)
+                break;
+            const auto skipped = time < source;
+            bridgedTransition |= skipped;
+            for (int ch = 0; ch < channels; ++ch)
+            {
+                const auto dryChannel = dry + (dry == 0 && rawChannels == 2 ? ch : 0);
+                samples.setSample(destination + ch, position, skipped ? samples.getSample(dryChannel, position)
+                    : output.getSample(std::min(ch, output.getNumChannels() - 1), i));
+            }
+            ++cursor.ready;
+        }
+    }
+}
+
 void Recorder::endBlock(const juce::AudioBuffer<float>& buffer) noexcept
 {
-    if (!copying.load() || firstCount + secondCount == 0)
+    if (!copying.load() || (!draining && firstCount + secondCount == 0))
         return;
 
-    copy(buffer, processedChannel, processedChannels);
-    if (!recordPracticeMix && !recordBackingTrack && !projectOverdub)
+    if (alignProcessed)
+        alignWet(buffer, primaryWet, processedChannel, processedChannels, 0);
+    else
+        copy(buffer, processedChannel, processedChannels);
+    // Project monitoring still borrows the second rig's buffer until endProjectBlock.
+    if (!projectOverdub && (draining || (!recordPracticeMix && !recordBackingTrack)))
         commitBlock();
 }
 
@@ -791,8 +890,23 @@ void Recorder::endMonitorBlock(const juce::AudioBuffer<float>& buffer) noexcept
 void Recorder::commitBlock() noexcept
 {
     const auto frames = firstCount + secondCount;
-    fifo.finishedWrite(frames);
-    captured.fetch_add(frames);
+    if (alignProcessed)
+    {
+        const auto ready = secondRigStem >= 0 ? std::min(primaryWet.ready, secondaryWet.ready) : primaryWet.ready;
+        primaryWet.ready -= ready;
+        if (secondRigStem >= 0)
+            secondaryWet.ready -= ready;
+        pendingFrames += frames - ready;
+        pendingStart = (pendingStart + ready) % fifo.getTotalSize();
+        callbackClock += callbackFrames;
+        fifo.finishedWrite(ready);
+        awaitingWet.store(pendingFrames > 0);
+    }
+    else
+        fifo.finishedWrite(frames);
+    const auto total = captured.fetch_add(frames) + frames;
+    if (projectFrameLimit == 0 && total >= takeRate.load() * 60 * maximumMinutes)
+        requestStop(State::limit);
     copying.store(false);
 }
 
@@ -893,6 +1007,7 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
             video.reset();
         videoActive.store(video.has_value(), std::memory_order_relaxed);
     }
+    bool incompleteWet = false;
     if (good)
     {
         auto expected = State::opening;
@@ -902,12 +1017,31 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
         constexpr int writeBlock = 4096;
         auto nextStorageCheck = std::chrono::steady_clock::now();
         auto checkpointFrames = take.frames;
+        auto deadline = std::chrono::steady_clock::time_point::max();
         while (good)
         {
             const auto current = state();
-            if (!accepting(current) && !copying.load() && fifo.getNumReady() == 0)
-                break;
             const auto now = std::chrono::steady_clock::now();
+            if (!accepting(current) && !copying.load())
+            {
+                // Allow slow callbacks to deliver the final samples, but never hang shutdown
+                // waiting for a driver that has stopped issuing callbacks.
+                if (deadline == std::chrono::steady_clock::time_point::max())
+                    deadline = now + std::chrono::milliseconds(500);
+                if (!awaitingWet.load() || deviceFormat.load() != takeFormat || now >= deadline)
+                {
+                    drainOpen.store(false);
+                    if (copying.load())
+                        continue;
+                    if (awaitingWet.exchange(false))
+                    {
+                        incompleteWet = true;
+                        fifo.finishedWrite(pendingFrames);
+                    }
+                    if (fifo.getNumReady() == 0)
+                        break;
+                }
+            }
             if (accepting(current) && now >= nextStorageCheck)
             {
                 nextStorageCheck = now + std::chrono::seconds(1);
@@ -971,6 +1105,7 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
     }
     if (!good)
     {
+        drainOpen.store(false);
         requestStop(State::stopping);
         while (copying.load())
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -1088,6 +1223,10 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
         case State::deviceChanged: message = "Take saved early because the audio device changed"; break;
         default: break;
     }
+    if (incompleteWet)
+        message += ". The audio stream stopped before the rig drained. Missing processed frames contain silence.";
+    if (bridgedTransition)
+        message += ". Dry input bridges a rig latency change.";
     if (recordPracticeMix)
         message += take.hasPracticeMix ? ". Practice mix saved." : ". Practice mix could not be saved.";
     if (recordBackingTrack)

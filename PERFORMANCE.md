@@ -138,7 +138,7 @@ At 192 kHz the improvement from Eco to High was under 0.4 dB for the three amps 
 
 ## High-gain and fuzz oversampling
 
-The stock probe covered all 14 drives. A 4× and 8× trial on the nine drives using the causal oversampler found clear improvements on six at 48 kHz. Filament improved 0.24 dB in that comparison, while Oxide and Daybreak measured slightly higher residue at 8×. Their stock ratios and the antiderivative designs were retained.
+The initial stock probe covered the 14 drives available at the time. [Updated measurements for the two Redvale drives](TESTING.md#recording-alignment-and-hardware-quality-verification) A 4× and 8× trial on the nine drives using the causal oversampler found clear improvements on six at 48 kHz. Filament improved 0.24 dB in that comparison, while Oxide and Daybreak measured slightly higher residue at 8×. Their stock ratios and the antiderivative designs were retained.
 
 An isolated release build processed 3,000 stereo 128-frame blocks per mode on one Ryzen 9 9900X logical CPU. The separate 7,001 Hz probe used maximum Drive and a 0.25 input peak at 48 kHz. Residue is output power outside DC and the in-band harmonics.
 

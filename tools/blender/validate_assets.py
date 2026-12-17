@@ -53,8 +53,13 @@ def main():
                 "octaver", "pitch_shifter", "detune", "harmonizer", "expression_pitch", "polyphonic_pitch",
                 "freeze", "swell", "feedback_simulator", "guitar_synth", "stereo_width", "phase_inverter",
                 "stereo_balance", "knob", "microphone", "standard_gate", "hard_gate", "soft_gate",
-                "adaptive_gate", "studio_gate", "keyed_gate", "spectral_suppressor"}
+                "adaptive_gate", "studio_gate", "keyed_gate", "spectral_suppressor",
+                "redvale_drive_one", "redvale_drive_two", "redvale_chorus"}
     included = {entry["id"] for entry in manifest["hardware"]}
+    # Check the live catalog separately so omissions in this validator cannot hide missing panels.
+    catalog = (ROOT / "src/ui/hardware/StudioDevices.h").read_text()
+    devices = set(re.findall(r'Effect::\w+,\s*DeviceCategory::\w+,\s*"([^"]+)"', catalog))
+    assert devices and not devices - included, f"Gear without artwork: {sorted(devices - included)}"
     assert included == expected and len(manifest["hardware"]) == len(expected)
     assets = {entry["id"]: entry for entry in manifest["hardware"]}
     coil_positions = {}

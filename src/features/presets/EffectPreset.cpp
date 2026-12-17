@@ -53,6 +53,7 @@ constexpr auto presetParameters = []
     lists[static_cast<std::size_t>(Effect::expander)].add(Param::expanderKnee);
     lists[static_cast<std::size_t>(Effect::pingPong)].add(Param::pingPongPairs);
     lists[static_cast<std::size_t>(Effect::pingPong)].add(Param::pingPongDottedQuarter);
+    lists[static_cast<std::size_t>(Effect::redvaleChorus)].add(Param::redvaleChorusWide);
     auto& amp = lists[static_cast<std::size_t>(Effect::amp)];
     for (const auto id : ampPresetExtras)
         amp.add(id);
@@ -137,7 +138,7 @@ std::string encodeEffectPreset(const EffectPreset& preset)
     {
         const auto& control = parameters[index(ids[i])];
         const auto optional = isOversamplingParameter(ids[i]) || ids[i] == Param::cabRoom || ids[i] == Param::pingPongPairs
-            || ids[i] == Param::pingPongDottedQuarter
+            || ids[i] == Param::pingPongDottedQuarter || ids[i] == Param::redvaleChorusWide
             || std::ranges::find(namCalibrationParams, ids[i]) != namCalibrationParams.end();
         if (preset.settings[i] != control.initial || !optional)
             output << control.id << '=' << preset.settings[i] << '\n';
@@ -213,7 +214,7 @@ std::optional<EffectPreset> decodeEffectPreset(std::string_view text)
                                          || control == Param::cabMicDelay || control == Param::cabLevel
                                          || control == Param::cabPan || control == Param::cabRoom;
         if (!optionalCabinetControl && control != Param::expanderKnee && control != Param::pingPongPairs
-            && control != Param::pingPongDottedQuarter
+            && control != Param::pingPongDottedQuarter && control != Param::redvaleChorusWide
             && !isOversamplingParameter(control)
             && (!isAmp || (control < Param::namCalibrateInput && !optionalAmpControl(control))))
             return std::nullopt;

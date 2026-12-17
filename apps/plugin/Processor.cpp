@@ -116,7 +116,8 @@ constexpr int pingPongPairsVersion = 116;
 constexpr int redvaleDriveVersion = 117;
 constexpr int redvaleChorusVersion = 118;
 constexpr int pingPongDottedQuarterVersion = 119;
-constexpr int stateVersion = pingPongDottedQuarterVersion;
+constexpr int redvaleChorusWideVersion = 120;
+constexpr int stateVersion = redvaleChorusWideVersion;
 
 constexpr std::array recentRackAdditions {
     std::pair { Effect::transparentOverdrive, transparentOverdriveVersion },
@@ -319,6 +320,7 @@ void forEachDuplicateParameter(Visit visit)
     }
 }
 
+/// Exclusive slot and parameter bounds encoded by a saved rig schema.
 struct StateLayout
 {
     std::size_t slots, parameterLimit;
@@ -333,6 +335,7 @@ unsigned parallelFieldBits(int version) noexcept
     return version == 4 ? 4u : version <= 12 ? 5u : 6u;
 }
 
+/// Keep appended controls outside older layouts so legacy presets restore their original parameter defaults.
 StateLayout layoutForVersion(int version) noexcept
 {
     constexpr auto previousSlots = acousticSimulatorSlotCount;
@@ -446,6 +449,7 @@ StateLayout layoutForVersion(int version) noexcept
         case pingPongPairsVersion: return { preRedvaleDriveSlotCount, index(Param::redvaleDriveOneOn) };
         case redvaleDriveVersion: return { preRedvaleChorusSlotCount, index(Param::redvaleChorusOn) };
         case redvaleChorusVersion: return { slotCount, index(Param::pingPongDottedQuarter) };
+        case pingPongDottedQuarterVersion: return { slotCount, index(Param::redvaleChorusWide) };
         default: return { slotCount, parameterCount };
     }
 }
@@ -773,7 +777,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameters(
         const auto belongsToOriginalGroup = [](Param param)
         {
             return param != Param::expanderKnee && param != Param::pingPongPairs
-                && param != Param::pingPongDottedQuarter && !isOversamplingParameter(param);
+                && param != Param::pingPongDottedQuarter && param != Param::redvaleChorusWide && !isOversamplingParameter(param);
         };
         forEachEffectParameter(effect, [&](Param param)
         {
@@ -901,6 +905,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameters(
     add(Param::pingPongDottedQuarter, juce::ParameterID(dottedQuarter.id, pingPongDottedQuarterVersion),
         "Ping-Pong Delay Dotted quarter");
     addCopy(Effect::pingPong, Param::pingPongDottedQuarter, pingPongDottedQuarterVersion);
+    const auto& wide = parameters[index(Param::redvaleChorusWide)];
+    add(Param::redvaleChorusWide, juce::ParameterID(wide.id, redvaleChorusWideVersion), "Redvale Chorus Wide");
+    addCopy(Effect::redvaleChorus, Param::redvaleChorusWide, redvaleChorusWideVersion);
     return layout;
 }
 
@@ -1227,7 +1234,7 @@ void Processor::process(juce::AudioBuffer<float>& channels, juce::MidiBuffer& mi
             renderedOverdub = overdub && result == ProjectPlayback::Mix::rendered && (recording.secondRigInput < 0 || secondRig != nullptr);
             monitorChanged = monitorChanged || result != ProjectPlayback::Mix::inactive;
         }
-        if (projectSpan > 0)
+        if (projectSpan > 0 || recording.drainsProject)
             recorder->endProjectBlock(renderedOverdub);
         monitorChanged = monitorChanged || auditioningProject || muted || fading;
     }
@@ -1885,6 +1892,8 @@ void Processor::getStateInformation(juce::MemoryBlock& destination)
         version = std::max(version, pingPongPairsVersion);
     if (hasEditedValue(Param::pingPongDottedQuarter))
         version = std::max(version, pingPongDottedQuarterVersion);
+    if (hasEditedValue(Param::redvaleChorusWide))
+        version = std::max(version, redvaleChorusWideVersion);
     root.setAttribute("version", version);
     root.setAttribute("parallel", static_cast<int>(chain.parallel.encode(parallelFieldBits(version))));
     const auto [encodedSlots, parameterLimit] = layoutForVersion(version);

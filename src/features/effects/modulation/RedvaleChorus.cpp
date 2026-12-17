@@ -1,5 +1,6 @@
 #include "features/effects/modulation/RedvaleChorus.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace cyfrin
@@ -8,7 +9,7 @@ void RedvaleChorus::prepare(double sampleRate)
 {
     samplesPerMillisecond = static_cast<float>(sampleRate / 1000.0);
     const auto maximumDelay = parameters[index(Param::redvaleChorusDelay)].maximum
-                            + parameters[index(Param::redvaleChorusDepth)].maximum;
+                            + wideDepthMs;
     const auto capacity = static_cast<std::size_t>(std::ceil(maximumDelay * samplesPerMillisecond)) + 4;
     for (auto& channel : channels)
     {
@@ -29,7 +30,12 @@ void RedvaleChorus::configure(const Values& values, bool immediate) noexcept
     // Use one cosine for both audio channels. Each pair uses opposite signs.
     lfo.configure(param(values, Param::redvaleChorusRate), 100.0f, immediate);
     update(center, param(values, Param::redvaleChorusDelay) * samplesPerMillisecond, immediate);
-    update(depth, param(values, Param::redvaleChorusDepth) * samplesPerMillisecond, immediate);
+    // Keep the original Depth automation scale. The wide range fits the slow Ambient Clean sweep.
+    const auto range = param(values, Param::redvaleChorusWide) >= 0.5f
+        ? wideDepthMs / parameters[index(Param::redvaleChorusDepth)].maximum : 1.0f;
+    const auto excursion = param(values, Param::redvaleChorusDepth) * range;
+    // Preserve the original 1 ms minimum read distance, including during simultaneous parameter ramps.
+    update(depth, std::min(excursion, param(values, Param::redvaleChorusDelay) - 1.0f) * samplesPerMillisecond, immediate);
     update(mix, 0.01f * param(values, Param::redvaleChorusMix), immediate);
 }
 

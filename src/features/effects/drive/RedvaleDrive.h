@@ -19,7 +19,7 @@ public:
     /// Bind this slot to one circuit at construction.
     explicit RedvaleDrive(Voice selectedVoice) noexcept : voice(selectedVoice) {}
 
-    /// Prepare the 4× causal oversampler and the rate-dependent filters at @p sampleRate in Hz.
+    /// Prepare the 8× causal oversampler and the rate-dependent filters at @p sampleRate in Hz.
     void prepare(double sampleRate) noexcept;
     /// Read Drive, Tone, and Level in percent, and snap their ramps when requested.
     void configure(const Values& values, bool immediate) noexcept;

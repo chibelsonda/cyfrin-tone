@@ -35,7 +35,8 @@ void AcousticPreamplifier::configure(const Values& values, bool immediate) noexc
     update(treble, dbToGain(param(values, Param::ampTreble)) - 1.0f, immediate);
     update(presence, dbToGain(param(values, Param::ampPresence)) - 1.0f, immediate);
     update(sag, 0.005f * param(values, Param::ampSag), immediate);
-    update(master, dbToGain(param(values, Param::ampMaster)), immediate);
+    // Leave 2 dB more output headroom for strong pickup transients without changing breakup or notch depth.
+    update(master, dbToGain(param(values, Param::ampMaster) - 2.0f), immediate);
     update(notchFrequency, static_cast<float>(prewarpFrequency(oversampledRate, param(values, Param::ampNotchFrequency))), immediate);
     update(notch, param(values, Param::ampNotch) >= 0.5f ? 0.98f : 0.0f, immediate);
 }

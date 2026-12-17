@@ -455,6 +455,24 @@ void redvaleChorusDsp()
         expect(tapPeaks[0] > 0.02f && tapPeaks[1] > 0.02f,
                "The Redvale chorus tap pair missed the two opposite excursions");
 
+        chorus.prepare(rate);
+        values[index(Param::redvaleChorusDelay)] = 17.04f;
+        values[index(Param::redvaleChorusDepth)] = 3.0f;
+        values[index(Param::redvaleChorusWide)] = 1.0f;
+        chorus.configure(values, true);
+        chorus.process({ 0.2f, 0.0f });
+        tapPeaks = {};
+        for (auto frame = 1; frame < static_cast<int>(rate * 0.026); ++frame)
+        {
+            const auto output = chorus.process({});
+            const auto ms = 1000.0 * frame / rate;
+            if (std::abs(ms - 9.74) < 0.15)
+                tapPeaks[0] = std::max(tapPeaks[0], std::abs(output[0]));
+            if (std::abs(ms - 24.34) < 0.15)
+                tapPeaks[1] = std::max(tapPeaks[1], std::abs(output[0]));
+        }
+        expect(tapPeaks[0] > 0.02f && tapPeaks[1] > 0.02f, "Wide chorus missed the measured 7.3 ms excursion");
+
         values[index(Param::redvaleChorusMix)] = 0.0f;
         chorus.configure(values, true);
         expect(chorus.process({ 0.13f, -0.11f }) == Stereo { 0.13f, -0.11f },

@@ -111,7 +111,7 @@ public:
         : outputLength(length), holdback(delay * 2), ring(static_cast<std::size_t>(holdback + blockSize + 1)),
           output(2, blockSize) {}
 
-    /// Stamp the rendered frames with their source positions. Blend when a delay decrease repeats positions.
+    /// Stamp the rendered frames with their source positions. Blend when a delay increase repeats positions.
     void add(const juce::AudioBuffer<float>& block, int begin, int count, juce::int64 position, juce::int64 delay)
     {
         const auto first = position - delay;
@@ -131,6 +131,9 @@ public:
                 continue;
             auto& slot = at(frame);
             const Stereo sample { left[i], right[i] };
+            // Track both channels before integer quantization, using a -90 dBFS sample threshold.
+            if (std::max(std::abs(left[i]), std::abs(right[i])) > 0.00003162278f)
+                lastActive = std::max(lastActive, frame);
             if (slot.position == frame && frame <= overlapEnd)
             {
                 const auto mix = static_cast<float>(frame - overlapStart + 1) / static_cast<float>(overlapEnd - overlapStart + 2);
@@ -142,13 +145,16 @@ public:
         }
     }
 
+    /// Require at least one silent dotted-quarter interval (3 s at 30 BPM).
+    bool settled(juce::int64 end, int rate) const noexcept { return end - lastActive > 3 * rate; }
+
     /** Flush only positions that can no longer receive output from a later DSP frame.
         @param processed Number of frames sent through the DSP.
-        @param finished True once the zero-padded input has drained the final delay and tail.
+        @param finalLength Exact aligned length at the last flush, or zero to retain the latency holdback.
     */
-    bool write(juce::AudioFormatWriter& writer, juce::int64 processed, bool finished)
+    bool write(juce::AudioFormatWriter& writer, juce::int64 processed, juce::int64 finalLength)
     {
-        const auto end = finished ? outputLength : std::min(outputLength, processed - holdback);
+        const auto end = finalLength > 0 ? finalLength : std::min(outputLength, processed - holdback);
         while (written < end)
         {
             const auto frames = static_cast<int>(std::min<juce::int64>(output.getNumSamples(), end - written));
@@ -192,7 +198,7 @@ private:
         last = { std::lerp(last[0], gapTarget[0], step), std::lerp(last[1], gapTarget[1], step) };
     }
 
-    juce::int64 outputLength, holdback, written = 0;
+    juce::int64 outputLength, holdback, written = 0, lastActive = -1;
     juce::int64 previousDelay = -1, furthest = -1, overlapStart = 0, overlapEnd = -1, gapEnd = 0;
     bool changedDelay = false;
     Stereo last {}, gapTarget {};
@@ -268,14 +274,16 @@ static TakeFileResult renderReamp(const Recorder::Take& take, const juce::File& 
     const auto delayBound = events.empty() && routingEvents.empty() && assetEvents.empty()
         ? latency : static_cast<juce::int64>(engine->maximumRackLatency());
     constexpr int blockSize = 512;
-    const auto length = take.frames + static_cast<juce::int64>(reampTailSeconds) * take.sampleRate;
+    const auto length = take.frames + static_cast<juce::int64>(maximumReampTailSeconds) * take.sampleRate;
+    bool reachedLimit = false;
     ReampAlignment aligned(length, delayBound, blockSize);
     const auto options = juce::AudioFormatWriterOptions{}.withSampleRate(take.sampleRate).withNumChannels(2).withBitsPerSample(24);
     const auto written = writeAudioFile(temporary, wav, options, [&](juce::AudioFormatWriter& writer)
     {
         const juce::ScopedNoDenormals noDenormals;
         juce::AudioBuffer<float> block(2, blockSize);
-        const auto totalFrames = length + delayBound;
+        auto end = take.frames + static_cast<juce::int64>(reampTailSeconds) * take.sampleRate;
+        const auto progressLength = end + delayBound;
         bool firstBlock = true;
         const auto stereo = input.reader->numChannels == 2;
         auto values = rig.primary;
@@ -286,11 +294,11 @@ static TakeFileResult renderReamp(const Recorder::Take& take, const juce::File& 
         auto playback = rig.playback;
         auto tempo = rig.tempo;
         auto bypass = rig.midiBypass;
-        for (juce::int64 offset = 0; offset < totalFrames; offset += blockSize)
+        for (juce::int64 offset = 0; offset < end + delayBound;)
         {
             if (canceled())
                 return juce::Result::fail("Reamp canceled.");
-            const auto frames = static_cast<int>(std::min<juce::int64>(blockSize, totalFrames - offset));
+            const auto frames = static_cast<int>(std::min<juce::int64>(blockSize, end + delayBound - offset));
             const auto dryFrames = static_cast<int>(std::clamp<juce::int64>(take.frames - offset, 0, frames));
             block.clear();
             if (dryFrames > 0)
@@ -358,10 +366,16 @@ static TakeFileResult renderReamp(const Recorder::Take& take, const juce::File& 
                 aligned.add(block, begin, static_cast<int>(span), position, activeLatency);
                 begin += static_cast<int>(span);
             }
-            if (!aligned.write(writer, offset + frames, offset + frames == totalFrames))
+            offset += frames;
+            const auto atBoundary = offset == end + delayBound;
+            const auto extend = atBoundary && !aligned.settled(end, take.sampleRate);
+            reachedLimit = extend && end == length;
+            if (extend && !reachedLimit)
+                end += take.sampleRate;
+            if (!aligned.write(writer, offset, offset == end + delayBound ? end : 0))
                 return juce::Result::fail("Could not write the reamped WAV.");
             if (control.progress)
-                control.progress(0.99f * static_cast<float>(offset + frames) / static_cast<float>(totalFrames));
+                control.progress(0.99f * static_cast<float>(std::min(offset, progressLength)) / static_cast<float>(progressLength));
         }
         return juce::Result::ok();
     });
@@ -378,6 +392,8 @@ static TakeFileResult renderReamp(const Recorder::Take& take, const juce::File& 
 
     auto finished = std::exchange(folder, {});
     juce::StringArray notices;
+    if (reachedLimit)
+        notices.add("The reamp tail reached the 90-second limit.");
     if (aligned.delayChanged())
         notices.add("The recorded rig changed DSP latency. The render aligned each delay interval to the take.");
     if (registerVersion && linkReampVersion(take, target) != ReampLink::saved)

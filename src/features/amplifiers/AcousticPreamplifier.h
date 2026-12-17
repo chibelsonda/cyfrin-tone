@@ -23,7 +23,7 @@ public:
     /// Clear the circuit and oversampling histories before the inactive model returns to the mix.
     void reset() noexcept;
     /**
-     * @brief Update body, notch, and output controls.
+     * @brief Update body, notch, and output controls with a fixed 2 dB output trim after the preamp.
      * @param values Complete parameter bank in engineering units.
      * @param immediate True to snap controls to their targets.
      */

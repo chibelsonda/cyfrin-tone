@@ -92,6 +92,7 @@ void vintageCleanAmplifier()
     }
 }
 
+/// Exercise amp voicing, small-signal calibration, stereo isolation and automation at each device rate.
 void ampVoicingControls()
 {
     using namespace cyfrin;
@@ -482,6 +483,10 @@ void ampVoicingControls()
             previous = output[0];
         }
 
+        // At 12% Gain the linear preamp gain is 0.9432. Allow 2% for passband losses at 440 Hz.
+        const auto alderGain = measure(AcousticPreamplifier {}, flat, rate, 440.0f, 0.01f) * std::sqrt(2.0) / 0.01;
+        expect(std::abs(alderGain / (0.9432 * dbToGain(-2.0f)) - 1.0) < 0.02,
+               "Alder small-signal output calibration changed");
         auto notched = flat;
         notched[index(Param::ampNotch)] = 1.0f;
         const auto notchResponse = [&](const Values& values, float frequency)

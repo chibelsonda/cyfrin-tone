@@ -3856,7 +3856,7 @@ void RecordingProjectView::beginTake(Start action)
     placement.loopFrames = action == Start::loopRecord ? range : 0;
     placement.sampleRate = project.sampleRate;
     placement.offset = project.recordingOffset;
-    placement.wetLatency = processor.getLatencySamples();
+    // Both WAVs are aligned before publication. Older journals still carry their original source offsets.
     placement.dual = isProjectRigTrack(track.role);
     placement.saveDry = track.capturesDry(project.captureRigDI);
     const auto second = secondArmedRig();
@@ -3893,6 +3893,7 @@ void RecordingProjectView::beginTake(Start action)
         return;
     }
     Recorder::StartOptions options;
+    options.alignProcessed = true;
     options.saveProcessed = placement.dual;
     options.saveDry = placement.saveDry;
     options.bitsPerSample = project.captureBits;
@@ -3906,7 +3907,6 @@ void RecordingProjectView::beginTake(Start action)
         if (index == second)
         {
             placement.secondRigStem = static_cast<int>(options.additionalInputs.size());
-            placement.secondRigLatency = preparedSecondRig->latency();
             options.secondRigStem = placement.secondRigStem;
             if (secondDry != placement.saveDry)
                 placement.saveSecondDry = options.saveSecondDry = secondDry;

@@ -26,11 +26,20 @@ bool isLegacyReampFolder(const juce::String& name, const juce::String& base)
 }
 } // namespace
 
-bool isReampForTake(const Recorder::Take& take, const juce::File& file)
+int savedReampTailSeconds(const Recorder::Take& take, const juce::File& file)
 {
     const auto reader = openTakeStem(file);
-    return reader && reader->numChannels == 2 && reader->sampleRate == take.sampleRate
-        && reader->lengthInSamples == take.frames + static_cast<juce::int64>(reampTailSeconds) * take.sampleRate;
+    if (!reader || reader->numChannels != 2 || take.sampleRate <= 0 || reader->sampleRate != take.sampleRate)
+        return 0;
+    const auto frames = reader->lengthInSamples - take.frames;
+    const auto seconds = frames / take.sampleRate;
+    return frames % take.sampleRate == 0 && seconds >= reampTailSeconds && seconds <= maximumReampTailSeconds
+        ? static_cast<int>(seconds) : 0;
+}
+
+bool isReampForTake(const Recorder::Take& take, const juce::File& file)
+{
+    return savedReampTailSeconds(take, file) != 0;
 }
 
 ReampLink linkReampVersion(const Recorder::Take& take, const juce::File& file)

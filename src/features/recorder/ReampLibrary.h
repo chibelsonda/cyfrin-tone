@@ -7,7 +7,12 @@
 
 namespace cyfrin
 {
+/// Minimum padding preserves the duration of legacy renders. Extend active decays in whole seconds.
 inline constexpr int reampTailSeconds = 4;
+inline constexpr int maximumReampTailSeconds = 90;
+
+/// Read the actual tail in seconds on a file worker. Zero denotes an incompatible or missing WAV.
+int savedReampTailSeconds(const Recorder::Take& take, const juce::File& file);
 
 /// Whether a reamp variant is saved, linked only for the session, or incompatible.
 enum class ReampLink { saved, sessionOnly, incompatible };

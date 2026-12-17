@@ -38,6 +38,7 @@ private:
         AudioDeviceStatus& owner;
     };
 
+    /// Refresh the diagnostics on the message thread, preferring the current device's loopback result.
     void timerCallback() override;
     void reconnect();
     void measureNoise();

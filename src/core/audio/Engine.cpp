@@ -1039,6 +1039,8 @@ void Engine::renderRack(float* left, float* right, std::size_t frames, const Val
     {
         const Stereo raw { sanitized(left[i]), sanitized(right != nullptr && meterStereoInput ? right[i] : left[i]) };
         const auto transition = transitionGain(requested, recallRevision, settings, tempo);
+        if (i < tap.latency.size())
+            tap.latency[i] = static_cast<int>(rigLatency);
         const auto previousDry = dryLatencyFade > 0 ? dryAlignment.tap(raw, previousRigLatency) : Stereo {};
         auto dry = dryAlignment.tick(raw, rigLatency);
         if (dryLatencyFade > 0)

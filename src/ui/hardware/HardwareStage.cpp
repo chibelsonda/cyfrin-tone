@@ -625,7 +625,8 @@ public:
             const auto isAmpControl = isAmp && std::ranges::any_of(ampModelControls,
                 [&toggle](const auto& binding) { return binding.first == toggle.param; });
             const auto isEffectControl = toggle.param >= controls.first && toggle.param <= controls.last;
-            if (!isAmpControl && !isEffectControl)
+            const auto wideChorus = effectOf(slot) == Effect::redvaleChorus && toggle.param == Param::redvaleChorusWide;
+            if (!isAmpControl && !isEffectControl && !wideChorus)
                 continue;
 
             addChildComponent(toggle.button);
@@ -711,6 +712,11 @@ public:
         if (isAmp)
             for (const auto& [param, model] : ampModelControls)
                 addControl(param);
+        if (effectOf(slot) == Effect::redvaleChorus)
+        {
+            addControl(Param::redvaleChorusWide);
+            ++controlCount;
+        }
         if (effectOf(slot) == Effect::expander)
         {
             addControl(Param::expanderKnee);
@@ -1101,7 +1107,7 @@ private:
     bool holdingFreeze = false;
     PhysicalSwitch footswitch { "Effect footswitch", "Enable or bypass this effect" };
     PhysicalSwitch ampPower { "Amp Power", "Switch this amplifier on or off", true };
-    std::array<MountedToggle, 22> mountedToggles {{
+    std::array<MountedToggle, 24> mountedToggles {{
         { Param::ampBright, "Bright", "Switch the Sterling Bright circuit on or off" },
         { Param::ampTight, "Tight", "Reduce low frequencies before the Ironwake gain stages" },
         { Param::ampChime, "Chime", "Lift high frequencies before the Crownline gain stage" },
@@ -1118,6 +1124,8 @@ private:
         { Param::redvaleBright, "Normal bright", "Lift high frequencies on the Redvale Normal channel" },
         { Param::redvaleCrunch, "Normal crunch", "Add clipping to the Redvale Normal channel" },
         { Param::redvaleStandby, "Standby", "Mute the Redvale amplifier output while keeping it enabled" },
+        { Param::redvaleChorusWide, "Wide", "Expand the depth range to 7.3 ms, leaving at least 1 ms of delay" },
+        { Param::redvaleDriveTwoPeak, "Hi Peak", "Engage the Drive II peak voicing" },
         { Param::phaseInvertLeft, "Invert left polarity", "Reverse the polarity of the left channel" },
         { Param::phaseInvertRight, "Invert right polarity", "Reverse the polarity of the right channel" },
         { Param::studioGateLookahead, "3 ms Lookahead", "Delay audio by 3 ms so the gate can react before it arrives" },
