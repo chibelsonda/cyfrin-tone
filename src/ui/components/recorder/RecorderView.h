@@ -91,7 +91,7 @@ private:
 
     enum TimerId { transportTimer, cameraTimer, midiTimer };
     void timerCallback(int id) override;
-    /// Refresh Recorder controls and status, and follow capture or playback on the message thread.
+    /// Poll transport and writer progress independently on the message thread, including long file syncs.
     void timerCallback();
     /// Scope the Recorder action queue and Learn session to the visible workspace.
     void updateMidiSession();

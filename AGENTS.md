@@ -2,6 +2,8 @@
 
 Before closing a task that changes a feature's behavior, scope, verification, or blockers, update the relevant row in [docs/FEATURE_STATUS.md](docs/FEATURE_STATUS.md). Link to the implementation or verification and record any remaining work. Leave the tracker as is when the task has no effect on feature status.
 
+For multitrack work, keep the [V2 checkpoint table](IMPLEMENTATION_STATUS.md#multitrack-v2-checkpoints) current. Separate deterministic fixtures, native host runs and physical interface or listening results. Run storage fault checks only in disposable sessions.
+
 ## Code comments and documentation
 
 These rules apply to all new and modified code. Follow the C++ Core Guidelines, Doxygen and JUCE conventions, Clean Code, SOLID, DRY, KISS, YAGNI, and RAII. Prefer code whose names and types explain its purpose. Write concise comments in professional English that explain intent, reasoning, constraints, and behavior a reader would otherwise need to infer.

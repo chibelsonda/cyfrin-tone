@@ -33,6 +33,16 @@ std::unique_ptr<juce::MemoryMappedAudioFormatReader> openTakeStem(const juce::Fi
     return reader;
 }
 
+std::unique_ptr<juce::MemoryMappedAudioFormatReader> openRecoveryStem(const juce::File& finished, double rate)
+{
+    const auto checkpoint = finished.getSiblingFile(finished.getFileNameWithoutExtension() + ".partial.wav");
+    for (const auto& source : { finished, checkpoint })
+        if (!source.isSymbolicLink())
+            if (auto reader = openTakeStem(source); reader && (rate == 0.0 || reader->sampleRate == rate))
+                return reader;
+    return {};
+}
+
 std::vector<Recorder::Take> scanSavedTakes(const juce::File& destination)
 {
     struct Entry

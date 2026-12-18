@@ -63,6 +63,7 @@ private:
     };
 
     /// Refresh transport controls and load a waveform when the embedded player is visible.
+    /// Schedule pending A/B speed increases through the existing practice file worker.
     void timerCallback() override;
     void refreshTuner();
     /// Offer practice-session file commands without adding controls to the embedded Recorder player.
@@ -84,6 +85,7 @@ private:
     const Recorder& recorder;
     juce::Value colourSelection;
     const Layout layout;
+    int restSeconds = 0, stepEvery = 0; // Temporary practice controls, cleared with the loop.
     std::unique_ptr<MetronomeControls> metronome;
     std::unique_ptr<TunerView> tuner;
     IconButton tunerButton { "Tuner", IconButton::Icon::tuner };

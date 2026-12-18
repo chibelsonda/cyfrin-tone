@@ -40,6 +40,14 @@ const std::array<juce::Colour, ProjectTimelineSettings::trackColourCount> trackC
     juce::Colour(0xffbfa1e5), juce::Colour(0xff78c9bb) };
 constexpr int maximumTimelineWidth = 4 * 1024 * 1024;
 
+/// Use the same low-space threshold before capture and while the writer is running.
+juce::String diskEstimateText(int minutes)
+{
+    if (minutes < 0)
+        return "Disk space unknown";
+    return (minutes < 2 ? "Disk low " : "Disk ") + (minutes == 0 ? juce::String("<1") : juce::String(minutes)) + " min";
+}
+
 /// Keep painted labels and native controls aligned at both compact and expanded track heights.
 struct TrackHeaderLayout
 {
@@ -161,7 +169,7 @@ public:
             row->arm.setTooltip("Arm this track for recording");
             row->arm.setToggleable(true);
             row->monitor.setClickingTogglesState(true);
-            row->monitor.setTooltip("Hear this armed input while stopped or overdubbing");
+            row->monitor.setTooltip("Cycle Off, Auto and On. Auto follows punch boundaries. On also monitors during playback.");
             row->monitor.setTitle("Software monitoring for track " + juce::String(index + 1));
             row->monitor.onClick = [this, index] { owner.toggleInputMonitor(index); };
             row->mute.setTooltip("Mute track");
@@ -239,6 +247,7 @@ public:
             row.arm.setEnabled(enabled && inputTrack);
             row.monitor.setVisible(inputTrack);
             row.monitor.setEnabled(owner.canEditMixer() && owner.inputAvailable(static_cast<int>(i)));
+            row.monitor.setButtonText(track.monitorDuringPlayback ? "On" : track.monitorsInput() ? "Auto" : "Off");
             row.monitor.setToggleState(track.monitorsInput(), juce::dontSendNotification);
             row.mute.setEnabled(mixing);
             row.solo.setEnabled(mixing);
@@ -319,20 +328,68 @@ public:
             const auto colour = trackColours[static_cast<std::size_t>(track.colour)];
             graphics.setColour(raised);
             graphics.drawHorizontalLine(y + laneHeight - 1, static_cast<float>(left), static_cast<float>(getWidth()));
-            for (std::size_t clipIndex = 0; clipIndex < track.clips.size(); ++clipIndex)
+            const auto height = rowHeight(track);
+            for (const auto& clip : track.clips)
             {
-                const auto& clip = track.clips[clipIndex];
-                if (owner.project.isActive(clip))
-                    paintClip(graphics, clip, y, colour, owner.selectedClipIds.contains(clip.id), track.mute || clip.mute);
+                const bool active = owner.project.isActive(clip);
+                if (active)
+                    paintClip(graphics, clip, y, height, colour, owner.selectedClipIds.contains(clip.id), track.mute || clip.mute);
+                if (height == laneHeight || clip.take != owner.expandedTake)
+                    continue;
+                const auto row = std::ranges::find(owner.visiblePasses, clip.pass);
+                if (row != owner.visiblePasses.end())
+                {
+                    const auto top = y + height * (1 + static_cast<int>(row - owner.visiblePasses.begin()));
+                    paintClip(graphics, clip, top, height, colour, active, !active || clip.mute);
+                }
+            }
+            const auto touch = owner.touchTrack == track.id && track.automation.read;
+            if (track.automation.read && (touch || !track.automation.points.empty()))
+            {
+                juce::Path envelope;
+                const auto level = [&](ProjectMixPoint point)
+                {
+                    float normalized = (point.gainDb + 60.0f) / 72.0f;
+                    if (touch && owner.touchControl == ProjectTouch::Control::balance)
+                        normalized = 0.5f * (point.balance + 1.0f);
+                    if (touch && owner.touchControl == ProjectTouch::Control::send)
+                        normalized = point.send;
+                    return y + 22.0f + (height - 26.0f) * (1.0f - normalized);
+                };
+                envelope.startNewSubPath(static_cast<float>(left), level(track.automation.at(frameAt(left))));
+                for (const auto& point : track.automation.points)
+                {
+                    const auto x = static_cast<float>(xAt(point.frame));
+                    if (x < left)
+                        continue;
+                    graphics.setColour(accent);
+                    graphics.fillEllipse(x - 2.5f, level(point) - 2.5f, 5, 5);
+                    envelope.lineTo(x, level(point));
+                }
+                envelope.lineTo(static_cast<float>(getWidth()), level(track.automation.at(owner.visibleFrames())));
+                graphics.setColour(touch ? juce::Colours::tomato : accent.withAlpha(0.9f));
+                graphics.strokePath(envelope, juce::PathStrokeType(1.5f));
             }
         }
+        // Reserve the second ruler row for marker names, even at the widest zoom.
+        int labelEnd = left;
         for (const auto& marker : owner.project.markers)
         {
             const auto x = xAt(marker.position);
+            if (marker.end > 0)
+            {
+                graphics.setColour(trackColours[static_cast<std::size_t>(marker.colour)].withAlpha(0.35f));
+                graphics.fillRect(x, 0, std::max(1, xAt(marker.end) - x), rulerHeight);
+            }
             graphics.setColour(accent.withAlpha(0.55f));
             graphics.drawVerticalLine(x, 16.0f, static_cast<float>(getHeight()));
-            graphics.setFont(font(10));
-            graphics.drawText(marker.name, x + 3, 15, 80, 13, juce::Justification::centredLeft, true);
+            if (x >= labelEnd)
+            {
+                graphics.setColour(secondary);
+                graphics.setFont(font(10));
+                graphics.drawText(marker.name, x + 3, 15, 80, 13, juce::Justification::centredLeft, true);
+                labelEnd = x + 84;
+            }
         }
         const auto capturing = owner.pending && owner.recordingPreview.frames > 0;
         if (capturing)
@@ -369,10 +426,11 @@ public:
         graphics.drawVerticalLine(xAt(owner.cursor), 0.0f, static_cast<float>(getHeight()));
     }
 
-    /// Begin a timeline pan, clip selection, or independent range on the ruler.
+    /// Begin a pan, clip selection, phrase swipe or ruler range. Playback permits only explicitly armed Touch edits.
     void mouseDown(const juce::MouseEvent& event) override
     {
         dragTrack = dragClip = -1;
+        swipePass = 0;
         dragId.clear();
         rangeStart.reset();
         if (event.mods.isMiddleButtonDown())
@@ -381,6 +439,20 @@ public:
             {
                 panStartOffset = owner.viewport.getViewPositionX();
                 setMouseCursor(juce::MouseCursor::DraggingHandCursor);
+            }
+            return;
+        }
+        if (owner.playback.mode() == ProjectPlayback::Mode::audition && event.mods.isLeftButtonDown()
+            && event.x >= headers.getRight() && event.y >= rulerHeight)
+        {
+            const auto lane = (event.y - rulerHeight) / owner.trackLaneHeight();
+            if (static_cast<std::size_t>(lane) < owner.project.tracks.size()
+                && owner.project.tracks[static_cast<std::size_t>(lane)].automation.read
+                && owner.project.tracks[static_cast<std::size_t>(lane)].id == owner.touchTrack)
+            {
+                touching = { lane, owner.touchControl };
+                gesture.clear();
+                updateTouch(event.y);
             }
             return;
         }
@@ -399,7 +471,20 @@ public:
             const auto lane = (event.y - rulerHeight) / owner.trackLaneHeight();
             if (lane < static_cast<int>(owner.project.tracks.size()))
             {
-                const auto& clips = owner.project.tracks[static_cast<std::size_t>(lane)].clips;
+                const auto& track = owner.project.tracks[static_cast<std::size_t>(lane)];
+                const auto& clips = track.clips;
+                const auto row = ((event.y - rulerHeight) % owner.trackLaneHeight()) / rowHeight(track);
+                if (row > 0 && event.x >= headers.getRight() && !event.mods.isPopupMenu())
+                {
+                    if (row <= static_cast<int>(owner.visiblePasses.size()))
+                    {
+                        swipePass = owner.visiblePasses[static_cast<std::size_t>(row - 1)];
+                        rangeStart = frame;
+                        owner.timeSelection.reset();
+                        owner.report("Drag across pass " + juce::String(swipePass) + " to replace a phrase");
+                    }
+                    return;
+                }
                 int selected = -1;
                 if (event.x >= headers.getRight())
                     for (int i = static_cast<int>(clips.size()) - 1; i >= 0; --i)
@@ -431,9 +516,68 @@ public:
             owner.showClipMenu(event.getScreenPosition());
     }
 
-    /// Pan the visible timeline or extend a ruler selection during a drag.
+    /// Sample a vertical Touch drag at the playback clock, merging multiple events from one callback.
+    /// Stop at a loop wrap so a backward clock never overwrites an earlier part of the gesture.
+    void updateTouch(int pointerY)
+    {
+        if (touching.lane < 0)
+            return;
+        if (owner.playback.mode() != ProjectPlayback::Mode::audition || gesture.size() >= 510)
+        {
+            finishTouch();
+            return;
+        }
+        const auto frame = owner.playback.position();
+        if (!gesture.empty() && frame < gesture.back().first)
+        {
+            finishTouch();
+            return;
+        }
+        const auto top = rulerHeight + touching.lane * owner.trackLaneHeight();
+        const auto height = rowHeight(owner.project.tracks.at(static_cast<std::size_t>(touching.lane)));
+        const auto value = std::clamp(1.0f - float(pointerY - top - 22) / float(height - 26), 0.0f, 1.0f);
+        owner.playback.setTouch(value);
+        if (!gesture.empty() && gesture.back().first == frame)
+            gesture.back().second = value;
+        else
+            gesture.emplace_back(frame, value);
+        const auto label = touching.control == ProjectTouch::Control::level ? juce::String(-60 + 72 * value, 1) + " dB"
+            : touching.control == ProjectTouch::Control::balance ? "Balance " + juce::String(2 * value - 1, 2)
+            : "Hall " + juce::String(100 * value, 1) + "%";
+        owner.report("Touch | " + label);
+    }
+
+    /// Release the live override and save the complete gesture as one undo step for the next cue.
+    void finishTouch()
+    {
+        if (touching.lane < 0)
+            return;
+        owner.playback.setTouch(-1);
+        const auto target = touching;
+        touching = {};
+        const auto index = static_cast<std::size_t>(target.lane);
+        if (gesture.empty() || index >= owner.project.tracks.size() || owner.project.tracks[index].id != owner.touchTrack)
+            return;
+        const auto release = owner.playback.position();
+        if (release > gesture.back().first)
+            gesture.emplace_back(release, gesture.back().second);
+        auto next = owner.project;
+        const auto status = next.tracks[index].automation.writeGesture(target, gesture, next.sampleRate);
+        if (status.failed())
+            owner.report(status.getErrorMessage());
+        else
+            owner.change(std::move(next), "Touch saved for the next playback");
+        gesture.clear();
+    }
+
+    /// Pan the visible timeline, write Touch or extend a ruler selection during a drag.
     void mouseDrag(const juce::MouseEvent& event) override
     {
+        if (touching.lane >= 0)
+        {
+            updateTouch(event.y);
+            return;
+        }
         if (panStartOffset)
         {
             // Measure against the viewport because the timeline component moves as it scrolls.
@@ -448,14 +592,32 @@ public:
         repaint();
     }
 
-    /// Finish a view pan or commit a clip move as one arrangement edit.
+    /// End the current Touch, comp swipe, pan or clip movement without creating intermediate undo states.
     void mouseUp(const juce::MouseEvent& event) override
     {
+        if (touching.lane >= 0)
+        {
+            finishTouch();
+            return;
+        }
         if (panStartOffset)
         {
             mouseDrag(event);
             panStartOffset.reset();
             setMouseCursor(juce::MouseCursor::NormalCursor);
+            return;
+        }
+        if (swipePass > 0 && rangeStart && owner.canEdit() && event.mouseWasDraggedSinceMouseDown())
+        {
+            mouseDrag(event);
+            rangeStart.reset();
+            auto next = owner.project;
+            const auto status = next.promotePhrase(owner.expandedTake, swipePass, *owner.timeSelection);
+            swipePass = 0;
+            if (status.failed())
+                owner.report(status.getErrorMessage());
+            else if (owner.change(std::move(next), "Phrase promoted across linked tracks"))
+                owner.selectTrack(owner.selectedTrack);
             return;
         }
         rangeStart.reset();
@@ -549,11 +711,13 @@ private:
             graphics.drawText(juce::String(static_cast<int>(i + 1)), layout.number, juce::Justification::centredLeft, false);
             graphics.setColour(foreground);
             graphics.setFont(font(13, true));
-            graphics.drawText(track.name, layout.name, juce::Justification::centredLeft, true);
+            graphics.drawText(owner.touchTrack == track.id ? "Touch | " + track.name : track.name, layout.name, juce::Justification::centredLeft, true);
             graphics.setColour(secondary);
             graphics.setFont(font(11));
             const auto route = track.outputGroup > 0 ? "  |  " + outputNames[track.outputGroup] : juce::String {};
             auto subtitle = juce::String(roleNames[static_cast<std::size_t>(track.role)]);
+            if (track.rigPlayback)
+                subtitle = track.frozenAudio.isEmpty() ? "Live rig | DI" : "Frozen rig | DI";
             if (isProjectInputTrack(track.role))
                 subtitle = subtitle.upToFirstOccurrenceOf(" | ", false, false) + " | " + inputName(track.inputRange())
                     + (isProjectRigTrack(track.role) ? (track.capturesDry(owner.project.captureRigDI) ? " + DI/rig" : " + rig") : "");
@@ -610,45 +774,67 @@ private:
         const auto frames = owner.visibleFrames();
         const auto width = std::max(1, getWidth() - headerWidth - 1);
         const auto minimumFrames = (grid == Grid::seconds ? 64.0 : 40.0) * static_cast<double>(frames) / width;
-        const auto step = grid == Grid::seconds ? timelineTickInterval(minimumFrames / owner.project.sampleRate)
-                                                   * owner.project.sampleRate
-                                                : owner.project.gridStepFrames();
-        const auto unitsPerTick = grid == Grid::sixteenth ? 1 : grid == Grid::eighth ? 2 : 4;
-        const auto unitsPerBeat = 16 / owner.project.meter.beatUnit;
-        const auto ticksPerLabel = std::lcm(unitsPerTick, unitsPerBeat) / unitsPerTick;
-        auto stride = grid == Grid::seconds ? std::int64_t { 1 }
-            : std::max<std::int64_t>(1, static_cast<std::int64_t>(std::ceil(minimumFrames / step)));
-        if (grid != Grid::seconds && grid != Grid::bar && stride > 1)
-            stride = ((stride + ticksPerLabel - 1) / ticksPerLabel) * ticksPerLabel;
-
         const auto visible = graphics.getClipBounds();
         const auto firstFrame = frameAt(visible.getX());
         const auto lastFrame = frameAt(visible.getRight());
-        const auto firstTick = static_cast<std::int64_t>(std::floor(firstFrame / step / stride)) * stride;
-        for (auto tick = firstTick; ; tick += stride)
+        int nextLabel = -100;
+        const auto section = [&](ProjectTempo timing, std::int64_t end)
         {
-            const auto frame = std::llround(static_cast<double>(tick) * step);
-            if (frame > lastFrame)
-                break;
-            const auto x = xAt(frame);
-            graphics.setColour(raised.brighter(0.12f));
-            graphics.drawVerticalLine(x, static_cast<float>(rulerHeight), static_cast<float>(getHeight()));
-            graphics.setColour(secondary);
-            juce::String label;
-            if (grid == Grid::seconds)
-                label = timelineTickLabel(static_cast<double>(frame) / owner.project.sampleRate,
-                                          step * stride / owner.project.sampleRate);
-            else if (grid == Grid::bar)
-                label = juce::String(tick + 1);
-            else if (tick % ticksPerLabel == 0)
+            if (end <= firstFrame || timing.frame > lastFrame)
+                return;
+            const auto baseBar = owner.project.barsBefore(timing.frame);
+            const auto step = grid == Grid::seconds ? timelineTickInterval(minimumFrames / owner.project.sampleRate)
+                                                       * owner.project.sampleRate
+                                                    : owner.project.gridStepFrames(timing.frame);
+            const auto unitsPerTick = grid == Grid::sixteenth ? 1 : grid == Grid::eighth ? 2 : 4;
+            const auto unitsPerBeat = 16 / timing.meter.beatUnit;
+            const auto ticksPerLabel = std::lcm(unitsPerTick, unitsPerBeat) / unitsPerTick;
+            auto stride = grid == Grid::seconds ? std::int64_t { 1 }
+                : std::max<std::int64_t>(1, static_cast<std::int64_t>(std::ceil(minimumFrames / step)));
+            if (grid != Grid::seconds && grid != Grid::bar && stride > 1)
+                stride = ((stride + ticksPerLabel - 1) / ticksPerLabel) * ticksPerLabel;
+
+            const auto firstTick = static_cast<std::int64_t>(std::floor(std::max<std::int64_t>(0, firstFrame - timing.frame) / step / stride)) * stride;
+            for (auto tick = firstTick; ; tick += stride)
             {
-                const auto beat = tick * unitsPerTick / unitsPerBeat;
-                const auto beatsPerBar = owner.project.meter.beats;
-                label = juce::String(beat / beatsPerBar + 1) + "." + juce::String(beat % beatsPerBar + 1);
+                const auto frame = timing.frame + std::llround(static_cast<double>(tick) * step);
+                if (frame > lastFrame || frame >= end)
+                    break;
+                const auto x = xAt(frame);
+                graphics.setColour(raised.brighter(0.12f));
+                graphics.drawVerticalLine(x, static_cast<float>(rulerHeight), static_cast<float>(getHeight()));
+                graphics.setColour(secondary);
+                juce::String label;
+                if (grid == Grid::seconds)
+                    label = timelineTickLabel(static_cast<double>(frame) / owner.project.sampleRate,
+                                              step * stride / owner.project.sampleRate);
+                else if (grid == Grid::bar)
+                    label = juce::String(baseBar + tick + 1);
+                else if (tick % ticksPerLabel == 0)
+                {
+                    const auto beat = tick * unitsPerTick / unitsPerBeat;
+                    const auto beatsPerBar = timing.meter.beats;
+                    label = juce::String(baseBar + beat / beatsPerBar + 1) + "." + juce::String(beat % beatsPerBar + 1);
+                }
+                if (label.isNotEmpty() && x >= nextLabel)
+                {
+                    graphics.drawText(label, x + 3, 0, 64, rulerHeight / 2, juce::Justification::centredLeft);
+                    nextLabel = x + 40;
+                }
             }
-            if (label.isNotEmpty())
-                graphics.drawText(label, x + 3, 0, 64, rulerHeight, juce::Justification::centredLeft);
+        };
+        auto timing = owner.project.timingAt(0);
+        for (const auto& change : owner.project.tempoChanges)
+        {
+            if (grid != Grid::seconds)
+            {
+                section(timing, change.frame);
+                timing = change;
+            }
+            graphics.setColour(accent);
+            graphics.drawVerticalLine(xAt(change.frame), 0.0f, static_cast<float>(rulerHeight));
         }
+        section(timing, lastFrame + 1);
     }
 
     /// Convert a fixed screen-space snap radius into project samples at the current zoom.
@@ -669,11 +855,20 @@ private:
                                       0.0, 1.0) * owner.visibleFrames());
     }
 
+    /// Share vertical hit testing and painting. The active composite always occupies the first row.
+    int rowHeight(const ProjectTrack& track) const
+    {
+        if (!owner.visiblePasses.empty() && std::ranges::any_of(track.clips, [&](const auto& clip)
+            { return clip.pass > 0 && clip.take == owner.expandedTake; }))
+            return owner.trackLaneHeight() / (1 + static_cast<int>(owner.visiblePasses.size()));
+        return owner.trackLaneHeight();
+    }
+
     /// Use the original source range so edits update the waveform without regenerating cached peaks.
-    void paintClip(juce::Graphics& graphics, const ProjectClip& clip, int y, juce::Colour colour, bool selected, bool muted)
+    void paintClip(juce::Graphics& graphics, const ProjectClip& clip, int y, int height, juce::Colour colour, bool selected, bool muted)
     {
         const auto x = xAt(clip.start);
-        auto area = juce::Rectangle<int>(x, y + 3, std::max(2, xAt(clip.start + clip.length) - x), owner.trackLaneHeight() - 6);
+        auto area = juce::Rectangle<int>(x, y + 3, std::max(2, xAt(clip.start + clip.length) - x), height - 6);
         if (!graphics.clipRegionIntersects(area))
             return;
         graphics.setColour(selected ? colour.withAlpha(0.32f) : raised.brighter(0.14f));
@@ -690,7 +885,7 @@ private:
         graphics.setColour(muted ? secondary : foreground);
         graphics.setFont(font(11));
         const auto label = clip.name.isNotEmpty() ? clip.name : clip.asset.fromLastOccurrenceOf("/", false, false).dropLastCharacters(4);
-        graphics.drawFittedText(label, text, juce::Justification::centredLeft, 1);
+        graphics.drawFittedText(clip.reviewLabel() + (clip.locked ? "Locked | " + label : label), text, juce::Justification::centredLeft, 1);
         if (const auto waveform = owner.thumbnails.find(clip.asset); waveform != owner.thumbnails.end())
         {
             // Draw just the visible portion so the thumbnail cache is bounded by viewport width at deep zoom.
@@ -733,7 +928,9 @@ private:
     RecordingProjectView& owner;
     TrackHeaders headers { *this };
     std::vector<std::unique_ptr<Row>> rows;
-    int dragTrack = -1, dragClip = -1;
+    int dragTrack = -1, dragClip = -1, swipePass = 0;
+    ProjectTouch touching;
+    std::vector<std::pair<std::int64_t, float>> gesture; // Message-thread only.
     juce::String dragId;
     std::int64_t dragOffset = 0;
     std::optional<std::int64_t> rangeStart;
@@ -755,7 +952,7 @@ public:
     /// Keep control values and measured levels aligned with the current arrangement track order.
     void sync(const ProjectPlayback::Meters& levels)
     {
-        const auto mixer = owner.project.mixSettings();
+        const auto mixer = owner.project.mixSettings(false);
         const auto count = static_cast<std::size_t>(mixer.trackCount);
         const auto layoutChanged = strips.size() != count;
         while (strips.size() > count)
@@ -781,7 +978,7 @@ public:
             const auto inputTrack = isProjectInputTrack(track.role);
             strips[i]->sync(track.name, mixer.tracks[i], levels.tracks[i], editable,
                 canArm && inputTrack, owner.isTrackArmed(index),
-                inputTrack, owner.inputAvailable(index), track.monitorsInput());
+                inputTrack, owner.inputAvailable(index), track.monitorsInput(), track.monitorDuringPlayback);
         }
         master.sync("Master", { mixer.masterGainDb, 0.0f, mixer.masterMute, false },
                     levels.master, editable, false, false, false, false, false);
@@ -815,8 +1012,13 @@ private:
     public:
         MeterDisplay() { setTitle("Stereo peak level"); }
 
-        void update(const ProjectPlayback::Meter& meter)
+        /// Separate the two playback send peaks from the stereo channel meters.
+        void update(const ProjectPlayback::Meter& meter, bool showHall, bool showCue)
         {
+            hall = showHall;
+            cue = showCue;
+            cuePeak = std::max(meter.cuePeak, cuePeak * 0.82f);
+            hallPeak = std::max(meter.hallPeak, hallPeak * 0.82f);
             for (std::size_t i = 0; i < peak.size(); ++i)
                 peak[i] = std::max(meter.peak[i], peak[i] * 0.82f);
 
@@ -828,6 +1030,10 @@ private:
             };
             auto description = "L " + level(meter.peak[0]) + " / R " + level(meter.peak[1]) + " dBFS peak, "
                 + level(std::max(meter.rms[0], meter.rms[1])) + " dBFS RMS";
+            if (hall)
+                description += ", Hall send " + level(meter.hallPeak) + " dBFS peak";
+            if (cue)
+                description += ", pre-fader headphones 3 + 4 " + level(meter.cuePeak) + " dBFS peak";
             if (meter.gainReductionDb > 0.05f)
                 description += ", " + juce::String(meter.gainReductionDb, 1) + " dB limiter reduction";
             if (description != getDescription())
@@ -838,6 +1044,7 @@ private:
             repaint();
         }
 
+        /// Blue marks the Hall send and amber the headphone send. The clip light follows the main channel.
         void paint(juce::Graphics& graphics) override
         {
             auto bounds = getLocalBounds().toFloat().reduced(1.0f);
@@ -845,9 +1052,11 @@ private:
             graphics.setColour(clipped ? juce::Colours::tomato : limiting ? accent : raised.brighter(0.18f));
             graphics.fillRoundedRectangle(indicator.reduced(2.0f, 0.0f), 1.5f);
             bounds.removeFromTop(3.0f);
-            const auto column = bounds.getWidth() * 0.5f;
-            for (const auto amplitude : peak)
+            const int columns = cue ? 4 : hall ? 3 : 2;
+            const auto column = bounds.getWidth() / columns;
+            for (int i = 0; i < columns; ++i)
             {
+                const auto amplitude = i == 3 ? cuePeak : i == 2 ? hallPeak : peak[static_cast<std::size_t>(i)];
                 auto bar = bounds.removeFromLeft(column).reduced(1.0f, 0.0f);
                 graphics.setColour(raised.brighter(0.18f));
                 graphics.fillRoundedRectangle(bar, 1.5f);
@@ -855,7 +1064,8 @@ private:
                 const auto amount = std::clamp((db + 60.0f) / 60.0f, 0.0f, 1.0f);
                 if (amount > 0.0f)
                 {
-                    graphics.setColour(db >= 0.0f ? juce::Colours::tomato : accent);
+                    graphics.setColour(db >= 0.0f ? juce::Colours::tomato : i == 3 ? juce::Colours::orange
+                                       : i == 2 ? juce::Colours::skyblue : accent);
                     graphics.fillRoundedRectangle(bar.removeFromBottom(bar.getHeight() * amount), 1.5f);
                 }
             }
@@ -863,7 +1073,8 @@ private:
 
     private:
         std::array<float, 2> peak {};
-        bool clipped = false, limiting = false;
+        float hallPeak = 0.0f, cuePeak = 0.0f;
+        bool clipped = false, limiting = false, hall = false, cue = false;
     };
 
     /// One track or master channel. The project owns all persisted control state.
@@ -898,7 +1109,7 @@ private:
             solo.onClick = write;
             arm.onClick = [this] { owner.toggleArm(index); };
             monitor.onClick = [this] { owner.toggleInputMonitor(index); };
-            monitor.setTooltip("Hear this armed input while stopped or overdubbing");
+            monitor.setTooltip("Cycle Off, Auto and On. Auto follows punch boundaries. On also monitors during playback.");
             protect.setTitle("Project master limiter");
             protect.onClick = [this] { owner.toggleMasterProtection(); };
             masterEffects.setTooltip("Adjust master filters, limiter and gain");
@@ -918,7 +1129,7 @@ private:
 
         /// Reflect the current mixer and input state without sending control events.
         void sync(const juce::String& name, const ProjectTrackMix& state, const ProjectPlayback::Meter& levels,
-                  bool editable, bool canArm, bool armed, bool inputTrack, bool inputActive, bool monitoring)
+                  bool editable, bool canArm, bool armed, bool inputTrack, bool inputActive, bool monitoring, bool alwaysOn = false)
         {
             if (title.getText() != name)
             {
@@ -946,8 +1157,9 @@ private:
                 resized();
             }
             monitor.setEnabled(editable && inputActive);
+            monitor.setButtonText(alwaysOn ? "On" : monitoring ? "Auto" : "Off");
             monitor.setToggleState(monitoring, juce::dontSendNotification);
-            meter.update(levels);
+            meter.update(levels, index >= 0, index >= 0 && owner.playback.cueEnabled());
         }
 
         /// Reflect the master limiter's saved toggle and ceiling in the strip header.
@@ -1085,6 +1297,7 @@ RecordingProjectView::RecordingProjectView(Processor& owner, std::function<juce:
 
 RecordingProjectView::~RecordingProjectView()
 {
+    recorder.detachIdea();
     if (exportJob)
         exportJob->canceled.store(true, std::memory_order_relaxed);
     jobs.removeAllJobs(true, -1);
@@ -1163,6 +1376,78 @@ void RecordingProjectView::choose(juce::String label, juce::File initial, juce::
     });
 }
 
+void RecordingProjectView::toggleIdea()
+{
+    if (recorder.ideaInput() >= 0)
+    {
+        recorder.detachIdea();
+        ideaTrack.clear();
+        report("Idea capture off. Buffer discarded.");
+    }
+    else if (canEdit() && isShowing() && inputAvailable(selectedTrack))
+    {
+        const auto& track = project.tracks[static_cast<std::size_t>(selectedTrack)];
+        stopRigAudition();
+        if (isProjectRigTrack(track.role) && recorder.enableIdea(project.id, track.inputRange().first, project.sampleRate))
+        {
+            ideaTrack = track.id;
+            report("Retaining up to 30 seconds of dry input. Use Project to save or discard.");
+        }
+        else
+            report("Check the selected guitar input and project sample rate.");
+    }
+    refresh();
+}
+
+void RecordingProjectView::saveIdea()
+{
+    if (!canEdit() || project.tracks.size() >= static_cast<std::size_t>(project.trackLimit))
+    {
+        report("Leave room for a new DI lane and stop playback.");
+        return;
+    }
+    std::shared_ptr<Recorder::Idea> idea = recorder.detachIdea(project.id);
+    ideaTrack.clear();
+    if (!idea)
+    {
+        report("No input was retained. Idea capture is off.");
+        return;
+    }
+    working = true;
+    report("Writing idea...");
+    refresh();
+    jobs.addJob([safe = juce::Component::SafePointer(this), idea, next = project, position = cursor]() mutable
+    {
+        Recorder::Take take;
+        auto status = idea->write(next.folder.getChildFile("takes"), take);
+        if (status.wasOk())
+        {
+            ProjectTrack lane;
+            lane.name = "Idea DI " + juce::String(idea->channel + 1);
+            lane.role = ProjectTrackRole::dry;
+            lane.mute = true;
+            next.tracks.push_back(lane);
+            ProjectRecording placement;
+            placement.primaryTrack = lane.id;
+            placement.projectId = next.id;
+            placement.start = std::min<std::int64_t>(position, std::int64_t(next.sampleRate) * RecordingProject::maximumSeconds - take.frames);
+            placement.sampleRate = next.sampleRate;
+            status = placeProjectRecording(next, placement, take);
+        }
+        juce::MessageManager::callAsync([safe, next = std::move(next), status, folder = take.folder]() mutable
+        {
+            if (!safe)
+                return;
+            safe->working = false;
+            if (status.failed())
+                safe->report(status.getErrorMessage());
+            else if (safe->project.id != next.id || !safe->change(std::move(next), "Idea saved on a muted DI lane. Capture off."))
+                safe->report("DI saved outside the arrangement in " + folder.getFullPathName());
+            safe->refresh();
+        });
+    });
+}
+
 void RecordingProjectView::showProjectMenu()
 {
     juce::PopupMenu menu;
@@ -1170,6 +1455,33 @@ void RecordingProjectView::showProjectMenu()
     const auto canSwitch = canChangeProject();
     menu.addItem(1, "New project", canSwitch);
     menu.addItem(16, "New project in folder...", canSwitch);
+    juce::PopupMenu templates;
+    for (const auto& [label, layout] : { std::pair { "Solo over backing", Template::solo },
+                                        std::pair { "Double-tracked rhythm", Template::rhythm },
+                                        std::pair { "Guitar plus vocal", Template::vocal } })
+        templates.addItem(label, canSwitch, false, [safe = juce::Component::SafePointer(this), layout]
+        {
+            if (safe)
+                safe->createFromTemplate(layout);
+        });
+    if (hasProject())
+        templates.addItem("Save audio-free project copy...", available, false, [safe = juce::Component::SafePointer(this)]
+        {
+            if (safe)
+                safe->chooseProjectCopy(ProjectCopy::templateOnly, true);
+        });
+    menu.addSubMenu("Session templates", templates);
+    if (hasProject())
+    {
+        const auto input = recorder.ideaInput();
+        const auto valid = inputAvailable(selectedTrack) && isProjectRigTrack(project.tracks[static_cast<std::size_t>(selectedTrack)].role);
+        const auto safe = juce::Component::SafePointer(this);
+        const auto label = input >= 0 ? juce::String("Disable idea capture and discard")
+            : valid ? "Retain 30 s of dry input " + juce::String(project.tracks[static_cast<std::size_t>(selectedTrack)].inputRange().first + 1)
+                    : juce::String("Select a guitar input for idea capture");
+        menu.addItem(label, input >= 0 || (valid && available), false, [safe] { if (safe) safe->toggleIdea(); });
+        menu.addItem("Save last idea as muted DI", input >= 0 && available, false, [safe] { if (safe) safe->saveIdea(); });
+    }
     menu.addItem(2, "Open project...", canSwitch);
     juce::PopupMenu recent;
     for (const auto& path : recentProjects)
@@ -1192,6 +1504,26 @@ void RecordingProjectView::showProjectMenu()
             groups.addItem(outputNames[i], canEditMixer(), false,
                 [safe = juce::Component::SafePointer(this), i] { if (safe) safe->showGroupSettings(i); });
         menu.addSubMenu("Mix groups", groups);
+        if (playback.cueAvailable())
+            menu.addItem("Headphones and click on outputs 3 + 4", available, playback.cueEnabled(),
+                          [safe = juce::Component::SafePointer(this)]
+            {
+                if (!safe || !safe->canEdit() || !safe->playback.cueAvailable())
+                    return;
+                safe->playback.setCueEnabled(!safe->playback.cueEnabled());
+                safe->report(safe->playback.cueEnabled() ? "Headphones 3 + 4 | Set pre-fader sends in Track settings"
+                                                        : "Headphone mix off | Click on main outputs");
+                safe->refresh();
+            });
+        menu.addItem("Monitor in mono", true, monoMonitor, [safe = juce::Component::SafePointer(this)]
+        {
+            if (safe)
+            {
+                safe->monoMonitor = !safe->monoMonitor;
+                safe->updateInputMonitor();
+                safe->report(safe->monoMonitor ? "Mono monitoring | Exports stay stereo" : "Stereo monitoring");
+            }
+        });
         menu.addItem(5, "Show project folder");
         menu.addItem(14, "Close project", canSwitch);
         menu.addSeparator();
@@ -1201,7 +1533,7 @@ void RecordingProjectView::showProjectMenu()
         juce::PopupMenu recoveryMenu;
         for (std::size_t i = 0; i < recoveries.size(); ++i)
             recoveryMenu.addItem(100 + static_cast<int>(i), recoveries[i].folder.getFileName());
-        menu.addSubMenu("Recover interrupted take", recoveryMenu, available && !recoveries.empty());
+        menu.addSubMenu("Recover interrupted take in a copy", recoveryMenu, available && !recoveries.empty());
     }
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(projectMenu).withDeletionCheck(*this),
         [safe = juce::Component::SafePointer(this)](int result)
@@ -1316,6 +1648,126 @@ bool RecordingProjectView::createNewProject()
     return createProject(sessionsFolder.getNonexistentChildFile(name, {}), true);
 }
 
+bool RecordingProjectView::createFromTemplate(Template layout)
+{
+    if (!canChangeProject() || !flushMixerEdits())
+        return false;
+    const auto parent = sessionsDirectory();
+    if (parent == juce::File {} || parent.createDirectory().failed() || processor.rigAssetsPreparing())
+    {
+        report("Check the recordings folder and wait for Studio to finish loading.");
+        return false;
+    }
+    RecordingProject next;
+    const auto rate = juce::roundToInt(processor.displaySampleRate());
+    if (rate == 44100 || rate == 48000 || rate == 88200 || rate == 96000)
+        next.sampleRate = rate;
+    next.name = layout == Template::solo ? "Solo over backing" : layout == Template::rhythm ? "Double-tracked rhythm" : "Guitar plus vocal";
+    next.folder = parent.getNonexistentChildFile(next.name, {});
+    next.tempo = processor.displayTempo();
+    next.punchPreRoll.bars = 2;
+    next.punchPostRoll.bars = 1;
+    next.tracks.resize(2);
+    auto& first = next.tracks[0];
+    auto& second = next.tracks[1];
+    first.role = ProjectTrackRole::guitar;
+    first.name = layout == Template::rhythm ? "Rhythm L" : layout == Template::solo ? "Lead" : "Guitar";
+    first.rig = "takes/Studio/Rig.ct";
+    first.rigPinned = true;
+    second.colour = 2;
+    if (layout == Template::rhythm)
+    {
+        second.name = "Rhythm R";
+        second.role = first.role;
+        second.rig = first.rig;
+        second.rigPinned = true;
+        first.pan = -1;
+        second.pan = 1;
+        first.outputGroup = second.outputGroup = 1;
+    }
+    else
+    {
+        second.role = layout == Template::solo ? ProjectTrackRole::backing : ProjectTrackRole::inputTwo;
+        second.name = layout == Template::solo ? "Backing" : "Vocal";
+        second.monitorInput = false;
+    }
+    juce::MemoryBlock state;
+    processor.getStateInformation(state);
+    const auto file = next.folder.getChildFile(first.rig);
+    if (state.isEmpty() || next.folder.exists() || file.getParentDirectory().createDirectory().failed()
+        || !file.replaceWithData(state.getData(), state.getSize()) || next.save().failed())
+    {
+        report("Could not save the new session and its Studio rig.");
+        return false;
+    }
+    installProject(std::move(next), layout == Template::rhythm ? "Record L first, then arm R and play a second performance."
+        : layout == Template::vocal ? "Check guitar and vocal inputs before arming." : "Select Backing and import audio, then arm Lead.");
+    return true;
+}
+
+void RecordingProjectView::rateTake(ProjectClip::Review rating)
+{
+    const auto* clip = selectedProjectClip();
+    if (!canEdit() || !clip || clip->take.isEmpty())
+    {
+        report("Stop and select a recorded take to rate it.");
+        return;
+    }
+    auto next = project;
+    if (next.reviewPass(clip->take, clip->pass, rating))
+        change(std::move(next), clip->review == rating ? "Rating cleared" :
+               rating == ProjectClip::Review::favorite ? "Favorite marked" : "Take marked to keep");
+}
+
+void RecordingProjectView::retryLoop()
+{
+    if (!canEdit() || armedTracks.size() != 1 || project.loop.end - project.loop.start < project.sampleRate / 20)
+    {
+        report("Stop, set loop points and arm one track to retry.");
+        return;
+    }
+    seek(project.loop.start);
+    cue(Start::retry);
+}
+
+void RecordingProjectView::dropMarker()
+{
+    if ((!canEdit() && playback.mode() != ProjectPlayback::Mode::audition) || project.markers.size() >= 128)
+    {
+        report("Cannot add another marker right now.");
+        return;
+    }
+    auto next = project;
+    ProjectMarker marker;
+    marker.position = playback.mode() == ProjectPlayback::Mode::audition ? playback.position() : cursor;
+    marker.name = "Marker " + juce::String(static_cast<int>(next.markers.size()) + 1);
+    next.markers.push_back(marker);
+    change(std::move(next), marker.name + " added");
+}
+
+void RecordingProjectView::stepLoopPass(int direction)
+{
+    const auto* clip = selectedProjectClip();
+    if (!canEdit() || !clip || clip->pass == 0)
+    {
+        report("Stop and select a loop clip to switch passes.");
+        return;
+    }
+    const auto take = clip->take;
+    const auto passes = project.passesFor(take);
+    const auto index = std::ranges::find(passes, clip->pass) - passes.begin();
+    const auto count = static_cast<int>(passes.size());
+    const auto pass = passes[static_cast<std::size_t>((index + count + direction) % count)];
+    auto next = project;
+    if (next.selectPass(take, pass) && change(std::move(next), "Selected pass " + juce::String(pass)))
+    {
+        const auto& clips = project.tracks[static_cast<std::size_t>(selectedTrack)].clips;
+        const auto item = std::ranges::find_if(clips, [&](const auto& c) { return c.take == take && c.pass == pass; });
+        if (item != clips.end())
+            selectTrack(selectedTrack, static_cast<int>(item - clips.begin()));
+    }
+}
+
 void RecordingProjectView::openProject(const juce::File& manifest)
 {
     if (!canChangeProject() || !flushMixerEdits())
@@ -1334,6 +1786,17 @@ void RecordingProjectView::installProject(RecordingProject next, const juce::Str
 {
     stopRigAudition();
     suspendPreview();
+    pinnedClip.clear();
+    comparisonClip.clear();
+    pinnedState.reset();
+    comparedState.reset();
+    // The processor outlives this editor and the jobs joined by its destructor.
+    next.decodeRig = [engine = &processor](const juce::MemoryBlock& state) -> std::shared_ptr<ReampRig>
+    {
+        if (auto rig = engine->decodeReampRig(state))
+            return std::make_shared<ReampRig>(std::move(*rig));
+        return {};
+    };
     project = std::move(next);
     cursor = 0;
     zoomFramesPerPixel.reset();
@@ -1347,6 +1810,11 @@ void RecordingProjectView::installProject(RecordingProject next, const juce::Str
     timeSelection.reset();
     selectedTrack = selectedClip = -1;
     armedTracks.clear();
+    monoMonitor = false;
+    playback.setCueEnabled(false);
+    expandedTake.clear();
+    touchTrack.clear();
+    visiblePasses.clear();
     history.clear();
     redoHistory.clear();
     recoveries.clear();
@@ -1397,6 +1865,11 @@ void RecordingProjectView::closeProject()
     timeSelection.reset();
     selectedTrack = selectedClip = -1;
     armedTracks.clear();
+    monoMonitor = false;
+    playback.setCueEnabled(false);
+    expandedTake.clear();
+    touchTrack.clear();
+    visiblePasses.clear();
     history.clear();
     redoHistory.clear();
     recoveries.clear();
@@ -1424,7 +1897,7 @@ void RecordingProjectView::scanRecoveries()
             safe->working = false;
             safe->recoveries = std::move(found);
             if (!safe->recoveries.empty())
-                safe->report("Interrupted audio found. Open Project > Recover interrupted take.");
+                safe->report("Interrupted audio found. Open Project > Recover interrupted take in a copy.");
             safe->refresh();
         });
     });
@@ -1438,18 +1911,22 @@ void RecordingProjectView::restoreRecording(ProjectRecovery recovery)
     jobs.addJob([safe = juce::Component::SafePointer(this), next = project, recovery = std::move(recovery)]() mutable
     {
         juce::String warning;
-        const auto result = recoverProjectRecording(next, recovery, warning);
-        juce::MessageManager::callAsync([safe, next = std::move(next), original = recovery.folder, result, warning]() mutable
+        const auto result = recoverProjectCopy(next, recovery, warning);
+        juce::MessageManager::callAsync([safe, next = std::move(next), result, warning]() mutable
         {
             if (!safe)
                 return;
             safe->working = false;
             if (result.failed())
                 safe->report(result.getErrorMessage());
-            else if (safe->change(std::move(next), warning.isEmpty() ? "Take recovered at its recorded position" : warning))
+            else
             {
-                Recorder::Take { original }.projectJournalFile().deleteFile();
-                std::erase_if(safe->recoveries, [&](const auto& entry) { return entry.folder == original; });
+                safe->installProject(std::move(next), "Recovered copy opened. Original preserved.");
+                auto* dialog = new StudioAlertWindow("Recording recovery", "Check the final note before using this copy.",
+                                                     juce::MessageBoxIconType::WarningIcon, safe.getComponent());
+                dialog->addTextBlock(warning);
+                dialog->addButton("OK", 1, juce::KeyPress(juce::KeyPress::returnKey));
+                dialog->enterModalState(true, nullptr, true);
             }
             safe->refresh();
         });
@@ -1510,12 +1987,22 @@ void RecordingProjectView::showTrackSettings(int index)
     dialog->addTextEditor("name", track.name, "Track name", StudioAlertWindow::FieldWidth::full);
     dialog->addTextEditor("gain", juce::String(track.gainDb, 1), "Gain (dB, -60 to +12)");
     dialog->addTextEditor("pan", juce::String(track.pan, 2), "Pan (-1 left to +1 right)");
+    const auto& automation = track.automation;
+    dialog->addTextEditor("trim", juce::String(automation.trimDb, 2), "Trim (dB, -24 to +24)");
+    dialog->addComboBox("polarity", { "Normal", "Invert" }, "Playback polarity");
+    dialog->getComboBoxComponent("polarity")->setSelectedId(automation.invert ? 2 : 1);
+    dialog->addTextEditor("hall", juce::String(automation.send * 100, 2), "Hall send (0 to 100%)");
+    const auto hasCue = playback.cueAvailable();
+    if (hasCue)
+        dialog->addTextEditor("cue", juce::String(track.cueSend * 100, 2), "Headphones 3 + 4 pre-fader (0 to 100%)");
     dialog->addComboBox("output", outputNames, "Output");
     dialog->getComboBoxComponent("output")->setSelectedId(track.outputGroup + 1);
     dialog->addComboBox("colour", colourNames, "Colour");
     dialog->getComboBoxComponent("colour")->setSelectedId(track.colour + 1);
     if (isProjectInputTrack(track.role))
     {
+        dialog->addComboBox("monitorMode", { "Off / hardware direct", "Auto (armed or recording)", "On during playback" }, "Software monitor");
+        dialog->getComboBoxComponent("monitorMode")->setSelectedId(track.monitorDuringPlayback ? 3 : track.monitorsInput() ? 2 : 1);
         const auto channels = track.inputRange().channels;
         juce::StringArray inputs { "Default for this track type" };
         for (int first = 0; first <= maximumRecorderInputs - channels; ++first)
@@ -1535,6 +2022,7 @@ void RecordingProjectView::showTrackSettings(int index)
         dialog->getComboBoxComponent("capture")->setSelectedId(track.captureRigDI ? (*track.captureRigDI ? 2 : 3) : 1);
     }
     dialog->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
+    dialog->addButton("Automation...", 5);
     if (track.rig.isNotEmpty() || isProjectRigTrack(track.role) || track.role == ProjectTrackRole::reamped)
         dialog->addButton("Track rig...", 2);
     if (std::any_of(track.clips.begin(), track.clips.end(), [](const auto& clip) { return clip.take.isNotEmpty(); }))
@@ -1542,7 +2030,7 @@ void RecordingProjectView::showTrackSettings(int index)
     dialog->addButton(juce::String::fromUTF8("Remove track…"), 3);
     dialog->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
     dialog->enterModalState(true, juce::ModalCallbackFunction::create(
-        [safe = juce::Component::SafePointer(this), dialog, projectId = project.id, trackId = track.id](int result)
+        [safe = juce::Component::SafePointer(this), dialog, projectId = project.id, trackId = track.id, hasCue](int result)
     {
         if (!safe || result == 0 || !safe->canEdit() || safe->project.id != projectId)
             return;
@@ -1554,6 +2042,11 @@ void RecordingProjectView::showTrackSettings(int index)
         if (result == 2)
         {
             safe->showTrackRigActions(index);
+            return;
+        }
+        if (result == 5)
+        {
+            safe->showAutomation(index);
             return;
         }
         if (result == 4)
@@ -1573,8 +2066,18 @@ void RecordingProjectView::showTrackSettings(int index)
         edit.name = dialog->getTextEditorContents("name").trim();
         edit.gainDb = dialog->getTextEditorContents("gain").getFloatValue();
         edit.pan = dialog->getTextEditorContents("pan").getFloatValue();
+        edit.automation.trimDb = dialog->getTextEditorContents("trim").getFloatValue();
+        edit.automation.invert = dialog->getComboBoxComponent("polarity")->getSelectedId() == 2;
+        edit.automation.send = dialog->getTextEditorContents("hall").getFloatValue() * 0.01f;
+        if (hasCue)
+            edit.cueSend = dialog->getTextEditorContents("cue").getFloatValue() * 0.01f;
         edit.outputGroup = dialog->getComboBoxComponent("output")->getSelectedId() - 1;
         edit.colour = dialog->getComboBoxComponent("colour")->getSelectedId() - 1;
+        if (const auto* monitor = dialog->getComboBoxComponent("monitorMode"))
+        {
+            edit.monitorInput = monitor->getSelectedId() > 1;
+            edit.monitorDuringPlayback = monitor->getSelectedId() == 3;
+        }
         if (const auto* input = dialog->getComboBoxComponent("input"))
             edit.inputFirst = input->getSelectedId() - 2;
         if (const auto* capture = dialog->getComboBoxComponent("capture"))
@@ -1585,6 +2088,61 @@ void RecordingProjectView::showTrackSettings(int index)
         if (safe->change(std::move(next), "Track settings saved") && safe->isTrackArmed(index))
         {
             safe->disarmOverlaps(index);
+            safe->refresh();
+        }
+    }), true);
+}
+
+void RecordingProjectView::showAutomation(int index)
+{
+    const auto& track = project.tracks.at(static_cast<std::size_t>(index));
+    const auto& lane = track.automation;
+    const auto value = lane.at(cursor);
+    auto* dialog = new StudioAlertWindow("Mix automation", "Points interpolate between sample positions. Level and balance adjust the track mix.",
+                                         juce::MessageBoxIconType::NoIcon, this);
+    dialog->addComboBox("mode", { "Off", "Read", "Touch level", "Touch balance", "Touch Hall send" }, "Envelope");
+    dialog->getComboBoxComponent("mode")->setSelectedId(!lane.read ? 1 : touchTrack == track.id ? 3 + int(touchControl) : 2);
+    dialog->addTextEditor("sample", juce::String(cursor), "Project sample");
+    dialog->addTextEditor("gain", juce::String(value.gainDb, 2), "Level (-60 to +12 dB)");
+    dialog->addTextEditor("balance", juce::String(value.balance, 3), "Balance (-1 to +1)");
+    dialog->addTextEditor("send", juce::String(value.send * 100, 2), "Hall send (0 to 100%)");
+    dialog->addButton("Set point", 1, juce::KeyPress(juce::KeyPress::returnKey));
+    dialog->addButton("Remove point", 2);
+    dialog->addButton("Save mode", 3);
+    dialog->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+    dialog->enterModalState(true, juce::ModalCallbackFunction::create(
+        [safe = juce::Component::SafePointer(this), dialog, id = track.id](int result)
+    {
+        if (!safe || !result || !safe->canEdit())
+            return;
+        auto next = safe->project;
+        const auto track = std::ranges::find(next.tracks, id, &ProjectTrack::id);
+        if (track == next.tracks.end())
+            return;
+        auto& lane = track->automation;
+        const auto mode = dialog->getComboBoxComponent("mode")->getSelectedId();
+        lane.read = mode >= 2;
+        const auto frame = dialog->getTextEditorContents("sample").getLargeIntValue();
+        if (result != 3)
+        {
+            std::erase_if(lane.points, [frame](auto p) { return p.frame == frame; });
+            if (result == 1)
+            {
+                lane.points.push_back({ frame, dialog->getTextEditorContents("gain").getFloatValue(),
+                    dialog->getTextEditorContents("balance").getFloatValue(), dialog->getTextEditorContents("send").getFloatValue() * 0.01f });
+                std::ranges::sort(lane.points, {}, &ProjectMixPoint::frame);
+            }
+        }
+        if (safe->change(std::move(next), "Mix automation updated"))
+        {
+            if (mode >= 3)
+            {
+                safe->touchTrack = id;
+                safe->touchControl = static_cast<ProjectTouch::Control>(mode - 3);
+                safe->report("Touch armed | During playback drag vertically on this lane");
+            }
+            else if (safe->touchTrack == id)
+                safe->touchTrack.clear();
             safe->refresh();
         }
     }), true);
@@ -1653,7 +2211,7 @@ void RecordingProjectView::showTrackTakes(int index)
         if (clip.take.isEmpty())
             continue;
         const auto name = clip.name.isNotEmpty() ? clip.name : clip.asset.fromLastOccurrenceOf("/", false, false);
-        const auto title = name + juce::String::fromUTF8("  ·  ") + juce::String(static_cast<double>(clip.length) / project.sampleRate, 1) + " s";
+        const auto title = clip.reviewLabel() + name + juce::String::fromUTF8("  ·  ") + juce::String(static_cast<double>(clip.length) / project.sampleRate, 1) + " s";
         juce::PopupMenu take;
         const auto safe = juce::Component::SafePointer(this);
         take.addItem("Go to take", [safe, index, id = clip.id]
@@ -1763,8 +2321,15 @@ void RecordingProjectView::showProjectSettings()
     dialog->getComboBoxComponent("subdivisions")->setSelectedId(project.meter.subdivisions);
     dialog->addComboBox("countIn", { "Off", "One bar", "Two bars", "Three bars", "Four bars" }, "Count-in");
     dialog->getComboBoxComponent("countIn")->setSelectedId(project.countInBars + 1);
-    dialog->addComboBox("punchPreRoll", { "Off", "One bar", "Two bars", "Three bars", "Four bars" }, "Punch pre-roll");
-    dialog->getComboBoxComponent("punchPreRoll")->setSelectedId(project.punchPreRollBars + 1);
+    juce::StringArray durations { "Off" };
+    for (const auto* unit : { "bar", "beat", "second" })
+        for (int i = 1; i <= (juce::String(unit) == "bar" ? 4 : 16); ++i)
+            durations.add(juce::String(i) + " " + unit + (i == 1 ? "" : "s"));
+    const auto indexOf = [](ProjectRoll roll) { return roll.seconds ? 20 + roll.seconds : roll.beats ? 4 + roll.beats : roll.bars; };
+    dialog->addComboBox("punchPreRoll", durations, "Punch pre-roll (includes count-in clicks)");
+    dialog->getComboBoxComponent("punchPreRoll")->setSelectedItemIndex(indexOf(project.punchPreRoll));
+    dialog->addComboBox("punchPostRoll", durations, "Punch post-roll");
+    dialog->getComboBoxComponent("punchPostRoll")->setSelectedItemIndex(indexOf(project.punchPostRoll));
     dialog->addComboBox("captureFormat", { "24-bit PCM WAV", "32-bit float WAV" }, "Capture format");
     dialog->getComboBoxComponent("captureFormat")->setSelectedId(project.captureBits == 32 ? 2 : 1);
     dialog->addComboBox("captureRig", { "Processed and Dry DI", "Processed only" }, "Guitar and bass capture");
@@ -1795,7 +2360,13 @@ void RecordingProjectView::showProjectSettings()
         next.meter.beatUnit = beatUnits[static_cast<std::size_t>(std::max(0, unit))];
         next.meter.subdivisions = dialog->getComboBoxComponent("subdivisions")->getSelectedId();
         next.countInBars = std::max(0, dialog->getComboBoxComponent("countIn")->getSelectedId() - 1);
-        next.punchPreRollBars = std::max(0, dialog->getComboBoxComponent("punchPreRoll")->getSelectedId() - 1);
+        const auto duration = [&](const char* key)
+        {
+            const auto i = dialog->getComboBoxComponent(key)->getSelectedItemIndex();
+            return i > 20 ? ProjectRoll { 0, 0, i - 20 } : i > 4 ? ProjectRoll { 0, i - 4, 0 } : ProjectRoll { i, 0, 0 };
+        };
+        next.punchPreRoll = duration("punchPreRoll");
+        next.punchPostRoll = duration("punchPostRoll");
         next.captureBits = dialog->getComboBoxComponent("captureFormat")->getSelectedId() == 2 ? 32 : 24;
         next.captureRigDI = dialog->getComboBoxComponent("captureRig")->getSelectedId() == 1;
         safe->change(std::move(next), "Project settings saved");
@@ -1923,7 +2494,41 @@ void RecordingProjectView::loadTrackRig(int index, bool openStudio)
     });
 }
 
-void RecordingProjectView::saveTrackRig(int index)
+void RecordingProjectView::freezeRig(int index)
+{
+    if (!canEdit() || static_cast<std::size_t>(index) >= project.tracks.size())
+        return;
+    working = true;
+    exportJob = std::make_shared<ExportJob>();
+    exportJob->task = ExportJob::Task::freeze;
+    report("Freezing live rig...");
+    refresh();
+    jobs.addJob([safe = juce::Component::SafePointer(this), next = project, index, job = exportJob]() mutable
+    {
+        const auto status = freezeProjectRig(next, index, {
+            [job] { return job->canceled.load(); }, [job](float value) { job->progress.store(value); } });
+        const auto cache = status.wasOk() ? next.resolveAsset(next.tracks[static_cast<std::size_t>(index)].frozenAudio) : juce::File {};
+        juce::MessageManager::callAsync([safe, next = std::move(next), status, cache, job]() mutable
+        {
+            // A new cache belongs to the project only after the edited manifest was saved.
+            bool published = false;
+            if (safe)
+            {
+                safe->working = false;
+                safe->exportJob.reset();
+                if (status.failed() || job->canceled.load())
+                    safe->report(job->canceled.load() ? "Freeze canceled" : status.getErrorMessage());
+                else
+                    published = safe->change(std::move(next), "Rig frozen. Fader, pan and sends remain live.");
+                safe->refresh();
+            }
+            if (!published && cache != juce::File {})
+                cache.deleteFile();
+        });
+    });
+}
+
+void RecordingProjectView::saveTrackRig(int index, std::optional<ProjectClip> phrase)
 {
     if (!canEdit() || index < 0 || static_cast<std::size_t>(index) >= project.tracks.size())
         return;
@@ -1942,7 +2547,7 @@ void RecordingProjectView::saveTrackRig(int index)
     working = true;
     report("Saving track rig...");
     refresh();
-    jobs.addJob([safe = juce::Component::SafePointer(this), root = project.folder.getChildFile("takes"), index, state = std::move(state)]
+    jobs.addJob([safe = juce::Component::SafePointer(this), root = project.folder.getChildFile("takes"), index, phrase, state = std::move(state)]
     {
         TakeFileResult result { juce::Result::fail("The project takes folder is unavailable."), {} };
         if (!root.isSymbolicLink() && root.createDirectory().wasOk())
@@ -1953,7 +2558,7 @@ void RecordingProjectView::saveTrackRig(int index)
             result.folder.deleteRecursively();
             result = { juce::Result::fail("Could not write the track rig."), {} };
         }
-        juce::MessageManager::callAsync([safe, index, result, rig]
+        juce::MessageManager::callAsync([safe, index, result, rig, phrase]
         {
             if (!safe)
                 return;
@@ -1963,11 +2568,29 @@ void RecordingProjectView::saveTrackRig(int index)
             else
             {
                 auto next = safe->project;
-                auto& track = next.tracks[static_cast<std::size_t>(index)];
+                if (phrase)
+                {
+                    auto& live = next.tracks.emplace_back();
+                    live.role = ProjectTrackRole::reamped;
+                    live.name = "Live reamp";
+                    live.rigPlayback = true;
+                    auto& source = live.clips.emplace_back(*phrase);
+                    source.id = juce::Uuid().toString();
+                    source.pass = source.chosenPass = 0;
+                    source.take.clear();
+                    source.takeNumber = 0;
+                    source.mute = source.locked = false;
+                    source.review = ProjectClip::Review::unrated;
+                }
+                auto& track = phrase ? next.tracks.back() : next.tracks[static_cast<std::size_t>(index)];
                 track.rig = stemPath(rig);
                 track.rigPinned = true;
-                if (!safe->change(std::move(next), "Studio rig saved to track"))
+                track.frozenAudio.clear();
+                track.freezeKey.clear();
+                if (!safe->change(std::move(next), phrase ? "Live reamp added. Use Clip to freeze." : "Studio rig saved to track"))
                     result.folder.deleteRecursively();
+                else if (phrase)
+                    safe->selectTrack(static_cast<int>(safe->project.tracks.size()) - 1, 0);
             }
             safe->refresh();
         });
@@ -2107,6 +2730,20 @@ void RecordingProjectView::showExportMenu()
         menu.addItem("Stereo FLAC 24-bit...", [safe, range] { if (safe) safe->exportMix(24, true, range); });
         menu.addItem("Stereo MP3...", [safe, range] { if (safe) safe->exportMix(0, false, range); });
         menu.addItem("Aligned WAV stems...", [safe, range] { if (safe) safe->exportStems(range); });
+        menu.addItem("Dry DI stems...", [safe, range] { if (safe) safe->exportStems(range, { false, {}, false, 0, true }); });
+        menu.addItem("Backing only...", [safe, range]
+        {
+            if (!safe)
+                return;
+            std::vector<int> lanes;
+            for (std::size_t i = 0; i < safe->project.tracks.size(); ++i)
+                if (safe->project.tracks[i].role == ProjectTrackRole::backing)
+                    lanes.push_back(static_cast<int>(i));
+            if (lanes.empty())
+                safe->report("Import a backing track first.");
+            else
+                safe->exportMix(24, false, range, {}, std::move(lanes));
+        });
         menu.addItem("Mixdown options...", [safe, range] { if (safe) safe->chooseMixdownOptions(range); });
         menu.addItem("Stem options...", [safe, range] { if (safe) safe->chooseStemOptions(range); });
         return menu;
@@ -2114,7 +2751,11 @@ void RecordingProjectView::showExportMenu()
     juce::PopupMenu menu;
     if (project.end() > 0)
     {
+        menu.addItem("Batch export...", [safe] { if (safe) safe->showExportBatch(); });
         menu.addSubMenu("Full arrangement", choices(std::nullopt));
+        for (const auto& region : project.markers)
+            if (region.end > 0)
+                menu.addSubMenu(region.name, choices(ProjectLoop { region.position, region.end }), region.end <= project.end());
         menu.addSubMenu("Between loop points", choices(project.loop),
                         project.loop.start < project.loop.end && project.loop.end <= project.end());
         menu.addSubMenu("Time selection", choices(timeSelection),
@@ -2159,12 +2800,27 @@ void RecordingProjectView::chooseProjectCopy(ProjectCopy kind, bool includeExter
     {
         if (!safe)
             return;
-        safe->startExport([folder, portable, includeExternalAssets](const auto& snapshot, const auto& control)
+        safe->startExport([folder, portable, includeExternalAssets, kind](const auto& snapshot, const auto& control)
         {
             if (portable)
                 return exportPortableProject(snapshot, folder, includeExternalAssets, control);
             auto copy = snapshot;
-            copy.id = juce::Uuid().toString();
+            if (kind == ProjectCopy::templateOnly)
+            {
+                copy.loop = {};
+                copy.loopEnabled = false;
+                copy.markers.clear();
+                copy.activePasses.clear();
+                copy.discardedTakes.clear();
+                for (auto& track : copy.tracks)
+                {
+                    track.clips.clear();
+                    track.rigPlayback = false;
+                    track.takeCount = 0;
+                    track.automation.points.clear();
+                }
+            }
+            copy.startNewIdentity();
             copy.name = folder.getFileName().substring(0, 100);
             return exportPortableProject(copy, folder, includeExternalAssets, control);
         }, "Project copy saved to " + folder.getFullPathName(), [safe, folder, kind]
@@ -2301,6 +2957,49 @@ void RecordingProjectView::startExport(ExportAction action, juce::String success
     });
 }
 
+void RecordingProjectView::editTempoChange()
+{
+    const auto point = project.timingAt(cursor);
+    auto* dialog = new StudioAlertWindow("Tempo and meter", "The playhead starts a new bar. Audio stays at its sample position.",
+                                          juce::MessageBoxIconType::NoIcon, this);
+    dialog->addTextEditor("tempo", juce::String(point.bpm, 3), "Quarter notes per minute (30 to 320)");
+    dialog->addTextEditor("beats", juce::String(point.meter.beats), "Beats per bar (1 to 12)");
+    dialog->addComboBox("unit", { "2", "4", "8", "16" }, "Beat unit");
+    const std::array units { 2, 4, 8, 16 };
+    dialog->getComboBoxComponent("unit")->setSelectedItemIndex(static_cast<int>(std::ranges::find(units, point.meter.beatUnit) - units.begin()));
+    dialog->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
+    if (point.frame == cursor && cursor > 0)
+        dialog->addButton("Remove change", 2);
+    dialog->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+    dialog->enterModalState(true, juce::ModalCallbackFunction::create([safe = juce::Component::SafePointer(this), dialog,
+                                                                      frame = cursor, point, units](int result)
+    {
+        if (!safe || !safe->canEdit() || result <= 0)
+            return;
+        auto next = safe->project;
+        auto event = point;
+        event.frame = frame;
+        event.bpm = dialog->getTextEditorContents("tempo").getDoubleValue();
+        event.meter.beats = dialog->getTextEditorContents("beats").getIntValue();
+        event.meter.beatUnit = units[static_cast<std::size_t>(dialog->getComboBoxComponent("unit")->getSelectedItemIndex())];
+        if (frame == 0)
+        {
+            next.tempo = event.bpm;
+            next.meter = event.meter;
+        }
+        else
+        {
+            auto& changes = next.tempoChanges;
+            auto where = std::ranges::lower_bound(changes, frame, {}, &ProjectTempo::frame);
+            if (where != changes.end() && where->frame == frame)
+                where = changes.erase(where);
+            if (result == 1)
+                changes.insert(where, event);
+        }
+        safe->change(std::move(next), "Tempo map updated");
+    }), true);
+}
+
 void RecordingProjectView::showTimelineMenu()
 {
     const auto safe = juce::Component::SafePointer(this);
@@ -2317,6 +3016,96 @@ void RecordingProjectView::showTimelineMenu()
         menu.showMenuAsync(options);
         return;
     }
+    menu.addItem("Tempo and meter at playhead...", canEdit(), false, [safe] { if (safe) safe->editTempoChange(); });
+    juce::PopupMenu changes;
+    for (const auto& point : project.tempoChanges)
+        changes.addItem(juce::String(point.frame) + " | " + juce::String(point.bpm, 1) + " BPM | "
+                        + juce::String(point.meter.beats) + "/" + juce::String(point.meter.beatUnit), [safe, point]
+        {
+            if (safe && safe->canEdit())
+                safe->seek(point.frame);
+        });
+    if (!project.tempoChanges.empty())
+        menu.addSubMenu("Jump to tempo change", changes);
+    juce::PopupMenu regions;
+    regions.addItem("Name time selection...", timeSelection && timeSelection->end > timeSelection->start && project.markers.size() < 128,
+                    false, [safe = juce::Component::SafePointer(this)]
+    {
+        if (!safe || !safe->canEdit() || !safe->timeSelection)
+            return;
+        auto* dialog = new StudioAlertWindow("Song region", {}, juce::MessageBoxIconType::NoIcon, safe.getComponent());
+        dialog->addTextEditor("name", "Solo", "Name");
+        dialog->addComboBox("colour", colourNames, "Colour");
+        dialog->getComboBoxComponent("colour")->setSelectedId(1);
+        dialog->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
+        dialog->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+        dialog->enterModalState(true, juce::ModalCallbackFunction::create([safe, dialog, range = *safe->timeSelection](int result)
+        {
+            if (!safe || !result || !safe->canEdit())
+                return;
+            auto next = safe->project;
+            next.markers.push_back({ juce::Uuid().toString(), dialog->getTextEditorContents("name").trim(), range.start, range.end,
+                                     dialog->getComboBoxComponent("colour")->getSelectedId() - 1 });
+            safe->change(std::move(next), "Song region saved");
+        }), true);
+    });
+    for (const auto& region : project.markers)
+        if (region.end > 0)
+        {
+            const ProjectLoop range { region.position, region.end };
+            const auto safe = juce::Component::SafePointer(this);
+            regions.addItem("Select " + region.name, [safe, range]
+            {
+                if (safe && safe->canEdit())
+                {
+                    safe->timeSelection = range;
+                    safe->seek(range.start);
+                }
+            });
+            regions.addItem("Audition " + region.name, region.end <= project.end(), false, [safe, range]
+            {
+                if (safe)
+                    safe->cue(Start::play, {}, range);
+            });
+            regions.addItem("Loop " + region.name, region.end <= project.end() && region.end - region.position >= project.sampleRate / 20,
+                false, [safe, range]
+            {
+                if (!safe || !safe->canEdit())
+                    return;
+                auto next = safe->project;
+                next.loop = range;
+                next.loopEnabled = true;
+                if (safe->change(std::move(next), "Region loop enabled"))
+                    safe->seek(range.start);
+            });
+        }
+    menu.addSubMenu("Song regions", regions);
+    if (timeSelection && timeSelection->end > timeSelection->start && selectedTrack >= 0)
+    {
+        juce::PopupMenu copy;
+        auto lanes = selectedExportTracks();
+        if (linkTakeEdits)
+            for (const auto& location : editLocations())
+                lanes.push_back(location.first);
+        for (const auto duplicate : { false, true })
+            for (const auto envelopes : { false, true })
+            {
+                const auto start = duplicate ? timeSelection->end : cursor;
+                const auto action = duplicate ? juce::String("Duplicate after range") : juce::String("Copy to playhead");
+                copy.addItem(action + (envelopes ? " with automation" : " without automation"), canEdit(), false,
+                    [safe, lanes, selection = *timeSelection, start, envelopes]
+                {
+                    if (!safe || !safe->canEdit())
+                        return;
+                    auto next = safe->project;
+                    if (auto status = next.copyRange(lanes, selection, start, envelopes); status.failed())
+                        safe->report(status.getErrorMessage());
+                    else
+                        safe->change(std::move(next), "Range copied on selected tracks");
+                });
+            }
+        menu.addSubMenu("Copy time selection", copy);
+    }
     menu.addItem(1, "Add marker at playhead", project.markers.size() < 128);
     menu.addItem(2, "Remove marker at playhead", std::any_of(project.markers.begin(), project.markers.end(),
         [this](const auto& marker) { return marker.position == cursor; }));
@@ -2329,6 +3118,17 @@ void RecordingProjectView::showTimelineMenu()
     menu.addItem(6, punchLabel,
         project.loop.end > project.loop.start && project.loop.end - project.loop.start >= project.sampleRate / 20
         && !armedTracks.empty());
+    juce::PopupMenu punchFades;
+    for (const int ms : { 0, 2, 5, 10, RecordingProject::maximumPunchFadeMs })
+        punchFades.addItem(ms ? juce::String(ms) + " ms" : juce::String("Off"), true, project.punchFadeMs == ms, [safe, ms]
+        {
+            if (!safe || !safe->canEdit() || safe->project.punchFadeMs == ms)
+                return;
+            auto next = safe->project;
+            next.punchFadeMs = ms;
+            safe->change(std::move(next), ms ? "New punches fade over " + juce::String(ms) + " ms" : "Punch fades off");
+        });
+    menu.addSubMenu("Punch crossfades", punchFades);
     menu.addItem(7, "Record repeated loop passes", project.loop.end - project.loop.start >= project.sampleRate / 20
         && !armedTracks.empty());
     juce::PopupMenu grid;
@@ -2406,8 +3206,7 @@ void RecordingProjectView::showTimelineMenu()
                 safe->seek(0);
             else if (result <= 37)
             {
-                const auto bar = std::llround(safe->project.meter.barSeconds(safe->project.tempo) * safe->project.sampleRate);
-                safe->seek(safe->cursor + (result == 36 ? -bar : bar));
+                safe->seek(safe->project.rollBoundary(safe->cursor, ProjectRoll { 1 }, result == 36 ? -1 : 1));
             }
             else
                 safe->stepMarker(result == 38 ? -1 : 1);
@@ -2486,6 +3285,8 @@ void RecordingProjectView::chooseStemOptions(std::optional<ProjectLoop> range)
                                          juce::MessageBoxIconType::NoIcon, this);
     dialog->addComboBox("mix", { "Apply track fader and pan", "Center pan and use unity gain" }, "Track mix");
     dialog->getComboBoxComponent("mix")->setSelectedId(1);
+    dialog->addComboBox("tail", { "Exact cut", "1 second", "2 seconds", "3 seconds", "4 seconds" }, "Shared tail");
+    dialog->getComboBoxComponent("tail")->setSelectedId(1);
     dialog->addComboBox("layout", { "One file per track", "Combine routed tracks into group stems" }, "Stem layout");
     dialog->getComboBoxComponent("layout")->setSelectedId(1);
     if (!tracks.empty())
@@ -2503,7 +3304,8 @@ void RecordingProjectView::chooseStemOptions(std::optional<ProjectLoop> range)
         if (!tracks.empty() && dialog->getComboBoxComponent("tracks")->getSelectedId() == 1)
             tracks.clear();
         safe->exportStems(range, { dialog->getComboBoxComponent("mix")->getSelectedId() == 1, std::move(tracks),
-                                  dialog->getComboBoxComponent("layout")->getSelectedId() == 2 });
+                                  dialog->getComboBoxComponent("layout")->getSelectedId() == 2,
+                                  1000 * dialog->getComboBoxComponent("tail")->getSelectedItemIndex() });
     }), true);
 }
 
@@ -2603,6 +3405,12 @@ void RecordingProjectView::showClipMenu(std::optional<juce::Point<int>> screenPo
         return;
     }
     juce::PopupMenu menu;
+    menu.addItem("Link aligned take edits", original.take.isNotEmpty(), linkTakeEdits, [safe = juce::Component::SafePointer(this)]
+    {
+        if (safe)
+            safe->linkTakeEdits = !safe->linkTakeEdits;
+    });
+    menu.addItem(11, original.locked ? "Unlock clip" : "Lock clip");
     menu.addItem(1, "Split at playhead", inside);
     menu.addItem(2, "Trim start to playhead", inside);
     menu.addItem(3, "Trim end to playhead", inside);
@@ -2613,6 +3421,29 @@ void RecordingProjectView::showClipMenu(std::optional<juce::Point<int>> screenPo
     const auto originalDI = original.asset.endsWith("/Dry DI.wav");
     const auto role = project.tracks[static_cast<std::size_t>(selectedTrack)].role;
     const auto rawTrack = isProjectInputTrack(role) && !isProjectRigTrack(role);
+    const auto& selectedLane = project.tracks[static_cast<std::size_t>(selectedTrack)];
+    if (selectedLane.rigPlayback)
+    {
+        const auto safe = juce::Component::SafePointer(this);
+        const bool frozen = selectedLane.frozenAudio.isNotEmpty();
+        menu.addItem(frozen ? "Rebuild frozen rig" : "Freeze live rig", [safe, index = selectedTrack]
+        {
+            if (safe)
+                safe->freezeRig(index);
+        });
+        if (frozen)
+            menu.addItem("Unfreeze rig", [safe, index = selectedTrack]
+            {
+                if (!safe || !safe->canEdit() || static_cast<std::size_t>(index) >= safe->project.tracks.size())
+                    return;
+                auto next = safe->project;
+                auto& lane = next.tracks[static_cast<std::size_t>(index)];
+                lane.frozenAudio.clear();
+                lane.freezeKey.clear();
+                safe->change(std::move(next), "Live rig restored");
+            });
+        menu.addItem("Use Studio rig and unfreeze", [safe, index = selectedTrack] { if (safe) safe->saveTrackRig(index); });
+    }
     if (source.existsAsFile() && (originalDI || (rawTrack && original.asset.startsWith("takes/") && original.take.isNotEmpty())))
     {
         juce::PopupMenu reamp;
@@ -2622,20 +3453,63 @@ void RecordingProjectView::showClipMenu(std::optional<juce::Point<int>> screenPo
                       [safe] { if (safe) safe->previewDI(); });
         if (linkedWet != nullptr)
             reamp.addItem("Compare with original at matched level...", [safe] { if (safe) safe->compareReamp(); });
+        if (originalDI && !selectedLane.rigPlayback)
+            reamp.addItem("Add live rig lane with 4 s tail", project.tracks.size() < static_cast<std::size_t>(project.trackLimit)
+                && std::ranges::none_of(project.tracks, &ProjectTrack::rigPlayback), false,
+                [safe, index = selectedTrack, original] { if (safe) safe->saveTrackRig(index, original); });
+        reamp.addItem("Pin current rig as A", [safe] { if (safe) safe->pinComparisonRig(); });
+        if (pinnedClip == original.id && linkedWet)
+        {
+            reamp.addItem("Compare A and Studio B solo", [safe] { if (safe) safe->compareReamp(true); });
+            reamp.addItem("Compare A and Studio B in mix", [safe] { if (safe) safe->compareReamp(true, true); });
+        }
         if (reampComparison && comparisonClip == original.id)
         {
             for (const auto side : { ToneComparisonSide::before, ToneComparisonSide::after })
-                reamp.addItem(side == ToneComparisonSide::before ? "Play matched original" : "Play matched reamp",
+                reamp.addItem(comparingRigs ? (side == ToneComparisonSide::before ? "Play matched A" : "Play matched B")
+                                           : (side == ToneComparisonSide::before ? "Play matched original" : "Play matched reamp"),
                     [safe, side]
                 {
                     if (!safe || !safe->canEdit())
                         return;
                     safe->processor.standaloneDIPlayback()->pause();
                     if (safe->processor.toneComparison().play(safe->reampComparison, side))
-                        safe->report(side == ToneComparisonSide::before ? "Auditioning matched original" : "Auditioning matched reamp");
+                        safe->report(side == ToneComparisonSide::before ? "Auditioning A" : "Auditioning B");
                 });
+            if (comparingRigs)
+                for (bool first : { true, false })
+                    reamp.addItem(first ? "Render A to new lane" : "Render B to new lane", [safe, first]
+                    {
+                        if (!safe || !safe->canEdit() || safe->project.tracks.size() >= static_cast<std::size_t>(safe->project.trackLimit))
+                            return;
+                        const auto* clip = safe->selectedProjectClip();
+                        if (!clip || clip->id != safe->comparisonClip)
+                            return;
+                        const auto& state = first ? safe->pinnedState : safe->comparedState;
+                        if (auto rig = safe->processor.decodeReampRig(state, false))
+                            safe->renderReamp(*clip, safe->project.resolveAsset(clip->asset), std::move(*rig), state, false);
+                        else
+                            safe->report("The comparison rig or its assets are unavailable.");
+                    });
         }
         reamp.addSeparator();
+        if (role == ProjectTrackRole::dry)
+        {
+            for (bool gestures : { false, true })
+                reamp.addItem(gestures ? "Render DI lane with recorded pedals" : "Render entire DI lane through Studio",
+                              project.tracks.size() < static_cast<std::size_t>(project.trackLimit), false, [safe, gestures]
+                {
+                    if (!safe || !safe->canEdit())
+                        return;
+                    try
+                    {
+                        juce::MemoryBlock state;
+                        safe->processor.getStateInformation(state);
+                        safe->renderReamp({}, {}, safe->processor.snapshotReampRig(), std::move(state), gestures, safe->selectedTrack);
+                    }
+                    catch (const std::exception& error) { safe->report(juce::String::fromUTF8(error.what())); }
+                });
+        }
         reamp.addItem("Current Studio rig", [safe] { if (safe) safe->reampClip(); });
         if (const auto file = savedClipRig(); file.existsAsFile())
             reamp.addItem("Saved track rig", [safe, file] { if (safe) safe->reampClip(file); });
@@ -2659,16 +3533,67 @@ void RecordingProjectView::showClipMenu(std::optional<juce::Point<int>> screenPo
         menu.addSubMenu("Linked take", linkedTakeActions(recording, original.name));
     if (original.pass > 0)
     {
+        const auto available = project.passesFor(recording);
+        const auto showRows = [safe = juce::Component::SafePointer(this), recording](std::vector<int> page)
+        {
+            if (!safe || !safe->canEdit())
+                return;
+            safe->expandedTake = page.empty() ? juce::String {} : recording;
+            safe->visiblePasses = std::move(page);
+            safe->resizeTimeline();
+            safe->timeline->resized();
+            safe->timeline->repaint();
+            if (!safe->visiblePasses.empty())
+                safe->report("Drag a phrase on a lower pass to promote it to the top row");
+        };
+        if (!visiblePasses.empty())
+            menu.addItem("Collapse take lanes", [showRows] { showRows({}); });
+        for (std::size_t i = 0; i < available.size(); i += 4)
+        {
+            const auto last = std::min(available.size(), i + 4);
+            std::vector<int> page(available.begin() + i, available.begin() + last);
+            menu.addItem("Show take lanes " + juce::String(page.front()) + " to " + juce::String(page.back()),
+                         [showRows, page] { showRows(page); });
+        }
         juce::PopupMenu passes;
-        for (const auto pass : project.passesFor(recording))
+        for (const auto pass : available)
             passes.addItem(100 + pass, "Pass " + juce::String(pass), true, pass == original.pass);
         menu.addSubMenu("Loop takes", passes);
+        juce::PopupMenu phrases;
+        for (const auto pass : project.passesFor(recording))
+            phrases.addItem(200 + pass, "Use pass " + juce::String(pass));
+        menu.addSubMenu("Promote time selection", phrases, timeSelection.has_value());
+        juce::PopupMenu fades;
+        for (const int ms : { 0, 2, 5, 10, 20 })
+            fades.addItem(ms ? juce::String(ms) + " ms" : juce::String("Off"), true, project.phraseFadeMs == ms,
+                [safe = juce::Component::SafePointer(this), ms]
+            {
+                if (!safe || !safe->canEdit() || safe->project.phraseFadeMs == ms)
+                    return;
+                auto next = safe->project;
+                next.phraseFadeMs = ms;
+                safe->change(std::move(next), "Project phrase crossfades updated");
+            });
+        menu.addSubMenu("Project phrase crossfades", fades);
     }
     menu.showMenuAsync(options,
         [safe = juce::Component::SafePointer(this), recording](int result)
     {
         if (!safe || !safe->canEdit() || safe->selectedProjectClip() == nullptr || result == 0)
             return;
+        if (result >= 200 && safe->timeSelection)
+        {
+            auto next = safe->project;
+            if (auto status = next.promotePhrase(recording, result - 200, *safe->timeSelection); status.failed())
+                safe->report(status.getErrorMessage());
+            else
+            {
+                safe->selectedClip = -1;
+                safe->selectedClipIds.clear();
+                safe->change(std::move(next), "Phrase promoted across linked tracks");
+            }
+            return;
+        }
         if (result >= 100)
         {
             auto next = safe->project;
@@ -2714,20 +3639,26 @@ void RecordingProjectView::showClipMenu(std::optional<juce::Point<int>> screenPo
         auto next = safe->project;
         auto& lane = next.tracks[static_cast<std::size_t>(safe->selectedTrack)].clips;
         auto& clip = lane[static_cast<std::size_t>(safe->selectedClip)];
-        const auto prefix = safe->cursor - clip.start;
         if (result == 2 || result == 3)
         {
-            if (result == 2)
+            for (const auto& [track, index] : safe->editLocations())
             {
-                clip.start += prefix;
-                clip.offset += prefix;
-                clip.length -= prefix;
+                auto& part = next.tracks[static_cast<std::size_t>(track)].clips[static_cast<std::size_t>(index)];
+                const auto prefix = safe->cursor - part.start;
+                if (result == 2)
+                {
+                    part.start += prefix;
+                    part.offset += prefix;
+                    part.length -= prefix;
+                }
+                else
+                    part.length = prefix;
+                part.fadeIn = std::min(part.fadeIn, part.length);
+                part.fadeOut = std::min(part.fadeOut, part.length);
             }
-            else
-                clip.length = prefix;
-            clip.fadeIn = std::min(clip.fadeIn, clip.length);
-            clip.fadeOut = std::min(clip.fadeOut, clip.length);
         }
+        else if (result == 11)
+            clip.locked = !clip.locked;
         else if (result == 9)
             clip.mute = !clip.mute;
         safe->change(std::move(next), "Arrangement updated");
@@ -2739,6 +3670,8 @@ void RecordingProjectView::showClipSettings()
     const auto& clip = project.tracks[static_cast<std::size_t>(selectedTrack)].clips[static_cast<std::size_t>(selectedClip)];
     auto* dialog = new StudioAlertWindow("Clip settings", {}, juce::MessageBoxIconType::NoIcon, this);
     const auto rate = project.sampleRate;
+    dialog->addTextEditor("shift", "0", "Nudge (signed samples)");
+    dialog->addTextEditor("offset", juce::String(clip.offset), "Source offset (samples)");
     dialog->addTextEditor("gain", juce::String(clip.gainDb, 1), "Gain (dB, -60 to +12)");
     dialog->addTextEditor("in", juce::String(clip.fadeIn * 1000.0 / rate, 1), "Fade in (milliseconds)");
     dialog->addTextEditor("out", juce::String(clip.fadeOut * 1000.0 / rate, 1), "Fade out (milliseconds)");
@@ -2755,9 +3688,38 @@ void RecordingProjectView::showClipSettings()
             const auto milliseconds = dialog->getTextEditorContents(key).getDoubleValue();
             return std::llround(std::clamp(milliseconds, 0.0, region.length * 1000.0 / rate) * rate / 1000.0);
         };
+        const auto nudge = dialog->getTextEditorContents("shift").getLargeIntValue();
+        const auto offset = dialog->getTextEditorContents("offset").getLargeIntValue();
+        const auto limit = std::int64_t(rate) * RecordingProject::maximumSeconds;
+        if (nudge < -region.start || nudge > limit - region.start - region.length)
+        {
+            safe->report("That nudge would leave the arrangement.");
+            return;
+        }
+        if (offset < 0 || offset > limit * 2)
+        {
+            safe->report("Invalid source offset.");
+            return;
+        }
+        const auto slip = offset - region.offset;
+        for (const auto& [track, index] : safe->editLocations())
+        {
+            auto& part = next.tracks[static_cast<std::size_t>(track)].clips[static_cast<std::size_t>(index)];
+            if (slip != 0)
+            {
+                const auto reader = AudioFilePlayer::openReader(next.resolveAsset(part.asset));
+                if (!reader || slip < -part.offset || slip > reader->lengthInSamples - part.length - part.offset)
+                {
+                    safe->report("That slip would leave a source file.");
+                    return;
+                }
+                part.offset += slip;
+            }
+            part.start += nudge;
+            part.fadeIn = frames("in");
+            part.fadeOut = frames("out");
+        }
         region.gainDb = dialog->getTextEditorContents("gain").getFloatValue();
-        region.fadeIn = frames("in");
-        region.fadeOut = frames("out");
         safe->change(std::move(next), "Clip settings saved");
     }), true);
 }
@@ -2806,6 +3768,8 @@ void RecordingProjectView::previewDI()
     stopRigAudition();
     processor.standalonePlayback()->pause();
     processor.standalonePractice()->backingTrack().pause();
+    recorder.detachIdea();
+    ideaTrack.clear();
     if (!reader || player.load(std::move(reader), preview).failed() || !player.play())
     {
         report("Could not audition the DI. Check the audio output device.");
@@ -2846,7 +3810,19 @@ const ProjectClip* RecordingProjectView::linkedProcessedClip(const ProjectClip& 
     return original;
 }
 
-void RecordingProjectView::compareReamp()
+void RecordingProjectView::pinComparisonRig()
+{
+    if (const auto* clip = selectedProjectClip(); clip && canEdit())
+    {
+        stopRigAudition();
+        comparisonClip.clear();
+        processor.getStateInformation(pinnedState);
+        pinnedClip = clip->id;
+        report("Rig A pinned. Edit Studio, then compare this DI with B.");
+    }
+}
+
+void RecordingProjectView::compareReamp(bool pinned, bool inMix)
 {
     const auto* clip = selectedProjectClip();
     if (!canEdit() || clip == nullptr)
@@ -2864,6 +3840,17 @@ void RecordingProjectView::compareReamp()
         report(juce::String::fromUTF8(error.what()));
         return;
     }
+    std::optional<ReampRig> alternate;
+    juce::MemoryBlock state;
+    if (pinned)
+    {
+        if (clip->id != pinnedClip || !(alternate = processor.decodeReampRig(pinnedState, false)))
+        {
+            report("Pin rig A again and check its model and impulse response.");
+            return;
+        }
+        processor.getStateInformation(state);
+    }
     const auto begin = std::max(clip->start, original->start);
     const auto overlap = std::min(clip->start + clip->length, original->start + original->length) - begin;
     const auto dry = project.resolveAsset(clip->asset);
@@ -2871,19 +3858,29 @@ void RecordingProjectView::compareReamp()
     stopRigAudition();
     processor.standalonePlayback()->pause();
     processor.standalonePractice()->backingTrack().pause();
+    recorder.detachIdea();
+    ideaTrack.clear();
     const auto revision = auditionRevision;
     working = true;
     report("Preparing matched reamp comparison...");
     refresh();
     jobs.addJob([safe = juce::Component::SafePointer(this), id = clip->id, revision, dry, wet,
+                 mix = inMix ? std::optional { project } : std::nullopt, target = original->id, begin,
                  dryStart = clip->offset + begin - clip->start, wetStart = original->offset + begin - original->start,
-                 overlap, rig = std::move(rig)]
+                 overlap, rig = std::move(rig), alternate = std::move(alternate), state = std::move(state)]
     {
         std::shared_ptr<const ToneComparison> pair;
         juce::String error;
-        try { pair = std::make_shared<ToneComparison>(makeReampComparison(dry, wet, dryStart, wetStart, overlap, rig)); }
+        try
+        {
+            auto audition = makeReampComparison(dry, wet, dryStart, wetStart, overlap, rig, alternate ? &*alternate : nullptr);
+            if (mix)
+                error = mixProjectComparison(*mix, target, begin, audition).getErrorMessage();
+            if (error.isEmpty())
+                pair = std::make_shared<ToneComparison>(std::move(audition));
+        }
         catch (const std::exception& failure) { error = juce::String::fromUTF8(failure.what()); }
-        juce::MessageManager::callAsync([safe, id, revision, pair = std::move(pair), error]
+        juce::MessageManager::callAsync([safe, id, revision, pair = std::move(pair), error, state]
         {
             if (!safe)
                 return;
@@ -2898,7 +3895,9 @@ void RecordingProjectView::compareReamp()
             {
                 safe->reampComparison = pair;
                 safe->comparisonClip = id;
-                safe->report("Playing matched original. Use Reamp DI to switch to the matched reamp.");
+                safe->comparingRigs = !state.isEmpty();
+                safe->comparedState = state;
+                safe->report("Playing matched A. Use Reamp DI to switch to B.");
             }
             else
                 safe->report(error.isNotEmpty() ? error : "The audio output changed. Try the comparison again.");
@@ -2966,19 +3965,29 @@ void RecordingProjectView::reampClip(juce::File savedRig, bool replayAutomation)
 }
 
 void RecordingProjectView::renderReamp(ProjectClip clip, juce::File source, ReampRig rig, juce::MemoryBlock rigState,
-                                       bool replayAutomation)
+                                       bool replayAutomation, int compositeLane)
 {
     working = true;
     exportJob = std::make_shared<ExportJob>();
-    exportJob->reamp = true;
+    exportJob->task = ExportJob::Task::reamp;
     report("Reamping the saved DI...");
     refresh();
     jobs.addJob([safe = juce::Component::SafePointer(this), snapshot = project, clip = std::move(clip), source = std::move(source),
-                 rig = std::move(rig), rigState = std::move(rigState), replayAutomation, job = exportJob]
+                 rig = std::move(rig), rigState = std::move(rigState), replayAutomation, compositeLane, job = exportJob]() mutable
     {
-        const auto original = AudioFilePlayer::openReader(source);
         const auto root = snapshot.folder.getChildFile("takes");
         auto result = juce::Result::fail("Could not prepare the reamp.");
+        juce::TemporaryFile temporary(juce::String(".wav"));
+        if (compositeLane >= 0)
+        {
+            source = temporary.getFile();
+            result = writeCompositeDI(snapshot, compositeLane, source, clip, { [job] { return job->canceled.load(); }, {} });
+            if (result.wasOk())
+                result = juce::Result::fail("Could not open the composite DI or the take folder.");
+            else
+                source = juce::File {};
+        }
+        const auto original = AudioFilePlayer::openReader(source);
         ProjectClip rendered;
         juce::File outputFolder;
         juce::String warning;
@@ -2989,7 +3998,9 @@ void RecordingProjectView::renderReamp(ProjectClip clip, juce::File source, Ream
                 [job] { return job->canceled.load(std::memory_order_relaxed); },
                 [job](float progress) { job->progress.store(progress, std::memory_order_relaxed); }
             };
-            const auto output = reampProjectInput(take, source, root, rig, replayAutomation, control);
+            const auto output = compositeLane >= 0 && replayAutomation
+                ? reampCompositeExpression(snapshot, compositeLane, clip, source, root, rig, control)
+                : reampProjectInput(take, source, root, rig, replayAutomation, control);
             result = output.status;
             warning = output.warning;
             if (result.wasOk())
@@ -3005,7 +4016,8 @@ void RecordingProjectView::renderReamp(ProjectClip clip, juce::File source, Ream
                     rendered.id = juce::Uuid().toString();
                     rendered.asset = stemPath(renderedFile);
                     rendered.name = ("Reamp | " + (clip.name.isNotEmpty() ? clip.name : source.getFileNameWithoutExtension())).substring(0, 100);
-                    rendered.pass = 0;
+                    rendered.pass = rendered.chosenPass = 0;
+                    rendered.locked = false;
                     const auto audio = AudioFilePlayer::openReader(renderedFile);
                     if (!audio)
                         result = juce::Result::fail("Could not verify the reamped audio.");
@@ -3109,9 +4121,14 @@ std::vector<std::pair<int, int>> RecordingProjectView::selectedClipLocations() c
     return locations;
 }
 
+std::vector<std::pair<int, int>> RecordingProjectView::editLocations() const
+{
+    return linkTakeEdits ? project.editGroup(selectedClipLocations()) : selectedClipLocations();
+}
+
 void RecordingProjectView::moveSelectedClips(int anchorTrack, int anchorClip, int destinationTrack, std::int64_t destinationFrame)
 {
-    const auto locations = selectedClipLocations();
+    const auto locations = editLocations();
     if (locations.empty())
         return;
     const auto offset = destinationTrack - anchorTrack;
@@ -3300,7 +4317,8 @@ int RecordingProjectView::trackLaneHeightLimit() const noexcept
 int RecordingProjectView::trackLaneHeight() const noexcept
 {
     // Older projects may request 62 px. Apply the new display minimum without changing the saved setting.
-    return std::clamp(requestedTrackLaneHeight(), standardTrackHeight, trackLaneHeightLimit());
+    const auto minimum = visiblePasses.empty() ? standardTrackHeight : 56 * (1 + static_cast<int>(visiblePasses.size()));
+    return std::max(minimum, std::clamp(requestedTrackLaneHeight(), standardTrackHeight, trackLaneHeightLimit()));
 }
 
 void RecordingProjectView::zoomTrackLanes(int direction, int pointerY)
@@ -3401,16 +4419,21 @@ void RecordingProjectView::splitSelectedClip()
     if (selectedProjectClip() == nullptr)
         return;
     auto next = project;
-    if (next.split(selectedTrack, selectedClip, cursor))
-        change(std::move(next), "Clip split at playhead");
-    else
-        report("Move the playhead inside the clip and outside its fades to split it.");
+    const auto parts = editLocations();
+    for (auto i = parts.rbegin(); i != parts.rend(); ++i)
+        if (!next.split(i->first, i->second, cursor))
+        {
+            report("Move the playhead inside the selected clips and outside their fades.");
+            return;
+        }
+    if (!parts.empty())
+        change(std::move(next), "Split at playhead");
 }
 
 std::vector<RecordingProjectView::ClipCopy> RecordingProjectView::captureClipSelection() const
 {
     std::vector<ClipCopy> copies;
-    for (const auto& [lane, index] : selectedClipLocations())
+    for (const auto& [lane, index] : editLocations())
     {
         const auto& source = project.tracks[static_cast<std::size_t>(lane)];
         copies.push_back({ source.clips[static_cast<std::size_t>(index)], source.role, lane - selectedTrack });
@@ -3462,7 +4485,8 @@ void RecordingProjectView::insertClipCopies(const std::vector<ClipCopy>& copies,
         auto clip = copy.clip;
         clip.id = juce::Uuid().toString();
         // Copies remain independent of later loop-pass selections.
-        clip.pass = 0;
+        clip.pass = clip.chosenPass = 0;
+        clip.locked = false;
         clip.start = start + (clip.start - first);
         selection.add(clip.id);
         if (destination == selectedTrack)
@@ -3503,7 +4527,7 @@ void RecordingProjectView::cropSelectedClips()
         return;
     auto next = project;
     auto changed = false;
-    for (const auto& [track, index] : selectedClipLocations())
+    for (const auto& [track, index] : editLocations())
     {
         auto& clip = next.tracks[static_cast<std::size_t>(track)].clips[static_cast<std::size_t>(index)];
         const auto first = std::max(clip.start, timeSelection->start);
@@ -3615,6 +4639,7 @@ void RecordingProjectView::toggleInputMonitor(int index)
         mixBefore = project;
     auto& track = project.tracks[static_cast<std::size_t>(index)];
     track.monitorInput = !track.monitorsInput();
+    track.monitorDuringPlayback = false;
     mixerSaveDue = juce::Time::getMillisecondCounterHiRes() + 400.0;
     refresh();
 }
@@ -3627,7 +4652,17 @@ void RecordingProjectView::updateInputMonitor()
         for (const auto track : armedTracks)
             if (inputAvailable(track))
                 monitoring[count++] = track;
-    const auto route = project.inputMonitorMix(std::span<const int> { monitoring.data(), count });
+    auto route = project.inputMonitorMix(std::span<const int> { monitoring.data(), count });
+    route.mono = monoMonitor && (isShowing() || pending);
+    if (pending)
+    {
+        route.punch = pending->placement.punch;
+        if (route.punch.start > pending->placement.start && project.countInBars > 0)
+        {
+            const auto first = project.rollBoundary(route.punch.start, ProjectRoll { project.countInBars }, -1);
+            route.countIn = { std::max(pending->placement.start, first), route.punch.start };
+        }
+    }
     if (!pending)
         updateSecondMonitor(route.secondRigInput);
     if (route != publishedInputMonitor)
@@ -3685,7 +4720,7 @@ void RecordingProjectView::seek(std::int64_t frame)
     timeline->repaint();
 }
 
-void RecordingProjectView::cue(Start action, const juce::String& auditionClip)
+void RecordingProjectView::cue(Start action, const juce::String& auditionClip, std::optional<ProjectLoop> auditionRange)
 {
     if (!canEdit())
         return;
@@ -3695,7 +4730,7 @@ void RecordingProjectView::cue(Start action, const juce::String& auditionClip)
         return;
     }
     juce::File secondRigFile;
-    if (action == Start::record || action == Start::punch || action == Start::loopRecord)
+    if (action == Start::record || action == Start::punch || recordsLoop(action))
     {
         if (armedTracks.empty() || !recorder.ready())
         {
@@ -3748,7 +4783,49 @@ void RecordingProjectView::cue(Start action, const juce::String& auditionClip)
     else if (cursor >= project.end())
         seek(0);
 
+    recorder.detachIdea();
+    ideaTrack.clear();
     auto snapshot = project;
+    if (action == Start::retry)
+    {
+        if (auto status = snapshot.prepareRetry(primaryArmedTrack()); status.failed())
+        {
+            report(status.getErrorMessage());
+            return;
+        }
+    }
+    if (action == Start::punch)
+    {
+        if (project.punchPostRollEnd() - project.punchPreRollStart() > std::int64_t(project.sampleRate) * 60 * Recorder::maximumMinutes)
+        {
+            report("Shorten the punch and rolls to 30 minutes or less.");
+            return;
+        }
+        std::size_t incoming = armedTracks.size();
+        for (const auto index : armedTracks)
+        {
+            const auto& track = project.tracks[static_cast<std::size_t>(index)];
+            const auto withDI = isProjectRigTrack(track.role) && track.capturesDry(project.captureRigDI);
+            incoming += static_cast<std::size_t>(withDI);
+            for (std::size_t lane = 0; lane < project.tracks.size(); ++lane)
+            {
+                if (lane != static_cast<std::size_t>(index) && !(withDI && project.tracks[lane].id == track.linkedTrack))
+                    continue;
+                if (auto result = snapshot.maskRange(static_cast<int>(lane), project.loop); result.failed())
+                {
+                    report(result.getErrorMessage());
+                    return;
+                }
+            }
+        }
+        for (const auto& track : snapshot.tracks)
+            incoming += track.clips.size();
+        if (incoming > RecordingProject::maximumClips)
+        {
+            report("The punch splits and new clips would exceed the project clip limit.");
+            return;
+        }
+    }
     const auto auditioning = auditionClip.isNotEmpty();
     if (auditioning)
     {
@@ -3757,12 +4834,18 @@ void RecordingProjectView::cue(Start action, const juce::String& auditionClip)
         {
             std::erase_if(track.clips, [&](const auto& clip) { return clip.id != auditionClip; });
             track.solo = false;
+            if (track.clips.empty() && track.rigPlayback)
+            {
+                track.rigPlayback = false;
+                track.frozenAudio.clear();
+                track.freezeKey.clear();
+            }
             if (!track.clips.empty())
             {
                 track.mute = false;
                 auto& clip = track.clips.front();
                 clip.mute = false;
-                clip.pass = 0;
+                clip.pass = clip.chosenPass = 0;
                 seek(clip.start);
             }
         }
@@ -3770,8 +4853,15 @@ void RecordingProjectView::cue(Start action, const juce::String& auditionClip)
             return;
         snapshot.loopEnabled = false;
     }
-    const auto looping = action == Start::loopRecord || (action == Start::play && snapshot.loopEnabled);
-    const auto pad = action == Start::loopRecord ? project.loop.end : 0;
+    std::optional<std::int64_t> stopBefore;
+    if (action == Start::play && auditionRange)
+    {
+        seek(auditionRange->start);
+        stopBefore = auditionRange->end;
+        snapshot.loopEnabled = false;
+    }
+    const auto looping = recordsLoop(action) || (action == Start::play && snapshot.loopEnabled);
+    const auto pad = recordsLoop(action) ? project.loop.end : 0;
     const auto revision = ++cueRevision;
     const auto startFrame = action == Start::punch ? project.punchPreRollStart() : cursor;
     starting = action;
@@ -3790,11 +4880,11 @@ void RecordingProjectView::cue(Start action, const juce::String& auditionClip)
         cached.rig = monitorSecondRig;
         cached.state = monitorSecondState;
     }
-    jobs.addJob([safe = juce::Component::SafePointer(this), snapshot = std::move(snapshot), revision, startFrame, looping, pad,
+    jobs.addJob([safe = juce::Component::SafePointer(this), snapshot = std::move(snapshot), revision, startFrame, looping, pad, stopBefore,
                  auditioning, secondRigFile, setup = std::move(cached)]() mutable
     {
         auto result = juce::Result::ok();
-        auto reader = openProjectTracks(snapshot, result, pad);
+        auto reader = openProjectTracks(snapshot, result, pad, stopBefore);
         if (reader && secondRigFile != juce::File {} && safe)
         {
             if (!setup.rig || !setup.rig->assetsUnchanged())
@@ -3818,7 +4908,15 @@ void RecordingProjectView::cue(Start action, const juce::String& auditionClip)
             }
             safe->preparedSecondRig = std::move(setup.rig);
             safe->preparedSecondState = std::move(setup.state);
-            safe->playback.cueTracks(std::move(reader), auditionMix.value_or(safe->project.mixSettings()), startFrame, region);
+            auto mix = auditionMix.value_or(safe->project.mixSettings());
+            if (safe->starting == Start::play && safe->touchTrack.isNotEmpty())
+            {
+                const auto& tracks = safe->project.tracks;
+                const auto armed = std::ranges::find(tracks, safe->touchTrack, &ProjectTrack::id);
+                if (armed != tracks.end() && armed->automation.read)
+                    mix.touch = { static_cast<int>(armed - tracks.begin()), safe->touchControl };
+            }
+            safe->playback.cueTracks(std::move(reader), mix, startFrame, region);
         });
     });
 }
@@ -3852,8 +4950,13 @@ void RecordingProjectView::beginTake(Start action)
     ProjectRecording placement;
     placement.projectId = project.id;
     placement.primaryTrack = track.id;
-    placement.start = action == Start::punch ? project.loop.start : cursor;
-    placement.loopFrames = action == Start::loopRecord ? range : 0;
+    placement.start = action == Start::punch ? project.punchPreRollStart() : cursor;
+    if (action == Start::punch)
+    {
+        placement.punch = project.loop;
+        placement.punchFadeMs = project.punchFadeMs;
+    }
+    placement.loopFrames = recordsLoop(action) ? range : 0;
     placement.sampleRate = project.sampleRate;
     placement.offset = project.recordingOffset;
     // Both WAVs are aligned before publication. Older journals still carry their original source offsets.
@@ -3916,20 +5019,23 @@ void RecordingProjectView::beginTake(Start action)
         placement.additionalTracks.push_back(additional.id);
         options.additionalInputs.push_back(additional.inputRange());
     }
+    options.projectFrameLimit = placement.captureFrameLimit(project, passes);
+    if (options.projectFrameLimit == 0)
+    {
+        playback.stop();
+        report("The recording offset leaves no audio in range. Adjust the offset or recording position.");
+        return;
+    }
     options.projectJournal = placement.serialize();
-    pending = PendingTake { previous ? previous->folder : juce::File {}, placement, primary, action == Start::punch };
+    pending = PendingTake { previous ? previous->folder : juce::File {}, placement, primary, action == Start::punch, action == Start::retry };
     recordingPreview.bins.clear();
     recordingPreview.frames = 0;
     if (action == Start::punch)
-    {
-        options.projectFrameLimit = static_cast<int>(range);
-        options.projectPreRollFrames = static_cast<int>(placement.start - project.punchPreRollStart());
-    }
-    else if (action == Start::loopRecord)
-        options.projectFrameLimit = static_cast<int>(std::min<std::int64_t>(range * passes, std::int64_t(project.sampleRate) * 1800));
-    options.countInBeats = options.projectPreRollFrames > 0 ? 0 : project.countInBars * project.meter.beats;
-    options.countInMeter = project.meter;
-    options.tempo = project.tempo;
+        updateInputMonitor();
+    const auto timing = project.timingAt(placement.start);
+    options.countInBeats = action == Start::punch && placement.start < project.loop.start ? 0 : project.countInBars * timing.meter.beats;
+    options.countInMeter = timing.meter;
+    options.tempo = timing.bpm;
     if (placement.dual)
         processor.getStateInformation(options.rigState);
 
@@ -3948,6 +5054,10 @@ void RecordingProjectView::beginTake(Start action)
 
 void RecordingProjectView::finishTake()
 {
+    // A short take can start and finish between timer ticks. Follow the accepted
+    // playback span, excluding the recording offset and any delayed rig drain.
+    seek(playback.position());
+    timeline->followPlayhead();
     playback.stop();
     const auto submitted = *pending;
     pending.reset();
@@ -3959,7 +5069,22 @@ void RecordingProjectView::finishTake()
         return;
     }
 
+    if (submitted.punch && take->frames <= submitted.placement.punch.start - submitted.placement.start)
+    {
+        take->projectJournalFile().deleteFile();
+        report("Punch cancelled before the selection. Original edits retained.");
+        return;
+    }
     auto next = project;
+    if (submitted.retry)
+    {
+        if (auto status = next.prepareRetry(submitted.track); status.failed())
+        {
+            report(status.getErrorMessage());
+            scanRecoveries();
+            return;
+        }
+    }
     if (const auto result = placeProjectRecording(next, submitted.placement, *take); result.failed())
     {
         report(result.getErrorMessage());
@@ -4020,6 +5145,9 @@ void RecordingProjectView::stopTransport(bool rewind)
 
 void RecordingProjectView::suspendPreview()
 {
+    recorder.detachIdea();
+    ideaTrack.clear();
+    timeline->finishTouch();
     flushMixerEdits();
     ++auditionRevision;
     if (reampComparison)
@@ -4209,6 +5337,11 @@ bool RecordingProjectView::change(RecordingProject next, const juce::String& mes
 {
     if (!flushMixerEdits())
         return false;
+    if (!next.preservesLocks(project))
+    {
+        report("This edit affects a locked clip. Unlock it first.");
+        return false;
+    }
     if (next.loopEnabled && (next.loop.end > next.end() || next.loop.end - next.loop.start < next.sampleRate / 20))
         next.loopEnabled = false;
     if (const auto result = next.save(); result.failed())
@@ -4233,19 +5366,11 @@ void RecordingProjectView::undo(bool redo)
     auto& to = redo ? history : redoHistory;
     if (!canEdit() || !flushMixerEdits() || from.empty())
         return;
-    auto next = from.back();
-    for (auto& savedTrack : next.tracks)
-        if (const auto current = std::find_if(project.tracks.begin(), project.tracks.end(), [&](const auto& track)
-            { return track.id == savedTrack.id; }); current != project.tracks.end())
-            savedTrack.takeCount = std::max(savedTrack.takeCount, current->takeCount);
-    if (const auto result = next.save(); result.failed())
+    if (auto result = project.restoreEdit(from, to); result.failed())
     {
         report(result.getErrorMessage());
         return;
     }
-    to.push_back(std::move(project));
-    project = std::move(next);
-    from.pop_back();
     combinedZoomHistory.clear();
     selectedTrack = selectedClip = -1;
     armedTracks.clear();
@@ -4286,18 +5411,22 @@ RecordingProjectView::Transport RecordingProjectView::transport() const
     const auto paused = pending.has_value() && state == Recorder::State::paused;
     const auto capturing = pending.has_value() && state == Recorder::State::recording;
     const auto finalizing = pending.has_value() && Recorder::finalizingTake(state);
-    auto message = finalizing ? juce::String("Saving take...") : notice;
+    auto message = finalizing ? juce::String(Recorder::saveStageText(recorder.saveStage())) : notice;
     if (!hasProject() && message.isEmpty() && !recorder.ready())
         message = "Select an audio input to record";
     if (exportJob)
     {
         const auto percent = static_cast<int>(100.0f * exportJob->progress.load(std::memory_order_relaxed));
         const auto canceled = exportJob->canceled.load(std::memory_order_relaxed);
-        if (exportJob->reamp)
+        if (exportJob->task == ExportJob::Task::freeze)
+            message = canceled ? "Canceling freeze..." : "Freezing live rig " + juce::String(std::min(99, percent)) + "%";
+        else if (exportJob->task == ExportJob::Task::reamp)
             message = canceled ? "Canceling reamp..." : "Reamping DI " + juce::String(std::min(99, percent)) + "%";
         else
             message = canceled ? "Canceling project export..." : "Exporting project " + juce::String(std::min(99, percent)) + "%";
     }
+    if (const auto input = recorder.ideaInput(); input >= 0)
+        message = "IDEA ON | Input " + juce::String(input + 1) + " | " + message;
     return { message,
              recorder.ready() && (hasProject() ? editable && !armedTracks.empty() : canChangeProject()),
              editable && project.end() > 0, playing || capturing || paused,
@@ -4307,11 +5436,12 @@ RecordingProjectView::Transport RecordingProjectView::transport() const
 
 juce::String RecordingProjectView::clockText() const
 {
-    const auto seconds = static_cast<double>(cursor) / project.sampleRate;
     if (project.timeline.musicalClock)
     {
-        const auto beat = static_cast<std::int64_t>(seconds / project.meter.beatSeconds(project.tempo) + 1.0e-9);
-        return juce::String(beat / project.meter.beats + 1) + "." + juce::String(beat % project.meter.beats + 1);
+        const auto timing = project.timingAt(cursor);
+        const auto beat = static_cast<std::int64_t>((cursor - timing.frame + 0.5) / (project.sampleRate * timing.meter.beatSeconds(timing.bpm)));
+        const auto bar = project.barsBefore(timing.frame) + beat / timing.meter.beats;
+        return juce::String(bar + 1) + "." + juce::String(beat % timing.meter.beats + 1);
     }
     const auto millis = cursor * 1000 / project.sampleRate;
     return juce::String(millis / 3600000).paddedLeft('0', 2) + ":" + juce::String(millis / 60000 % 60).paddedLeft('0', 2)
@@ -4380,7 +5510,11 @@ void RecordingProjectView::tapProjectTempo(double timeMs)
     if (const auto tempo = tempoFromTap(timeMs, lastTempoTap))
     {
         auto next = project;
-        next.tempo = *tempo;
+        const auto point = next.timingAt(cursor);
+        if (point.frame == 0)
+            next.tempo = *tempo;
+        else
+            std::ranges::lower_bound(next.tempoChanges, point.frame, {}, &ProjectTempo::frame)->bpm = *tempo;
         change(std::move(next), "Project tempo " + juce::String(*tempo, 1) + " BPM");
     }
 }
@@ -4408,8 +5542,62 @@ bool RecordingProjectView::isMixerOpen() const noexcept
     return mixer && mixer->isVisible();
 }
 
+std::optional<int> RecordingProjectView::armedDiskMinutes()
+{
+    if (!isShowing() || !canEdit() || armedTracks.empty()
+        || !std::ranges::all_of(armedTracks, [this](int lane) { return inputAvailable(lane); }))
+    {
+        capacityFolder = juce::File {};
+        return {};
+    }
+    const auto channels = project.captureChannels(armedTracks, recorder.rigOutputChannels());
+    if (channels == 0)
+        return {};
+    if (capacityFolder != project.folder)
+    {
+        capacityFolder = project.folder;
+        capacityBytes = -1;
+        nextCapacityCheck = 0;
+    }
+    if (!readingCapacity && juce::Time::getMillisecondCounterHiRes() >= nextCapacityCheck)
+    {
+        readingCapacity = true;
+        jobs.addJob([safe = juce::Component::SafePointer(this), folder = capacityFolder]
+        {
+            // The takes directory can live on a mounted volume. Never follow a redirected target.
+            const auto takes = folder.getChildFile("takes");
+            const auto bytes = takes.isSymbolicLink() ? -1 : Recorder::recordingSpace(takes.isDirectory() ? takes : folder);
+            juce::MessageManager::callAsync([safe, folder, bytes]
+            {
+                if (!safe)
+                    return;
+                safe->readingCapacity = false;
+                if (safe->capacityFolder == folder)
+                {
+                    safe->capacityBytes = bytes;
+                    safe->nextCapacityCheck = juce::Time::getMillisecondCounterHiRes() + 10000.0;
+                }
+            });
+        });
+    }
+    if (nextCapacityCheck == 0)
+        return {};
+    return Recorder::estimateDiskMinutes(capacityBytes, project.sampleRate, project.captureBits, channels);
+}
+
 void RecordingProjectView::refresh()
 {
+    if (ideaTrack.isNotEmpty())
+    {
+        const auto lane = std::ranges::find(project.tracks, ideaTrack, &ProjectTrack::id);
+        if (lane == project.tracks.end() || !isShowing() || !isProjectRigTrack(lane->role)
+            || recorder.ideaInput() < 0 || recorder.ideaInput() != lane->inputRange().first)
+        {
+            recorder.detachIdea();
+            ideaTrack.clear();
+            report("Idea capture off. Input changed or unavailable.");
+        }
+    }
     updateInputMonitor();
     const auto editable = canEdit();
     const auto loaded = hasProject();
@@ -4421,13 +5609,21 @@ void RecordingProjectView::refresh()
         component->setVisible(!loaded);
     newProject.setEnabled(canChangeProject());
     open.setEnabled(canChangeProject());
-    title.setText(project.name + "  |  " + juce::String(project.sampleRate) + " Hz  |  " + juce::String(project.tempo, 1)
-        + " BPM  |  " + juce::String(project.meter.beats) + "/" + juce::String(project.meter.beatUnit), juce::dontSendNotification);
-    title.setTooltip(title.getText());
+    const auto timing = project.timingAt(cursor);
+    const auto minutes = armedDiskMinutes();
+    auto caption = project.name + "  |  " + juce::String(project.sampleRate) + " Hz  |  " + juce::String(timing.bpm, 1)
+        + " BPM  |  " + juce::String(timing.meter.beats) + "/" + juce::String(timing.meter.beatUnit);
+    if (minutes)
+        caption = diskEstimateText(*minutes) + "  |  " + caption;
+    title.setText(caption, juce::dontSendNotification);
+    title.setTooltip(minutes ? caption + "\nEstimated WAV capacity for armed inputs after a 16 MiB reserve. Each take is limited to 30 minutes."
+                             : caption);
     add.setEnabled(editable && project.tracks.size() < static_cast<std::size_t>(project.trackLimit));
     import.setEnabled(editable || canAddBacking());
     clips.setEnabled(editable && hasSelection && selectedClip >= 0);
-    exportButton.setButtonText(exportJob ? exportJob->reamp ? "Cancel reamp" : "Cancel export" : "Export...");
+    const auto cancelLabel = exportJob && exportJob->task == ExportJob::Task::freeze ? "Cancel freeze"
+        : exportJob && exportJob->task == ExportJob::Task::reamp ? "Cancel reamp" : "Cancel export";
+    exportButton.setButtonText(exportJob ? cancelLabel : "Export...");
     exportButton.setTooltip(exportJob ? "Cancel the render and discard partial output"
                                       : "Choose the format and range for a project export");
     exportButton.setEnabled(exportJob ? !exportJob->canceled.load(std::memory_order_relaxed) : editable);
@@ -4443,7 +5639,8 @@ void RecordingProjectView::tick()
 {
     if (mixerSaveDue > 0 && juce::Time::getMillisecondCounterHiRes() >= mixerSaveDue)
         flushMixerEdits();
-    const auto mode = playback.mode();
+    if (playback.mode() == ProjectPlayback::Mode::stopped)
+        timeline->finishTouch();
     if (starting != Start::none && !cueLoading)
     {
         if (playback.failed() || juce::roundToInt(processor.displaySampleRate()) != project.sampleRate)
@@ -4489,13 +5686,20 @@ void RecordingProjectView::tick()
                 const auto recorded = std::llround(recorder.elapsedSeconds() * project.sampleRate);
                 report("Recording loop pass " + juce::String(1 + recorded / loopFrames));
             }
-            else if (notice == "Opening take files..." || notice == "Punch-in pre-roll" || notice.startsWith("Count-in:"))
-                report(pending->punch ? "Recording punch" : "Recording overdub");
-            if (cursor >= std::int64_t(project.sampleRate) * RecordingProject::maximumSeconds)
-                recorder.stop();
+            else if (pending->punch)
+            {
+                const auto frame = playback.position();
+                const auto punch = pending->placement.punch;
+                report(frame < punch.start ? "Punch pre-roll" : frame < punch.end ? "Recording punch" : "Punch post-roll");
+            }
+            else if (notice == "Opening take files..." || notice.startsWith("Count-in:"))
+                report("Recording overdub");
+            const auto minutes = recorder.diskMinutesRemaining();
+            const auto base = notice.upToFirstOccurrenceOf(" | Disk", false, false);
+            report(base + " | " + diskEstimateText(minutes) + (minutes >= 0 ? " left" : ""));
         }
     }
-    else if (mode == ProjectPlayback::Mode::audition)
+    else if (playback.mode() == ProjectPlayback::Mode::audition)
     {
         seek(playback.position());
         timeline->followPlayhead();
@@ -4504,7 +5708,10 @@ void RecordingProjectView::tick()
     else if (starting == Start::none && (notice == "Playing project" || notice == "Buffering playback..."))
     {
         seek(playback.position());
-        report(playback.failed() || cursor < project.end() ? "Could not continue reading project audio." : "End of project");
+        if (playback.failed() || cursor < playback.sourceEnd())
+            report("Could not continue reading project audio.");
+        else
+            report(cursor < project.end() ? "End of audition" : "End of project");
     }
     if (isShowing() || pending)
         refresh();

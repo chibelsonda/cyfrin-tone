@@ -170,9 +170,106 @@ The timings isolate cabinet processing and exclude the rest of the rig, asset cr
 
 The Ryzen 9 9900X Linux x64 release build processed 12,000 stereo blocks per noise-control rig at 48 kHz and 128 frames. The eight runs included the corresponding amp, cabinet and any time effects in each rig. P99 ranged from 217 to 318 µs against a 2,667 µs deadline, with zero late blocks. Quiet Spectrum with its clean rig reached a 318 µs p99. The benchmark measures offline engine callbacks and excludes interface scheduling. The default zero-lookahead configuration adds no delay beyond the rest of the rack. The optional Precision Gate lookahead adds 3 ms per enabled lookahead setting, including while its effect is bypassed. [Verification](TESTING.md#noise-control-verification)
 
+## UMC204HD duplex timing
+
+On December 18, 2026 the Linux Release [duplex check](TESTING.md#silent-umc204hd-duplex-check) used the physical UMC204HD USB interface with two inputs, four silent outputs and 24-bit WAV capture. Each row combines a controlled close after about one second with a second recording after reopen. The peak is the longer callback time observed in the pair, including the reference copy and internal output measurements.
+
+| Rate | Period | Callback budget | Peak observed | Interrupted raw frames | Interrupted wet clip frames | Reopened frames per stem |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 44.1 kHz | 512 | 11.610 ms | 0.981 ms | 44,544 | 44,264 | 88,337 |
+| 48 kHz | 256 | 5.333 ms | 0.631 ms | 48,128 | 47,848 | 96,137 |
+| 48 kHz | 128 | 2.667 ms | 1.594 ms | 48,000 | 47,720 | 96,137 |
+| 48 kHz | 64 | 1.333 ms | 0.243 ms | 48,000 | 47,720 | 96,137 |
+| 96 kHz | 256 | 2.667 ms | 0.491 ms | 96,000 | 95,720 | 192,137 |
+| 96 kHz | 128 | 1.333 ms | 0.289 ms | 96,000 | 95,720 | 192,137 |
+
+All twelve captures reported zero driver xruns. The two raw WAVs in every take matched their JUCE input buffers exactly. The interrupted wet clip excluded the 280-frame undrained suffix in each run. The normal stop preserved all frames through the requested endpoint. The project reloaded and the journal recovery path matched each wet boundary. These short observations use a private memory-backed directory. They do not establish sustained disk performance, analog round-trip latency, signal quality or a worst-case callback bound.
+
+The [revised checkpoint worker](TESTING.md#interrupted-capture-and-metadata-replacement) was retested at 48 kHz and 128 frames. Maximum observed callback times were 0.280 ms during the controlled interruption and 0.330 ms after reopen. Both runs reported zero xruns. Raw lengths were 48,000 and 96,137 frames, with 47,720 and 96,137 rendered wet frames respectively. This short follow-up used the same silent hardware output and temporary memory-backed storage.
+
+## Live rig loop timing
+
+The [seek regression](TESTING.md#live-rig-seek-and-invalidation) used a 48 kHz mono tone, NAM 0.5.4 example LSTM and Kindling 1×8 impulse. The reader started 103 frames into a 6,007-frame loop near the phrase end. Times are single Linux Release observations. Frozen seek includes validating the cache and reading the loop. Loop prime includes processing the live history before playback starts.
+
+| Source | Freeze | Frozen seek | Live loop prime | Rig preparations | Peak difference from frozen |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 20 s before reuse | 1,205.66 ms | 56.81 ms | 2,504.73 ms | 4 observed | 0 |
+| 20 s with reuse | 1,203.07 ms | 56.45 ms | 836.98 ms | 1 | 0 |
+| 120 s with reuse | 6,114.85 ms | 305.22 ms | 4,855.20 ms | 1 | 0 |
+
+The old reader rebuilt the rig at each wrap and failed the preparation count check. The worker now retains up to 2,097,152 stereo float frames (16 MiB) before faders for the overlap between one loop and the live phrase plus decay. Reuse avoids repeated warmup. A cold seek still scales with earlier audio, and longer overlaps can exhaust read-ahead on each wrap. Freeze long phrases before latency-sensitive work. These timings do not measure audio callback latency or establish a deadline guarantee.
+
+## Writer stalls on an ALSA playback clock
+
+The December 18, 2026 Linux Release run used the direct USB playback endpoint `0xdb0:0x422d`, 48 kHz, 256 frames per callback and a 5,333 µs period. [WriterStallTests](tests/recorder/WriterStallTests.cpp) measured generated input, the Recorder taps, a known 337-frame stereo delay and project playback. Timing excludes the live amp, device I/O and hardware buffer clearing. The output was silent. No device inputs were opened.
+
+| Held writer | Result | Frames verified per WAV | Maximum render time | Over budget | Driver xruns | Release to saved |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 637.684 ms | Reached recording boundary | 120,064 | 6.92 µs | 0 | 0 | 2,307.15 ms |
+| 2,239.73 ms | Queue full, saved early | 99,840 | 5.84 µs | 0 | 0 | 1,076.95 ms |
+
+Release to saved includes any remaining capture, queue drain, file synchronization, verification, publication and polling. In the first case recording continued after release. In the second case the transport had already stopped. These single-run results measure a controlled writer delay. Physical media outages and analog round-trip latency still require separate tests. [Reproduction](TESTING.md#writer-stall-and-device-clock)
+
+## Project writer queue under storage pressure
+
+The [paced writer test](TESTING.md#writer-stall-and-device-clock) uses a silent software clock, 48 kHz, 256 frames per callback and 337 frames of rig delay. The previous queue stopped early during the new 495-callback hold. The revised layout reserves four seconds for this input configuration. The earlier ALSA results above used the original two-second queue.
+
+| Held writer | Result | Frames checked on each of three WAVs | Maximum render time | Over budget |
+| --- | --- | ---: | ---: | ---: |
+| 2,638.85 ms | Reached the requested boundary | 216,064 | 16.21 µs | 0 |
+| 4,238.65 ms | Stopped on queue exhaustion | 192,000 | 7.83 µs | 0 |
+
+The hold starts after the writer reaches a real file write. The number of frames accepted before exhaustion depends on how much audio had already drained. Timings exclude the wait between callbacks. The test compares input, processed samples and playback position. No physical device was opened.
+
+## Monitored overdub with concurrent export
+
+On December 18, 2026 the Linux Release [overdub load check](TESTING.md#overdub-load-check) ran the standalone processor with a software clock at 48 kHz and 128 frames. For each row it streamed distinct stereo WAV files while monitoring one factory rig, capturing mono DI and stereo float WAVs, collecting active waveform peaks and rendering the original backing snapshot on a second worker. Each source contained two seconds of generated audio. The rig reported 280 samples of latency.
+
+| Playback tracks | Load to read-ahead ready | DSP p99 | DSP max | Largest sampled writer backlog | Blocks during export |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 | 1.274 ms | 272.115 μs | 326.106 μs | 256 frames | 4 |
+| 8 | 1.385 ms | 276.505 μs | 355.207 μs | 256 frames | 6 |
+| 16 | 2.624 ms | 302.746 μs | 359.087 μs | 256 frames | 4 |
+
+No timed processor call exceeded 2.667 ms across 750 blocks per row. All three runs observed 62 advances of the writer preview. Input generation, sleep, peak copies and queue sampling were outside the timed call. The queue sample excludes unpublished rig latency. An earlier run sampled up to 2,304 frames, so a larger backlog is possible. Export overlap counts calls sampled after the first progress notification and before job completion. The bounce occupied only a small part of each take.
+
+GNU time reported 7.20 s elapsed, 0.60 s user, 0.12 s system, 10% CPU and 126,644 KiB peak RSS for the complete process including preparation and verification. These measurements cover a warm filesystem cache, an editor-closed processor and a short generated workload. They do not establish physical device deadlines, storage saturation, prolonged concurrent export performance or long-session stability.
+
+## Sustained recording and export
+
+The December 18, 2026 Linux Release [minute-long test](TESTING.md#sustained-overdub-and-export) streamed 16 separate 48 kHz stereo 24-bit WAVs and ran the monitored factory rig at 128 frames per block. It recorded one mono DI and a stereo processed WAV in float format. Payload rates were 4.608 MB/s of playback and 0.576 MB/s of capture, excluding exports. These are logical stream rates. The source files were recently generated and could be cached.
+
+| Run | Result | Export worker | Finalization |
+| --- | --- | --- | --- |
+| Initial | Failed the writer deadline. Both WAVs later had 2,880,000 frames. All DI samples matched. | Export comparison did not finish verification | Over 4 s |
+| File sync tracing, before the header fix | Passed | 59 matching renders | 32.87 ms |
+| Checked final header sync | Passed | 64 matching renders. Worker active for 11,437 of 22,500 blocks | 344.82 ms |
+| Save stage polling | Passed | 64 matching renders. Worker active for 10,258 of 22,500 blocks | 23.17 ms |
+| Stop checkpoint with the earlier queue | Failed after 1,858,688 frames (38.72 s) | Full export check did not run | Writer already finished by the last callback |
+| Revised project queue | Passed | 64 matching renders. Worker active for 11,947 of 22,500 blocks | 2,230.20 ms |
+
+On the revised build, peak sampled backlog reached **101,888 frames** (2.12 seconds at 48 kHz), above the previous 96,000-frame capacity. The new queue held 192,000 frames. All 2,880,000 DI samples matched the reference and both recorded files had the expected length. The waveform advanced on 1,750 polls. The 99th percentile processing time was 276.33 μs, maximum 413.11 μs and zero of 22,500 timed calls exceeded 2,666.67 μs. At the first save poll 536 frames remained queued. Synchronization was visible after 1.07 ms with zero frames queued. The four-second deadline passed. Total wall time was 66.48 seconds with 25% CPU and 168,944 KiB peak RSS.
+
+Both stems from the early stop contained 1,858,688 frames. An independent comparison of every DI sample to the reference sine found absolute error below 5 × 10⁻⁹. The failure message omitted the stop reason. The load test now logs the recorder notice, playback position, peak queue sample and export overlap if a take ends early. A controlled stall reproduced buffer exhaustion separately. The reason for this specific stop is unknown.
+
+The first instrumented run observed WAV synchronization after 1.07 ms with an empty writer queue. The initial poll saw 536 queued frames. The 99th percentile callback took 274.99 μs and the maximum took 380.00 μs. All 22,500 timed calls finished within budget. Separate 4, 8 and 16 lane runs reached sync after 2.12, 1.07 and 3.17 ms and finished saving after 91.53, 61.05 and 86.28 ms. Polls can miss brief stages. These elapsed times include scheduling and give no breakdown by system call.
+
+On the preceding checked-header run, opening the manifest through read-ahead readiness took 2.60 ms. The processor reported 280 frames of latency. The 99th percentile was 276.86 μs and the maximum was 2,220.94 μs against 2,666.67 μs available. None of the 22,500 timed calls exceeded that interval. The largest sampled writer backlog was 8,704 frames and the waveform advanced on 1,862 polls. GNU time reported 24% CPU, 177,548 KiB peak RSS and 64.94 s wall time including setup and verification. No device was opened. The check excludes scheduler wakeup delay and cannot measure driver xruns. The storage deadline miss has not been reproduced reliably or attributed to the header ordering issue.
+
 ## Multitrack project renderer
 
-The Ubuntu 24.04 Release build rendered 16 seconds of a short generated fixture in approximately 9 ms with four tracks, 16 ms with eight, 31 ms with sixteen, and 61 ms with thirty-two. Each lane used the same cached WAV source and the renderer ran in 512-sample blocks at 48 kHz. The measurement covers the float decoder and mixer in a warm-cache offline test. Measurements for callback deadlines, unique files on disk, live NAM and convolution load, and device synchronization remain pending. Reproduce it with the project test binary. [Reproducible test](TESTING.md#multitrack-project-verification)
+On December 18, 2026 the Linux Release V2 fixture measured the following times at 48 kHz with 512-frame blocks. These are prebuffered mixer timings without active Hall, NAM or hardware I/O. They cannot establish driver latency or a worst-case callback bound.
+
+| Tracks | Mean callback µs | Maximum µs | Offline 16 s mix, ms |
+| --- | ---: | ---: | ---: |
+| 4 | 5.22 | 8.06 | 7.29 |
+| 8 | 9.94 | 13.27 | 14.53 |
+| 16 | 19.72 | 22.51 | 29.03 |
+| 32 | 38.39 | 43.17 | 58.29 |
+
+An accelerated 96 kHz, 30-minute run verified all 172,800,000 frames of mono DI, stereo processed and stereo input WAVs. The earlier final synchronization and publication took 67.6293 seconds. In a separate run with [save progress polling](TESTING.md#arrangement-boundary-and-save-progress), publication took 82.53 seconds. Every busy poll during that wait reported WAV synchronization, starting with zero queued frames. The run took 133.11 seconds overall. The fixture wrote 3.456 GB of payload much faster than a real-time recording. It predates the additional header checkpoint at stop. With the final checkpoint and revised queue, the same test passed all three WAVs in 154.34 seconds total, including 101.843 seconds waiting for publication. The first poll showed zero queued frames and all busy samples showed file sync. See `build/v2-verification/queue-long.log`. The two runs had different storage conditions and cannot isolate the cost of the changes. These observations cannot establish the cause of the earlier one-minute timeout. Concurrent disk-intensive testing caused timeouts and a preview cadence failure. Run the [long fixture separately](TESTING.md#multitrack-v2-regression).
+
+The Ubuntu 24.04 Release build rendered 16 seconds of a short generated fixture in approximately 9 ms with four tracks, 16 ms with eight, 31 ms with sixteen, and 61 ms with thirty-two. Each lane used the same cached WAV source and the renderer ran in 512-sample blocks at 48 kHz. The measurement covers the float decoder and mixer in a warm-cache offline test. See the separate [monitored overdub](#monitored-overdub-with-concurrent-export), [NAM and cabinet loop](#live-rig-loop-timing) and [UMC204HD timing](#umc204hd-duplex-timing) measurements. Their workloads differ from this cached renderer test. Reproduce it with the project test binary. [Reproducible test](TESTING.md#multitrack-project-verification)
 
 The live mixer benchmark on Ubuntu timed 24 prebuffered callbacks at 48 kHz with 512 frames per callback. Average mix times for 4, 8, 16, and 32 tracks were approximately 5, 10, 20, and 40 µs. The longest 32-track mix was 52 µs. The measurement includes gain, stereo summing, metering, and FIFO consumption on generated mono-heavy tracks. It excludes disk decoding, the guitar rig, and the audio driver. A full 32-track pre-fader queue holds 24 MiB of float samples. [Project tests](TESTING.md#multitrack-project-verification)
 

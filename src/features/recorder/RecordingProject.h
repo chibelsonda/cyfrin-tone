@@ -7,6 +7,7 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -42,6 +43,49 @@ struct ProjectClip
     bool mute = false;
     int pass = 0; // One-based loop pass number. Zero is a regular clip.
     int takeNumber = 0; // One-based ordinal on the original track. Zero identifies older takes or imported audio.
+    int chosenPass = 0; // Local phrase selection across linked passes. Zero follows the session choice.
+    bool locked = false;
+    /// Review status follows every linked copy of a recorded pass without renaming it.
+    enum class Review { unrated, keep, favorite };
+    Review review = Review::unrated;
+    juce::String reviewLabel() const { return review == Review::favorite ? "Favorite | " : review == Review::keep ? "Keep | " : ""; }
+    bool operator==(const ProjectClip&) const = default;
+};
+
+/// One project-time point for a relative level in dB, stereo balance and linear post-fader Hall send.
+struct ProjectMixPoint
+{
+    std::int64_t frame = 0;
+    float gainDb = 0, balance = 0, send = 0;
+    bool operator==(const ProjectMixPoint&) const = default;
+};
+
+/// One explicitly armed playback control. The arm state belongs to the editor and is never serialized.
+struct ProjectTouch
+{
+    /// One relative mix envelope per gesture, excluding static faders and rig parameters.
+    enum class Control { level, balance, send };
+    int lane = -1;
+    Control control = Control::level;
+
+    /// Apply a normalized position to one envelope without disturbing the other two.
+    void apply(ProjectMixPoint& point, float position, float weight = 1.0f) const noexcept;
+};
+
+/// Saved mix controls, copied into each prepared transport independently of the editable project.
+struct ProjectAutomation
+{
+    float trimDb = 0, send = 0;
+    bool invert = false, read = true;
+    std::vector<ProjectMixPoint> points;
+    bool operator==(const ProjectAutomation&) const = default;
+    /// Interpolate sample-based ramps and hold endpoint values before and after the envelope.
+    ProjectMixPoint at(std::int64_t frame) const noexcept;
+    /// Check point order, ranges and the per-lane resource bound.
+    bool valid(std::int64_t limit) const noexcept;
+    /// Merge one message-thread gesture into the envelope with a 10 ms return to the prior curve.
+    /// The sample positions must be strictly increasing. Reject invalid or oversized edits atomically.
+    juce::Result writeGesture(ProjectTouch target, std::span<const std::pair<std::int64_t, float>> gesture, int rate);
 };
 
 /// An independent arrangement lane with its capture role and stereo mixer settings.
@@ -62,6 +106,12 @@ struct ProjectTrack
     int colour = 0; // Index into the arrangement palette.
     int inputFirst = -1; // -1 inherits the lane's historical input assignment.
     std::optional<bool> captureRigDI; // Guitar and bass lanes may override the project capture mode.
+
+    ProjectAutomation automation;
+    bool rigPlayback = false; // One mono source through an independent rig before the stereo mixer.
+    juce::String frozenAudio, freezeKey;
+    float cueSend = 0.0f; // Linear pre-fader send to enabled outputs 3 and 4, from off to unity.
+    bool monitorDuringPlayback = false; // On adds live audio outside capture. Auto follows the punch window.
 
     /// Return the enabled input slot and channel count for this recordable role.
     RecorderInputRange inputRange() const noexcept
@@ -86,10 +136,16 @@ struct ProjectMarker
     juce::String id = juce::Uuid().toString();
     juce::String name;
     std::int64_t position = 0;
+    std::int64_t end = 0; // A positive endpoint turns this cue into a half-open song region.
+    int colour = 0;
 };
 
 /// Loop endpoints on the project timeline. The final frame is excluded.
-struct ProjectLoop { std::int64_t start = 0, end = 0; };
+struct ProjectLoop
+{
+    std::int64_t start = 0, end = 0;
+    bool operator==(const ProjectLoop&) const = default;
+};
 
 /// Timeline ruler and snap settings stored with the project at its meter and tempo.
 struct ProjectTimelineSettings
@@ -136,6 +192,15 @@ struct ProjectGroupMix
     bool operator==(const ProjectGroupMix&) const = default;
 };
 
+/// A project-sample downbeat. Changes start a new measure even after a partial bar.
+struct ProjectTempo
+{
+    std::int64_t frame = 0;
+    double bpm = 120;
+    MusicalMeter meter;
+    bool operator==(const ProjectTempo&) const = default;
+};
+
 /// Mixer snapshot in arrangement track order. Master settings apply to playback and stereo mixdown.
 struct ProjectMixSettings
 {
@@ -147,14 +212,19 @@ struct ProjectMixSettings
     ProjectMasterProtection masterProtection;
     double tempo = 120.0; // Quarter notes per minute for timeline playback.
     MusicalMeter meter;
+    std::vector<ProjectTempo> tempoChanges;
     std::array<ProjectGroupMix, ProjectGroupMix::count> groups {};
     std::array<int, maximumTracks> outputGroups {};
+    std::array<float, maximumTracks> cueGains {}; // Signed pre-fader levels after trim and polarity.
+    std::array<ProjectAutomation, maximumTracks> automation {};
+    ProjectTouch touch; // Only set when preparing an explicit interactive playback cue.
 };
 
 /// Linear contributions for the mono sample and the two independent stereo samples of one track.
 struct ProjectTrackGains
 {
     float monoLeft = 0, monoRight = 0, stereoLeft = 0, stereoRight = 0;
+    float cue = 0; // Centered mono or native stereo, independent of channel and group faders.
     static constexpr int sourceChannels = 3;
 };
 
@@ -174,11 +244,28 @@ struct ProjectInputMonitorMix
 {
     enum Source { rig, inputOne, inputTwo, secondRig = 1 + maximumRecorderInputs, sourceCount };
     std::array<std::array<float, 2>, sourceCount> gains { { { 1.0f, 1.0f } } };
+    std::array<std::array<float, 2>, sourceCount> cueGains {};
+    std::array<bool, sourceCount> alwaysOn {};
+    bool mono = false; // Monitor fold-down only. Never stored as a project or export setting.
+    ProjectLoop countIn; // Project-clock portion of a count-in overlapping pre-roll.
+    ProjectLoop punch; // Empty during ordinary playback and unbounded overdubs.
     bool active = false;
     int rigInput = -1; // Enabled input slot used by Studio, or -1 for the normal rig layout.
     int secondRigInput = -1;
     bool operator==(const ProjectInputMonitorMix&) const = default;
 };
+
+/// A punch handle in one unit. Zero disables the roll. Beat length follows the meter denominator.
+struct ProjectRoll
+{
+    int bars = 0, beats = 0, seconds = 0;
+    /// Limit the lead or tail to four bars, sixteen beats or sixteen seconds.
+    bool valid() const noexcept;
+    /// Round the complete interval once to avoid cumulative errors at fractional tempos.
+    std::int64_t frames(MusicalMeter meter, double tempo, int rate) const noexcept;
+};
+
+struct ReampRig;
 
 /// Stores arrangement edits and references to owned recordings under a single project directory.
 struct RecordingProject
@@ -189,17 +276,25 @@ struct RecordingProject
     static constexpr int maximumSources = 256;
     static constexpr int maximumSeconds = 3600;
     static constexpr int maximumLoopPasses = 64;
-    static constexpr int maximumPunchPreRollBars = 4;
     static constexpr int maximumCountInBars = 4;
+    static constexpr int rigTailSeconds = 4;
+    /// Runtime-only decoder bound by the standalone controller. File jobs finish before the processor is destroyed.
+    std::function<std::shared_ptr<ReampRig>(const juce::MemoryBlock&)> decodeRig;
 
     juce::File folder;
     juce::String id = juce::Uuid().toString();
     juce::String name;
+    /// UTC milliseconds since the Unix epoch. Both are zero until a new or legacy project is first saved.
+    juce::int64 createdAtMs = 0, modifiedAtMs = 0;
     int sampleRate = 48000, trackLimit = defaultTrackLimit;
     double tempo = 120.0; // Quarter notes per minute for the grid and lead-in.
     MusicalMeter meter;
+    std::vector<ProjectTempo> tempoChanges; // Sorted sample anchors after the initial downbeat.
+    static constexpr int maximumPunchFadeMs = 20;
+    int punchFadeMs = 0; // Edge overlap inside future punches. Zero preserves hard cuts.
+    int phraseFadeMs = 0; // 0–20 ms of linear overlap on pass changes with contiguous source handles.
     int countInBars = 0;
-    int punchPreRollBars = 0; // Arrangement bars before the punch start.
+    ProjectRoll punchPreRoll, punchPostRoll;
     int recordingOffset = 0; // Signed project frames, applied once to new arrangement clips.
     int captureBits = 24;      // PCM at 24 bits or IEEE float at 32 bits.
     bool captureRigDI = true;
@@ -216,17 +311,34 @@ struct RecordingProject
     juce::StringArray discardedTakes; // Intentional removals excluded from interrupted-take recovery.
 
     /// Collect the current fader, pan, mute and solo values in arrangement track order.
-    ProjectMixSettings mixSettings() const noexcept;
+    /// Include envelope data only for transport preparation outside the callback.
+    ProjectMixSettings mixSettings(bool includeAutomation = true) const;
+    /// Count WAV channels for distinct armed lanes in capture order. The first rig uses
+    /// the device output layout and the second renders stereo. Invalid layouts return zero.
+    int captureChannels(std::span<const int> armed, int primaryRigChannels) const noexcept;
     /// Build the software monitor mix for the armed input lanes without adjusting the recording taps.
     /// @param armed Track indices with disjoint input ranges. Negative or invalid indices are skipped.
-    ProjectInputMonitorMix inputMonitorMix(std::span<const int> armed) const noexcept;
+    ProjectInputMonitorMix inputMonitorMix(std::span<const int> armed) const;
     /// Return the end of the arrangement in project sample frames, including muted clips.
     std::int64_t end() const noexcept;
     /// Return the sample at which punch monitoring starts, limited by the beginning of the arrangement.
     /// @pre The project tempo, sample rate, and punch region are valid.
     std::int64_t punchPreRollStart() const noexcept;
+    /// End of punch capture including available trim handles, capped at the project limit.
+    std::int64_t punchPostRollEnd() const noexcept;
+    /// Silence the overlapping sections of previous clips on one lane, retaining their sources.
+    /// Apply to a disposable playback or edit snapshot. Reject cuts through existing fades.
+    /// @param replacement An unplaced clip whose fades are shortened to the available source
+    /// handles and matched by the surviving edges. Omit for a fully silent monitor range.
+    juce::Result maskRange(int track, ProjectLoop range, ProjectClip* replacement = nullptr);
     /// Return the spacing between grid points in fractional project samples at the validated project tempo.
-    double gridStepFrames() const noexcept;
+    double gridStepFrames(std::int64_t frame = 0) const noexcept;
+    /// Resolve the active downbeat, quarter-note BPM and meter at a project sample.
+    ProjectTempo timingAt(std::int64_t frame) const noexcept;
+    /// Zero-based index of the measure that starts at this tempo anchor.
+    std::int64_t barsBefore(std::int64_t anchor) const noexcept;
+    /// Integrate a roll through tempo and meter changes without moving audio. Negative direction travels earlier.
+    std::int64_t rollBoundary(std::int64_t frame, ProjectRoll roll, int direction) const noexcept;
     /// Snap an edit position to the enabled targets.
     /// @param frame Candidate in integer project sample frames within the project duration limit.
     /// @param tolerance Maximum distance to a marker or clip edge, in project sample frames.
@@ -239,6 +351,15 @@ struct RecordingProject
     std::vector<int> passesFor(const juce::String& recording) const;
     /// Select a pass that still has clips in the arrangement.
     bool selectPass(const juce::String& recording, int pass);
+    /// Promote one complete half-open phrase across every recorded lane on a disposable edit snapshot.
+    /// Checks source availability and rejects gaps, overlapping edits and locked clips before publishing.
+    juce::Result promotePhrase(juce::String take, int pass, ProjectLoop range);
+    /// Toggle one rating across the recorded pass and its linked DI, preserving source audio and comp choices.
+    bool reviewPass(const juce::String& take, int pass, ProjectClip::Review rating);
+    /// Mute earlier loop passes on one armed lane and its partner in a retry snapshot. Reject partial overlaps.
+    juce::Result prepareRetry(int lane);
+    /// Reject edits that move, modify or delete a locked clip. Explicit unlocking is allowed.
+    bool preservesLocks(const RecordingProject& previous) const;
     /// After removing clips, retain the active pass if present or select the last surviving pass.
     void repairLoopPassSelection(const juce::String& take);
     /// Rename all edits belonging to the same recording, including inactive passes and linked lanes.
@@ -257,17 +378,54 @@ struct RecordingProject
     juce::File resolveAsset(const juce::String& relative) const;
     /// Check project data and resource limits without opening audio files.
     juce::Result validate() const;
-    /// Atomically publish the manifest after validation, retaining explicit lane capture overrides.
-    /// @pre The project directory exists.
-    juce::Result save() const;
+    /// Start an independent copy with fresh identity and no inherited save dates. Retains asset references.
+    void startNewIdentity();
+    /// Validate and publish the manifest, preserving a readable previous revision first.
+    /// Only a successful replacement updates the save dates. Performs synchronous file I/O.
+    /// @pre The caller owns the snapshot exclusively and the project directory exists.
+    juce::Result save();
     /// Load a validated manifest without changing the destination on failure.
     static juce::Result load(const juce::File& file, RecordingProject& destination);
+    /// Copy the active edits inside a half-open range onto the same lanes at a new start sample.
+    /// Optionally include the relative mix envelopes. Locks, conflicting audio or invalid bounds reject the entire edit.
+    juce::Result copyRange(std::span<const int> lanes, ProjectLoop range, std::int64_t destination, bool includeAutomation);
+    /// Restore the last edit to disk and exchange snapshots only after successful publication.
+    /// The message thread supplies the undo and redo stacks in either direction.
+    juce::Result restoreEdit(std::vector<RecordingProject>& from, std::vector<RecordingProject>& to);
+    /// Expand an explicit selection to aligned active channels of each take in lane and clip order.
+    /// Independent edits that no longer share boundaries remain separate.
+    std::vector<std::pair<int, int>> editGroup(std::vector<std::pair<int, int>> selection) const;
     /// Split an existing clip in place, retaining source continuity and its take association.
     bool split(int track, int clip, std::int64_t frame);
     /// Apply complementary linear fades to two active clips with a partial overlap on one track.
     /// @return Whether the overlap can be crossfaded without interfering with the opposite clip ends.
     bool crossfade(int track, int firstClip, int secondClip);
 };
+
+/// Decoder-only state for one cue. The transport owns the stop flag until its read-ahead thread joins.
+/// Offline readers leave decoding null and reconstruct arbitrary positions without a loop cache.
+struct ProjectReadContext
+{
+    const std::atomic<bool>* decoding = nullptr;
+    std::optional<ProjectLoop> loop;
+};
+
+/// Bind a project reader to its transport before the worker's first read. Other JUCE readers are unaffected.
+void bindProjectPlayback(juce::AudioFormatReader& reader, ProjectReadContext context);
+
+/// Open a stereo live rig reader or validate the pre-fader cache on the file worker. The source stays editable.
+/// @param context Optional enclosing project reader state, borrowed through the lifetime of its rig reader.
+std::unique_ptr<juce::AudioFormatReader> openProjectRig(const RecordingProject& project, const ProjectTrack& track,
+                                                      juce::Result& status, const ProjectReadContext* context = nullptr);
+/// Render one live phrase to a new stereo float cache on the file worker. Update the snapshot only on success.
+juce::Result freezeProjectRig(RecordingProject& project, int lane, const ExportControl& control = {});
+
+struct ToneComparison;
+/// Replace one audible processed clip in a private stereo mix for each matched audition side.
+/// @param start Project sample at which both phrases begin. The phrase must fit inside the clip.
+/// @param pair On success contains both full mixes at a common safe gain. Run on a file worker.
+juce::Result mixProjectComparison(const RecordingProject& project, const juce::String& clipId,
+                                  std::int64_t start, ToneComparison& pair);
 
 /// Open the arrangement as a stereo reader on a worker, applying faders, pan, mute and solo.
 /// Stateful master protection is applied to the decoded samples by each sequential output path.
@@ -277,11 +435,21 @@ std::unique_ptr<juce::AudioFormatReader> openProjectMix(const RecordingProject& 
 
 /// Open pre-fader track audio on a worker in groups of mono, stereo left and stereo right channels.
 /// @param minimumFrames Pad with silence for a loop that extends past the project audio.
+/// @param stopBefore Optional exclusive project frame for a single audition. Retains absolute source positions.
 std::unique_ptr<juce::AudioFormatReader> openProjectTracks(const RecordingProject& project, juce::Result& status,
-                                                          std::int64_t minimumFrames = 0);
+                                                          std::int64_t minimumFrames = 0,
+                                                          std::optional<std::int64_t> stopBefore = {});
 
 /// Copy or resample supported mono or stereo audio to a new project asset and return its source region.
 juce::Result importProjectAudio(const RecordingProject& project, const juce::File& input, ProjectClip& clip);
+
+/// Flatten the audible mono edits of a DI lane before its fader to an unused float WAV on a worker.
+/// Returns the timeline start and duration in placement. The caller owns the temporary file.
+/// @param range Optional common delivery window. By default only the edited performance is rendered.
+/// @param tailMilliseconds Silence padding after the window, from 0 to 10000 ms.
+juce::Result writeCompositeDI(const RecordingProject& project, int lane, const juce::File& output,
+                              ProjectClip& placement, const ExportControl& control = {},
+                              std::optional<ProjectLoop> range = {}, int tailMilliseconds = 0);
 
 /// Offline delivery settings. The default keeps the original stereo project mix and sample rate.
 struct ProjectMixExportOptions
@@ -291,7 +459,8 @@ struct ProjectMixExportOptions
     bool normalize = false; // Peak-normalize to -1 dBFS after master processing and resampling.
     bool dither = false; // TPDF for integer WAV or FLAC.
     bool includeMasterEffects = true;
-    int tailMilliseconds = 0; // Output padding after the selected range, from 0 to 10000 ms.
+    int tailMilliseconds = 0; // Decay after the selected range, from 0 to 10000 ms.
+    bool returnOnly = false; // Isolate the shared Hall when rendering an aligned stem.
 };
 
 /// Select and render aligned project stems. By default they match the audible track balance before the master.
@@ -300,6 +469,9 @@ struct ProjectStemExportOptions
     bool useTrackMix = true;
     std::vector<int> selectedTracks; // Empty means all audible tracks. Indices refer to the project's track order.
     bool combineGroups = false; // Combine lanes routed to the same group into one aligned stem.
+    int tailMilliseconds = 0; // Common return decay and silence padding.
+    bool dryOnly = false; // Independent DI delivery includes normally muted lanes.
+    juce::String folderName; // Optional exact child name for preflighted batch exports.
 };
 
 /// Render WAV, FLAC or MP3 and publish it only after the complete offline export succeeds.

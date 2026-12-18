@@ -1533,6 +1533,8 @@ Avoid unintended doubling of dry and processed signals.
 
 ## 23. Recording and practice studio
 
+The [multitrack V2 specification](CYFRIN_TONE_MULTITRACK_V2_CODEX_PROMPT.md) supplements this original scope. Follow the [Recorder checkpoints](../IMPLEMENTATION_STATUS.md#multitrack-v2-checkpoints) for tested behavior, current gaps and the next reproducible check. The [project guide](RECORDING_PROJECTS.md) describes the standalone workflow and file compatibility.
+
 The professional multitrack brief extends this section with standalone song arrangement, overdub, and mixdown requirements. Consult the feature tracker for implemented and verified scope. [Multitrack brief](PROFESSIONAL_MULTITRACK_RECORDING_STUDIO.md) · [Feature tracker](FEATURE_STATUS.md#recording-practice-and-live)
 
 Implement lightweight guitar-oriented recording functionality.

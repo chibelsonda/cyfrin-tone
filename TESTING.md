@@ -1323,6 +1323,210 @@ In the gated rigs, idle output fell by 4.7–8.7 dB. The quiet phrase and the la
 
 Both bundled Sanctuary Lead files already contain an active Hush. The bundled Sweet Child Lead measured −72.1 dBFS RMS in the idle window with its Foundry 4×12 and angled Coil D1 mic, below the cutoff for adding Velvet Gate in this pass.
 
+## Multitrack V2 regression
+
+The December 18, 2026 Linux Release checkout has local JUCE 8.0.12, NAM 0.5.4, Eigen and JSON headers under `build/dependencies`. The older desktop cache refers to a removed checkout. From the repository root, the equivalent configuration and checks are
+
+```sh
+deps="$PWD/build/dependencies"
+sysroot="$deps/desktop-sysroot/usr"
+cmake --preset desktop -B build/verified \
+  -DCYFRIN_JUCE_SOURCE="$deps/JUCE-8.0.12" \
+  -DCYFRIN_NAM_SOURCE="$deps/NeuralAmpModelerCore-0.5.4" \
+  -DCMAKE_PREFIX_PATH="$sysroot" -DEigen3_DIR="$sysroot/share/eigen3/cmake" \
+  -DCYFRIN_NAM_JSON_INCLUDE="$sysroot/include/nlohmann"
+cmake --build build/verified --parallel 4
+ctest --test-dir build/verified --output-on-failure -R '^(recording-project|recorder|practice)$'
+ctest --test-dir build/verified --output-on-failure -j3
+build/verified/cyfrin-recording-project-tests build/v2-verification/fresh
+build/verified/cyfrin-recording-project-tests --long-capture 300
+```
+
+Use an unused fixture directory. Run the accelerated long test separately with several GiB free on the temporary volume. The last argument allows up to 300 seconds for publication. The baseline passed 48/48. During a concurrent run recorder, practice and looper timed out and performance-video observed 39 preview updates against a minimum of 40. An isolated rerun passed 48/48. The standalone, VST3 and LV2 rebuild with composite pedal replay passed all 48 tests in 57.97 s. Adding the writer stall regression brought the Linux total to 49/49 in 60.14 s. See the writer logs `build/v2-verification/overrun-rebuild.log` and `overrun-full.log`. The subsequent standalone, VST3 and LV2 rebuild passed all 50 Linux tests in 63.54 s. See `cue-rebuild.log` and `cue-full.log` in the same directory. See `build/v2-verification/rebuild.log` and `full.log`. Do not infer real-time disk performance from the accelerated capture. [Measured results](PERFORMANCE.md#multitrack-project-renderer)
+
+On the revised build `--long-capture 300` verified all 172,800,000 frames per stem at 96 kHz. Saving took 101.843 seconds. See `build/v2-verification/queue-long.log`. This accelerated workload is separate from the four-second stop deadline for the paced overdub test.
+
+The Linux Release build with the [revised writer queue](PERFORMANCE.md#project-writer-queue-under-storage-pressure) compiled standalone, VST3 and LV2. One CTest run received SIGTERM after three passes. A fresh run passed all 51 in 68.13 s. See `build/v2-verification/boundary-all-build.log`, `boundary-full.log` and `queue-full.log`. The five focused tests passed separately, including temporary WAVs reopened at the first file sync. See `queue-check-details.log`, `early-sync-before.log` and `early-sync-after.log`.
+
+The [project tests](tests/recorder/RecordingProjectTests.cpp) inject independent input impulses and 137 frames of processing latency at 128 and 511 frames per callback. They compare every recorded sample, inspect hidden handles and compare surrounding audio. Other tests exercise the closed-editor callback, queue exhaustion, saved loop takes, three linked phrases, a full continuous DSP render, overlapping count-in, a tempo and meter change, Hall history on seek, batch collision preflight and mono DI padding. On Linux, a 32 KiB process-local file size limit produces real short writes inside a disposable project. It exercises metadata rollback, an identified processed-stream failure and recovery of the DI into a copy. Checkpoint recovery simulates interrupted publication. Actual power loss and a volume-wide ENOSPC event remain untested.
+
+### Project dates, punch fades and region audition
+
+Use the Release build above and run the following checks with disposable projects.
+
+```sh
+ctest --test-dir build/verified --output-on-failure -j2 -R '^(recorder|recording-project|live-rig-seek|writer-stall|project-crash)$'
+```
+
+- [projectDates](tests/recorder/RecordingProjectTests.cpp) removes both date fields, migrates the legacy revision, restores an edit against a newer disk timestamp, checks the backup, starts a new identity and rejects missing, mistyped and reversed dates. portableProject checks relocation. The [Linux child process](tests/recorder/ProjectCrashTests.cpp) also checks that refused backup or manifest publication leaves the in-memory modification time unchanged.
+- punchReplacement compares hard cuts with a 5 ms linear overlap at 48 kHz using 128- and 511-frame callbacks. The test compares each left-channel sample against the two independent renders, verifies identical samples outside [1003, 9017), checks the linked envelopes and restores the previous edit. A 31-frame source handle initially exposed unequal ramps. The corrected pair spans 30 sample intervals on that edge and 239 on the opposite edge. interruptedPunch caps the 20 ms setting at two 116-frame overlaps when only 232 wet frames survive, including recovery from the journal.
+- regionAudition plays 603 frames from frame 4319 with a saved loop enabled. Two 511-frame calls check both channels against a full-reader crop, silence beyond the end, playhead and loop preservation. The standalone also uses the cued source end when an isolated clip finishes before the end of the song.
+- For native verification, open a disposable 48 kHz session with looping enabled and a **Solo** region from frame 12000 to 60000. Choose **Timeline → Punch crossfades → 5 ms**, focus the timeline and undo. Verify 5 then 0 in `project.json`, unchanged creation time and an updated save time. Choose **Timeline → Song regions → Audition Solo**. Expect **End of audition** at 00:00:01.250 and the original loop still enabled. This passed on a 1440 × 880 JUCE window under Xvfb with a null ALSA device and no physical playback.
+
+Local evidence under `build/v2-verification/` includes `dates-check-milestone.log`, `punch-fade-milestone.log`, `audition-milestone.log`, the failing `edge-before-check.log`, the passing `edge-after-milestone.log`, `AuditPunchFades.png`, `AuditPunchSaved.json`, `AuditPunchUndo.json`, `AuditRegionMenu.png` and `AuditRegionEnd.png`.
+
+### Arrangement boundary and save progress
+
+Run the [focused Recorder suite](#project-dates-punch-fades-and-region-audition). The [arrangementBoundary test](tests/recorder/RecordingProjectTests.cpp) starts 237 frames before one hour at 48 kHz. With 128-frame blocks and offsets of −43, 0 and +43 frames it expects 237, 237 and 194 recorded frames. No message timer runs. It checks the last sample, WAV length and placement after reload. Additional cases cover an offset past the end, a loop shifted before zero, both exclusive punch edges, one-frame intersections and roll handles.
+
+For a native check, use a disposable 48 kHz arrangement with its last clip ending at frame 172,799,763, a +43 frame recording offset and looping off. On Xvfb with the null ALSA device, arm a linked guitar lane and choose **Go to end**, then **Record**. Both WAVs measured 194 frames with ffprobe and both clips started at 172,799,806. The clock initially remained at 00:59:59.995 on this sub-tick take. After following the final playback position it showed 00:59:59.999, the last unshifted input position rounded down to milliseconds. Local evidence includes `build/v2-verification/BoundaryClockSaved.png` and `boundary-clock.log`.
+
+On Linux [delayedFinalSync](tests/recorder/WriterStallTests.cpp) stops during the last callback reservation and pauses each linked WAV at its file sync call. Before the first sync both partial WAVs must decode to exactly the submitted block. The initial run failed on Processed.partial.wav. After a final checkpoint for changed files both decoded correctly. At the second sync the test checks the worker state, refusal to start another take and both partial files. After another callback it releases the writer. A successful sync must preserve exactly the first block on both stems. A forced EIO must retain both partial files and identify the failed stem.
+
+The long capture and both overdub load commands print the elapsed time and queue depth at observed stage changes. Polling sleeps for 1 ms between checks and can miss short stages. A timeout logs the last observation and queue before teardown joins the worker. Overdub tests retain their four-second save deadline. The separate accelerated capture accepts the explicit timeout shown above.
+
+### Recording capacity and callback checks
+
+[recordingCapacity](tests/recorder/RecordingProjectTests.cpp) checks mono and stereo device outputs, independently enabled DI files, two rigs, additional channels, overlapping assignments, bit depth, rate, an exact minute boundary, zero free bytes and unavailable volume data. On Xvfb with a null ALSA device, arming Rhythm L displayed the disk estimate for a 48 kHz, 24-bit session with stereo processed audio and mono DI. Disarming the lane removed it. See `build/v2-verification/CapacityArmed.png` and `CapacityStopped.png`.
+
+On 64-bit Linux the recording-project executable uses a [thread-local heap counter](tests/recorder/CallbackHeapProbe.cpp) around its direct standalone processBlock calls. A positive control allocates and releases storage through both C and C++. The initial check counted JUCE's empty HeapBlock destruction. The probe now excludes free(nullptr), which releases no memory. It checks ordinary malloc, calloc, realloc, free, scalar and array new, nothrow new and sized and unsized delete. Calls internal to shared libraries, custom pools, over-aligned allocation, blocking and other threads are outside its coverage. Production binaries do not link this probe.
+
+### Overdub load check
+
+Run separately from the suite to limit unrelated disk activity. The executable uses temporary projects, generated input and the standalone processor with its editor closed. No audio device is opened.
+
+```sh
+cmake --build build/verified --target cyfrin-recording-project-tests --parallel 4
+/usr/bin/time -v build/verified/cyfrin-recording-project-tests --overdub-load
+```
+
+[overdubLoad](tests/recorder/RecordingProjectTests.cpp) paces 128-frame blocks at 48 kHz. It opens 4, 8 and 16 independent playback WAVs plus a monitored guitar lane, taps DI and processed output, polls the actual writer preview, and bounces an immutable pre-capture snapshot. It checks export overlap, progress of the waveform, 96,000 frames of non-silent audio per file, exact float DI samples, both channels of the concurrent export against a separate render within 1e−6, and muted DI on reopen. Timings are observations, with no machine-specific threshold for passing the test. [Results](PERFORMANCE.md#monitored-overdub-with-concurrent-export) and the local log `build/v2-verification/load-final.log` cover the second run with full export comparison.
+
+### Sustained overdub and export
+
+Run this opt-in workload separately from CTest and the long capture benchmark. It needs a writable temporary volume with at least 512 MiB of free space and can write about 1.8 GB cumulatively. It opens no audio device.
+
+```sh
+cmake --build build/verified --parallel 4 --target cyfrin-recording-project-tests
+/usr/bin/time -v build/verified/cyfrin-recording-project-tests --sustained-overdub
+```
+
+The [same processor fixture](tests/recorder/RecordingProjectTests.cpp) plays 16 independent stereo sources for one minute, records linked DI and rig output, samples the writer queue and reads waveform peaks. One background worker renders the original mix repeatedly while the take is recording, up to 64 exports. It compares every subsequent WAV byte for byte with the first, discards the extra file and checks the reference against a separate render at 1e−6 per sample. The test verifies 2,880,000 frames per file, exact generated DI samples, non-silent wet output and a muted DI on reload.
+
+The initial run exceeded the four-second writer timeout. Both finished WAVs had the correct frame count and a separate check matched the full dry input. The traced rerun passed before the final header fix, so the initial delay remains unexplained. The updated build passed the same timeout. See [timings](PERFORMANCE.md#sustained-recording-and-export) and local logs under `build/v2-verification/` including `sustain.log`, `sustain-first-verify.log`, `sustain-traced.log`, `sustain.trace` and `sustain-final.log`.
+
+A later run stopped after 1,858,688 frames. The earlier diagnostic combined short capture, lack of export overlap and missing waveform progress. The test now records the actual stop notice, position and queue sample. The revised queue passed the full minute with a peak of 101,888 queued frames and 64 matching renders. Save completion took 2.23 s. See `build/v2-verification/drain-sustain.log` for the failure and `queue-sustain.log` for the repeat.
+
+### REAPER transfer from the generated project
+
+For a host check with REAPER and FFmpeg installed, run
+
+```sh
+fixture="$PWD/build/v2-verification/fresh/Automation"
+python3 tools/audio-analysis/verify-project-transfer.py prepare "$fixture"
+/opt/REAPER/reaper -newinst -nosplash -renderproject "$fixture/Transfer.rpp"
+python3 tools/audio-analysis/verify-project-transfer.py check "$fixture"
+```
+
+The script prepares three stereo sources at zero with unity levels, no fades and play rate 1. REAPER 7.86 Linux rendered 15,000 frames at 48 kHz. Both transients aligned. Peak absolute error against the pre-master float crop was 3.42726707e−7 with a 1e−6 threshold. The fixture excludes nonlinear master processing. The host check covers WAV import and offline summing. A separate host run used a disposable REAPER home with the Release VST3 directory on its scan path. A hand-written effect block produced a missing-effect warning. Adding the effect with REAPER’s TrackFX_AddByName and saving with Main_SaveProjectEx resolved it. The host identified 3,348 parameters. With the effect on Group 1, NativeRender.rpp rendered VstRender.wav with 15,000 stereo frames and a 0.35236645 peak change from the dry Scan.wav control. After the final rebuild, REAPER rendered `PostGestureVst.wav` with zero peak difference from `VstRender.wav` across 30,000 decoded float samples. This checks processing and state loading. Device routing and listening remain open.
+
+Local evidence from this session is under `build/v2-verification/`. The `delivery/Automation` folder contains the reference Solo.wav, grouped stems, Transfer.rpp and REAPER.wav. `delivery/Composite` contains the assembled DI and reamped output. The later `session-test/Studio session` directory contains the closed-editor performanceSession fixture. Performance.wav, Practice.wav, Dry and Grouped were delivered from its reopened manifest. `Swipe.png`, `Mixer.png` and `Batch.png` show the native 1440 × 880 standalone window in an isolated Xvfb display with audio devices disabled. Open Composite, zoom in, expand four passes, drag across two phrases on pass 3 and undo. Confirm both DI and processed boundaries change together and DI stays muted. Mixer200.png shows 200% scale at 2880 × 1760. Compact.png shows the same session resized to 900 × 640. These tests used a virtual display.
+
+The later `release-run/Studio session/Performance.wav` is a master rendered from the generated acceptance session. The corresponding host transfer is in `release-run/Automation/Transfer.rpp`. The retained examples use generated inputs and are local build artifacts.
+
+The reversibleFreeze test plays a 12,001-frame DI phrase starting at source offset 137 through an independent processor with four seconds of decay. Frozen and unfrozen output at 48 kHz must match the original live render within 1e−6 per channel sample. The test moves the offset, corrupts and removes a disposable cache, checks a rebuild and a −6 dB post-cache fader change, and opens the portable source. The [live seek test](#live-rig-seek-and-invalidation) extends this to external assets.
+
+The phraseAssembly test also reads the rendered automation file for passes 2, 4 and 1. It checks five wah events at frames 0, 17, 4,001, 8,002 and 11,992 and the restored positions at each cut. The retained timeline is `build/v2-verification/pedal-check/Composite/Composite - Reamped (3)/Rig Automation.json`. The test does not measure the audible effect of a pedal sweep.
+
+The linked fade test reloads a 5 ms preference and checks 240 samples across both DI and wet transitions. The playback tail test compares 86,400 frames with the offline Hall tail and holds the playhead at the last clip. The in-mix comparison uses separate hard-panned guitar and backing channels. The idea test checks the last 1,440,000 samples from input 2 across 511-frame callbacks and rejects the prior project and device epoch. MIDI tests inject controller presses through the standalone processor and exercise assignment reload and repeated presses. Practice uses 257-frame blocks and verifies a 48,000-frame silent interval. These checks do not exercise a physical switch or input.
+
+On a physical two-input interface, select 48 kHz and 24-bit WAV, disable hardware direct monitoring for Auto and On, then measure loopback with a safe line-level connection. Record separate rhythm performances and a four-pass lead over backing. Punch with two bars before and one after. Verify isolation, compare offsets before and after calibration, listen for edits and effect decay, and test the footswitches. Disconnect only during a disposable take. Reopen a recovery copy and compare the last verified frames with the source WAVs. Repeat with hardware direct monitoring and software monitoring Off. Repeat the editor, plug-in and device checks at high DPI on each supported OS.
+
+### Live rig seek and invalidation
+
+The test is registered when the NAM example model and cabinet impulse are available. To repeat the short regression and the separate two-minute run from this checkout, use
+
+```sh
+cmake --build build/verified --parallel 4 --target CyfrinTone_Standalone cyfrin-recording-project-tests
+ctest --test-dir build/verified -R '^(live-rig-seek|recording-project)$' --output-on-failure -V
+build/verified/cyfrin-recording-project-tests --rig-seek \
+  build/dependencies/NeuralAmpModelerCore-0.5.4/example_models/lstm.nam \
+  assets/impulse-responses/kindling-1x8.wav 120
+```
+
+The test renders a generated mono DI through disposable copies of the real model and impulse. It compares 511-frame playback across wraps with the frozen output and requires one preparation. Changing either dependency while preserving its size and timestamp must invalidate the cache. Restoring its contents must restore eligibility. Cancellation checks cover an already stopped reader and disposal of unfinished freeze audio. They do not measure cancellation latency.
+
+See [timings](PERFORMANCE.md#live-rig-loop-timing) and local logs `build/v2-verification/rig-seek-before.log`, `rig-seek.log` and `rig-120.log`. The first run failed on repeated preparation. The revised reader passed both durations with zero peak sample error.
+
+### Headphone routing and Touch
+
+Run the recording-project test above. The headphoneCue case configures four standalone outputs, verifies silence on the inactive pair and rejects the same layout in a hosted processor. It arms stereo inputs 3 and 4 on the shared buffer, checks polarity, the pre-fader sum, send metering, mute after the 480-frame ramp and a headphone-only click. All 512 frames of the 32-bit float stereo take retained the two input values. The stereo device reset disabled the pair. This is a processor test with generated audio.
+
+For the native check use an isolated settings folder, a disposable project and a device with four enabled outputs. On Linux the Xvfb run used a virtual ALSA null PCM at 48 kHz with 256-frame buffers, two inputs and four outputs. With only two outputs the extra settings were absent. With four, enable **Project → Headphones and click on outputs 3 + 4** and save 35% on Rhythm L in **Track settings**. The manifest recorded a linear send of 0.35 under schema 11.
+
+For each gesture start from Read with an empty envelope. Use a long active clip, select **Touch level**, **Touch balance** or **Touch Hall send** in Mix automation, then **Save mode**. Play, drag vertically on the armed lane, release, stop and inspect the saved points. Undo once. Each run used a fresh copy of a 100-second repeated performance. Seven points fell inside clips, only the selected dimension varied and the last point returned to the prior value 480 frames after release. Undo restored the empty envelope. An initial automated Hall selection saved no points. Repeating with slower menu input and visually confirming Touch Hall send passed.
+
+Local evidence in `build/v2-verification/` includes `CueMenu.png`, `CueTrack.png`, `GestureOption.png`, the GestureLevel, GestureBalance and GestureHall Saved screenshots and the corresponding Saved and Undo JSON files. The virtual clock is unpaced. Physical channel mapping, click isolation at the jacks, perceived response and listening checks remain pending.
+
+### Interrupted capture and metadata replacement
+
+Run the Linux [project crash test](tests/recorder/ProjectCrashTests.cpp) and [recovery fixtures](tests/recorder/RecordingProjectTests.cpp) with
+
+```sh
+cmake --build build/verified --parallel 4 --target cyfrin-project-crash-tests cyfrin-recording-project-tests
+ctest --test-dir build/verified -R '^(project-crash|recording-project)$' --output-on-failure -V
+```
+
+The parent creates a private disposable directory for six child processes. Each child drives the production Recorder with generated mono DI, stereo processed audio and a second mono input at 48 kHz. Only the crash test executable intercepts POSIX rename. Abrupt child exits bypass C++ destructors and normal transport shutdown. The parent must reopen the project and compare every placed channel sample, including float peaks above unity and the muted DI at frame 1,003.
+
+| Interruption | Required result |
+| --- | --- |
+| Early exit after the first 4,096 frames | Discover and restore the first checkpoint in a sibling project. |
+| Exit after the next header refresh | Restore all 8,192 frames from the two writes. |
+| Exit before manifest rename | Reopen the last complete revision and recover the take from the journal. |
+| Exit immediately after manifest rename | Reopen the new revision, retain the previous backup and prevent duplicate placement. |
+| I/O error replacing the manifest | Fail the save and preserve the original project and recoverable take. |
+| I/O error publishing the backup | Fail before changing the live manifest. |
+
+Before the fix the first checkpoint was missing and a refused rename returned success. The revised worker and [metadata helper](src/features/recorder/ProjectMetadata.h) passed all six scenarios. The isolatedRecovery cases cover a wrong-rate first stem, a lone second processed rig, a lone microphone, unrequested short files and a stale partial beside a valid final WAV. Every surviving input retained all 1,024 test frames. See local `build/v2-verification/crash-before.log`, `crash-check.log`, `isolated-before-check.log`, `stale-before-check.log` and `recovery-milestone.log`. The full Linux rebuild and all 51 tests passed in 64.71 s of test time. A separate silent UMC204HD check at 48 kHz and 128 frames passed controlled close and reopen with exact input files and zero reported xruns. See `crash-all-build.log`, `crash-full.log` and `umc-48000-128-checkpoint.log` in the same directory. Power removal, kernel failure and complete volume exhaustion are separate unverified cases.
+
+### Silent UMC204HD duplex check
+
+The [Linux duplex check](tests/recorder/DuplexCheck.cpp) is opt-in and excluded from CTest. Close applications using the interface before the direct ALSA run. The probe opens two inputs and four outputs six times across 44.1, 48 and 96 kHz. Capture mode writes short recordings from both physical inputs to a private folder under `/dev/shm` and removes that folder on normal return or exception. The processor uses separate buffers so only zeros reach the hardware outputs. The interface’s own hardware direct monitor remains under the operator’s control.
+
+```sh
+cmake --build build/verified --parallel 4 --target cyfrin-duplex-check
+check=build/verified/cyfrin-duplex-check
+device='UMC204HD 192k, USB Audio; Direct hardware device without any conversions'
+"$check" --probe "$device"
+"$check" --capture "$device" 48000 256
+```
+
+The December 18 run used the UMC204HD 192k, USB ID `1397:0508`, in direct hardware mode. The Linux driver reported 24 valid bits in S32_LE. The first 48 kHz/256 and 96 kHz/128 opens intermittently returned ENXIO. A setup trace showed hardware parameters accepted before the capture PREPARE ioctl failed. A single PREPARE retry after 50 ms also failed. The [JUCE overlay](cmake/PatchJuceAlsa.cmake) now reapplies the negotiated parameters only for that error with the PCM still configured. A six-open trace showed six transient PREPARE errors recovered within the retry limit. Four subsequent untraced sequences passed all 24 opens.
+
+For each of the [six final configurations](PERFORMANCE.md#umc204hd-duplex-timing), the first take closed the stream during capture. The second reopened the same processor and interface, then ended at two seconds plus 137 frames. The test checks both raw files against the callback samples, verifies the stereo wet header, checks internal main silence and cue click activity, then compares journal recovery and project reload. All runs passed. A controlled close exercises the JUCE stop path. Cable removal, jack-level click isolation, acoustic playback and analog loopback remain untested.
+
+The deterministic interruptedPunch regression initially failed because 280 unavailable wet frames replaced the original. It now compares that interval sample for sample after direct placement and journal recovery and rejects an out-of-range rendered count. The dual rig test also stops at a loop boundary with different processing delays, checks both wet clip lengths and both complete DI lanes, and verifies selection of the previous complete pass.
+
+After the fixes the full Linux Release build and all 50 CTest cases passed in a 63.26 s test run. Hardware checks are separate. Local evidence under `build/v2-verification/` includes `duplex-all-build.log`, `duplex-full.log`, `device-loss-before.log`, `device-loss-check.log`, `umc-probe-before.trace`, `umc-probe-retry.trace`, `umc-probe-params.trace`, `umc-probe-final-1.log` through `umc-probe-final-4.log` and the six `umc-<rate>-<period>-final.log` files.
+
+### Writer stall and device clock
+
+The Linux-only [test executable](tests/recorder/WriterStallTests.cpp) wraps POSIX write and fsync in the test binary. Only the take writer waits, after all streams open. The original write resumes with the same data. CTest uses a paced software clock with 256-frame blocks at 48 kHz. The optional device check uses a selected ALSA playback clock with two silent output channels and no microphone or instrument input. Use an idle endpoint and substitute its exact JUCE output name.
+
+```sh
+cmake --build build/verified --parallel 4 --target cyfrin-writer-stall-tests
+ctest --test-dir build/verified -R '^writer-stall$' -V
+build/verified/cyfrin-writer-stall-tests --list
+build/verified/cyfrin-writer-stall-tests --alsa 'USB Device 0xdb0:0x422d, USB Audio; Direct hardware device without any conversions'
+```
+
+The test tracks successful fsync calls and subsequent writes for all three WAVs. Before the fix, a header write followed the last sync. Now the final header precedes the sync for each stem. The [delayedFinalSync fixture](#arrangement-boundary-and-save-progress) rejects the processed file sync with EIO, checks the failure notice, retains both partial files and rejects a successful take. These are injected Linux file errors. They do not establish survival after physical power loss. Local logs include `build/v2-verification/last-header-test.log`, `final-sync-test.log` and `sync-fault-milestone.log`.
+
+The current test holds the writer through 495 or 795 more callbacks during a stereo backing overdub. It computes the expected queue limit from the already written prefix and four seconds of capacity for this configuration, rounded down to a whole callback. It checks the stop reason, playback position, lengths and every sample of mono DI, a second mono input and both processed channels. The three WAVs and backing live in a disposable folder. The earlier two-second queue test used 120 or 420 callbacks. Its original failure began at frame 99,503 of 99,840, precisely 337 frames from the end. After the delayed-output fix both software and USB playback clocks passed the earlier test. Only the software clock has run with the [longer queue](PERFORMANCE.md#project-writer-queue-under-storage-pressure). See [measured results](PERFORMANCE.md#writer-stalls-on-an-alsa-playback-clock) and `build/v2-verification/stall-regression.log` for the paced run.
+
+### REAPER VST3 and LV2 comparison
+
+On Linux, add the Release VST3 and LV2 directories to the corresponding REAPER plug-in paths and rescan. Open separate copies of Transfer.rpp from the [stem check](#multitrack-v2-regression). Insert the default Cyfrin Tone effect on Group 1 only. Use a different format and output filename for each copy. Save, reopen and render both projects. REAPER 7.86 loaded the LV2 URI `urn:cyfrin:tone` with 1,270 exposed parameters. The [processor](apps/plugin/Processor.cpp) defaults to a mono guitar input and an optional stereo Gate Key. The LV2 manifest fixes this layout. REAPER negotiated a stereo main input for VST3.
+
+For the original unequal stereo source the left outputs matched and the right differed by up to 0.02458644. To compare like inputs, make the following copy and replace Group 1's source in both projects. Leave the other two tracks untouched. Use fresh render filenames.
+
+```sh
+ffmpeg -i "$fixture/Automation Stems/Group 1.wav" -af 'pan=stereo|c0=c0|c1=c0' -c:a pcm_s24le "$fixture/MatchedGuitar.wav"
+```
+
+Local artifacts under `build/v2-verification/` include `StallLV2.rpp`, `StallVST3.rpp`, `MatchedLV2.rpp`, `MatchedVST3.rpp` and their WAVs. With matched input the 15,000 stereo frames at 48 kHz were identical. The new VST3 render with the original input also matched the prior VST3 build exactly. After the standalone output change, REAPER rendered `CueLV2.rpp` and `CueVST3.rpp` with device audio disabled. All 30,000 float samples matched each other and the earlier matched VST3 render exactly. The test covers offline processing and host project reload. Interactive editor operation and live Gate Key routing in LV2 remain untested.
+
 ## Multitrack project verification
 
 ```sh

@@ -31,9 +31,15 @@ class PreparedRecordingRig;
 class Recorder final
 {
 public:
+    /// Maximum capture duration per take, independent of the project timeline.
+    static constexpr int maximumMinutes = 30;
+
     /// Recorder transport and file writer states, including recoverable stop reasons.
     enum class State { idle, opening, countingIn, preRolling, recording, paused, stopping, limit, punchComplete, overrun, playbackInterrupted, lowStorage, deviceChanged,
                        exportingVideo, saved, failed };
+
+    /// Disk worker progress during a stop. The transport state retains the reason for stopping.
+    enum class SaveStage { draining, stoppingCamera, syncing, checking, publishing, metadata };
 
     /// Starting snapshot of take options and the optional backing-track cue operation.
     struct StartOptions
@@ -101,6 +107,14 @@ public:
         std::array<bool, maximumRecorderInputs - 1> additionalInputs {}; // Available arrangement stems in journal order.
         bool hasSecondRig = false;
 
+        /// Exclusive ends in take frames when a device stop prevented either rig from draining.
+        /// Equal-length WAVs retain the complete DI. Placement must exclude padded wet suffixes.
+        struct RigFrames
+        {
+            std::int64_t primary = 0, secondary = 0;
+        };
+        std::optional<RigFrames> rigFrames {};
+
         /// Return the project placement journal beside the original checkpoint WAVs.
         juce::File projectJournalFile() const { return folder.getChildFile("Project Recording.json"); }
         /// Return a numbered arrangement input stem. The zero-based slot matches the recording journal.
@@ -133,11 +147,14 @@ public:
 
     /// Publish the new capture sample rate in Hz and input and output channel counts.
     void prepare(double rate, int dryChannels, int wetChannels) noexcept;
-    /// End affected capture when audio stops or its format changes.
+    /// End affected capture and revoke the current idea buffer when the device or format changes.
     void deviceStopped() noexcept;
     bool start(const juce::File& parent) { return start(parent, {}); }
     /// Queue creation of a take under the parent directory. Return whether the request was accepted, before file creation completes.
-    /// @note Call off the audio thread. Starting a take can join the previous writer and resize the capture FIFO.
+    /// Project takes reuse unused trailing channel storage for two to four seconds of queue capacity
+    /// at supported rates. This absorbs temporary writer delays without delaying live monitoring.
+    /// @note Call off the audio thread. Starting a take discards the idea ring and can join the previous writer
+    /// and resize the capture FIFO.
     bool start(const juce::File& parent, StartOptions options);
     /// Pause or resume capture. The video timeline maps the resulting spans to contiguous WAV sample frames.
     void togglePause() noexcept;
@@ -162,8 +179,29 @@ public:
     float videoExportProgress() const noexcept { return exportProgress.load(std::memory_order_relaxed); }
     State state() const noexcept { return status.load(); }
     bool ready() const noexcept { return deviceFormat.load() != 0; }
+
+    /// Mono ring for one explicit input. The audio producer owns the cursors until detach on the message thread.
+    struct Idea
+    {
+        juce::String project;
+        int channel = 0, rate = 0, next = 0, frames = 0;
+        std::vector<float> samples;
+        /// Write chronological 32-bit float DI to a fresh project take folder on a file worker.
+        juce::Result write(const juce::File& directory, Take& take) const;
+    };
+
+    /// Allocate up to 30 seconds on explicit message-thread opt-in. Previous contents are discarded.
+    bool enableIdea(const juce::String& projectId, int input, int rate);
+    /// Stop retention and detach the last phrase for the same project. Pass an empty ID to discard.
+    std::unique_ptr<Idea> detachIdea(const juce::String& projectId = {});
+    /// Selected zero-based input on the message thread, or -1 while disabled.
+    int ideaInput() const noexcept { return (ideaEpoch.load() & 1u) && idea ? idea->channel : -1; }
+    /// Copy the opted-in raw channel before DSP on the standalone audio thread. No disk access or allocation.
+    void retainIdea(const juce::AudioBuffer<float>& input) noexcept;
     /// Report the number of enabled standalone input channels.
     int inputChannels() const noexcept { return static_cast<int>(deviceFormat.load(std::memory_order_relaxed) & inputMask); }
+    /// Current mono or stereo processed WAV layout. Zero when the device is closed.
+    int rigOutputChannels() const noexcept { return static_cast<int>((deviceFormat.load(std::memory_order_relaxed) >> inputBits) & 3u); }
     bool canUseMicrophone() const noexcept { return inputChannels() >= 2; }
     void setMicrophoneInputEnabled(bool enabled) noexcept { microphoneInput.store(enabled, std::memory_order_relaxed); }
     bool isMicrophoneInputEnabled() const noexcept { return microphoneInput.load(std::memory_order_relaxed) && canUseMicrophone(); }
@@ -172,10 +210,24 @@ public:
     {
         return videoActive.load(std::memory_order_relaxed) && !videoLost.load(std::memory_order_relaxed);
     }
+    /// Query the target volume on a file worker. Distinguish a full volume (zero) from unknown space (-1).
+    static juce::int64 recordingSpace(const juce::File& directory);
+    /// Whole minutes of WAV payload after a 16 MiB reserve, or -1 for unknown space or invalid format.
+    /// Include every stored channel once. This estimates capacity independently of the per-take limit.
+    static int estimateDiskMinutes(juce::int64 freeBytes, int rate, int bits, int channels) noexcept;
+    /// Whole minutes available on the target volume after reserve. Negative means unknown.
+    int diskMinutesRemaining() const noexcept { return diskMinutes.load(std::memory_order_relaxed); }
+    /// Sample the published backlog between input blocks while the queue size is fixed.
+    /// Excludes processed samples still waiting for DSP latency compensation.
+    int queuedWriteFrames() const noexcept { return fifo.getNumReady(); }
     int countInBeatsRemaining() const noexcept { return remainingBeats.load(std::memory_order_relaxed); }
     static bool busy(State state) noexcept;
     /// Return whether a manual or automatic stop is draining the writer and finalizing the take.
     static bool finalizingTake(State state) noexcept;
+    /// Sample while finalizingTake(state()) is true. Short steps can pass between UI polls.
+    SaveStage saveStage() const noexcept { return saving.load(std::memory_order_relaxed); }
+    /// Short transport label for the worker operation observed by the message thread.
+    static const char* saveStageText(SaveStage) noexcept;
     /// Return the current take length expressed in seconds.
     double elapsedSeconds() const noexcept;
     void copyWaveformTo(RecordingWaveform::Preview& destination) const { waveform.copyTo(destination); }
@@ -185,6 +237,8 @@ public:
     juce::String notice() const;
 
     /** Audio callback only. Capture the pre-rig input and reserve the block for later taps.
+     *  A full FIFO rejects the entire new input span. If earlier inputs still need delayed output,
+     *  process the rig and honor drainsProject on this same callback even with zero projectFrames.
      *  @return Lead-in boundaries and flags used by the caller to route arrangement, backing, and monitor taps.
      */
     Block beginBlock(const juce::AudioBuffer<float>& buffer) noexcept;
@@ -216,7 +270,6 @@ private:
     static constexpr int additionalInputChannel = inputGainChannel + 2;
     static constexpr int secondRigChannel = additionalInputChannel + maximumRecorderInputs - 1;
     static constexpr unsigned inputBits = 5, inputMask = (1u << inputBits) - 1u, rateShift = inputBits + 2;
-    static constexpr int maximumMinutes = 30;
     static constexpr int maximumCountInBeats = 4 * MusicalMeter::maximumBeatsPerBar;
     int dryInputOffset = 0, requiredInputs = 0;
     int projectRigInput = -1;
@@ -233,7 +286,10 @@ private:
     static bool accepting(State state) noexcept;
     /// Publish the stop reason and wake the writer to drain the queue.
     void requestStop(State reason) noexcept;
-    /// Write project placement metadata before opening audio, then drain and finalize the take on the writer thread.
+    /// Publish placement metadata before opening audio. The worker checkpoints the first
+    /// completed write and targets 250 ms between later updates while capturing. On interrupted
+    /// drain, journal the confirmed rig ranges before exposing padded samples to recovery.
+    /// Publish progress separately from stop reasons. No save step runs on the audio callback.
     void saveTake(juce::File parent, const std::optional<VideoOptions>& video,
                   const juce::MemoryBlock& rigState, int bitsPerSample, const juce::String& mixerState, const juce::String& projectJournal,
                   const juce::MemoryBlock& secondRigState);
@@ -259,7 +315,8 @@ private:
     /// Map the current captured audio block to the monotonic camera clock.
     void stampVideoBlock(int bufferFrames, int offset, int frames, unsigned revision) noexcept;
 
-    /// Capture storage is sized before publication of a new take and stays fixed until the writer has finished.
+    /// Capture storage is fixed from publication through writer completion. A second rig's
+    /// stereo slots are addressable only when secondRigStem is nonnegative.
     juce::AudioBuffer<float> samples;
     juce::AbstractFifo fifo { minimumFifoFrames };
     // The producer owns unpublished frames until drainOpen is closed and copying is false.
@@ -274,12 +331,18 @@ private:
     RecordingWaveform waveform;
     std::thread writer;
     std::atomic<State> status { State::idle };
+    std::atomic<SaveStage> saving { SaveStage::draining };
     std::atomic<unsigned> deviceFormat { 0 };
+    // Odd epochs permit capture. A fresh epoch prevents a delayed callback borrowing a replacement ring.
+    std::atomic<unsigned> ideaEpoch { 0 };
+    std::atomic<bool> copyingIdea { false };
+    std::unique_ptr<Idea> idea;
     std::atomic<int> takeRate { 0 };
     std::atomic<int> captured { 0 };
     // The second status check in beginBlock and this flag let the writer drain an in-flight block on stop.
     std::atomic<bool> copying { false };
     std::atomic<bool> linkedBacking { false };
+    std::atomic<int> diskMinutes { -1 };
     std::atomic<int> remainingBeats { 0 };
     std::atomic<bool> videoActive { false }, closing { false };
     std::atomic<bool> videoLost { false };

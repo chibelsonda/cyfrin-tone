@@ -1,6 +1,8 @@
 #include "features/recorder/Recorder.h"
 #include "core/audio/Engine.h"
+#include "infrastructure/devices/AudioFileWriter.h"
 #include "features/presets/PresetFiles.h"
+#include "features/recorder/ProjectMetadata.h"
 #include "features/recorder/ReampLibrary.h"
 #include "features/recorder/TakeAudioFiles.h"
 #include "features/recorder/TakeLibrary.h"
@@ -19,43 +21,71 @@ namespace
 {
 constexpr juce::int64 minimumFreeBytes = 16 * 1024 * 1024;
 
+/// Keep the same reserve before opening WAVs and during periodic storage checks.
 bool runningOutOfSpace(const juce::File& path)
 {
-    const auto freeBytes = path.getBytesFreeOnVolume();
-    return freeBytes < minimumFreeBytes && (freeBytes > 0 || (freeBytes == 0 && path.getVolumeTotalSize() > 0));
+    const auto freeBytes = Recorder::recordingSpace(path);
+    return freeBytes >= 0 && freeBytes <= minimumFreeBytes;
+}
+
+/// Publish per-rig ends on the writer thread before any unrendered suffix can reach disk.
+/// Older readers reject schema 7 rather than using padded audio for punch replacement.
+bool saveRigFrames(const Recorder::Take& take, const juce::String& journal, int accepted)
+{
+    auto data = juce::JSON::parse(journal);
+    auto* object = data.getDynamicObject();
+    if (!object)
+        return false;
+    object->setProperty("schema", 7);
+    object->setProperty("saveDry", take.hasDry);
+    object->setProperty("acceptedFrames", accepted);
+    object->setProperty("processedFrames", juce::int64(take.rigFrames->primary));
+    object->setProperty("secondProcessedFrames", juce::int64(take.rigFrames->secondary));
+    const auto text = juce::JSON::toString(data, true);
+    return text.getNumBytesAsUTF8() <= 4096 && writeProjectMetadata(take.projectJournalFile(), text);
 }
 
 /// Writing a recovery header and synchronizing a finished file have different storage costs.
 enum class WaveCommit { checkpoint, durable };
 
-/// Own the WAV writer and borrow its underlying stream for status and final synchronization.
+/// File-worker owner of one WAV encoder and its final I/O result.
 struct WaveOutput
 {
-    juce::FileOutputStream* stream = nullptr;
+    juce::File file;
+    std::shared_ptr<AudioOutputStatus> status;
     std::unique_ptr<juce::AudioFormatWriter> writer;
 
-    /// Refresh the readable WAV header. A durable commit also synchronizes the file with storage.
+    /// Refresh the readable WAV header. A durable commit closes the encoder and checks
+    /// the stream's sync result and file extent before the take can be published.
     bool commit(WaveCommit mode)
     {
+        if (!writer)
+            return false;
         // JUCE's WAV writer seeks back to the header and returns to the append position. Those seeks
         // drain FileOutputStream's user-space buffer. Leave device writeback to the OS during capture.
-        const auto headerWritten = writer->flush();
-        if (mode == WaveCommit::durable)
-            stream->flush();
-        return headerWritten && stream->getStatus().wasOk();
+        if (mode == WaveCommit::checkpoint)
+            return writer->flush() && status->ok;
+
+        // JUCE writes the header once more in the encoder destructor. The checked stream
+        // synchronizes after that write, and its shared status survives both destructors.
+        writer.reset();
+        return status->ok && file.getSize() == status->size;
     }
 };
 
+/// Open a new stem on the writer thread and transfer stream ownership to the WAV encoder.
 WaveOutput openWave(const juce::File& file, int rate, int channels, int bits)
 {
-    auto fileStream = file.createOutputStream();
-    if (!fileStream)
-        return {};
-    auto* output = fileStream.get();
+    if (file.exists() || file.isSymbolicLink())
+        return { file };
+    auto status = std::make_shared<AudioOutputStatus>();
+    auto fileStream = openCheckedAudioStream(file, status);
+    if (fileStream->failedToOpen())
+        return { file };
     std::unique_ptr<juce::OutputStream> stream = std::move(fileStream);
     auto writer = juce::WavAudioFormat().createWriterFor(stream, juce::AudioFormatWriterOptions{}
         .withSampleRate(rate).withNumChannels(channels).withBitsPerSample(bits));
-    return writer ? WaveOutput { output, std::move(writer) } : WaveOutput {};
+    return { file, std::move(status), std::move(writer) };
 }
 }
 
@@ -101,6 +131,34 @@ bool Recorder::finalizingTake(State state) noexcept
         || state == State::playbackInterrupted || state == State::lowStorage || state == State::deviceChanged;
 }
 
+const char* Recorder::saveStageText(SaveStage stage) noexcept
+{
+    switch (stage)
+    {
+        case SaveStage::draining: return "Finishing recorded audio...";
+        case SaveStage::stoppingCamera: return "Stopping camera...";
+        case SaveStage::syncing: return "Syncing WAV files to disk...";
+        case SaveStage::checking: return "Checking WAV headers...";
+        case SaveStage::publishing: return "Renaming take files...";
+        case SaveStage::metadata: return "Saving take details...";
+    }
+    return "Saving take...";
+}
+
+juce::int64 Recorder::recordingSpace(const juce::File& directory)
+{
+    const auto available = directory.getBytesFreeOnVolume();
+    return available > 0 || (available == 0 && directory.getVolumeTotalSize() > 0) ? available : -1;
+}
+
+int Recorder::estimateDiskMinutes(juce::int64 freeBytes, int rate, int bits, int channels) noexcept
+{
+    if (freeBytes < 0 || rate < 8000 || rate > 192000 || channels < 1 || (bits != 16 && bits != 24 && bits != 32))
+        return -1;
+    const auto bytesPerMinute = juce::int64(rate) * (bits / 8) * channels * 60;
+    return static_cast<int>(std::clamp<juce::int64>((freeBytes - minimumFreeBytes) / bytesPerMinute, 0, INT_MAX));
+}
+
 void Recorder::prepare(double rate, int dryChannels, int wetChannels) noexcept
 {
     deviceStopped();
@@ -116,11 +174,111 @@ void Recorder::prepare(double rate, int dryChannels, int wetChannels) noexcept
 void Recorder::deviceStopped() noexcept
 {
     deviceFormat.store(0);
+    ideaEpoch.fetch_add(2u); // Cancel a concurrent allocation even if capture was still disabled.
+    ideaEpoch.fetch_and(~1u);
     requestStop(State::deviceChanged);
+}
+
+bool Recorder::enableIdea(const juce::String& projectId, int input, int rate)
+{
+    detachIdea();
+    auto epoch = ideaEpoch.load();
+    const auto format = deviceFormat.load();
+    if (projectId.isEmpty() || input < 0 || input >= static_cast<int>(format & inputMask)
+        || rate < 44100 || rate > 96000 || static_cast<int>(format >> rateShift) != rate || busy(state()))
+        return false;
+    try
+    {
+        idea = std::make_unique<Idea>();
+        idea->project = projectId;
+        idea->channel = input;
+        idea->rate = rate;
+        idea->samples.resize(static_cast<std::size_t>(rate) * 30);
+    }
+    catch (const std::bad_alloc&)
+    {
+        idea.reset();
+        return false;
+    }
+    if (deviceFormat.load() == format && ideaEpoch.compare_exchange_strong(epoch, epoch + 3u))
+        return true;
+    idea.reset();
+    return false;
+}
+
+std::unique_ptr<Recorder::Idea> Recorder::detachIdea(const juce::String& projectId)
+{
+    const auto previous = ideaEpoch.fetch_and(~1u);
+    // Only the control side waits. A callback that starts later must recheck the revoked epoch.
+    while (copyingIdea.load())
+        std::this_thread::yield();
+    auto snapshot = std::move(idea);
+    if (!(previous & 1u) || !snapshot || snapshot->project != projectId || snapshot->frames == 0)
+        return {};
+    return snapshot;
+}
+
+void Recorder::retainIdea(const juce::AudioBuffer<float>& input) noexcept
+{
+    const auto epoch = ideaEpoch.load();
+    if (!(epoch & 1u))
+        return;
+    copyingIdea.store(true);
+    if (epoch == ideaEpoch.load() && idea->channel < input.getNumChannels())
+    {
+        auto& ring = *idea;
+        const int size = static_cast<int>(ring.samples.size());
+        const int count = std::min(input.getNumSamples(), size);
+        const auto* data = input.getReadPointer(ring.channel, input.getNumSamples() - count);
+        const int head = std::min(size - ring.next, count);
+        std::copy_n(data, head, ring.samples.data() + ring.next);
+        std::copy_n(data + head, count - head, ring.samples.data());
+        ring.next = (ring.next + count) % size;
+        ring.frames = std::min(size, ring.frames + count);
+    }
+    copyingIdea.store(false);
+}
+
+juce::Result Recorder::Idea::write(const juce::File& directory, Take& take) const
+{
+    if (frames <= 0 || rate < 44100 || rate > 96000 || samples.size() != static_cast<std::size_t>(rate) * 30
+        || frames > static_cast<int>(samples.size()) || next < 0 || next >= static_cast<int>(samples.size())
+        || directory.isSymbolicLink() || directory.createDirectory().failed() || runningOutOfSpace(directory))
+        return juce::Result::fail("Check the idea and available space in the takes folder.");
+    const auto folder = createTakeOutputFolder(directory, "Idea " + juce::Uuid().toString());
+    if (folder.status.failed())
+        return folder.status;
+    Take result { folder.folder, frames, rate };
+    result.hasProcessed = false;
+    juce::WavAudioFormat wav;
+    const auto options = juce::AudioFormatWriterOptions{}.withSampleRate(rate).withNumChannels(1)
+        .withBitsPerSample(32).withSampleFormat(juce::AudioFormatWriterOptions::SampleFormat::floatingPoint);
+    const auto saved = writeAudioFile(result.dryFile(), wav, options, [&](auto& writer)
+    {
+        const int size = static_cast<int>(samples.size());
+        for (int written = 0; written < frames;)
+        {
+            const int first = (next + size - frames + written) % size;
+            const int count = std::min({ 16384, frames - written, size - first });
+            const auto* data = samples.data() + first;
+            if (audioFileJobCancelled() || !writer.writeFromFloatArrays(&data, 1, count))
+                return juce::Result::fail("Could not write the captured idea.");
+            written += count;
+        }
+        return juce::Result::ok();
+    });
+    if (saved.failed())
+        return saved;
+    const auto reader = openTakeStem(result.dryFile());
+    if (!reader || reader->lengthInSamples != frames || reader->sampleRate != rate || reader->numChannels != 1)
+        return juce::Result::fail("Could not verify the saved idea.");
+    take = result;
+    return juce::Result::ok();
 }
 
 bool Recorder::start(const juce::File& parent, StartOptions options)
 {
+    detachIdea();
     if (busy(state()))
         return false;
     const auto format = deviceFormat.load();
@@ -156,6 +314,7 @@ bool Recorder::start(const juce::File& parent, StartOptions options)
     auto assigned = (1u << primaryInput.channels) - 1u;
     assigned <<= primaryInput.first;
     auto needed = std::max(options.minimumInputs, primaryInput.first + primaryInput.channels);
+    int inputChannels = 0;
     for (const auto input : options.additionalInputs)
     {
         if (!input.available(inputs))
@@ -164,14 +323,24 @@ bool Recorder::start(const juce::File& parent, StartOptions options)
         if ((assigned & mask) != 0)
             return false;
         assigned |= mask;
+        inputChannels += input.channels;
         needed = std::max(needed, input.first + input.channels);
     }
 
     if (writer.joinable())
         writer.join();
     const auto rate = static_cast<int>(format >> rateShift);
-    // Checkpoint writes can block on storage. Leave one extra slot for the FIFO's full/empty distinction.
-    const auto queueFrames = std::max(minimumFifoFrames, 2 * rate + 1);
+    // Keep the fixed tap indices, but omit unused trailing inputs and the absent second rig.
+    // Spend the two-second full-width budget on longer disk stalls for smaller projects.
+    // Include both alignment arrays in the budget even when a take omits wet capture.
+    constexpr int fullWidth = secondRigChannel + 2;
+    constexpr int timingBytes = sizeof(std::int64_t) + sizeof(int);
+    constexpr int fullFrameBytes = fullWidth * static_cast<int>(sizeof(float)) + timingBytes;
+    const int channels = options.secondRig ? fullWidth : additionalInputChannel + inputChannels;
+    const int frameBytes = channels * static_cast<int>(sizeof(float)) + timingBytes;
+    const int queueSeconds = options.projectOverdub ? 2 * fullFrameBytes / frameBytes : 2;
+    // The FIFO reserves one slot to distinguish full from empty.
+    const auto queueFrames = std::max(minimumFifoFrames, queueSeconds * rate + 1);
     alignProcessed = options.alignProcessed && options.saveProcessed;
     drainOpen.store(alignProcessed);
     awaitingWet.store(false);
@@ -186,7 +355,7 @@ bool Recorder::start(const juce::File& parent, StartOptions options)
     automationInitialized = automationOverflow = false;
     try
     {
-        samples.setSize(secondRigChannel + 2, queueFrames, false, false, true);
+        samples.setSize(channels, queueFrames, false, false, true);
         // Touch new pages before publishing the buffer to the audio callback.
         samples.setNotClear();
         samples.clear();
@@ -251,6 +420,7 @@ bool Recorder::start(const juce::File& parent, StartOptions options)
     lastVideoRevision = 0;
     videoSpanCount = 0;
     videoTimingOverflow = false;
+    diskMinutes.store(-1);
     takeRate.store(rate);
     captured.store(0);
     waveform.reset(rate);
@@ -262,6 +432,7 @@ bool Recorder::start(const juce::File& parent, StartOptions options)
     remainingProjectPreRollFrames = options.projectPreRollFrames;
     remainingBeats.store(countInBeats, std::memory_order_relaxed);
     linkedBacking.store(static_cast<bool>(options.cueBacking));
+    saving.store(SaveStage::draining, std::memory_order_relaxed);
     status.store(State::opening);
     try
     {
@@ -541,18 +712,21 @@ Recorder::Block Recorder::beginBlock(const juce::AudioBuffer<float>& buffer) noe
 
     Block block;
     callbackFrames = buffer.getNumSamples();
-    draining = drain;
-    if (draining)
+    const auto drainRigs = [&]
     {
         // No new input or transport frames. Keep both rigs on their assigned channels until
         // their delayed output reaches the final accepted source timestamp.
+        draining = true;
         firstCount = secondCount = captureOffset = 0;
         block.drainsProject = projectOverdub;
         block.projectRigInput = projectRigInput;
         if (secondRigStem >= 0)
             block.secondRigInput = additionalInputs[static_cast<std::size_t>(secondRigStem)].first;
         return block;
-    }
+    };
+    if (drain)
+        return drainRigs();
+    draining = false;
     if (current == State::countingIn)
     {
         block.startsCountIn = remainingCountInFrames == countInFrames;
@@ -600,6 +774,10 @@ Recorder::Block Recorder::beginBlock(const juce::AudioBuffer<float>& buffer) noe
     if (frames == 0 || fifo.getFreeSpace() < frames + pendingFrames)
     {
         requestStop(frames == 0 ? State::limit : State::overrun);
+        // This callback still contains delayed output for accepted inputs. Skipping it would
+        // match the next callback's wet samples to the wrong source timestamps.
+        if (pendingFrames > 0)
+            return drainRigs();
         // If pre-roll already began in this callback, keep its playback handoff without committing audio.
         firstCount = secondCount = captureOffset = 0;
         if (block.projectPreRollFrames == 0)
@@ -621,8 +799,13 @@ Recorder::Block Recorder::beginBlock(const juce::AudioBuffer<float>& buffer) noe
             const auto position = (firstStart + i) % size;
             inputTimes[static_cast<std::size_t>(position)] = callbackClock + beginCapture + i;
             // Unavailable output after device loss must never contain a previous ring traversal.
-            for (const auto channel : { processedChannel, processedChannel + 1, secondRigChannel, secondRigChannel + 1 })
-                samples.setSample(channel, position, 0.0f);
+            samples.setSample(processedChannel, position, 0.0f);
+            samples.setSample(processedChannel + 1, position, 0.0f);
+            if (secondRigStem >= 0)
+            {
+                samples.setSample(secondRigChannel, position, 0.0f);
+                samples.setSample(secondRigChannel + 1, position, 0.0f);
+            }
         }
     }
     captureOffset = beginCapture;
@@ -928,7 +1111,12 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
                         const juce::MemoryBlock& secondRigState)
 {
     const auto stamp = juce::Time::getCurrentTime().formatted("%Y-%m-%d %H-%M-%S");
-    const auto folder = parent.getChildFile("Take " + stamp + " " + juce::Uuid().toString().substring(0, 8));
+    const auto folder = parent.getChildFile("Take " + stamp + " " + juce::Uuid().toString());
+    if (folder.exists() || folder.isSymbolicLink())
+    {
+        complete(State::failed, "Recording destination already exists. Start a new take.");
+        return;
+    }
     if (const auto result = folder.createDirectory(); result.failed())
     {
         complete(State::failed, "Could not create the take folder. " + result.getErrorMessage());
@@ -943,15 +1131,21 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
     bool rigSaved = false;
     if (projectJournal.isNotEmpty())
     {
-        juce::TemporaryFile journal(take.projectJournalFile());
-        if (!journal.getFile().replaceWithText(projectJournal) || !journal.overwriteTargetFileWithTemporary())
+        if (!writeProjectMetadata(take.projectJournalFile(), projectJournal))
         {
             complete(State::failed, "Could not save the project recording journal.");
             return;
         }
         // Preserve the starting rig even if capture is interrupted before the WAVs are finalized.
         if (rigState.getSize() > 0)
+        {
             rigSaved = take.rigFileForSave().replaceWithData(rigState.getData(), rigState.getSize());
+            if (!rigSaved)
+            {
+                complete(State::failed, "Cannot save the starting rig. Check free space and folder permissions.");
+                return;
+            }
+        }
     }
     const auto dryPartial = folder.getChildFile("Dry DI.partial.wav");
     const auto wetPartial = folder.getChildFile("Processed.partial.wav");
@@ -978,14 +1172,33 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
         nextInputChannel += input.channels;
         inputStems.push_back(save ? openWave(take.additionalInputFile(slot, true), takeRate.load(), input.channels, bits) : WaveOutput {});
     }
+    juce::String failedStream;
+    const auto checked = [&](const WaveOutput& wave, bool succeeded)
+    {
+        if (!succeeded && failedStream.isEmpty())
+            failedStream = wave.file.getFileName();
+        return succeeded;
+    };
     const auto commitInputs = [&](WaveCommit mode)
     {
-        if (secondRigStem >= 0 && !secondWet.commit(mode))
+        if (secondRigStem >= 0 && !checked(secondWet, secondWet.commit(mode)))
             return false;
         for (std::size_t i = 0; i < inputStems.size(); ++i)
-            if (previewStems[i].channels > 0 && !inputStems[i].commit(mode))
+            if (previewStems[i].channels > 0 && !checked(inputStems[i], inputStems[i].commit(mode)))
                 return false;
         return true;
+    };
+    // Count physical WAV channels, including independently optional DI partners.
+    const auto storageLow = [&]
+    {
+        int channels = (recordDry ? rawChannels : 0) + (recordProcessed ? processedChannels : 0)
+            + (secondRigStem >= 0 ? 2 : 0) + (recordMicrophone ? 1 : 0) + (recordInputGainDI ? rawChannels : 0)
+            + (recordPracticeMix ? practiceMixChannels : 0) + (recordBackingTrack ? backingChannels : 0);
+        for (const auto& stem : previewStems)
+            channels += stem.channels;
+        const auto available = recordingSpace(parent);
+        diskMinutes.store(estimateDiskMinutes(available, takeRate.load(), bits, channels));
+        return available >= 0 && available <= minimumFreeBytes;
     };
     auto mixGood = practiceMix.writer != nullptr;
     auto backingGood = backingTrack.writer != nullptr;
@@ -993,10 +1206,10 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
     auto inputGainGood = inputGain.writer != nullptr;
     take.hasDry = recordDry;
     take.hasProcessed = recordProcessed;
-    bool good = (!recordDry || dry.writer != nullptr) && (!recordProcessed || wet.writer != nullptr)
-        && (secondRigStem < 0 || secondWet.writer != nullptr);
+    bool good = (!recordDry || checked(dry, dry.writer != nullptr)) && (!recordProcessed || checked(wet, wet.writer != nullptr))
+        && (secondRigStem < 0 || checked(secondWet, secondWet.writer != nullptr));
     for (std::size_t i = 0; i < inputStems.size(); ++i)
-        good = good && (previewStems[i].channels == 0 || inputStems[i].writer != nullptr);
+        good = good && (previewStems[i].channels == 0 || checked(inputStems[i], inputStems[i].writer != nullptr));
     std::optional<PerformanceVideo> video;
     auto videoResult = juce::Result::ok();
     if (good && videoOptions && state() == State::opening)
@@ -1007,7 +1220,7 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
             video.reset();
         videoActive.store(video.has_value(), std::memory_order_relaxed);
     }
-    bool incompleteWet = false;
+    bool rangesSaved = true;
     if (good)
     {
         auto expected = State::opening;
@@ -1016,7 +1229,22 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
         status.compare_exchange_strong(expected, initial);
         constexpr int writeBlock = 4096;
         auto nextStorageCheck = std::chrono::steady_clock::now();
+        auto nextCheckpoint = nextStorageCheck;
         auto checkpointFrames = take.frames;
+        // Make the same accepted prefix readable across all stems before a camera stop
+        // or the first durable sync can stall the worker. Keep file syncs out of capture.
+        const auto checkpointStems = [&]
+        {
+            constexpr auto mode = WaveCommit::checkpoint;
+            checkpointFrames = take.frames;
+            const bool required = (!recordDry || checked(dry, dry.commit(mode)))
+                && (!recordProcessed || checked(wet, wet.commit(mode))) && commitInputs(mode);
+            mixGood = mixGood && practiceMix.commit(mode);
+            backingGood = backingGood && backingTrack.commit(mode);
+            microphoneGood = microphoneGood && microphone.commit(mode);
+            inputGainGood = inputGainGood && inputGain.commit(mode);
+            return required;
+        };
         auto deadline = std::chrono::steady_clock::time_point::max();
         while (good)
         {
@@ -1035,7 +1263,14 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
                         continue;
                     if (awaitingWet.exchange(false))
                     {
-                        incompleteWet = true;
+                        // Neither cursor can advance after the producer relinquishes the drain.
+                        // One rig may have rendered more of the pending block than the other.
+                        const auto accepted = captured.load();
+                        const auto common = accepted - pendingFrames;
+                        take.rigFrames = Take::RigFrames { common + primaryWet.ready,
+                            secondRigStem >= 0 ? common + secondaryWet.ready : 0 };
+                        if (projectJournal.isNotEmpty())
+                            rangesSaved = saveRigFrames(take, projectJournal, accepted);
                         fifo.finishedWrite(pendingFrames);
                     }
                     if (fifo.getNumReady() == 0)
@@ -1047,21 +1282,17 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
                 nextStorageCheck = now + std::chrono::seconds(1);
                 if (video && !video->recording())
                     videoLost.store(true, std::memory_order_relaxed);
-                if (runningOutOfSpace(parent))
+                if (storageLow())
                     requestStop(State::lowStorage);
-                else if (take.frames != checkpointFrames)
-                {
-                    checkpointFrames = take.frames;
-                    constexpr auto checkpoint = WaveCommit::checkpoint;
-                    good = (!recordDry || dry.commit(checkpoint)) && (!recordProcessed || wet.commit(checkpoint))
-                        && commitInputs(checkpoint);
-                    mixGood = mixGood && practiceMix.commit(checkpoint);
-                    backingGood = backingGood && backingTrack.commit(checkpoint);
-                    microphoneGood = microphoneGood && microphone.commit(checkpoint);
-                    inputGainGood = inputGainGood && inputGain.commit(checkpoint);
-                    if (!good)
-                        break;
-                }
+            }
+            // Publish the first completed write immediately, including short punches after a
+            // long count-in. Refresh only changed WAVs on a separate clock from space checks.
+            if (accepting(current) && take.frames != checkpointFrames && now >= nextCheckpoint)
+            {
+                nextCheckpoint = now + std::chrono::milliseconds(250);
+                good = checkpointStems();
+                if (!good)
+                    break;
             }
 
             int start1, count1, start2, count2;
@@ -1074,14 +1305,23 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
                 {
                     const std::array source { samples.getReadPointer(channel, start),
                                               channels == 2 ? samples.getReadPointer(channel + 1, start) : nullptr };
-                    return output.writer->writeFromFloatArrays(source.data(), channels, count);
+                    // If metadata replacement failed, keep writing every DI frame but never
+                    // let the older journal mistake unrendered padding for recorded output.
+                    int length = count;
+                    if (!rangesSaved && (channel == processedChannel || channel == secondRigChannel))
+                    {
+                        const auto end = channel == processedChannel ? take.rigFrames->primary : take.rigFrames->secondary;
+                        length = static_cast<int>(std::clamp<std::int64_t>(end - take.frames, 0, count));
+                    }
+                    return length == 0 || (output.writer && output.writer->writeFromFloatArrays(source.data(), channels, length)
+                        && output.status->ok);
                 };
-                if ((recordDry && !writeStem(dry, 0, rawChannels))
-                    || (recordProcessed && !writeStem(wet, processedChannel, processedChannels))
-                    || (secondRigStem >= 0 && !writeStem(secondWet, secondRigChannel, 2)))
+                if ((recordDry && !checked(dry, writeStem(dry, 0, rawChannels)))
+                    || (recordProcessed && !checked(wet, writeStem(wet, processedChannel, processedChannels)))
+                    || (secondRigStem >= 0 && !checked(secondWet, writeStem(secondWet, secondRigChannel, 2))))
                     return false;
                 for (std::size_t i = 0; i < inputStems.size(); ++i)
-                    if (previewStems[i].channels > 0 && !writeStem(inputStems[i], previewStems[i].firstChannel, previewStems[i].channels))
+                    if (previewStems[i].channels > 0 && !checked(inputStems[i], writeStem(inputStems[i], previewStems[i].firstChannel, previewStems[i].channels)))
                         return false;
                 waveform.append(samples, start, count, { 0, recordDry ? rawChannels : 0 },
                     { processedChannel, recordProcessed ? processedChannels : 0 }, std::span(previewStems).first(inputStems.size()),
@@ -1102,6 +1342,8 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
             if (count1 + count2 == 0)
                 std::this_thread::sleep_for(std::chrono::milliseconds(4));
         }
+        if (good && take.frames != checkpointFrames)
+            good = checkpointStems();
     }
     if (!good)
     {
@@ -1112,6 +1354,7 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
     }
     if (video)
     {
+        saving.store(SaveStage::stoppingCamera, std::memory_order_relaxed);
         videoResult = video->stop(captured.load() > 0);
         videoActive.store(false, std::memory_order_relaxed);
         if (!good || take.frames == 0)
@@ -1151,8 +1394,9 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
         complete(reason == State::lowStorage ? State::failed : State::idle, message);
         return;
     }
+    saving.store(SaveStage::syncing, std::memory_order_relaxed);
     constexpr auto finalCommit = WaveCommit::durable;
-    good = good && (!recordDry || dry.commit(finalCommit)) && (!recordProcessed || wet.commit(finalCommit))
+    good = good && (!recordDry || checked(dry, dry.commit(finalCommit))) && (!recordProcessed || checked(wet, wet.commit(finalCommit)))
         && commitInputs(finalCommit);
     mixGood = good && mixGood && practiceMix.commit(finalCommit);
     backingGood = good && backingGood && backingTrack.commit(finalCommit);
@@ -1166,11 +1410,34 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
     microphone.writer.reset();
     inputGain.writer.reset();
     inputStems.clear();
-    if (!good)
+    saving.store(SaveStage::checking, std::memory_order_relaxed);
+    // Reopen finalized headers before naming any linked stem as complete. A short write can leave
+    // a plausible header with fewer sample frames on disk than the recorder committed.
+    const auto verify = [&](const juce::File& file, int channels)
     {
-        complete(State::failed, "Could not write the full take. Partial files are in " + folder.getFullPathName());
+        const auto reader = openTakeStem(file);
+        if (reader && reader->sampleRate == take.sampleRate && reader->lengthInSamples == take.frames
+            && reader->numChannels == static_cast<unsigned>(channels) && reader->bitsPerSample == static_cast<unsigned>(bits))
+            return true;
+        failedStream = file.getFileName();
+        return false;
+    };
+    good = good && (!recordDry || verify(dryPartial, rawChannels)) && (!recordProcessed || verify(wetPartial, processedChannels))
+        && (secondRigStem < 0 || verify(take.secondRigFile(true), 2));
+    for (std::size_t i = 0; good && i < additionalInputs.size(); ++i)
+        if (previewStems[i].channels > 0)
+            good = verify(take.additionalInputFile(static_cast<int>(i), true), previewStems[i].channels);
+    if (!rangesSaved)
+    {
+        complete(State::failed, "Could not save rig end positions. Recover the available WAVs in " + folder.getFullPathName());
         return;
     }
+    if (!good)
+    {
+        complete(State::failed, "Incomplete take. Check " + failedStream + " in " + folder.getFullPathName());
+        return;
+    }
+    saving.store(SaveStage::publishing, std::memory_order_relaxed);
     for (std::size_t i = 0; i < additionalInputs.size(); ++i)
     {
         if (previewStems[i].channels == 0)
@@ -1205,6 +1472,7 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
     take.hasBackingTrack = backingGood && backingPartial.moveFileTo(take.backingFile());
     take.hasMicrophone = microphoneGood && microphonePartial.moveFileTo(take.microphoneFile());
     take.hasInputGainDI = inputGainGood && inputGainPartial.moveFileTo(take.inputGainFile());
+    saving.store(SaveStage::metadata, std::memory_order_relaxed);
     if ((!recordDry || !recordProcessed)
         && !take.folder.getChildFile("Take.json").replaceWithText(recordDry ? "{\"version\":1,\"guitar\":\"dry\"}"
                                                                            : "{\"version\":1,\"guitar\":\"processed\"}"))
@@ -1223,8 +1491,20 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
         case State::deviceChanged: message = "Take saved early because the audio device changed"; break;
         default: break;
     }
-    if (incompleteWet)
-        message += ". The audio stream stopped before the rig drained. Missing processed frames contain silence.";
+    if (take.rigFrames)
+    {
+        const auto describe = [&](const char* name, std::int64_t end)
+        {
+            if (end < take.frames)
+                message += ". " + juce::String(name) + " WAV contains silence from frame " + juce::String(end)
+                    + " through " + juce::String(take.frames - 1);
+        };
+        describe("Processed", take.rigFrames->primary);
+        if (take.hasSecondRig)
+            describe("Second processed", take.rigFrames->secondary);
+        if (projectJournal.isNotEmpty())
+            message += ". Missing rig audio excluded from placement.";
+    }
     if (bridgedTransition)
         message += ". Dry input bridges a rig latency change.";
     if (recordPracticeMix)

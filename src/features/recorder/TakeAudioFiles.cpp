@@ -429,24 +429,32 @@ juce::Result saveTakeEdit(const Recorder::Take& take, const TakeEdit& edit)
     return editFile(take).replaceWithText(juce::JSON::toString(juce::var(object.get()), true))
         ? juce::Result::ok() : juce::Result::fail("Could not save Take Edit.json.");
 }
-TakeStemInput openTakeInput(const Recorder::Take& take, const juce::File& source)
+
+/// Reopen a bounded WAV as a sequential stream and reject a format change between
+/// validation and copy. The reader owns the stream for subsequent file identity checks.
+static TakeStemInput reopenStem(const juce::MemoryMappedAudioFormatReader& verified)
 {
+    const auto& source = verified.getFile();
     const auto size = source.getSize();
     const auto modified = source.getLastModificationTime();
-    const auto verified = openTakeStem(source);
-    if (!verified || verified->lengthInSamples != take.frames || verified->sampleRate != take.sampleRate)
-        return {};
-
     auto stream = source.createInputStream();
     if (!stream)
         return {};
 
     auto* file = stream.get();
     std::unique_ptr<juce::AudioFormatReader> reader(juce::WavAudioFormat().createReaderFor(stream.release(), true));
-    if (!reader || reader->lengthInSamples != take.frames || reader->sampleRate != take.sampleRate
-        || reader->numChannels != verified->numChannels || reader->bitsPerSample != verified->bitsPerSample)
+    if (!reader || reader->lengthInSamples != verified.lengthInSamples || reader->sampleRate != verified.sampleRate
+        || reader->numChannels != verified.numChannels || reader->bitsPerSample != verified.bitsPerSample)
         return {};
     return { std::move(reader), file, size, modified };
+}
+
+TakeStemInput openTakeInput(const Recorder::Take& take, const juce::File& source)
+{
+    const auto verified = openTakeStem(source);
+    if (!verified || verified->lengthInSamples != take.frames || verified->sampleRate != take.sampleRate)
+        return {};
+    return reopenStem(*verified);
 }
 
 bool TakeStemInput::unchanged() const
@@ -478,13 +486,15 @@ TakeFileResult createTakeOutputFolder(const juce::File& destination, const juce:
     return { juce::Result::fail("File operation canceled."), {} };
 }
 
-TakeFileResult recoverTakeAudio(const juce::File& sourceFolder, const juce::File& destination, int arrangementInputs)
+TakeFileResult recoverTakeAudio(const juce::File& sourceFolder, const juce::File& destination,
+                                const ProjectRecoveryAudio* project)
 {
+    const auto arrangementInputs = project ? project->inputCount : 0;
     if (arrangementInputs < 0 || arrangementInputs >= maximumRecorderInputs)
         return { juce::Result::fail("The project input list is invalid."), {} };
     if (sourceFolder.getNumberOfChildFiles(juce::File::findFiles, "*.partial.wav") == 0)
         return { juce::Result::fail("This folder has no partial WAVs to recover."), {} };
-    struct Stem { juce::String name; std::unique_ptr<juce::AudioFormatReader> reader; };
+    struct Stem { juce::String name; TakeStemInput input; };
     std::vector<Stem> stems;
     for (const auto* name : { "Dry DI", "Processed", "Second Processed", "Practice Mix", "Backing Track", "Microphone", "Input Gain DI" })
         stems.push_back({ name, {} });
@@ -492,36 +502,29 @@ TakeFileResult recoverTakeAudio(const juce::File& sourceFolder, const juce::File
     for (int i = 0; i < arrangementInputs; ++i)
         stems.push_back({ sourceTake.additionalInputFile(i).getFileNameWithoutExtension(), {} });
     juce::WavAudioFormat wav;
-    double rate = 0.0;
+    // A corrupt first stem cannot establish a different clock for the rest of a project.
+    double rate = project ? project->sampleRate : 0.0;
     juce::int64 frames = 0;
     bool omitted = false;
     for (auto& stem : stems)
     {
-        auto source = sourceFolder.getChildFile(stem.name + ".partial.wav");
-        if (!source.existsAsFile())
-            source = sourceFolder.getChildFile(stem.name + ".wav");
-        if (!source.existsAsFile())
+        if (project && !project->stems.contains(stem.name))
             continue;
-        const auto valid = openTakeStem(source);
-        if (!valid || (rate != 0.0 && rate != valid->sampleRate))
+        const auto file = sourceFolder.getChildFile(stem.name + ".wav");
+        const auto valid = openRecoveryStem(file, rate);
+        if (!valid)
         {
-            omitted = true;
+            omitted |= file.existsAsFile() || file.getSiblingFile(stem.name + ".partial.wav").existsAsFile();
             continue;
         }
-        auto input = source.createInputStream();
-        if (input)
-            stem.reader.reset(wav.createReaderFor(input.release(), true));
-        if (!stem.reader || stem.reader->lengthInSamples < valid->lengthInSamples || stem.reader->sampleRate != valid->sampleRate)
-        {
-            stem.reader.reset();
-            omitted = true;
-            continue;
-        }
+        stem.input = reopenStem(*valid);
+        if (!stem.input.reader)
+            return { juce::Result::fail("Cannot reopen " + stem.name + ". Check the source before retrying recovery."), {} };
         rate = valid->sampleRate;
         frames = frames > 0 ? std::min(frames, valid->lengthInSamples) : valid->lengthInSamples;
     }
-    if (!stems[0].reader && !stems[1].reader
-        && std::none_of(stems.begin() + 6, stems.end(), [](const auto& stem) { return stem.reader != nullptr; }))
+    // An arrangement can survive with only a microphone or the second processed rig.
+    if (frames == 0 || (!project && !stems[0].input.reader && !stems[1].input.reader && !stems[6].input.reader))
         return { juce::Result::fail("No readable recording WAV checkpoint was found."), {} };
     auto created = createTakeOutputFolder(destination, "Recovered - " + sourceFolder.getFileName());
     if (created.status.failed())
@@ -542,10 +545,10 @@ TakeFileResult recoverTakeAudio(const juce::File& sourceFolder, const juce::File
     } };
     for (const auto& stem : stems)
     {
-        if (!stem.reader)
+        if (!stem.input.reader)
             continue;
         const auto options = juce::AudioFormatWriterOptions{}.withSampleRate(rate)
-            .withNumChannels(static_cast<int>(stem.reader->numChannels)).withBitsPerSample(static_cast<int>(stem.reader->bitsPerSample));
+            .withNumChannels(static_cast<int>(stem.input.reader->numChannels)).withBitsPerSample(static_cast<int>(stem.input.reader->bitsPerSample));
         const auto write = writeAudioFile(created.folder.getChildFile(stem.name + ".wav"), wav, options,
             [&](juce::AudioFormatWriter& writer)
             {
@@ -554,7 +557,7 @@ TakeFileResult recoverTakeAudio(const juce::File& sourceFolder, const juce::File
                 {
                     if (audioFileJobCancelled())
                         return juce::Result::fail("Recovery canceled.");
-                    if (!writer.writeFromAudioReader(*stem.reader, first, std::min(block, frames - first)))
+                    if (!writer.writeFromAudioReader(*stem.input.reader, first, std::min(block, frames - first)))
                         return juce::Result::fail("Could not recover " + stem.name + ".wav.");
                 }
                 return juce::Result::ok();
@@ -562,8 +565,11 @@ TakeFileResult recoverTakeAudio(const juce::File& sourceFolder, const juce::File
         if (write.failed())
             return { write, {} };
     }
-    if (static_cast<bool>(stems[0].reader) != static_cast<bool>(stems[1].reader)
-        && !created.folder.getChildFile("Take.json").replaceWithText(stems[0].reader ? "{\"version\":1,\"guitar\":\"dry\"}"
+    for (const auto& stem : stems)
+        if (stem.input.reader && !stem.input.unchanged())
+            return { juce::Result::fail(stem.name + " changed during recovery. Stop recording and retry."), {} };
+    if (static_cast<bool>(stems[0].input.reader) != static_cast<bool>(stems[1].input.reader)
+        && !created.folder.getChildFile("Take.json").replaceWithText(stems[0].input.reader ? "{\"version\":1,\"guitar\":\"dry\"}"
                                                                                    : "{\"version\":1,\"guitar\":\"processed\"}"))
         return { juce::Result::fail("Could not save the recovered take's metadata."), {} };
     if (const auto rig = sourceTake.rigFile(); rig.existsAsFile() && !rig.copyFileTo(recoveredTake.rigFileForSave()))

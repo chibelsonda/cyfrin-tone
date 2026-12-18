@@ -65,6 +65,28 @@ static void ensureMinimumNumBitsSet (BigInteger& chans, int minNumChans)
 ]=])
     cyfrin_replace_juce_code(alsa_code "${unused_helper}" "" "ALSA channel mask expansion")
 
+    # The UMC204HD can return ENXIO from the implicit PREPARE after accepting a
+    # rate change. Reapply the negotiated parameters on the same handle before
+    # streaming. PREPARE alone failed on this interface, even after a 50 ms wait.
+    set(original_params [=[&samplesPerPeriod, &dir))
+            || JUCE_ALSA_FAILED (snd_pcm_hw_params (handle, hwParams)))]=])
+    set(retry_params [=[&samplesPerPeriod, &dir)))
+            return false;
+
+        auto setupResult = snd_pcm_hw_params (handle, hwParams);
+
+        for (int waitMs : { 50, 100 })
+        {
+            if (setupResult != -ENXIO || snd_pcm_state (handle) != SND_PCM_STATE_SETUP)
+                break;
+
+            Thread::sleep (waitMs);
+            setupResult = snd_pcm_hw_params (handle, hwParams);
+        }
+
+        if (JUCE_ALSA_FAILED (setupResult))]=])
+    cyfrin_replace_juce_code(alsa_code "${original_params}" "${retry_params}" "ALSA USB rate change preparation")
+
     # Backport JUCE's duplex playback prefill before the capture read starts the stream.
     # https://github.com/juce-framework/JUCE/commit/c8193558e11d54e04713436dc1aa50e64c6471ef
     set(duplex_start [=[
@@ -128,6 +150,9 @@ function(cyfrin_enable_discrete_standalone_channels target)
         "maxNumInputs = jmax (cyfrin::maximumRecorderInputs, bus->getDefaultLayout().size());" "standalone recording inputs")
 
     if(CMAKE_SYSTEM_NAME MATCHES "^(Linux|Windows|Darwin)$")
+        # Preserve stereo defaults. The selector may enable an independent stereo headphone pair.
+        cyfrin_replace_juce_code(code "maxNumOutputs = jmax (0, bus->getDefaultLayout().size());"
+            "maxNumOutputs = jmax (4, bus->getDefaultLayout().size());" "standalone headphone outputs")
         # Extend both entry points to the same settings dialog, retaining JUCE's device selector.
         set(original_settings [=[
         auto content = std::make_unique<SettingsComponent> (*this, deviceManager, maxNumInputs, maxNumOutputs);

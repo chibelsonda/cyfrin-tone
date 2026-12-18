@@ -171,7 +171,9 @@ juce::Result exportPortableProject(const RecordingProject& project, const juce::
         const auto file = project.resolveAsset(rig);
         if (file == juce::File {})
             return juce::Result::fail("Missing project rig: " + rig);
-        takes[rig.upToLastOccurrenceOf("/", false, false)].folder = file.getParentDirectory();
+        // A template may reference a rig from a take folder without authorizing a copy of its audio.
+        if (!audioRegions.empty())
+            takes[rig.upToLastOccurrenceOf("/", false, false)].folder = file.getParentDirectory();
     }
 
     // Complete the take groups that the arrangement uses, including DI stems without a visible clip.
@@ -265,6 +267,12 @@ juce::Result exportPortableProject(const RecordingProject& project, const juce::
         return juce::Result::fail("Export canceled.");
     auto portable = project;
     portable.folder = destination;
+    // Relocating assets changes the rig snapshot. A portable copy always opens on the editable source.
+    for (auto& lane : portable.tracks)
+    {
+        lane.frozenAudio.clear();
+        lane.freezeKey.clear();
+    }
     // Publishing the manifest last keeps an interrupted copy from opening as a complete project.
     if (const auto result = portable.save(); result.failed())
         return result;

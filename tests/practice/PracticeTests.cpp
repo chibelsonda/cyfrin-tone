@@ -138,6 +138,45 @@ void testTransport(const juce::File& folder, const juce::File& wave, const juce:
     }, "Playback did not stop at the end");
 }
 
+/// Verify a device-frame rest across irregular callbacks and the step request at a slower second boundary.
+void testRehearsal(const juce::File& wave)
+{
+    AudioFilePlayer track;
+    track.prepare(257, 48000);
+    require(track.load(wave).wasOk() && track.setLoop(AudioFilePlayer::LoopRegion { 0.975, 1.025 }).wasOk()
+        && track.setRehearsal(1, 0) && track.play(), "Could not start rehearsal loop");
+    juce::AudioBuffer<float> output(2, 257);
+    for (int frame = 0; frame < 50800;)
+    {
+        const int count = std::min(257, 50800 - frame);
+        track.render(output, count);
+        for (int i = 0; i < count; ++i)
+        {
+            const int sample = frame + i;
+            if (sample >= 2400 && sample < 50400)
+                require(output.getSample(0, i) == 0.0f, "Rest was not silent");
+            if (sample == 50600)
+                require(std::abs(output.getSample(0, i) - 0.4f) < 0.0001f, "Loop did not resume after rest");
+        }
+        frame += count;
+    }
+    track.stop();
+    require(track.setPlaybackSettings({ 0.5f, 0, false }).wasOk() && track.setRehearsal(0, 2) && track.play(),
+            "Cannot start slow loop");
+    for (int frame = 0; frame < 9600; frame += 257)
+    {
+        require(!track.wantsFasterLoop(), "Speed increased before two passes");
+        track.render(output, std::min(257, 9600 - frame));
+    }
+    require(track.wantsFasterLoop() && track.setPlaybackSettings({ 0.55f, 0, false }).wasOk()
+        && !track.wantsFasterLoop() && std::abs(track.position() - 0.975) < 1e-6, "Speed step lost A");
+    track.stop();
+    require(track.cueForRecording().wasOk(), "Cannot cue recording after practice");
+    for (int i = 0; i < 60; ++i)
+        track.render(output, 257, AudioFilePlayer::Playback::recording);
+    require(!track.wantsFasterLoop() && !track.resting(), "Practice settings escaped into linked recording");
+}
+
 void testLoopSelection(const juce::File& wave, const juce::File& flac)
 {
     PracticeSession session;
@@ -1018,6 +1057,7 @@ void runPracticeTests(const juce::File& folder, const juce::File& mp3)
     testPracticeSessionPersistence(folder, wave);
     testRelinkPracticeBacking(folder, wave);
     testLoopSelection(wave, flac);
+    testRehearsal(wave);
     testPlaybackSpeed(wave, flac, false, 0);
     testPlaybackSpeed(wave, flac, true, 0);
     testPlaybackSpeed(wave, flac, true, 7);

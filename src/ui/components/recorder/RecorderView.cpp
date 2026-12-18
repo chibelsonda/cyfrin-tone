@@ -39,7 +39,11 @@ constexpr std::array recorderMidiActions {
     std::pair { MidiTarget::recorderPreviousTake, "Previous take" },
     std::pair { MidiTarget::recorderNextTake, "Next take" },
     std::pair { MidiTarget::recorderMetronome, "Toggle metronome" },
-    std::pair { MidiTarget::recorderTapTempo, "Tap tempo" }
+    std::pair { MidiTarget::recorderTapTempo, "Tap tempo" },
+    std::pair { MidiTarget::recorderKeep, "Keep selected take" },
+    std::pair { MidiTarget::recorderFavorite, "Favorite selected take" },
+    std::pair { MidiTarget::recorderRetry, "Retry arrangement loop" },
+    std::pair { MidiTarget::recorderMarker, "Drop project marker" }
 };
 
 /// Invoke the same message-thread action as a click, subject to its current availability.
@@ -2669,8 +2673,26 @@ void RecorderView::processMidiActions()
                     timerCallback();
                 }
                 break;
-            case MidiTarget::recorderPreviousTake: stepSavedTake(1); break;
-            case MidiTarget::recorderNextTake: stepSavedTake(-1); break;
+            case MidiTarget::recorderPreviousTake:
+            case MidiTarget::recorderNextTake:
+                if (arrangementVisible)
+                    projects->stepLoopPass(action->target == MidiTarget::recorderPreviousTake ? -1 : 1);
+                else
+                    stepSavedTake(action->target == MidiTarget::recorderPreviousTake ? 1 : -1);
+                break;
+            case MidiTarget::recorderKeep:
+            case MidiTarget::recorderFavorite:
+            case MidiTarget::recorderRetry:
+            case MidiTarget::recorderMarker:
+                if (!arrangementVisible)
+                    showMessage("Open Arrangement for project footswitches.");
+                else if (action->target == MidiTarget::recorderMarker)
+                    projects->dropMarker();
+                else if (action->target == MidiTarget::recorderRetry)
+                    projects->retryLoop();
+                else
+                    projects->rateTake(action->target == MidiTarget::recorderKeep ? ProjectClip::Review::keep : ProjectClip::Review::favorite);
+                break;
             case MidiTarget::recorderMetronome:
             {
                 auto& click = practice.metronome();
@@ -2767,12 +2789,16 @@ void RecorderView::timerCallback()
                     showMessage(notice.isNotEmpty() ? notice : ready ? "Ready to record" : "Select an audio input to record");
                     break;
                 }
-                case Recorder::State::stopping:
-                    showMessage(String::fromUTF8(recorder.elapsedSeconds() > 0.0 ? "Saving take…" : "Canceling take…"));
-                    break;
-                default: showMessage(String::fromUTF8("Saving take…")); break;
+                default: break;
             }
         }
+    }
+    if (Recorder::finalizingTake(state) && !projectTransport)
+    {
+        const auto canceling = state == Recorder::State::stopping && recorder.elapsedSeconds() == 0.0;
+        const auto message = canceling ? String::fromUTF8("Canceling take…") : String(Recorder::saveStageText(recorder.saveStage()));
+        if (status.getText() != message)
+            showMessage(message);
     }
     if (countingIn && !projectTransport)
     {

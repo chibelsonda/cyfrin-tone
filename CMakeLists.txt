@@ -506,6 +506,8 @@ if(CYFRIN_BUILD_DESKTOP)
         src/features/recorder/PerformanceVideo.cpp
         src/features/recorder/Recorder.cpp
         src/features/recorder/RecordingProject.cpp
+        src/features/recorder/ProjectExportBatch.cpp
+        src/features/recorder/ProjectRigTrack.cpp
         src/features/recorder/ProjectRecording.cpp
         src/features/recorder/ProjectPlayback.cpp
         src/features/recorder/ProjectMasterEffects.cpp
@@ -550,6 +552,7 @@ if(CYFRIN_BUILD_DESKTOP)
         src/ui/components/live/LiveScenesPanel.cpp
         src/ui/components/recorder/RecorderView.cpp
         src/ui/components/recorder/RecordingProjectView.cpp
+        src/ui/components/recorder/ProjectExportDialog.cpp
         src/ui/components/tuner/TunerView.cpp
         src/ui/components/tone-match/ToneMatchView.cpp
         src/ui/components/tone-match/ToneMatchJobs.cpp
@@ -670,6 +673,50 @@ if(CYFRIN_BUILD_DESKTOP)
         target_compile_definitions(cyfrin-recording-project-tests PRIVATE JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1)
         target_link_libraries(cyfrin-recording-project-tests PRIVATE CyfrinTone)
         add_test(NAME recording-project COMMAND cyfrin-recording-project-tests)
+        if(CYFRIN_ENABLE_NAM AND EXISTS "${CYFRIN_NAM_SOURCE}/example_models/lstm.nam")
+            add_test(NAME live-rig-seek COMMAND cyfrin-recording-project-tests --rig-seek
+                "${CYFRIN_NAM_SOURCE}/example_models/lstm.nam"
+                "${CMAKE_CURRENT_SOURCE_DIR}/assets/impulse-responses/kindling-1x8.wav")
+        endif()
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            # Never open a physical input in the unattended test suite.
+            add_executable(cyfrin-duplex-check tests/recorder/DuplexCheck.cpp)
+            target_include_directories(cyfrin-duplex-check PRIVATE
+                "${CMAKE_CURRENT_SOURCE_DIR}" src
+                $<TARGET_PROPERTY:juce::juce_audio_utils,INTERFACE_INCLUDE_DIRECTORIES>)
+            target_compile_definitions(cyfrin-duplex-check PRIVATE JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1)
+            target_link_libraries(cyfrin-duplex-check PRIVATE CyfrinTone)
+
+            # Count directly linked allocator calls only in the project test binary (64-bit Linux ABI).
+            if(CMAKE_SIZEOF_VOID_P EQUAL 8)
+                target_sources(cyfrin-recording-project-tests PRIVATE tests/recorder/CallbackHeapProbe.cpp)
+                target_compile_definitions(cyfrin-recording-project-tests PRIVATE CYFRIN_CALLBACK_HEAP_PROBE=1)
+                foreach(symbol malloc calloc realloc free _Znwm _Znam _ZnwmRKSt9nothrow_t _ZnamRKSt9nothrow_t
+                               _ZdlPv _ZdaPv _ZdlPvm _ZdaPvm)
+                    target_link_options(cyfrin-recording-project-tests PRIVATE "LINKER:--wrap=${symbol}")
+                endforeach()
+            endif()
+
+            # Only the crash test intercepts manifest renames in its disposable child process.
+            add_executable(cyfrin-project-crash-tests tests/recorder/ProjectCrashTests.cpp)
+            target_include_directories(cyfrin-project-crash-tests PRIVATE src
+                $<TARGET_PROPERTY:juce::juce_audio_utils,INTERFACE_INCLUDE_DIRECTORIES>)
+            target_compile_definitions(cyfrin-project-crash-tests PRIVATE JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1)
+            target_link_libraries(cyfrin-project-crash-tests PRIVATE CyfrinTone)
+            target_link_options(cyfrin-project-crash-tests PRIVATE "LINKER:--wrap=rename")
+            add_test(NAME project-crash COMMAND cyfrin-project-crash-tests)
+            set_tests_properties(project-crash PROPERTIES TIMEOUT 30)
+
+            # Only this test binary can delay the writer's POSIX write call.
+            add_executable(cyfrin-writer-stall-tests tests/recorder/WriterStallTests.cpp)
+            target_include_directories(cyfrin-writer-stall-tests PRIVATE src
+                $<TARGET_PROPERTY:juce::juce_audio_utils,INTERFACE_INCLUDE_DIRECTORIES>)
+            target_compile_definitions(cyfrin-writer-stall-tests PRIVATE JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1)
+            target_link_libraries(cyfrin-writer-stall-tests PRIVATE CyfrinTone)
+            target_link_options(cyfrin-writer-stall-tests PRIVATE "LINKER:--wrap=write" "LINKER:--wrap=fsync")
+            add_test(NAME writer-stall COMMAND cyfrin-writer-stall-tests)
+            set_tests_properties(writer-stall PROPERTIES RUN_SERIAL TRUE TIMEOUT 30)
+        endif()
         if(WIN32 OR APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
             add_test(NAME performance-video COMMAND cyfrin-recorder-tests --video)
             set_tests_properties(performance-video PROPERTIES SKIP_RETURN_CODE 77)

@@ -24,7 +24,8 @@ constexpr std::array liveSteps { "previous", "next" };
 constexpr std::array liveScenes { "a", "b", "c", "d" };
 static_assert(firstLiveScene - firstLive == liveSteps.size());
 constexpr std::array recorderActionIds { "record", "play", "pause", "stop", "loop", "arm",
-                                      "previous-take", "next-take", "metronome", "tap-tempo" };
+                                      "previous-take", "next-take", "metronome", "tap-tempo",
+                                      "keep", "favorite", "retry", "marker" };
 static_assert(firstRecorder - firstLiveScene == liveScenes.size());
 static_assert(MidiSwitches::targetCount - firstRecorder == recorderActionIds.size());
 
@@ -142,7 +143,7 @@ void MidiSwitches::queueAction(ActionQueue& queue, Binding input, Target first, 
         if (write.blockSize1 != 0)
         {
             const auto target = static_cast<Target>(i);
-            const auto tapTime = target == Target::recorderTapTempo ? juce::Time::getMillisecondCounterHiRes() : 0.0;
+            const auto tapTime = target >= Target::recorderTapTempo ? juce::Time::getMillisecondCounterHiRes() : 0.0;
             queue.presses[static_cast<std::size_t>(write.startIndex1)] = { session, target, assigned, tapTime };
         }
         return;
@@ -174,8 +175,18 @@ std::optional<MidiSwitches::Target> MidiSwitches::takeLiveAction() noexcept
 
 std::optional<MidiSwitches::RecorderAction> MidiSwitches::takeRecorderAction() noexcept
 {
-    if (const auto press = takeAction(recorderActions))
+    while (const auto press = takeAction(recorderActions))
+    {
+        if (press->target >= Target::recorderKeep)
+        {
+            auto& previous = lastReviewPress[number(press->target) - number(Target::recorderKeep)];
+            if (previous.session == press->session && previous.binding == press->binding
+                && press->tapTimeMs - previous.tapTimeMs < 100.0)
+                continue;
+            previous = *press;
+        }
         return RecorderAction { press->target, press->tapTimeMs };
+    }
     return {};
 }
 

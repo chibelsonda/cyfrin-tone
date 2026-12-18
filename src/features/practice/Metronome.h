@@ -34,9 +34,10 @@ public:
     bool mix(juce::AudioBuffer<float>& output, double bpm, bool countIn = false, MusicalMeter meter = {}) noexcept;
 
     /// Add the click to a contiguous project range using absolute sample position and tempo in BPM.
+    /// @param countIn Force clicks only during the portion of pre-roll overlapping the count-in.
     /// Call on the audio thread after advancing the arrangement. Each pass starts at the loop's beat phase.
     void mixTimeline(juce::AudioBuffer<float>& output, int offset, int frames, std::int64_t start, double bpm,
-                     MusicalMeter meter = {}) noexcept;
+                     MusicalMeter meter = {}, bool countIn = false) noexcept;
 
 private:
     juce::AudioBuffer<float> click;

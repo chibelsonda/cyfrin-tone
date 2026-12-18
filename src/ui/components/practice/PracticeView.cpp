@@ -341,6 +341,27 @@ void PracticeView::showPlaybackMenu()
     for (auto value = AudioFilePlayer::minimumTranspose; value <= AudioFilePlayer::maximumTranspose; ++value)
         pitch.addItem((value > 0 ? "+" : "") + String(value) + " st", true, current.semitones == value,
                       [change, value] { change([value](auto& settings) { settings.semitones = static_cast<std::int16_t>(value); }); });
+    if (layout == Layout::workspace)
+    {
+        const auto configure = [safe](int rest, int passes)
+        {
+            if (safe && safe->transportReady() && safe->practice.backingTrack().setRehearsal(rest, passes))
+            {
+                safe->restSeconds = rest;
+                safe->stepEvery = passes;
+            }
+        };
+        juce::PopupMenu rests, steps;
+        for (int seconds : { 0, 1, 2, 4, 8 })
+            rests.addItem(seconds ? String(seconds) + " seconds" : String("Off"), true, seconds == restSeconds,
+                          [configure, seconds, passes = stepEvery] { configure(seconds, passes); });
+        for (int passes : { 0, 1, 2, 4, 8 })
+            steps.addItem(passes ? "Every " + String(passes) + (passes == 1 ? " pass" : " passes") : String("Off"),
+                          true, passes == stepEvery, [configure, passes, rest = restSeconds] { configure(rest, passes); });
+        const auto ready = practice.importStatus().loop.enabled && !practice.backingTrack().isPlaying();
+        menu.addSubMenu("Rest after A/B loop", rests, ready);
+        menu.addSubMenu("Raise speed 5% up to 100%", steps, ready);
+    }
     menu.addSubMenu("Speed", tempo);
     menu.addSubMenu("Transpose", pitch);
     menu.addItem("Keep pitch", true, current.keepPitch,
@@ -443,6 +464,17 @@ void PracticeView::timerCallback()
     const auto openingSession = practice.isOpeningSession();
     const auto loading = practice.isImporting() || openingSession;
     const auto imported = practice.importStatus();
+    if (layout == Layout::workspace && !loading && !practice.isUpdatingLoop())
+    {
+        if (!imported.loop.enabled || displayedRevision != imported.revision || transportLocked())
+            restSeconds = stepEvery = 0;
+        if (track.wantsFasterLoop() && track.isPlaying() && transportReady())
+        {
+            auto faster = track.playbackSettings();
+            faster.speed = std::min(1.0f, faster.speed + 0.05f);
+            practice.setPlaybackSettings(faster);
+        }
+    }
     auto notice = imported.error.isNotEmpty() ? imported.error : imported.notice;
     if (openingSession)
         notice = String::fromUTF8("Opening practice session…");
@@ -535,6 +567,8 @@ void PracticeView::timerCallback()
     }
     else if (notice.isEmpty() && loaded && !track.isPrepared())
         notice = "Select an audio device to play the backing track.";
+    if (playing && track.resting() && notice.isEmpty())
+        notice = "Loop rest";
     if (playing || playingWithTake)
     {
         using Channel = PracticeSession::MixerChannel;

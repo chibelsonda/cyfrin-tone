@@ -42,6 +42,18 @@ public:
     /// Open a dated, automatically saved session in the library with an armed Guitar track.
     /// @return Whether the new project was saved and installed in the arrangement.
     bool createNewProject();
+    /// Built-in starting arrangements. Inputs are suggestions only and always start disarmed.
+    enum class Template { solo, rhythm, vocal };
+    /// Create a new library session at the device rate without replacing the current session on failure.
+    bool createFromTemplate(Template layout);
+    /// Select a neighboring loop pass for the focused clip as one undoable MIDI edit.
+    void stepLoopPass(int direction);
+    /// Rate the selected take on the message thread. Repeating a rating removes it.
+    void rateTake(ProjectClip::Review rating);
+    /// Start a new loop under the existing transport and commit the muted prior passes only after success.
+    void retryLoop();
+    /// Add a timeline marker at the current playback position or stopped cursor.
+    void dropMarker();
     bool hasProject() const;
     /// Allow Recorder to change timelines once capture and transport preparation are complete.
     bool canSwitchTimeline() const;
@@ -49,11 +61,12 @@ public:
     std::function<void()> onProjectOpened;
     /// Switch to Studio after an explicit track-rig edit request has loaded its saved state.
     std::function<void()> onEditRigInStudio;
-    /// Report the current project transport state and disable Stop while the writer finalizes.
+    /// Report writer progress and disable Stop while a project take finalizes.
     Transport transport() const;
     /// Format the current playhead as hours, minutes, seconds and milliseconds or musical bars and beats.
     juce::String clockText() const;
-    /// Advance project UI state and follow playback or capture from the Recorder's message-thread timer.
+    /// Follow playback and capture on the message-thread timer. Report the writer's disk
+    /// estimate during capture. The audio callback owns the stop boundary even if the UI stalls.
     void tick();
     /// Check whether the arrangement can accept a single supported file, including before a session is started.
     bool acceptsAudioDrop(const juce::StringArray& files);
@@ -89,7 +102,8 @@ public:
     bool canAddBacking() const;
     /// Add the source on its own backing lane at the playhead, creating a session if needed.
     void addBacking(const juce::File& source);
-    /// Pause the arrangement when leaving Recorder. An active take or explicit Studio DI loop keeps its transport.
+    /// Discard any idea buffer and pause the arrangement when leaving Recorder.
+    /// An active take or explicit Studio DI loop keeps its transport.
     void suspendPreview();
     /// Stop a live DI or matched reamp audition before switching to a conflicting transport.
     void stopRigAudition();
@@ -97,16 +111,17 @@ public:
 private:
     class Timeline;
     class Mixer;
-    enum class Start { none, play, record, punch, loopRecord };
+    enum class Start { none, play, record, punch, loopRecord, retry };
+    static bool recordsLoop(Start action) { return action == Start::loopRecord || action == Start::retry; }
     /// Portable export preserves the identity. Local copies receive a new identity, and Save As opens its copy.
-    enum class ProjectCopy { portable, duplicate, saveAs };
+    enum class ProjectCopy { portable, duplicate, saveAs, templateOnly };
     /// Identifies a take submission until the Recorder worker hands back the finalized stems.
     struct PendingTake
     {
         juce::File previous;
         ProjectRecording placement;
         int track;
-        bool punch = false;
+        bool punch = false, retry = false;
     };
     using FileAction = std::function<void(const juce::File&)>;
     using ExportAction = std::function<juce::Result(const RecordingProject&, const ExportControl&)>;
@@ -114,7 +129,9 @@ private:
     /// Cross-thread render state. Recorder reads progress and requests cancellation on the message thread.
     struct ExportJob
     {
-        bool reamp = false; // Set on the message thread before the worker is launched.
+        /// Selected before dispatch so progress and cancellation identify the correct operation.
+        enum class Task { delivery, reamp, freeze };
+        Task task = Task::delivery;
         std::atomic<float> progress { 0.0f };
         std::atomic<bool> canceled { false };
     };
@@ -123,16 +140,20 @@ private:
     void choose(juce::String title, juce::File initial, juce::String patterns, int flags, FileAction action);
     /// Look for unplaced project journals after loading or a failed save.
     void scanRecoveries();
-    /// Recover and publish the selected take off the audio thread.
+    /// Recover on a file worker, then open the copy and display the stream report on the message thread.
     void restoreRecording(ProjectRecovery recovery);
     void showTrackMenu();
     /// Offer edits for the selection from the toolbar or beside the pointer after a right click.
     void showClipMenu(std::optional<juce::Point<int>> screenPosition = {});
     /// Expose timeline display settings, time selection, markers, and loop and punch commands.
     void showTimelineMenu();
+    /// Set a sample-anchored downbeat or remove an existing tempo and meter change at the cursor.
+    void editTempoChange();
     void showClipSettings();
     /// Edit mixer, input, and rig capture settings for the identified lane or open its take and removal actions.
     void showTrackSettings(int track);
+    /// Edit one sample-based level, balance and Hall send point or bypass the track envelope.
+    void showAutomation(int index);
     /// Confirm removal of one lane while preserving its source audio files.
     void showRemoveTrack(const juce::String& trackId);
     /// Commit lane removal as one undo step and remap the remaining armed inputs.
@@ -164,6 +185,10 @@ private:
     bool canChangeProject() const;
     /// Open creation, loading, and project management commands on the message thread.
     void showProjectMenu();
+    /// Bind one visible guitar track to a stopped-transport dry ring or discard the current ring.
+    void toggleIdea();
+    /// Detach the ring on the message thread and publish a muted DI take after worker verification.
+    void saveIdea();
     /// Offer selected-lane audio import and dedicated backing-lane sources.
     void showImportMenu();
     /// Choose source audio for import at the project playhead on the selected lane.
@@ -174,6 +199,8 @@ private:
     void importAudio(const juce::File& source, ProjectTrackRole role);
     /// Offer range-based mixdowns and stems, as well as a portable copy of the project.
     void showExportMenu();
+    /// Open the bounded delivery table. Recheck all names on the worker before any output is created.
+    void showExportBatch();
     /// Confirm which rig assets may be shared, then export the arrangement to a new project folder.
     void choosePortableProjectExport();
     /// Pick a new destination and make an independent project copy on the file worker.
@@ -198,24 +225,32 @@ private:
     void reampClip(juce::File savedRig = {}, bool replayAutomation = false);
     /// Audition the selected DI through the live Studio controls, or stop the Recorder audition.
     void previewDI();
-    /// Prepare a bounded, loudness-matched comparison with the linked processed source.
-    void compareReamp();
+    /// Prepare matched phrases on a file worker, optionally substituting them in the arrangement mix.
+    void compareReamp(bool pinned = false, bool inMix = false);
+    /// Pin a Studio snapshot for this DI on the message thread without changing the live rig.
+    void pinComparisonRig();
     /// Find the processed edit on the linked lane with the greatest overlap with the selected DI.
     const ProjectClip* linkedProcessedClip(const ProjectClip& dry) const;
-    /// Render a new arrangement lane from the selected DI and snapshot without modifying the active rig.
-    void renderReamp(ProjectClip clip, juce::File source, ReampRig rig, juce::MemoryBlock rigState, bool replayAutomation);
+    /// Render a new lane on a worker. A nonnegative compositeLane flattens that DI before processing.
+    void renderReamp(ProjectClip clip, juce::File source, ReampRig rig, juce::MemoryBlock rigState, bool replayAutomation,
+                     int compositeLane = -1);
     /// Show the available recall and save actions for the track's editable rig.
     void showTrackRigActions(int index);
     /// Resolve the saved rig before restoring it, optionally opening Studio on success.
     void loadTrackRig(int index, bool openStudio);
     /// Save the active Studio rig to a new asset and retain it for the track independently of later take snapshots.
-    void saveTrackRig(int index);
+    /// @param phrase If supplied, create a separate live playback lane for the selected mono DI.
+    void saveTrackRig(int index, std::optional<ProjectClip> phrase = {});
+    /// Render on a file worker and publish the verified pre-fader cache as one undoable edit.
+    void freezeRig(int index);
     /// Set track focus and optionally preserve the current clip selection while dragging a group.
     void selectTrack(int track, int clip = -1, bool preserveSelection = false);
     /// Toggle a clip in the selection using its stable identity.
     void toggleClipSelection(int track, int clip);
     /// Resolve selected clip identities in track and clip order against the active arrangement.
     std::vector<std::pair<int, int>> selectedClipLocations() const;
+    /// Include aligned take partners for timing edits while retaining explicit selection for deletion.
+    std::vector<std::pair<int, int>> editLocations() const;
     /// Move the selected group by a common sample and track offset while preserving source regions.
     void moveSelectedClips(int anchorTrack, int anchorClip, int destinationTrack, std::int64_t destinationFrame);
     /// Zoom to the highlighted time range and scroll to its start.
@@ -297,11 +332,13 @@ private:
     void updateSecondMonitor(int input);
     /// Move the project cursor in sample frames and extend the zoomed view when needed.
     void seek(std::int64_t frame);
-    /// Open an arrangement snapshot on the worker, with punch pre-roll or an isolated clip for take audition.
-    void cue(Start action, const juce::String& auditionClip = {});
-    /// Start the writer after read-ahead and save placement at the punch boundary, separate from the playback cue.
+    /// Open an arrangement snapshot on the worker. Playback can isolate a clip or audition
+    /// a named range once. Reject a punch whose combined rolls exceed one take.
+    void cue(Start action, const juce::String& auditionClip = {}, std::optional<ProjectLoop> auditionRange = {});
+    /// After read-ahead, arm the callback with a sample limit and journal punch boundaries and fades.
+    /// Reject offsets that leave no placeable audio before the writer opens any WAVs.
     void beginTake(Start action);
-    /// Place the completed stems using the submitted position and starting latency.
+    /// Finish at the audio clock's last position, then place the stems using the submitted journal.
     void finishTake();
     void stopTransport(bool rewind);
     bool canEdit() const;
@@ -318,6 +355,9 @@ private:
     void undo(bool redo);
     /// Retain existing thumbnail workers for clips that still reference the same source.
     void reloadThumbnails();
+    /// Return the armed capture estimate on the message thread, scheduling at most one
+    /// volume query on the file worker. A negative estimate means the volume is unknown.
+    std::optional<int> armedDiskMinutes();
     /// Synchronize arrangement commands, track input monitoring, and mixer meters on the message thread.
     void refresh();
     void report(juce::String message);
@@ -333,6 +373,10 @@ private:
     juce::AudioFormatManager formats;
     juce::AudioThumbnailCache thumbnailCache { 96 };
     std::map<juce::String, std::unique_ptr<juce::AudioThumbnail>> thumbnails;
+    bool monoMonitor = false, linkTakeEdits = true;
+    juce::String expandedTake, touchTrack, ideaTrack;
+    ProjectTouch::Control touchControl = ProjectTouch::Control::level;
+    std::vector<int> visiblePasses; // Up to four aligned source rows per page, independent of the edit selection.
     std::vector<RecordingProject> history, redoHistory;
     std::vector<ProjectRecovery> recoveries;
     std::unique_ptr<Timeline> timeline;
@@ -360,7 +404,9 @@ private:
     int monitorSecondRate = 0;
     unsigned monitorSecondRevision = 0;
     std::shared_ptr<const ToneComparison> reampComparison;
-    juce::String comparisonClip;
+    juce::String comparisonClip, pinnedClip;
+    juce::MemoryBlock pinnedState, comparedState;
+    bool comparingRigs = false;
     unsigned auditionRevision = 0;
     RecordingWaveform::Preview recordingPreview; // Peak bins copied from the writer on the message thread.
     std::optional<double> lastTempoTap;
@@ -374,6 +420,11 @@ private:
     unsigned cueRevision = 0;
     int selectedTrack = -1, selectedClip = -1;
     std::vector<int> armedTracks;
+    // Message-thread cache. Recalculate channel cost on every arm or format change.
+    juce::File capacityFolder;
+    juce::int64 capacityBytes = -1;
+    double nextCapacityCheck = 0;
+    bool readingCapacity = false;
     /// Display scales before a combined zoom-in step. Empty values use Fit or the project lane height.
     struct CombinedZoomStep
     {

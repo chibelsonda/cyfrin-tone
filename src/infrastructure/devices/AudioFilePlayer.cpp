@@ -117,6 +117,7 @@ juce::Result AudioFilePlayer::load(std::unique_ptr<juce::AudioFormatReader> read
 
     pause();
     detachSource();
+    restSeconds = stepEvery = 0;
     source = std::move(next);
     durationSeconds.store(static_cast<float>(seconds), std::memory_order_relaxed);
     attachSource(initial ? initial->playback : playbackSettings(), initial ? initial->position : 0.0);
@@ -170,6 +171,7 @@ juce::Result AudioFilePlayer::setLoop(std::optional<LoopRegion> region)
     }
 
     auto resumeAt = position();
+    restSeconds = stepEvery = 0;
     // Detaching drains old read-ahead before its source mapping changes.
     // Leave the play state alone so a pause during an edit remains in effect.
     detachSource();
@@ -196,15 +198,44 @@ juce::Result AudioFilePlayer::setPlaybackSettings(PlaybackSettings next)
     const auto previous = playbackSettings();
     if (source && (!buffered || next.speed != previous.speed || pitchMultiplier(next) != pitchMultiplier(previous)))
     {
-        const auto resumeAt = position();
+        const auto resumeAt = speedDue.load() ? source->regionStart() : position();
+        const int remaining = speedDue.load() ? restFrames : 0;
         detachSource();
         attachSource(next, resumeAt);
+        restFrames = remaining;
+        inRest.store(remaining > 0);
     }
     else
     {
         settings.store(next, std::memory_order_relaxed);
     }
     return juce::Result::ok();
+}
+
+bool AudioFilePlayer::setRehearsal(int rest, int passes)
+{
+    const std::scoped_lock lock(control);
+    if (rest < 0 || rest > 10 || passes < 0 || passes > 16 || playback.load() != Playback::stopped
+        || !source || !source->isLooping())
+        return false;
+    restSeconds = rest;
+    stepEvery = passes;
+    seekLocked(source->regionStart());
+    return true;
+}
+
+void AudioFilePlayer::resetRehearsal(double seconds) noexcept
+{
+    completed = restFrames = 0;
+    speedDue.store(false);
+    inRest.store(false);
+    loopFrames = untilBoundary = 0.0;
+    if (source && source->isLooping() && deviceRate > 0.0 && (restSeconds || stepEvery))
+    {
+        const auto scale = deviceRate / timelineScale;
+        loopFrames = source->getTotalLength() * scale / source->fileRate();
+        untilBoundary = loopFrames - (seconds - source->regionStart()) * scale;
+    }
 }
 
 bool AudioFilePlayer::play()
@@ -232,6 +263,8 @@ juce::Result AudioFilePlayer::cueForRecording()
         return juce::Result::fail("Could not buffer the backing track at the playhead.");
 
     transport.start();
+    restSeconds = stepEvery = 0;
+    resetRehearsal(position());
     playback.store(Playback::recording);
     return juce::Result::ok();
 }
@@ -256,6 +289,7 @@ void AudioFilePlayer::seekLocked(double seconds)
     const auto clamped = std::clamp(seconds, start, end);
     if (source && expectedBlockSize > 0)
         transport.setPosition((clamped - start) / timelineScale);
+    resetRehearsal(clamped);
     playbackSeconds.store(static_cast<float>(clamped), std::memory_order_relaxed);
 }
 
@@ -291,9 +325,33 @@ void AudioFilePlayer::render(juce::AudioBuffer<float>& output, int frames, Playb
 
     for (int start = 0; start < frames;)
     {
-        const auto count = std::min(expectedBlockSize, frames - start);
+        const bool rehearsal = mode == Playback::manual && loopFrames > 0;
+        if (rehearsal && (restFrames > 0 || speedDue.load()))
+        {
+            // Hold at A until the requested silence and any off-thread source rebuild have completed.
+            const auto silent = speedDue.load() ? frames - start : std::min(restFrames, frames - start);
+            output.clear(start, silent);
+            restFrames = std::max(0, restFrames - silent);
+            inRest.store(restFrames > 0);
+            start += silent;
+            continue;
+        }
+        auto count = std::min(expectedBlockSize, frames - start);
+        if (rehearsal)
+            count = static_cast<int>(std::clamp(std::llround(untilBoundary), 1LL, static_cast<long long>(count)));
         transport.getNextAudioBlock({ &output, start, count });
         start += count;
+        if (rehearsal && (untilBoundary -= count) < 0.5)
+        {
+            untilBoundary += loopFrames;
+            restFrames = juce::roundToInt(deviceRate * restSeconds);
+            inRest.store(restFrames > 0);
+            if (stepEvery && ++completed >= stepEvery)
+            {
+                completed = 0;
+                speedDue.store(playbackSettings().speed < 1.0f);
+            }
+        }
     }
     for (int channel = 0; channel < output.getNumChannels(); ++channel)
     {

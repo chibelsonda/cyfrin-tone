@@ -12,17 +12,29 @@
 #include "features/recorder/ProjectRecording.h"
 #include "features/recorder/Recorder.h"
 #include "features/recorder/RecordingProject.h"
+#include "features/recorder/ProjectExportBatch.h"
 #include "infrastructure/devices/AudioFilePlayer.h"
 #include "infrastructure/devices/AudioFileWriter.h"
 #include "ui/components/recorder/RecordingProjectView.h"
 
+#if JUCE_LINUX
+ #include <csignal>
+ #include <sys/resource.h>
+#endif
+
 #include <charconv>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
+#include <future>
 #include <iostream>
 #include <stdexcept>
 #include <string_view>
 #include <thread>
+
+#if defined(CYFRIN_CALLBACK_HEAP_PROBE)
+unsigned callbackHeapCalls() noexcept;
+#endif
 
 namespace
 {
@@ -37,6 +49,37 @@ void expect(bool condition, const juce::String& message)
         throw std::runtime_error(message.toStdString());
 }
 
+#if defined(CYFRIN_CALLBACK_HEAP_PROBE)
+/// Check the linker's C and C++ interception before accepting a zero count. Volatile
+/// pointers keep the optimizer from eliding the two balanced allocation pairs.
+void verifyHeapProbe()
+{
+    auto* volatile allocate = &std::malloc;
+    auto* volatile release = &std::free;
+    void* (*volatile create)(std::size_t) = &::operator new;
+    void (*volatile destroy)(void*) = &::operator delete;
+    const auto before = callbackHeapCalls();
+    release(allocate(64));
+    destroy(create(64));
+    const auto observed = callbackHeapCalls() - before;
+    expect(observed >= 4, "Callback heap interception is inactive");
+}
+#endif
+
+/// Drive one complete standalone callback. Report unexpected heap activity only after it returns.
+void checkedBlock(Processor& processor, juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi)
+{
+   #if defined(CYFRIN_CALLBACK_HEAP_PROBE)
+    const auto before = callbackHeapCalls();
+   #endif
+    processor.processBlock(audio, midi);
+   #if defined(CYFRIN_CALLBACK_HEAP_PROBE)
+    const auto observed = callbackHeapCalls() - before;
+    if (observed != 0)
+        throw std::runtime_error("Heap calls during capture callback: " + std::to_string(observed));
+   #endif
+}
+
 /// Poll an asynchronous result until the fixture deadline.
 void waitFor(const std::function<bool()>& ready, const char* message, std::chrono::seconds timeout = 4s)
 {
@@ -44,6 +87,40 @@ void waitFor(const std::function<bool()>& ready, const char* message, std::chron
     while (!ready() && std::chrono::steady_clock::now() < limit)
         std::this_thread::sleep_for(1ms);
     expect(ready(), message);
+}
+
+/// Poll outside the measured callbacks. Report elapsed milliseconds at each observed
+/// transition, including the queue at the deadline before stack unwinding joins the writer.
+/// A short stage can finish between polls. This is a transport trace, not syscall timing.
+double waitForSave(const Recorder& recorder, std::chrono::seconds timeout)
+{
+    using Clock = std::chrono::steady_clock;
+    const auto start = Clock::now();
+    const auto elapsed = [&] { return std::chrono::duration<double, std::milli>(Clock::now() - start).count(); };
+    std::optional<Recorder::SaveStage> previous;
+    juce::String trace;
+    while (Recorder::busy(recorder.state()))
+    {
+        const auto stage = recorder.saveStage();
+        if (previous != stage)
+        {
+            trace << juce::String(elapsed(), 2) << " ms " << Recorder::saveStageText(stage)
+                  << " (" << recorder.queuedWriteFrames() << " frames queued) ";
+            previous = stage;
+        }
+        if (Clock::now() - start >= timeout)
+        {
+            if (!Recorder::busy(recorder.state()))
+                break;
+            std::cerr << "Save deadline missed after " << elapsed() << " ms with " << recorder.queuedWriteFrames()
+                      << " frames queued. " << trace << std::endl;
+            throw std::runtime_error("Writer failed to finalize the take before the deadline");
+        }
+        std::this_thread::sleep_for(1ms);
+    }
+    const auto duration = elapsed();
+    std::cout << "Save polls " << trace << duration << " ms finished" << std::endl;
+    return duration;
 }
 
 /// Make a deterministic PCM source with unequal peaks on the stereo channels.
@@ -121,7 +198,7 @@ RecordingProject arrangement(const juce::File& base)
     project.loop = { 10, 3000 };
     project.tempo = 100.0;
     project.countInBars = 2;
-    project.punchPreRollBars = 2;
+    project.punchPreRoll.bars = 2;
     expect(project.end() == rate + 15 && project.save().wasOk(), "Could not save the arrangement");
 
     RecordingProject loaded;
@@ -129,18 +206,25 @@ RecordingProject arrangement(const juce::File& base)
     expect(loaded.id == project.id && loaded.recordingOffset == -32 && loaded.tracks[1].clips[0].id == b.id
            && loaded.tracks[0].clips[0].offset == 15 && loaded.markers.front().position == 15
            && loaded.loop.end == 3000 && loaded.tempo == 100.0 && loaded.countInBars == 2
-           && loaded.punchPreRollBars == 2 && loaded.punchPreRollStart() == 0, "Round trip changed identity or timing");
+           && loaded.punchPreRoll.bars == 2 && loaded.punchPreRollStart() == 0, "Round trip changed identity or timing");
     const auto legacy = base.getChildFile("Previous arrangement format.json");
     auto legacyData = juce::JSON::parse(project.folder.getChildFile("project.json").loadFileAsString());
     legacyData.getDynamicObject()->removeProperty("punchPreRollBars");
     RecordingProject older;
     expect(legacy.replaceWithText(juce::JSON::toString(legacyData)) && RecordingProject::load(legacy, older).wasOk()
-           && older.punchPreRollBars == 0 && older.punchPreRollStart() == older.loop.start,
+           && older.punchPreRoll.bars == 0 && older.punchPreRollStart() == older.loop.start,
            "An older project acquired a punch lead-in");
     legacyData.getDynamicObject()->setProperty("punchPreRollBars", 5);
     expect(legacy.replaceWithText(juce::JSON::toString(legacyData)) && RecordingProject::load(legacy, older).failed(),
            "Project accepted an out-of-range punch pre-roll");
     auto later = loaded;
+    later.punchPreRoll = { 0, 3, 0 };
+    later.punchPostRoll = { 0, 0, 2 };
+    later.loop = { 200000, 250000 };
+    expect(later.save().wasOk() && RecordingProject::load(later.folder.getChildFile("project.json"), later).wasOk()
+        && later.punchPreRollStart() == 113600 && later.punchPostRollEnd() == 346000, "Beat or second roll changed on reload");
+    expect(loaded.save().wasOk(), "Cannot restore the original punch timing");
+    later = loaded;
     later.tempo = 123.45;
     later.loop = { 500000, 520000 };
     expect(later.punchPreRollStart() == 313366, "Punch pre-roll rounded a fractional-tempo duration to the wrong sample");
@@ -219,7 +303,84 @@ RecordingProject arrangement(const juce::File& base)
     return project;
 }
 
-/// Loop playback must wrap within a callback and leave overdubbing at the chosen project sample.
+/// Count actual stored channels, including asymmetric DI choices, and reserve space
+/// before converting to whole minutes. Stereo WAVs consume two channels per frame.
+void recordingCapacity()
+{
+    RecordingProject song;
+    for (const auto role : { ProjectTrackRole::guitar, ProjectTrackRole::bass, ProjectTrackRole::stereoInputs,
+                             ProjectTrackRole::inputOne, ProjectTrackRole::backing })
+    {
+        auto& lane = song.tracks.emplace_back();
+        lane.role = role;
+        lane.inputFirst = static_cast<int>(song.tracks.size()) - 1;
+    }
+    constexpr std::array armed { 0, 1, 2 };
+    expect(song.captureChannels(armed, 2) == 8 && song.captureChannels(armed, 1) == 7, "Incorrect linked WAV layout");
+    song.tracks[0].captureRigDI = false;
+    expect(song.captureChannels(armed, 2) == 7, "Primary DI override ignored");
+    song.captureRigDI = false;
+    expect(song.captureChannels(armed, 2) == 6, "Disabled DI counted against capacity");
+    expect(song.captureChannels(std::array { 2, 3 }, 2) == 0 && song.captureChannels(std::array { 4 }, 2) == 0
+           && song.captureChannels(std::array { -1 }, 2) == 0, "Invalid arming has a capacity estimate");
+    constexpr juce::int64 reserve = 16 * 1024 * 1024;
+    constexpr auto minute = juce::int64(48000) * 3 * 8 * 60;
+    expect(Recorder::estimateDiskMinutes(reserve + minute - 1, rate, 24, 8) == 0
+           && Recorder::estimateDiskMinutes(reserve + 4 * minute, rate, 24, 8) == 4
+           && Recorder::estimateDiskMinutes(reserve + 4 * minute, rate, 32, 8) == 3
+           && Recorder::estimateDiskMinutes(reserve + 4 * minute, 96000, 24, 8) == 2,
+           "Disk reserve, bit depth or rate changed the estimated capacity");
+    expect(Recorder::estimateDiskMinutes(-1, rate, 24, 8) == -1 && Recorder::estimateDiskMinutes(0, rate, 24, 8) == 0
+           && Recorder::estimateDiskMinutes(minute, rate, 24, 0) == -1, "Full and unknown volumes were confused");
+}
+
+/// Exercise date migration and undo independently of the host clock's resolution.
+void projectDates(const juce::File& root)
+{
+    RecordingProject song;
+    song.folder = root.getChildFile("Save dates");
+    song.name = "First revision";
+    const auto manifest = song.folder.getChildFile("project.json");
+    expect(song.folder.createDirectory().wasOk() && song.save().wasOk()
+           && song.createdAtMs > 0 && song.modifiedAtMs == song.createdAtMs, "Initial save dates missing");
+    const auto created = song.createdAtMs;
+    auto data = juce::JSON::parse(manifest);
+    auto& fields = *data.getDynamicObject();
+    const auto write = [&] { return manifest.replaceWithText(juce::JSON::toString(data)); };
+    fields.removeProperty("createdAtMs");
+    fields.removeProperty("modifiedAtMs");
+    expect(write() && RecordingProject::load(manifest, song).wasOk() && song.createdAtMs == 0 && song.modifiedAtMs == 0,
+           "Legacy project was rejected or assigned invented dates");
+    std::vector<RecordingProject> undo { song }, redo;
+    expect(song.save().wasOk(), "Legacy project did not migrate");
+    const auto migrated = song.createdAtMs;
+    const auto future = migrated + 60000;
+    fields.setProperty("createdAtMs", migrated);
+    fields.setProperty("modifiedAtMs", future);
+    expect(write() && song.restoreEdit(undo, redo).wasOk() && song.createdAtMs == migrated && song.modifiedAtMs == future,
+           "Undo rolled back creation or modification after a clock change");
+    RecordingProject backup;
+    expect(RecordingProject::load(song.folder.getChildFile("backups/project.previous.json"), backup).wasOk()
+           && backup.createdAtMs == migrated && backup.modifiedAtMs == future, "Backup revision lost its save dates");
+    song.startNewIdentity();
+    expect(song.id != backup.id && song.createdAtMs == 0 && song.modifiedAtMs == 0, "Copy inherited source history");
+    song.folder = root.getChildFile("Independent copy");
+    expect(song.folder.createDirectory().wasOk() && song.save().wasOk() && song.createdAtMs >= created
+           && song.createdAtMs == song.modifiedAtMs, "Independent copy did not receive new save dates");
+
+    const auto reject = [&]
+    {
+        expect(write() && RecordingProject::load(manifest, song).failed() && song.folder != backup.folder,
+               "Invalid save dates were accepted or replaced the open session");
+    };
+    fields.setProperty("modifiedAtMs", migrated - 1);
+    reject();
+    fields.setProperty("modifiedAtMs", "yesterday");
+    reject();
+    fields.removeProperty("modifiedAtMs");
+    reject();
+}
+
 /// Verify exact region samples and cancellation before publication of a mix or a partial stem set.
 void exportRegionAndCancellation(const RecordingProject& project)
 {
@@ -487,6 +648,36 @@ void arrangementTrackRemoval(const RecordingProject& project)
            "Removing the final lane left stale take state or removed source audio");
 }
 
+/// A single audition must use the original sample clock even when the saved loop is enabled.
+void regionAudition(RecordingProject project)
+{
+    project.loopEnabled = true;
+    constexpr int first = 4319, length = 603, block = 511;
+    const auto savedLoop = project.loop;
+    auto result = juce::Result::ok();
+    expect(!openProjectTracks(project, result, 0, project.end() + 1) && result.failed(),
+           "Accepted an audition beyond the last clip");
+    auto source = openProjectTracks(project, result, 0, first + length);
+    expect(source && result.wasOk(), "Cannot prepare the region audition");
+    ProjectPlayback playback;
+    playback.cueTracks(std::move(source), project.mixSettings(), first);
+    waitFor([&] { return playback.ready(); }, "Region audition did not buffer");
+    expect(playback.start(ProjectPlayback::Mode::audition), "Cannot start region audition");
+    juce::AudioBuffer<float> audio(2, block * 2), reference(2, length);
+    audio.clear();
+    expect(mix(project)->read(&reference, 0, length, first, true, true)
+           && playback.mix(audio, 0, block, ProjectPlayback::Mode::audition) == ProjectPlayback::Mix::rendered
+           && playback.mix(audio, block, block, ProjectPlayback::Mode::audition) == ProjectPlayback::Mix::exhausted,
+           "Region audition looped or ended early");
+    for (int channel = 0; channel < 2; ++channel)
+        for (int i = 0; i < audio.getNumSamples(); ++i)
+            expect(std::abs(audio.getSample(channel, i) - (i < length ? reference.getSample(channel, i) : 0.0f)) < 1.0e-6f,
+                   "Audition moved a sample or read audio beyond the region");
+    expect(playback.position() == first + length && playback.sourceEnd() == first + length
+           && project.loopEnabled && project.loop == savedLoop, "Audition changed the loop or playhead endpoint");
+}
+
+/// Loop playback must wrap within a callback and leave overdubbing at the chosen project sample.
 void loopPlayback(const RecordingProject& project)
 {
     ProjectPlayback playback;
@@ -672,7 +863,7 @@ void punchPreRoll(Processor& processor, const RecordingProject& fixture, const j
         for (int channel = 0; channel < 2; ++channel)
             for (int frame = 0; frame < count; ++frame)
                 input.setSample(channel, frame, signal(channel, first + frame));
-        processor.processBlock(input, midi);
+        checkedBlock(processor, input, midi);
         if (!compareOutput)
             return;
         const auto rendered = static_cast<int>(std::min<std::int64_t>(count, project.loop.end - first));
@@ -770,7 +961,7 @@ void overdub(const RecordingProject& project)
             input.setSample(0, frame, frame == 1 ? 0.36f : 0.0f);
             input.setSample(1, frame, frame == 3 ? -0.5f : 0.0f);
         }
-        processor.processBlock(input, midi);
+        checkedBlock(processor, input, midi);
         expect(expected->read(&wanted, 0, count, first, true, true), "Backing read failed");
         for (int channel = 0; channel < 2; ++channel)
             for (int frame = 0; frame < count; ++frame)
@@ -781,7 +972,7 @@ void overdub(const RecordingProject& project)
     recorder.togglePause();
     juce::AudioBuffer<float> paused(2, 64);
     paused.clear();
-    processor.processBlock(paused, midi);
+    checkedBlock(processor, paused, midi);
     expect(playback.position() == position + 79 && paused.getMagnitude(0, 64) == 0.0f,
            "Paused recording advanced the arrangement");
     recorder.togglePause();
@@ -851,6 +1042,119 @@ void overdub(const RecordingProject& project)
            && restored.tracks.back().clips.size() == 1 && restored.tracks.back().clips[0].start == position
            && restored.tracks.back().takeCount == 1 && restored.tracks.back().clips[0].takeNumber == 1,
            "Stereo take did not reopen on its own arrangement lane");
+    processor.releaseResources();
+}
+
+/// Exercise the four-output standalone layout with inputs 3 and 4 aliasing the headphone buffer.
+/// Check the pre-fader tap, mute ramps, metronome isolation and device-change disarm independently.
+void headphoneCue(const juce::File& base)
+{
+    juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Standalone);
+    Processor processor;
+    juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Undefined);
+    Processor hosted;
+    auto layout = hosted.getBusesLayout();
+    layout.outputBuses.set(0, juce::AudioChannelSet::canonicalChannelSet(4));
+    expect(!hosted.checkBusesLayoutSupported(layout), "Standalone headphone outputs leaked into a plug-in layout");
+    constexpr int frames = 512;
+    processor.setPlayConfigDetails(4, 4, rate, frames);
+    processor.setMonitorMuted(false);
+    processor.prepareToPlay(rate, frames);
+    auto& recorder = *processor.standaloneRecorder();
+    auto& playback = *processor.standaloneProjectPlayback();
+    expect(playback.cueAvailable() && !playback.cueEnabled() && recorder.inputChannels() == 4, "Incorrect initial output pair");
+
+    RecordingProject project;
+    project.name = "Headphones";
+    project.folder = base.getChildFile(project.name);
+    const auto folder = project.folder.getChildFile("takes");
+    const auto file = project.folder.getChildFile("audio/Backing.wav");
+    expect(folder.createDirectory().wasOk() && file.getParentDirectory().createDirectory().wasOk(), "Cannot stage cue project");
+    fixture(file, rate, 2, rate);
+    ProjectTrack backing;
+    backing.name = "Band";
+    backing.clips.emplace_back().asset = "audio/Backing.wav";
+    backing.clips.front().length = rate;
+    backing.gainDb = -60;
+    backing.pan = -1;
+    backing.outputGroup = 1;
+    backing.automation.invert = true;
+    backing.cueSend = 0.5f;
+    ProjectTrack input;
+    input.name = "Keys";
+    input.role = ProjectTrackRole::stereoInputs;
+    input.inputFirst = 2;
+    input.monitorInput = true;
+    input.gainDb = -60;
+    input.cueSend = 0.25f;
+    project.groups.front().gainDb = -60;
+    project.tracks = { backing, input };
+    project.masterMute = true;
+    expect(project.save().wasOk() && RecordingProject::load(project.folder.getChildFile("project.json"), project).wasOk()
+           && project.tracks[0].cueSend == 0.5f && project.tracks[1].cueSend == 0.25f, "Lost saved headphone sends");
+    auto invalid = project;
+    invalid.tracks.front().cueSend = 1.01f;
+    expect(invalid.validate().failed(), "An excessive headphone send was accepted");
+    auto reference = AudioFilePlayer::openReader(file);
+    juce::AudioBuffer<float> dry(2, frames), audio(4, frames);
+    expect(reference && reference->read(&dry, 0, frames, 0, true, true), "Cannot read backing");
+    juce::MidiBuffer midi;
+    const auto render = [&]
+    {
+        audio.clear();
+        std::fill_n(audio.getWritePointer(2), frames, 0.25f);
+        std::fill_n(audio.getWritePointer(3), frames, -0.5f);
+        checkedBlock(processor, audio, midi);
+    };
+    render();
+    expect(audio.getMagnitude(2, 0, frames) == 0 && audio.getMagnitude(3, 0, frames) == 0, "Unarmed pair passed device inputs");
+    playback.setCueEnabled(true);
+    playback.setInputMonitor(project.inputMonitorMix(std::array { 1 }));
+    cueTracks(playback, project, 0);
+    expect(playback.start(ProjectPlayback::Mode::overdub), "Cannot start headphone overdub");
+    Recorder::StartOptions options;
+    options.projectInput = RecorderInputRange { 2, 2 };
+    options.projectOverdub = true;
+    options.projectFrameLimit = frames;
+    options.saveProcessed = false;
+    options.bitsPerSample = 32;
+    expect(recorder.start(folder, options), "Cannot arm aliased stereo inputs");
+    waitFor([&] { return recorder.state() == Recorder::State::recording; }, "Cue writer did not open");
+    render();
+    for (int ch = 0; ch < 2; ++ch)
+        for (int i = 480; i < frames; ++i)
+        {
+            const auto expected = (ch == 0 ? 0.25f : -0.5f) * input.cueSend - dry.getSample(ch, i) * backing.cueSend;
+            expect(std::abs(audio.getSample(ch + 2, i) - expected) < 1e-6f && std::abs(audio.getSample(ch, i)) < 0.001f,
+                   "Pre-fader headphone signal crossed the master or lost input polarity");
+        }
+    expect(playback.readMeters().tracks[0].cuePeak > 0.04f, "Missing playback send meter");
+    waitFor([&] { return recorder.state() == Recorder::State::saved; }, "Headphone overdub did not finish");
+    const auto take = recorder.latestTake().value();
+    auto raw = AudioFilePlayer::openReader(take.dryFile());
+    expect(raw && raw->numChannels == 2 && raw->lengthInSamples == frames && raw->read(&dry, 0, frames, 0, true, true),
+           "Cue routing altered the recording format");
+    for (int i = 0; i < frames; ++i)
+        expect(dry.getSample(0, i) == 0.25f && dry.getSample(1, i) == -0.5f, "Headphones contaminated the raw stereo take");
+    project.tracks[0].mute = project.tracks[1].mute = true;
+    playback.setMixerSettings(project.mixSettings());
+    playback.setInputMonitor(project.inputMonitorMix(std::array { 1 }));
+    render();
+    expect(audio.getMagnitude(2, 480, 32) == 0 && audio.getMagnitude(3, 480, 32) == 0, "Mute did not silence headphone sends");
+    playback.stop();
+    processor.standalonePractice()->metronome().setEnabled(true);
+    cueTracks(playback, project, 0);
+    expect(playback.start(ProjectPlayback::Mode::audition), "Cannot start cue click");
+    render();
+    expect(audio.getMagnitude(0, 0, frames) == 0 && audio.getMagnitude(1, 0, frames) == 0
+           && audio.getMagnitude(2, 0, frames) > 0.001f, "Cue click leaked into the master or was silent");
+    auto bounce = mix(project);
+    expect(bounce->read(&dry, 0, frames, 0, true, true) && dry.getMagnitude(0, frames) == 0, "Headphone mix reached the export");
+    processor.releaseResources();
+    processor.setPlayConfigDetails(4, 2, rate, frames);
+    processor.prepareToPlay(rate, frames);
+    playback.setCueEnabled(true);
+    expect(!playback.cueAvailable() && !playback.cueEnabled(), "A stereo device retained the separate cue");
     processor.releaseResources();
 }
 
@@ -1058,6 +1362,18 @@ void quickSession(const juce::File& folder)
     expect(RecordingProject::load(second.getChildFile("project.json"), opened).wasOk() && opened.id != project.id
            && opened.tracks.size() == 1 && opened.tracks[0].role == ProjectTrackRole::guitar && opened.end() == 0,
            "New project did not save a distinct, editable arrangement");
+    using Layout = ui::RecordingProjectView::Template;
+    for (auto layout : { Layout::solo, Layout::rhythm, Layout::vocal })
+        expect(view.createFromTemplate(layout) && !view.transport().canRecord, "A template failed or armed an input");
+    expect(RecordingProject::load(projects.getChildFile("Double-tracked rhythm/project.json"), opened).wasOk()
+        && opened.tracks.size() == 2 && opened.tracks[0].pan == -1 && opened.tracks[1].pan == 1
+        && opened.tracks[1].outputGroup == 1 && opened.resolveAsset(opened.tracks[0].rig).existsAsFile()
+        && opened.tracks[0].inputRange().overlaps(opened.tracks[1].inputRange()), "Incorrect double-track template");
+    const auto source = opened.resolveAsset(opened.tracks[0].rig).getSiblingFile("Dry DI.wav");
+    fixture(source, rate, 1, 500);
+    const auto empty = projects.getChildFile("Template copy");
+    expect(exportPortableProject(opened, empty, true).wasOk()
+        && empty.findChildFiles(juce::File::findFiles, true, "*.wav").isEmpty(), "Template disclosed a source recording");
 }
 
 /// Verify that monitor faders affect live inputs, while saved takes play without those inputs.
@@ -1107,7 +1423,7 @@ void inputMonitoring(const RecordingProject& fixture)
         juce::AudioBuffer<float> buffer(2, frames);
         juce::FloatVectorOperations::fill(buffer.getWritePointer(0), inputOne, frames);
         juce::FloatVectorOperations::fill(buffer.getWritePointer(1), inputTwo, frames);
-        processor.processBlock(buffer, midi);
+        checkedBlock(processor, buffer, midi);
         return buffer;
     };
     const auto assertSamples = [&](const auto& buffer, int frame, float left, float right)
@@ -1381,6 +1697,38 @@ void dualRigRecording(const juce::File& base)
                && restored.tracks[captureFirst ? 4 : 3].clips.back().take != placement.id,
                "Recovery placed the recorded DI on the wrong linked track");
     }
+    // Lose the stream on a loop boundary with different rig delays. The two cursor
+    // positions must survive recovery independently and the complete pass should play.
+    constexpr int passFrames = 3072, firstDelay = 137;
+    placement.id = juce::Uuid().toString();
+    placement.start += frames;
+    placement.loopFrames = passFrames;
+    placement.saveDry = options.saveDry = true;
+    placement.saveSecondDry = options.saveSecondDry = true;
+    options.projectJournal = placement.serialize();
+    options.projectFrameLimit = 0;
+    expect(recorder.start(folder, options), "Cannot start two-rig device loss test");
+    waitFor([&] { return recorder.state() == Recorder::State::recording; }, "Two-rig writer did not start");
+    for (int i = 0; i < 2 * passFrames; i += block.getNumSamples())
+    {
+        block.clear();
+        const auto span = recorder.beginBlock(block);
+        expect(recorder.renderSecondRig(block, span) != nullptr, "Second rig did not render");
+        std::ranges::fill(recorder.inputGainTap().latency, firstDelay);
+        recorder.endBlock(block);
+        recorder.endProjectBlock(true);
+    }
+    recorder.deviceStopped();
+    waitFor([&] { return recorder.state() == Recorder::State::saved; }, "Interrupted rig pair did not finalize");
+    const auto lost = recorder.latestTake().value();
+    expect(lost.rigFrames && lost.rigFrames->primary == 2 * passFrames - firstDelay
+           && lost.rigFrames->secondary == 2 * passFrames - second->latency(), "Rig ends were combined after loss");
+    const auto candidates = findProjectRecoveries(restored);
+    expect(candidates.size() == 1 && recoverProjectRecording(restored, candidates.front(), warning).wasOk()
+           && restored.tracks[0].clips.back().length == passFrames - firstDelay
+           && restored.tracks[1].clips.back().length == passFrames - second->latency()
+           && restored.tracks[3].clips.back().length == passFrames && restored.tracks[4].clips.back().length == passFrames
+           && restored.activePasses.at(placement.id) == 1, "Recovery selected or extended a truncated rig pass");
     processor.releaseResources();
 }
 
@@ -1448,6 +1796,280 @@ void alignedInputClock(const juce::File& base)
     }
 }
 
+/// Stop inside the second callback without any UI ticks. Reopen the original WAV and
+/// manifest to catch both discarded source tails and a second application of the offset.
+void arrangementBoundary(const juce::File& root)
+{
+    constexpr auto end = std::int64_t(rate) * RecordingProject::maximumSeconds;
+    for (const int offset : { -43, 0, 43 })
+    {
+        RecordingProject song;
+        song.name = "Boundary " + juce::String(offset);
+        song.folder = root.getChildFile(song.name);
+        song.sampleRate = rate;
+        song.recordingOffset = offset;
+        auto& lane = song.tracks.emplace_back();
+        lane.name = "Input";
+        lane.role = ProjectTrackRole::inputOne;
+        const auto folder = song.folder.getChildFile("takes");
+        expect(folder.createDirectory().wasOk(), "Cannot create boundary fixture");
+
+        ProjectRecording placement;
+        placement.projectId = song.id;
+        placement.primaryTrack = lane.id;
+        placement.sampleRate = rate;
+        placement.start = end - 237;
+        placement.offset = offset;
+        Recorder recorder;
+        recorder.prepare(rate, 1, 2);
+        Recorder::StartOptions options;
+        options.projectOverdub = true;
+        options.saveProcessed = false;
+        options.projectInput = RecorderInputRange { 0, 1 };
+        options.projectFrameLimit = placement.captureFrameLimit(song, 1);
+        options.projectJournal = placement.serialize();
+        const int frames = offset > 0 ? 194 : 237;
+        expect(options.projectFrameLimit == frames && recorder.start(folder, options), "Wrong arrangement stop boundary");
+        waitFor([&] { return recorder.state() == Recorder::State::recording; }, "Boundary take did not open");
+        juce::AudioBuffer<float> block(2, 128);
+        block.clear();
+        block.setSample(0, frames - 129, 0.25f);
+        for (const int expected : { 128, frames - 128 })
+        {
+            const auto capture = recorder.beginBlock(block);
+            recorder.endBlock(block);
+            recorder.endProjectBlock(true);
+            expect(capture.projectFrames == expected, "Callback crossed the project boundary");
+        }
+        waitFor([&] { return !Recorder::busy(recorder.state()); }, "Boundary take did not stop automatically");
+        const auto take = recorder.latestTake();
+        expect(take && take->frames == frames && recorder.notice().contains("project recording boundary"), recorder.notice());
+        const auto reader = AudioFilePlayer::openReader(take->dryFile());
+        expect(reader && reader->lengthInSamples == frames && reader->read(&block, 0, 1, frames - 1, true, false)
+               && block.getSample(0, 0) == 0.25f, "Final source sample was lost or padded");
+        expect(placeProjectRecording(song, placement, *take).wasOk() && song.save().wasOk()
+               && RecordingProject::load(song.folder.getChildFile("project.json"), song).wasOk(), "Cannot reopen boundary take");
+        const auto& clip = song.tracks.front().clips.at(0);
+        expect(clip.start == placement.start + offset && clip.offset == 0 && clip.length == frames
+               && song.end() == end + std::min(0, offset), "Placement shifted or shortened a boundary take");
+    }
+
+    RecordingProject song;
+    song.sampleRate = rate;
+    ProjectRecording placement;
+    placement.sampleRate = rate;
+    placement.start = end - 43;
+    placement.offset = 43;
+    expect(placement.captureFrameLimit(song, 1) == 0, "Accepted an offset beyond the timeline");
+    placement.start = 0;
+    placement.loopFrames = rate / 10;
+    placement.offset = -rate / 10;
+    expect(placement.captureFrameLimit(song, 2) == 0, "Accepted loop passes entirely before zero");
+    ++placement.offset;
+    expect(placement.captureFrameLimit(song, 2) == 2 * placement.loopFrames, "Offset changed the loop clock");
+    placement.loopFrames = 0;
+    placement.start = rate;
+    placement.punch = song.loop = { rate, rate + rate / 10 };
+    for (const int sign : { -1, 1 })
+    {
+        placement.offset = sign * (rate / 10);
+        expect(placement.captureFrameLimit(song, 1) == 0, "Accepted a source touching only a punch endpoint");
+        placement.offset -= sign;
+        expect(placement.captureFrameLimit(song, 1) == rate / 10, "Rejected a one-frame punch intersection");
+    }
+    song.punchPreRoll.seconds = song.punchPostRoll.seconds = 1;
+    placement.start = song.punchPreRollStart();
+    placement.offset = rate;
+    expect(placement.captureFrameLimit(song, 1) == 2 * rate + rate / 10, "Punch offset discarded roll handles");
+}
+
+/// Drive the real FIFO with a known rig delay, a distinct second input and monitor-only playback.
+void punchReplacement(const RecordingProject& fixture, int blockSize)
+{
+    auto project = fixture;
+    project.id = juce::Uuid().toString();
+    project.folder = fixture.folder.getSiblingFile("Punch " + juce::String(blockSize));
+    expect(fixture.folder.copyDirectoryTo(project.folder), "Cannot copy punch fixture");
+    project.tracks[0].role = ProjectTrackRole::guitar;
+    project.tracks[0].monitorInput = true;
+    project.tracks.push_back({});
+    project.tracks.back().name = "Vocal";
+    project.tracks.back().role = ProjectTrackRole::inputTwo;
+    project.loop = { 1003, 9017 };
+    project.punchPostRoll.bars = 1;
+    project.tracks.back().monitorInput = true;
+    project.tracks.back().monitorDuringPlayback = true;
+    ProjectRecording placement;
+    placement.projectId = project.id;
+    placement.primaryTrack = project.tracks.front().id;
+    placement.sampleRate = rate;
+    placement.dual = true;
+    placement.additionalTracks.push_back(project.tracks.back().id);
+    placement.punch = project.loop;
+    auto cue = project;
+    expect(cue.maskRange(0, project.loop).wasOk(), "Could not prepare punch monitor");
+    ProjectPlayback playback;
+    auto silent = cue;
+    silent.masterMute = true;
+    cueTracks(playback, silent, 0);
+    playback.prepareInputMonitor(rate, blockSize);
+    auto direct = project;
+    direct.tracks[0].monitorInput = false;
+    auto route = direct.inputMonitorMix(std::array { 0 });
+    route.punch = project.loop;
+    route.countIn = { 0, 1003 };
+    playback.setInputMonitor(route);
+    Metronome disabled;
+    disabled.prepare(rate);
+    disabled.setEnabled(false);
+    expect(playback.start(ProjectPlayback::Mode::overdub), "Cannot start overlapping count-in");
+    juce::AudioBuffer<float> probe(2, blockSize);
+    float peak = 0;
+    for (int start = 0; start < 2048; start += blockSize)
+    {
+        for (int ch = 0; ch < 2; ++ch)
+            std::fill_n(probe.getWritePointer(ch), blockSize, 0.25f);
+        playback.stageInputMonitor(probe, 2, false);
+        expect(playback.mixInputMonitor(probe, true), "Off lost the project route");
+        if (start >= 480)
+            expect(probe.getMagnitude(0, blockSize) == 0, "Hardware direct leaked into the cue");
+        probe.clear();
+        expect(playback.mix(probe, 0, blockSize, ProjectPlayback::Mode::overdub, &disabled) == ProjectPlayback::Mix::rendered,
+               "Count-in stalled the project clock");
+        peak = std::max(peak, probe.getMagnitude(0, blockSize));
+        for (int i = 0; i < blockSize; ++i)
+            if (start + i >= 1003)
+                expect(probe.getSample(0, i) == 0, "Count-in crossed into the punch");
+    }
+    expect(peak > 0 && !disabled.isEnabled(), "Missing count-in or changed metronome state");
+    cueTracks(playback, cue, 0);
+    playback.prepareInputMonitor(rate, blockSize);
+    auto monitor = project.inputMonitorMix(std::array { 0, 2 });
+    monitor.punch = project.loop;
+    playback.setInputMonitor(monitor);
+    expect(playback.start(ProjectPlayback::Mode::overdub), "Could not start punch backing");
+    Recorder recorder;
+    recorder.prepare(rate, 2, 2);
+    Recorder::StartOptions options;
+    options.alignProcessed = options.projectOverdub = true;
+    options.bitsPerSample = 32;
+    options.projectInput = RecorderInputRange { 0, 1 };
+    options.additionalInputs.push_back({ 1, 1 });
+    options.projectFrameLimit = 10007;
+    options.projectJournal = placement.serialize();
+    const auto folder = project.folder.getChildFile("takes");
+    expect(folder.createDirectory().wasOk() && recorder.start(folder, options), "Could not start replacement");
+    waitFor([&] { return recorder.state() == Recorder::State::recording; }, "Punch writer did not open");
+    Metronome click;
+    click.prepare(rate);
+    click.setEnabled(true);
+    constexpr int delay = 137;
+    const auto impulse = [](int frame) { return frame == 1003 || frame == 9016 || frame == 10006 ? 0.25f : 0.0f; };
+    juce::AudioBuffer<float> audio(2, blockSize);
+    for (int start = 0; start < options.projectFrameLimit + delay; start += blockSize)
+    {
+        for (int i = 0; i < blockSize; ++i)
+        {
+            audio.setSample(0, i, impulse(start + i));
+            audio.setSample(1, i, start + i == 2111 ? -0.5f : 0.0f);
+        }
+        const auto block = recorder.beginBlock(audio);
+        std::ranges::fill(recorder.inputGainTap().latency, delay);
+        for (int i = 0; i < blockSize; ++i)
+            for (int ch = 0; ch < 2; ++ch)
+                audio.setSample(ch, i, impulse(start + i - delay));
+        recorder.endBlock(audio);
+        // Probe the monitor path only after the writer has accepted the raw and rig samples.
+        for (int i = 0; i < blockSize; ++i)
+            audio.setSample(1, i, 0.5f);
+        playback.stageInputMonitor(audio, 2, false);
+        for (int i = 0; i < blockSize; ++i)
+            audio.setSample(0, i, 0.25f);
+        expect(playback.mixInputMonitor(audio, true), "Missing armed monitor");
+        for (int i = 0; i < blockSize && start + i < 10007; ++i)
+        {
+            if (start + i < 480)
+                continue;
+            const bool inside = start + i >= 1003 && start + i < 9017;
+            const auto expected = 0.5f * monitor.gains[ProjectInputMonitorMix::inputTwo][0]
+                + (inside ? 0.25f * monitor.gains[ProjectInputMonitorMix::rig][0] : 0.0f);
+            expect(std::abs(audio.getSample(0, i) - expected) < 1e-6f, "Auto or On monitor crossed a punch boundary");
+        }
+        const auto result = playback.mix(audio, 0, block.projectFrames, ProjectPlayback::Mode::overdub, &click);
+        if (block.projectFrames || block.drainsProject)
+            recorder.endProjectBlock(result == ProjectPlayback::Mix::rendered);
+    }
+    waitFor([&] { return recorder.state() == Recorder::State::saved; }, "Punch failed to drain");
+    const auto take = recorder.latestTake().value();
+    expect(take.frames == options.projectFrameLimit && recorder.diskMinutesRemaining() >= 0, "Wrong WAV length or unknown disk capacity");
+    for (const auto& file : { take.wetFile(), take.dryFile(), take.additionalInputFile(0) })
+    {
+        auto reader = AudioFilePlayer::openReader(file);
+        juce::AudioBuffer<float> check(2, options.projectFrameLimit);
+        expect(reader && reader->lengthInSamples == take.frames && reader->read(&check, 0, options.projectFrameLimit, 0, true, true),
+               "Invalid punch WAV");
+        for (int i = 0; i < take.frames; ++i)
+            expect(check.getSample(0, i) == (file == take.additionalInputFile(0) ? (i == 2111 ? -0.5f : 0.0f) : impulse(i)),
+                   "Input bleed, click leakage or incorrect 137-frame compensation");
+    }
+    auto original = project;
+    auto old = mix(project);
+    const auto found = findProjectRecoveries(project);
+    expect(found.size() == 1 && found.front().recording.punch == placement.punch, "Punch journal lost the selection");
+    expect(placeProjectRecording(project, placement, take).wasOk() && project.save().wasOk()
+        && RecordingProject::load(project.folder.getChildFile("project.json"), project).wasOk(), "Cannot reopen punch");
+    expect(project.tracks.back().mute && project.tracks[2].monitorDuringPlayback && project.punchPostRoll.bars == 1,
+           "Monitor, roll or DI state changed on reload");
+    for (const auto& track : project.tracks)
+        if (track.role != ProjectTrackRole::backing)
+        {
+            const auto& clip = track.clips.back();
+            expect(clip.start == 1003 && clip.offset == 1003 && clip.length == 8014, "Punch lost hidden handles or changed boundaries");
+        }
+    juce::AudioBuffer<float> before(2, 10007), after(2, 10007);
+    expect(old->read(&before, 0, 10007, 0, true, true) && mix(project)->read(&after, 0, 10007, 0, true, true), "Cannot audition punch");
+    for (int i = 0; i < 10007; ++i)
+        if (i < 1003 || i >= 9017)
+            expect(before.getSample(0, i) == after.getSample(0, i), "Punch changed surrounding audio");
+        else if (i != 2111)
+            expect(after.getSample(0, i) == impulse(i), "Punch doubled the old take");
+
+    // Compare an opt-in 5 ms punch to the same hard edit, including both sides of
+    // each boundary. Only clip envelopes may change, never the source WAVs.
+    auto faded = original;
+    placement.punchFadeMs = faded.punchFadeMs = 5;
+    const auto manifest = faded.folder.getChildFile("project.json");
+    expect(placeProjectRecording(faded, placement, take).wasOk() && faded.save().wasOk()
+           && RecordingProject::load(manifest, faded).wasOk() && faded.punchFadeMs == 5, "Lost punch fade on reopen");
+    constexpr int last = rate / 200 - 1;
+    for (const auto lane : { 0, 2, 3 })
+    {
+        const auto& clip = faded.tracks[lane].clips.back();
+        expect(clip.fadeIn == last && clip.fadeOut == last && clip.offset == 1003 && clip.length == 8014,
+               "Linked punch fades lost alignment or handles");
+    }
+    juce::AudioBuffer<float> blended(2, 10007);
+    expect(mix(faded)->read(&blended, 0, 10007, 0, true, true), "Cannot read faded punch");
+    for (int i = 0; i < 10007; ++i)
+    {
+        const auto edge = std::min(i - 1003, 9016 - i);
+        const auto gain = std::clamp(float(edge) / last, 0.0f, 1.0f);
+        const auto expected = before.getSample(0, i) * (1.0f - gain) + after.getSample(0, i) * gain;
+        expect(edge < 0 ? blended.getSample(0, i) == before.getSample(0, i)
+                        : std::abs(blended.getSample(0, i) - expected) < 1.0e-6f, "Incorrect punch crossfade");
+    }
+    auto shortSource = original;
+    auto& outgoing = shortSource.tracks.front().clips.front();
+    outgoing.length = placement.punch.start - outgoing.start + 31;
+    expect(placeProjectRecording(shortSource, placement, take).wasOk(), "Cannot punch across a short source");
+    const auto& edges = shortSource.tracks.front().clips;
+    expect(edges.front().fadeOut == 30 && edges.back().fadeIn == 30 && edges.back().fadeOut == last,
+           "Mismatched fades on a short original clip caused a gain dip");
+    std::vector<RecordingProject> undo { original }, redo;
+    expect(faded.restoreEdit(undo, redo).wasOk() && faded.tracks.front().clips == original.tracks.front().clips,
+           "Undo lost the performance before the punch");
+}
+
 /// A rejected overdub can finish an earlier input, but its new frames must never reach disk.
 void interruptedAlignedOverdub(const juce::File& base)
 {
@@ -1513,6 +2135,106 @@ void deviceLossDuringDrain(const juce::File& base)
     }
 }
 
+/// A failed rig drain during punch must leave the old performance audible where only DI survived.
+/// Reopening the unplaced take must apply the same boundary as direct placement.
+void interruptedPunch(const juce::File& base)
+{
+    constexpr int frames = 512, delay = 280, start = 1003, valid = frames - delay;
+    RecordingProject project;
+    project.name = "Interrupted punch";
+    project.folder = base.getChildFile(project.name);
+    const auto takes = project.folder.getChildFile("takes");
+    expect(takes.createDirectory().wasOk() && project.folder.getChildFile("audio").createDirectory().wasOk(),
+           "Cannot stage interrupted punch");
+    fixture(project.folder.getChildFile("audio/Original.wav"), rate, 1, 3000);
+    ProjectTrack guitar;
+    guitar.role = ProjectTrackRole::guitar;
+    guitar.name = "Lead";
+    auto& original = guitar.clips.emplace_back();
+    original.asset = "audio/Original.wav";
+    original.name = "Original";
+    original.length = 3000;
+    project.tracks.push_back(guitar);
+    const auto saved = project.save();
+    expect(saved.wasOk(), saved.getErrorMessage());
+    ProjectRecording placement;
+    placement.projectId = project.id;
+    placement.primaryTrack = guitar.id;
+    placement.start = start;
+    placement.punch = { start, start + frames };
+    placement.sampleRate = rate;
+    placement.dual = true;
+    Recorder recorder;
+    recorder.prepare(rate, 1, 2);
+    Recorder::StartOptions options;
+    options.projectJournal = placement.serialize();
+    options.alignProcessed = options.projectOverdub = true;
+    options.projectInput = guitar.inputRange();
+    expect(recorder.start(takes, options), "Cannot arm interrupted punch");
+    waitFor([&] { return recorder.state() == Recorder::State::recording; }, "Writer failed to open");
+    juce::AudioBuffer<float> block(2, frames);
+    block.clear();
+    std::fill_n(block.getWritePointer(0), frames, 0.25f);
+    recorder.beginBlock(block);
+    std::ranges::fill(recorder.inputGainTap().latency, delay);
+    recorder.endBlock(block);
+    recorder.endProjectBlock(true);
+    recorder.deviceStopped();
+    waitFor([&] { return recorder.state() == Recorder::State::saved; }, "Interrupted punch did not finalize");
+    const auto take = recorder.latestTake().value();
+    const auto check = [&](const RecordingProject& song)
+    {
+        expect(song.tracks.size() == 2 && song.tracks[1].mute && song.tracks[1].clips.front().length == frames,
+               "Interrupted punch discarded accepted DI");
+        const auto& clips = song.tracks[0].clips;
+        expect(clips.size() == 4 && clips.back().length == valid && clips[2].start == start + valid && !clips[2].mute,
+               "Unrendered wet frames masked the original punch ending");
+        juce::AudioBuffer<float> before(2, delay), after(2, delay);
+        expect(mix(project)->read(&before, 0, delay, start + valid, true, true)
+               && mix(song)->read(&after, 0, delay, start + valid, true, true), "Cannot render interrupted punch");
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < delay; ++i)
+                expect(before.getSample(ch, i) == after.getSample(ch, i), "Original punch ending changed");
+    };
+    auto direct = project;
+    expect(placeProjectRecording(direct, placement, take).wasOk(), "Cannot place interrupted punch");
+    check(direct);
+    auto restored = project;
+    const auto recoveries = findProjectRecoveries(restored);
+    juce::String warning;
+    expect(recoveries.size() == 1 && recoverProjectRecording(restored, recoveries.front(), warning).wasOk()
+           && warning.contains("frame 232 through 511"), "Missing processed range was lost after reopen");
+    check(restored);
+
+    auto journal = juce::JSON::parse(take.projectJournalFile());
+    expect(journal.isObject() && int(journal["schema"]) == 7, "Missing interrupted capture journal");
+    // A later change to the project default must not alter recovery. Only the
+    // 232 verified wet samples may participate, including both 116-frame ramps.
+    journal.getDynamicObject()->setProperty("punchFadeMs", 20);
+    auto faded = project;
+    expect(take.projectJournalFile().replaceWithText(juce::JSON::toString(journal))
+           && recoverProjectRecording(faded, recoveries.front(), warning).wasOk(), "Cannot recover punch fades");
+    const auto& wet = faded.tracks.front().clips.back();
+    expect(wet.fadeIn == valid / 2 - 1 && wet.fadeOut == wet.fadeIn && wet.length == valid,
+           "Interrupted punch faded across an unrendered tail");
+    juce::AudioBuffer<float> prior(2, frames), blended(2, frames);
+    expect(mix(project)->read(&prior, 0, frames, start, true, true)
+           && mix(faded)->read(&blended, 0, frames, start, true, true), "Cannot render faded recovery");
+    for (int i = 0; i < frames; ++i)
+    {
+        const auto gain = float(std::max(0, std::min(i, valid - 1 - i))) / (valid / 2 - 1);
+        const auto expected = prior.getSample(0, i) * (1.0f - gain) + 0.25f * gain;
+        expect(std::abs(blended.getSample(0, i) - expected) < 1.0e-6f, "Recovered punch altered the ending or mix");
+    }
+    journal.getDynamicObject()->setProperty("punchFadeMs", 21);
+    expect(take.projectJournalFile().replaceWithText(juce::JSON::toString(journal))
+           && findProjectRecoveries(project).empty(), "Out-of-range journal fade was accepted");
+    journal.getDynamicObject()->removeProperty("punchFadeMs");
+    journal.getDynamicObject()->setProperty("processedFrames", frames + 1);
+    expect(take.projectJournalFile().replaceWithText(juce::JSON::toString(journal))
+           && findProjectRecoveries(project).empty(), "Recovery trusted output beyond the accepted input range");
+}
+
 /// Compare a real rig's captured output with the live monitor and neutral arrangement playback.
 void processedTonePlayback(const juce::File& base)
 {
@@ -1541,7 +2263,7 @@ void processedTonePlayback(const juce::File& base)
     juce::AudioBuffer<float> block(2, blockSize), live(2, frames + delay), wet(2, frames);
     juce::MidiBuffer midi;
     block.clear();
-    processor.processBlock(block, midi);
+    checkedBlock(processor, block, midi);
     ProjectRecording placement;
     placement.projectId = project.id;
     placement.primaryTrack = guitar.id;
@@ -1565,14 +2287,14 @@ void processedTonePlayback(const juce::File& base)
             const auto phase = juce::MathConstants<double>::twoPi * 110.0 * (offset + i) / rate;
             block.setSample(0, i, static_cast<float>(0.08 * std::sin(phase) + 0.025 * std::sin(phase * 7)));
         }
-        processor.processBlock(block, midi);
+        checkedBlock(processor, block, midi);
         for (int channel = 0; channel < 2; ++channel)
             live.copyFrom(channel, offset, block, channel, 0, blockSize);
     }
     for (int offset = 0; offset < delay; offset += blockSize)
     {
         block.clear();
-        processor.processBlock(block, midi);
+        checkedBlock(processor, block, midi);
         for (int channel = 0; channel < 2; ++channel)
             live.copyFrom(channel, frames + offset, block, channel, 0, std::min(blockSize, delay - offset));
     }
@@ -1598,7 +2320,7 @@ void processedTonePlayback(const juce::File& base)
         block.clear();
         // Put a different signal through Studio to catch live bleed or accidental reprocessing.
         juce::FloatVectorOperations::fill(block.getWritePointer(0), 0.25f, blockSize);
-        processor.processBlock(block, midi);
+        checkedBlock(processor, block, midi);
         playback.stop();
     };
     audition();
@@ -1614,6 +2336,216 @@ void processedTonePlayback(const juce::File& base)
         peakDifference = std::max(peakDifference, std::abs(block.getSample(0, i) - wet.getSample(0, i + placement.wetLatency)));
     expect(peakDifference > 0.005f, "Expected the arrangement master low-cut to change the recorded tone during playback");
     processor.releaseResources();
+}
+
+/// Compare one instrument lane through its real rig, frozen cache, invalidated state and restored live path.
+void reversibleFreeze(const juce::File& base)
+{
+    Processor processor;
+    RecordingProject song;
+    song.name = "Freeze";
+    song.folder = base.getChildFile(song.name);
+    const auto source = song.folder.getChildFile("audio/Idea.wav");
+    const auto rig = song.folder.getChildFile("takes/Live/Rig.ct");
+    expect(source.getParentDirectory().createDirectory().wasOk() && rig.getParentDirectory().createDirectory().wasOk(),
+           "Cannot prepare freeze session");
+    fixture(source, rate, 1, rate);
+    juce::MemoryBlock state;
+    processor.getStateInformation(state);
+    expect(rig.replaceWithData(state.getData(), state.getSize()), "Cannot save freeze rig");
+    ProjectTrack lane;
+    lane.name = "DI through Studio";
+    lane.role = ProjectTrackRole::reamped;
+    lane.rig = "takes/Live/Rig.ct";
+    lane.rigPlayback = true;
+    lane.automation.send = 0.2f;
+    lane.clips.emplace_back().asset = "audio/Idea.wav";
+    lane.clips.front().offset = 137;
+    lane.clips.front().length = 12001;
+    song.tracks.push_back(lane);
+    const auto decode = [&](const juce::MemoryBlock& data) -> std::shared_ptr<ReampRig>
+    {
+        if (auto snapshot = processor.decodeReampRig(data))
+            return std::make_shared<ReampRig>(std::move(*snapshot));
+        return {};
+    };
+    song.decodeRig = decode;
+    auto status = juce::Result::ok();
+    const int length = 12001 + rate * 4;
+    const auto render = [&](juce::AudioBuffer<float>& target)
+    {
+        auto reader = openProjectMix(song, status);
+        expect(reader && reader->lengthInSamples == length && reader->read(&target, 0, length, 0, true, true),
+               "Rig read failed: " + status.getErrorMessage());
+    };
+    juce::AudioBuffer<float> live(2, length), cached(2, length);
+    render(live);
+    expect(live.getMagnitude(0, length) > 1e-5f, "Empty live rig");
+    const auto frozen = freezeProjectRig(song, 0);
+    expect(frozen.wasOk() && song.save().wasOk() && RecordingProject::load(song.folder.getChildFile("project.json"), song).wasOk(),
+           "Cannot freeze or reopen lane: " + frozen.getErrorMessage());
+    song.decodeRig = decode;
+    render(cached);
+    const auto compare = [&]
+    {
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < length; ++i)
+                expect(std::abs(cached.getSample(ch, i) - live.getSample(ch, i)) < 1e-6f, "Freeze changed playback");
+    };
+    compare();
+    auto& track = song.tracks.front();
+    track.gainDb = -6;
+    render(cached);
+    expect(std::abs(cached.getMagnitude(0, length) / live.getMagnitude(0, length) - juce::Decibels::decibelsToGain(-6.0f)) < 1e-4f,
+           "Freeze baked the channel fader");
+    track.gainDb = 0;
+    track.clips.front().offset++;
+    expect(!openProjectMix(song, status) && status.getErrorMessage().contains("stale"), "Ignored stale clip offset");
+    track.clips.front().offset--;
+    const auto cache = song.resolveAsset(track.frozenAudio);
+    float progress = 0;
+    const auto canceled = freezeProjectRig(song, 0, { [&] { return progress > 0.05f; }, [&](float value) { progress = value; } });
+    expect(canceled.failed() && progress > 0 && cache.existsAsFile() && song.resolveAsset(track.frozenAudio) == cache
+        && cache.getParentDirectory().getNumberOfChildFiles(juce::File::findFiles, "Freeze-*.wav") == 1,
+        "Canceling a rebuild replaced the old freeze or left an unfinished WAV");
+    auto portable = song.folder.getSiblingFile("Portable freeze");
+    expect(exportPortableProject(song, portable, true).wasOk(), "Could not package the editable live source");
+    RecordingProject relocated;
+    expect(RecordingProject::load(portable.getChildFile("project.json"), relocated).wasOk()
+        && relocated.tracks.front().rigPlayback && relocated.tracks.front().frozenAudio.isEmpty(),
+           "Portable project lost its live source or depended on a disposable cache");
+    relocated.decodeRig = decode;
+    expect(openProjectMix(relocated, status) != nullptr, "Relocated DI and saved rig cannot play");
+    expect(cache.appendText("damaged") && !openProjectMix(song, status), "Cache corruption escaped verification");
+    expect(freezeProjectRig(song, 0).wasOk() && song.resolveAsset(track.frozenAudio) != cache, "Cannot rebuild stale cache");
+    const auto rebuilt = song.resolveAsset(track.frozenAudio);
+    expect(rebuilt.deleteFile() && !openProjectMix(song, status), "Missing cache was not detected");
+    track.frozenAudio.clear();
+    track.freezeKey.clear();
+    render(cached);
+    compare();
+    expect(source.existsAsFile() && rig.existsAsFile() && song.save().wasOk(), "Unfreezing lost the DI or rig");
+}
+
+/// Profile a late seek and repeated wraps through an external NAM and IR. Count DSP preparations
+/// independently of wall time so a fast machine cannot conceal repeated reconstruction of the DI.
+void liveRigSeek(const juce::File& root, const juce::File& modelSource, const juce::File& cabinetSource, int seconds)
+{
+    Processor processor;
+    RecordingProject song;
+    song.name = "Model seek";
+    song.folder = root.getChildFile(song.name);
+    const auto model = root.getChildFile("External.nam");
+    const auto cabinet = root.getChildFile("External.wav");
+    const auto source = song.folder.getChildFile("audio/Performance.wav");
+    const auto rig = song.folder.getChildFile("takes/Live/Rig.ct");
+    expect(source.getParentDirectory().createDirectory().wasOk() && rig.getParentDirectory().createDirectory().wasOk()
+           && modelSource.copyFileTo(model) && cabinetSource.copyFileTo(cabinet), "Cannot prepare external assets");
+    const int length = seconds * rate;
+    fixture(source, rate, 1, length + 137);
+    juce::MemoryBlock state;
+    processor.getStateInformation(state);
+    const auto xml = juce::AudioProcessor::getXmlFromBinary(state.getData(), static_cast<int>(state.getSize()));
+    expect(xml != nullptr, "Cannot serialize the processor rig");
+    xml->setAttribute("model", model.getFullPathName());
+    xml->setAttribute("cabinet", cabinet.getFullPathName());
+    juce::AudioProcessor::copyXmlToBinary(*xml, state);
+    expect(rig.replaceWithData(state.getData(), state.getSize()), "Cannot write the live rig snapshot");
+    auto& lane = song.tracks.emplace_back();
+    lane.name = "Lead";
+    lane.role = ProjectTrackRole::reamped;
+    lane.rig = "takes/Live/Rig.ct";
+    lane.rigPlayback = true;
+    auto& clip = lane.clips.emplace_back();
+    clip.asset = "audio/Performance.wav";
+    clip.start = 571;
+    clip.offset = 137;
+    clip.length = length;
+    const int start = static_cast<int>(clip.start) + length - 12000;
+    constexpr int period = 6007, inside = 103;
+    std::atomic<int> builds { 0 };
+    song.decodeRig = [&](const juce::MemoryBlock& data) -> std::shared_ptr<ReampRig>
+    {
+        auto decoded = processor.decodeReampRig(data);
+        if (!decoded || !decoded->primaryAmpCaptured || !decoded->primaryCabinetCustom
+            || decoded->primary[index(Param::ampOn)] < 0.5f || decoded->primary[index(Param::cabOn)] < 0.5f)
+            return {};
+        decoded->prepareAssets = [&, prepare = decoded->prepareAssets](int sampleRate)
+        {
+            ++builds;
+            return prepare(sampleRate);
+        };
+        return std::make_shared<ReampRig>(std::move(*decoded));
+    };
+    using Clock = std::chrono::steady_clock;
+    const auto ms = [](auto first) { return std::chrono::duration<double, std::milli>(Clock::now() - first).count(); };
+    auto status = juce::Result::ok();
+    const auto freezeStart = Clock::now();
+    status = freezeProjectRig(song, 0);
+    expect(status.wasOk(), "External freeze failed: " + status.getErrorMessage());
+    const auto freezeMs = ms(freezeStart);
+    const auto seekStart = Clock::now();
+    auto frozen = openProjectMix(song, status);
+    juce::AudioBuffer<float> expected(2, period);
+    expect(frozen && frozen->read(&expected, 0, period, start, true, true) && expected.getMagnitude(0, period) > 1e-6f,
+           "Cannot read a non-silent frozen reference");
+    const auto frozenMs = ms(seekStart);
+    // Preserve the byte count and mtime to distinguish content hashing from file stamp checks.
+    for (const auto& file : { model, cabinet })
+    {
+        juce::MemoryBlock bytes;
+        const auto modified = file.getLastModificationTime();
+        expect(file.loadFileAsData(bytes) && bytes.getSize() > 64, "Missing external dependency");
+        const auto at = bytes.getSize() - 9;
+        bytes[at] ^= 1;
+        expect(file.replaceWithData(bytes.getData(), bytes.getSize()) && file.setLastModificationTime(modified)
+               && !openProjectMix(song, status) && status.getErrorMessage().contains("stale"),
+               "A same-size external asset change did not invalidate the freeze: " + file.getFileName());
+        bytes[at] ^= 1;
+        expect(file.replaceWithData(bytes.getData(), bytes.getSize()) && openProjectMix(song, status) != nullptr,
+               "Restoring external content did not restore the freeze");
+    }
+    expect(builds == 1, "A frozen source prepared another live processor");
+    lane.frozenAudio.clear();
+    lane.freezeKey.clear();
+    builds = 0;
+    ProjectPlayback playback;
+    const auto before = Clock::now();
+    auto reader = openProjectTracks(song, status);
+    expect(reader != nullptr, "Cannot reopen the live source: " + status.getErrorMessage());
+    playback.cueTracks(std::move(reader), song.mixSettings(), start + inside, ProjectLoop { start, start + period });
+    waitFor([&] { return playback.ready() || playback.failed(); }, "Late loop never primed", 60s);
+    const auto primeMs = ms(before);
+    expect(playback.start(ProjectPlayback::Mode::audition), "Cannot start late loop");
+    juce::AudioBuffer<float> block(2, 511);
+    float peakError = 0;
+    for (int offset = 0; offset < 2 * period; offset += block.getNumSamples())
+    {
+        block.clear();
+        expect(playback.mix(block, 0, block.getNumSamples(), ProjectPlayback::Mode::audition) == ProjectPlayback::Mix::rendered,
+               "Late loop ran out of decoded frames");
+        for (int i = 0; i < block.getNumSamples(); ++i)
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                const auto error = std::abs(block.getSample(ch, i) - expected.getSample(ch, (offset + inside + i) % period));
+                expect(std::isfinite(error), "Invalid model sample");
+                peakError = std::max(peakError, error);
+            }
+    }
+    playback.stop();
+    std::cout << seconds << " s NAM and IR, freeze " << freezeMs << " ms, frozen seek " << frozenMs
+              << " ms, loop prime " << primeMs << " ms, preparations " << builds.load()
+              << ", peak error " << peakError << std::endl;
+    expect(peakError <= 1e-6f, "Late loop differs from a continuous freeze");
+    expect(builds == 1, "Loop wrap rebuilt the rig from the beginning");
+
+    auto interrupted = openProjectTracks(song, status);
+    expect(interrupted != nullptr, "Cannot prepare an interrupted seek");
+    const std::atomic<bool> decoding { false };
+    bindProjectPlayback(*interrupted, { &decoding, {} });
+    juce::AudioBuffer<float> discarded(3, 511);
+    expect(!interrupted->read(discarded.getArrayOfWritePointers(), 3, start, 511),
+           "A canceled seek still decoded the entire performance");
 }
 
 /// Feed a recorded DI through the current processor and prepare an aligned alternate with matched loudness.
@@ -1647,12 +2579,94 @@ void liveReampAudition(const juce::File& base)
     expect(std::abs(block.getSample(0, 127) + 0.4f) < 0.00001f, "Stopping the DI did not restore the live input");
     auto rig = processor.snapshotReampRig();
     rig.midiBypass = true;
+    juce::MemoryBlock originalDry, originalWet;
+    expect(dry.loadFileAsData(originalDry) && wet.loadFileAsData(originalWet), "Cannot snapshot comparison sources");
+    const auto matched = makeReampComparison(dry, wet, 400, 680, rate / 4, rig, &rig);
+    expect(matched.before.left == matched.after.left && matched.before.right == matched.after.right,
+           "The same pinned rig did not null on the same DI");
+    RecordingProject song;
+    song.folder = base.getChildFile("Comparison");
+    song.name = "Comparison";
+    ProjectTrack guitar, backing;
+    guitar.name = "Guitar";
+    backing.name = "Backing";
+    guitar.pan = -1.0f;
+    backing.pan = 1.0f;
+    ProjectClip a, b;
+    expect(song.folder.createDirectory().wasOk() && importProjectAudio(song, wet, a).wasOk()
+           && importProjectAudio(song, wet, b).wasOk(), "Cannot import audition sources");
+    guitar.clips.push_back(a);
+    backing.clips.push_back(b);
+    song.tracks = { guitar, backing };
+    auto inMix = matched;
+    auto result = mixProjectComparison(song, a.id, 680, inMix);
+    expect(result.wasOk(), result.getErrorMessage());
+    auto reference = openProjectMix(song, result);
+    juce::AudioBuffer<float> accompaniment(2, rate / 4);
+    expect(reference && reference->read(&accompaniment, 0, rate / 4, 680, true, true), "Cannot read backing reference");
+    for (int i = 0; i < rate / 4; ++i)
+    {
+        const auto frame = static_cast<std::size_t>(i);
+        expect(inMix.before.left[frame] == matched.before.left[frame] && inMix.after.left[frame] == inMix.before.left[frame]
+               && inMix.before.right[frame] == accompaniment.getSample(1, i) && inMix.after.right[frame] == inMix.before.right[frame],
+               "In-mix comparison doubled the original guitar or altered the independent backing");
+    }
+    song.tracks.front().mute = true;
+    expect(mixProjectComparison(song, a.id, 680, inMix).failed(), "Muted guitar yielded a false comparison");
     const auto comparison = makeReampComparison(dry, wet, 400, 680, rate / 4, rig);
+    juce::MemoryBlock afterDry, afterWet;
+    expect(dry.loadFileAsData(afterDry) && wet.loadFileAsData(afterWet) && originalDry == afterDry && originalWet == afterWet,
+           "Rig comparison rewrote a source WAV");
     expect(comparison.before.left.size() == rate / 4 && comparison.after.left.size() == comparison.before.left.size()
            && comparison.after.right.size() == comparison.after.left.size()
            && std::abs(comparison.levels.beforeLufs - comparison.levels.afterLufs) < 0.05,
            "The comparison did not preserve stereo phrase length or match the loudness");
     processor.releaseResources();
+}
+
+/// Exercise opt-in, ring wrap, project and device revocation, and a chronological mono snapshot.
+void lastIdea(const juce::File& base)
+{
+    Recorder recorder;
+    recorder.prepare(rate, 2, 2);
+    const auto project = juce::Uuid().toString();
+    const auto other = juce::Uuid().toString();
+    juce::AudioBuffer<float> input(2, 511);
+    input.clear();
+    juce::FloatVectorOperations::fill(input.getWritePointer(0), -0.9f, 511);
+    recorder.retainIdea(input);
+    expect(recorder.ideaInput() < 0 && !recorder.detachIdea(project) && !recorder.enableIdea(project, 2, rate),
+           "Idea capture ignored consent or input availability");
+    expect(recorder.enableIdea(project, 0, rate), "Cannot opt into idea capture");
+    recorder.retainIdea(input);
+    recorder.detachIdea();
+    expect(!recorder.detachIdea(other) && recorder.enableIdea(other, 1, rate) && !recorder.detachIdea(other),
+           "A disabled idea crossed the project boundary");
+    expect(recorder.enableIdea(project, 0, rate), "Cannot re-enable idea capture");
+    recorder.retainIdea(input);
+    expect(!recorder.detachIdea(other), "A different project could request the old ring");
+    expect(recorder.enableIdea(project, 0, rate), "Cannot arm for device reset");
+    recorder.retainIdea(input);
+    recorder.prepare(rate, 2, 2);
+    expect(!recorder.detachIdea(project), "A device reset retained audio");
+    expect(recorder.enableIdea(project, 1, rate), "Cannot select the second input");
+    int frames = 0;
+    while (frames < 30 * rate + 1000)
+    {
+        for (int i = 0; i < 511; ++i)
+            input.setSample(1, i, ((frames + i) % 1024) / 1024.0f);
+        recorder.retainIdea(input);
+        frames += 511;
+    }
+    auto idea = recorder.detachIdea(project);
+    Recorder::Take take;
+    expect(idea && idea->frames == 30 * rate && idea->write(base.getChildFile("Ideas"), take).wasOk()
+        && !take.hasProcessed && !recorder.detachIdea(project), "Idea snapshot was not a single bounded DI");
+    auto reader = AudioFilePlayer::openReader(take.dryFile());
+    juce::AudioBuffer<float> output(1, 30 * rate);
+    expect(reader && reader->read(&output, 0, 30 * rate, 0, true, false), "Cannot open saved idea");
+    for (int i = 0; i < 30 * rate; ++i)
+        expect(output.getSample(0, i) == ((frames - 30 * rate + i) % 1024) / 1024.0f, "Idea wrapped out of order or leaked input 1");
 }
 
 /// Exercise Recorder MIDI through the standalone callback, including an active overdub and closed workspace.
@@ -1692,7 +2706,8 @@ void recorderMidi(const RecordingProject& project)
 
     constexpr std::array targets { Target::recorderPlay, Target::recorderPause, Target::recorderStop,
         Target::recorderLoop, Target::recorderArm, Target::recorderPreviousTake, Target::recorderNextTake,
-        Target::recorderMetronome, Target::recorderTapTempo };
+        Target::recorderMetronome, Target::recorderTapTempo, Target::recorderKeep, Target::recorderFavorite,
+        Target::recorderRetry, Target::recorderMarker };
     for (std::size_t i = 0; i < targets.size(); ++i)
     {
         switches.learn(targets[i]);
@@ -1729,6 +2744,13 @@ void recorderMidi(const RecordingProject& project)
     waitFor([&] { return !Recorder::busy(recorder.state()); }, "MIDI recording writer did not finish");
     arrangement.stop();
 
+    render({ cc(54), cc(54), cc(55), cc(56), cc(56), cc(57) });
+    for (const auto target : { Target::recorderKeep, Target::recorderFavorite, Target::recorderRetry, Target::recorderMarker })
+    {
+        const auto press = switches.takeRecorderAction();
+        expect(press && press->target == target, "Review switch repeated or reordered a command");
+    }
+    expect(!switches.takeRecorderAction(), "Duplicate retry was not debounced");
     render({ cc(53) });
     const auto tap = switches.takeRecorderAction();
     expect(tap && tap->target == Target::recorderTapTempo && tap->tapTimeMs > 0.0,
@@ -1839,7 +2861,7 @@ void repeatedOverdub(const juce::File& root)
             samples.setSample(0, i, amplitude);
             samples.setSample(1, i, -amplitude);
         }
-        processor.processBlock(samples, midi);
+        checkedBlock(processor, samples, midi);
         expect(samples.getMagnitude(0, frames) == 0.0f, "Padded loop playback was not silent");
         done += frames;
         expect(playback.position() == first + done % period, "An overdub loop skipped or repeated a transport frame");
@@ -1847,7 +2869,7 @@ void repeatedOverdub(const juce::File& root)
     recorder.stop();
     juce::AudioBuffer<float> drain(2, latency);
     drain.clear();
-    processor.processBlock(drain, midi);
+    checkedBlock(processor, drain, midi);
     waitFor([&] { return recorder.state() == Recorder::State::saved; }, "Repeated take was not finalized");
     const auto take = recorder.latestTake().value();
     expect(take.frames == total && take.projectJournalFile().existsAsFile(), "Repeated take or its journal was lost");
@@ -1884,6 +2906,559 @@ void repeatedOverdub(const juce::File& root)
            && loaded.activePasses == project.activePasses && findProjectRecoveries(loaded).empty(),
            "The manifest lost the selection or rediscovered an already placed recording");
     processor.releaseResources();
+}
+
+/// Exercise the standalone processor with its editor closed, then deliver the reopened song from one session.
+void performanceSession(const juce::File& root)
+{
+    juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Standalone);
+    Processor processor;
+    juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Undefined);
+    processor.prepareToPlay(rate, 511);
+    RecordingProject song;
+    song.name = "Studio session";
+    song.folder = root.getChildFile(song.name);
+    song.tempo = 240;
+    song.meter = { 2, 4, 1 };
+    song.punchPreRoll = { 2 };
+    song.punchPostRoll = { 1 };
+    const auto takes = song.folder.getChildFile("takes");
+    expect(takes.createDirectory().wasOk(), "Cannot create studio session");
+    const auto backing = root.getChildFile("Studio backing.wav");
+    constexpr int duration = 96000, first = 48000, period = 24000;
+    fixture(backing, rate, 2, duration);
+    ProjectTrack accompaniment;
+    accompaniment.name = "Accompaniment";
+    accompaniment.role = ProjectTrackRole::backing;
+    accompaniment.gainDb = -9;
+    ProjectClip bed;
+    expect(importProjectAudio(song, backing, bed).wasOk(), "Cannot import stereo accompaniment");
+    accompaniment.clips.push_back(bed);
+    song.tracks.push_back(accompaniment);
+    for (const auto* name : { "Rhythm L", "Rhythm R", "Solo" })
+    {
+        ProjectTrack part;
+        part.name = name;
+        part.role = ProjectTrackRole::guitar;
+        part.gainDb = -9;
+        song.tracks.push_back(part);
+    }
+    song.tracks[1].pan = -1;
+    song.tracks[2].pan = 1;
+    song.tracks[1].outputGroup = song.tracks[2].outputGroup = 1;
+    auto& recorder = *processor.standaloneRecorder();
+    auto& playback = *processor.standaloneProjectPlayback();
+    juce::MidiBuffer midi;
+    const auto capture = [&](int lane, int frames, int seed, bool looping, bool punch)
+    {
+        ProjectRecording recording;
+        recording.projectId = song.id;
+        recording.primaryTrack = song.tracks[static_cast<std::size_t>(lane)].id;
+        recording.sampleRate = rate;
+        recording.start = punch ? song.punchPreRollStart() : looping ? first : 0;
+        recording.dual = true;
+        auto cue = song;
+        if (punch)
+        {
+            recording.punch = song.loop;
+            expect(cue.maskRange(lane, song.loop).wasOk(), "Cannot mask punched phrase");
+        }
+        if (looping)
+            recording.loopFrames = period;
+        auto route = song.inputMonitorMix(std::array { lane });
+        route.punch = recording.punch;
+        playback.setInputMonitor(route);
+        cueTracks(playback, cue, recording.start, looping ? std::optional { ProjectLoop { first, first + period } } : std::nullopt);
+        expect(playback.start(ProjectPlayback::Mode::overdub), "Cannot cue studio overdub");
+        Recorder::StartOptions options;
+        options.monoDryInput = 0;
+        options.alignProcessed = options.projectOverdub = true;
+        options.projectJournal = recording.serialize();
+        processor.getStateInformation(options.rigState);
+        expect(recorder.start(takes, options), "Cannot start studio capture");
+        waitFor([&] { return recorder.state() == Recorder::State::recording; }, "Studio capture did not start");
+        for (int start = 0; start < frames; start += 511)
+        {
+            const auto count = std::min(511, frames - start);
+            juce::AudioBuffer<float> block(2, count);
+            block.clear();
+            for (int i = 0; i < count; ++i)
+            {
+                const auto t = double(start + i) / rate;
+                const auto pitch = 99.0 + seed * 11.0 + (looping ? ((start + i) / period) * 33.0 : 0.0);
+                block.setSample(0, i, static_cast<float>(0.08 * std::sin(juce::MathConstants<double>::twoPi * pitch * t)));
+            }
+            checkedBlock(processor, block, midi);
+        }
+        recorder.stop();
+        juce::AudioBuffer<float> drain(2, 511);
+        drain.clear();
+        checkedBlock(processor, drain, midi);
+        waitFor([&] { return !Recorder::busy(recorder.state()); }, "Studio capture failed to drain");
+        playback.stop();
+        expect(recorder.state() == Recorder::State::saved, recorder.notice());
+        const auto take = recorder.latestTake().value();
+        expect(take.frames == frames && take.rigFile().existsAsFile(), "Studio overdub lost audio or rig");
+        const auto placed = placeProjectRecording(song, recording, take);
+        expect(placed.wasOk() && song.save().wasOk(), placed.getErrorMessage());
+        // Match the editor's journal retirement so undo cannot advertise a completed take as interrupted.
+        expect(take.projectJournalFile().deleteFile(), "Cannot retire studio capture journal");
+        return std::pair { recording, take };
+    };
+    const auto left = capture(1, duration, 1, false, false);
+    const auto right = capture(2, duration, 2, false, false);
+    expect(!left.second.dryFile().hasIdenticalContentTo(right.second.dryFile()), "Rhythm performances were duplicated");
+    const auto [lead, source] = capture(3, period * 4, 3, true, false);
+    juce::MemoryBlock dry, wet;
+    expect(source.dryFile().loadFileAsData(dry) && source.wetFile().loadFileAsData(wet), "Cannot read lead sources");
+    for (int i = 0; i < 3; ++i)
+        expect(song.promotePhrase(lead.id, std::array { 2, 4, 1 }[i], { first + i * 8000, first + (i + 1) * 8000 }).wasOk(),
+               "Cannot comp studio performance");
+    song.loop = { first + 8000, first + 16000 };
+    const auto beforePunch = song;
+    const auto punched = capture(3, static_cast<int>(song.punchPostRollEnd() - song.punchPreRollStart()), 4, false, true);
+    expect(punched.second.frames == 80000 && song.tracks[3].clips.back().length == 8000, "Punch lost rolls or changed phrase length");
+    std::vector<RecordingProject> undo { beforePunch }, redo;
+    expect(song.restoreEdit(undo, redo).wasOk() && song.tracks[3].clips == beforePunch.tracks[3].clips
+        && song.tracks[6].clips == beforePunch.tracks[6].clips && punched.second.wetFile().existsAsFile(),
+        "Undo did not restore the processed and DI composites");
+    ProjectClip composite;
+    const auto input = song.folder.getChildFile("Solo DI.wav");
+    expect(writeCompositeDI(song, 6, input, composite).wasOk() && composite.length == period, "Studio DI length changed");
+    auto* gain = processor.automation().getParameter(parameters[index(Param::input)].id);
+    expect(gain != nullptr, "Missing Studio input gain");
+    gain->setValueNotifyingHost(gain->convertTo0to1(-4.5f));
+    juce::MemoryBlock alternate;
+    processor.getStateInformation(alternate);
+    const auto rig = processor.decodeReampRig(alternate);
+    expect(rig.has_value(), "Cannot prepare alternate Studio rig");
+    const auto output = reampProjectInput({ song.folder, period, rate }, input, takes, *rig, false);
+    expect(output.status.wasOk(), output.status.getErrorMessage());
+    ProjectTrack version;
+    version.name = "Alternate lead";
+    version.role = ProjectTrackRole::reamped;
+    version.mute = true;
+    composite.asset = "takes/" + output.folder.getFileName() + "/Reamped.wav";
+    version.clips.push_back(composite);
+    song.tracks.push_back(version);
+    song.tracks[1].automation.send = 0.2f;
+    song.tracks[3].automation.points = { { first, 0, 0, 0.25f }, { first + 8000, 3, 0, 0.4f }, { first + period, 0, 0, 0.25f } };
+    expect(song.save().wasOk(), "Cannot save finished studio project");
+    RecordingProject reopened;
+    expect(RecordingProject::load(song.folder.getChildFile("project.json"), reopened).wasOk()
+        && findProjectRecoveries(reopened).empty() && reopened.tracks[3].clips == beforePunch.tracks[3].clips && reopened.tracks[6].mute
+        && reopened.tracks[6].clips == beforePunch.tracks[6].clips, "Studio session failed to reopen");
+    using Source = ProjectDelivery::Source;
+    const ProjectLoop all { 0, duration };
+    const auto folder = song.folder;
+    const std::array deliveries { ProjectDelivery { Source::master, folder.getChildFile("Performance.wav"), all, 32 },
+                                  ProjectDelivery { Source::backing, folder.getChildFile("Practice.wav"), all },
+                                  ProjectDelivery { Source::dry, folder.getChildFile("Dry"), all, 32 },
+                                  ProjectDelivery { Source::groups, folder.getChildFile("Grouped"), all } };
+    const auto result = exportProjectBatch(reopened, deliveries);
+    expect(result.wasOk(), result.getErrorMessage());
+    juce::MemoryBlock dryAfter, wetAfter;
+    expect(source.dryFile().loadFileAsData(dryAfter) && dryAfter == dry && source.wetFile().loadFileAsData(wetAfter)
+        && wetAfter == wet && folder.getChildFile("Dry").getNumberOfChildFiles(juce::File::findFiles, "*.wav") == 3
+        && folder.getChildFile("Grouped/Hall Return.wav").existsAsFile(), "Delivery changed source audio or lost stems");
+    processor.releaseResources();
+}
+
+/// Compare the callback, cropped float mix and sum of aligned 24-bit stems on the same automation clock.
+void automatedMix(const RecordingProject& fixture)
+{
+    auto song = fixture;
+    song.folder = fixture.folder.getSiblingFile("Automation");
+    song.id = juce::Uuid().toString();
+    song.name = "Automation";
+    song.tempoChanges = { { 10003, 150, { 4, 4, 1 } }, { 17517, 150, { 3, 8, 1 } } };
+    expect(fixture.folder.copyDirectoryTo(song.folder), "Cannot copy automated project");
+    auto rhythm = song.tracks.front();
+    rhythm.id = juce::Uuid().toString();
+    rhythm.name = "Rhythm R";
+    rhythm.clips.front().id = juce::Uuid().toString();
+    rhythm.clips.front().offset -= 5;
+    rhythm.pan = 1.0f;
+    rhythm.outputGroup = song.tracks.front().outputGroup = 1;
+    rhythm.automation.send = 0.3f;
+    song.tracks.push_back(rhythm);
+    song.groups.front().gainDb = -6.0f;
+    auto& lead = song.tracks[1];
+    lead.name = "Lead";
+    lead.role = ProjectTrackRole::audio;
+    lead.pan = 0.0f;
+    lead.automation.points = { { 0, -6, 0, 0 }, { 8000, 3, -0.5f, 0.4f }, { 16000, 0, 0, 0.1f } };
+    lead.automation.invert = true;
+    const ProjectLoop range { 7000, 22000 };
+    song.markers.push_back({ juce::Uuid().toString(), "Solo", range.start, range.end, 2 });
+    // Give the transfer a positive first transient and a negative last transient on the left bus.
+    juce::AudioBuffer<float> edges(1, 15000);
+    edges.clear();
+    edges.setSample(0, 0, 0.5f);
+    edges.setSample(0, 14999, -0.5f);
+    ProjectClip sync;
+    sync.start = range.start;
+    sync.length = 15000;
+    sync.asset = "audio/Transfer edges.wav";
+    juce::WavAudioFormat wav;
+    const auto edgeFormat = juce::AudioFormatWriterOptions{}.withSampleRate(rate).withNumChannels(1).withBitsPerSample(24);
+    expect(writeAudioFile(song.folder.getChildFile(sync.asset), wav, edgeFormat, [&](auto& writer)
+    {
+        return writer.writeFromAudioSampleBuffer(edges, 0, 15000) ? juce::Result::ok() : juce::Result::fail("Sync fixture failed");
+    }).wasOk(), "Cannot write edge transients");
+    song.tracks.front().clips.push_back(sync);
+    expect(song.save().wasOk() && RecordingProject::load(song.folder.getChildFile("project.json"), song).wasOk()
+        && song.markers.back().end == range.end && song.tracks[1].automation.at(4000).gainDb == -1.5f, "Invalid mix recall");
+    expect(song.tempoChanges.size() == 2 && song.barsBefore(17517) == 2 && song.tracks[0].clips[0].start == 6,
+           "Tempo map recall moved recorded audio");
+    auto copy = song;
+    const std::array selected { 0, 1 };
+    const auto before = copy.tracks[1].automation;
+    expect(copy.copyRange(selected, range, 50000, true).wasOk() && copy.tracks.back().clips == song.tracks.back().clips
+        && copy.markers.front().position == song.markers.front().position, "Range copy moved an unrelated lane or marker");
+    for (int i = 0; i < 15000; ++i)
+    {
+        auto expected = before.at(range.start + i);
+        expected.frame = 50000 + i;
+        const auto point = copy.tracks[1].automation.at(expected.frame);
+        expect(std::abs(point.gainDb - expected.gainDb) < 1e-5f && std::abs(point.balance - expected.balance) < 1e-5f
+            && std::abs(point.send - expected.send) < 1e-5f, "Range copy changed interpolated automation");
+    }
+    expect(copy.tracks[1].automation.at(49999).gainDb == before.at(49999).gainDb
+        && copy.tracks[1].automation.at(65000).gainDb == before.at(65000).gainDb, "Copy changed surrounding automation");
+    copy.tracks[1].clips.back().locked = true;
+    const auto clips = copy.tracks[0].clips;
+    expect(copy.copyRange(selected, range, 50000, false).failed() && copy.tracks[0].clips == clips,
+           "A range collision left a partial edit");
+    expect(copy.copyRange(selected, range, 65000, false).wasOk() && copy.tracks[1].automation.at(66000).gainDb == before.at(66000).gainDb,
+           "Audio-only duplicate changed automation");
+    auto mapped = song;
+    mapped.timeline.grid = ProjectTimelineSettings::Grid::bar;
+    mapped.timeline.snapGrid = true;
+    expect(mapped.snapFrame(17400, 0) == 17517, "Snap ignored a nearby meter change");
+    expect(std::abs(mapped.gridStepFrames(17517) - 28800) < 1e-9, "3/8 bar length drifted at 150 BPM");
+    expect(mapped.rollBoundary(27117, { 0, 2, 0 }, -1) == 0, "Roll crossed project zero");
+    // 1.5 eighths, then 7514 frames at 150 BPM, then 3129 frames at the initial 100 BPM.
+    expect(mapped.rollBoundary(31917, { 0, 2, 0 }, -1) == 6874, "Mapped roll drifted across two changes");
+    mapped.masterMute = true;
+    ProjectPlayback clickTransport;
+    cueTracks(clickTransport, mapped, 0);
+    expect(clickTransport.start(ProjectPlayback::Mode::audition), "Cannot cue tempo map");
+    Metronome click;
+    click.prepare(rate);
+    click.setEnabled(true);
+    juce::AudioBuffer<float> ticks(2, 30000), expectedTicks(2, 30000);
+    ticks.clear();
+    expectedTicks.clear();
+    for (int i = 0; i < 30000; i += 511)
+        expect(clickTransport.mix(ticks, i, std::min(511, 30000 - i), ProjectPlayback::Mode::audition, &click)
+            == ProjectPlayback::Mix::rendered, "Tempo change interrupted transport");
+    click.mixTimeline(expectedTicks, 0, 10003, 0, 100, {});
+    click.mixTimeline(expectedTicks, 10003, 7514, 0, 150, {});
+    click.mixTimeline(expectedTicks, 17517, 12483, 0, 150, { 3, 8, 1 });
+    for (int i = 0; i < 30000; ++i)
+        expect(ticks.getSample(0, i) == expectedTicks.getSample(0, i), "Click missed the mapped downbeat");
+    const auto file = song.folder.getChildFile("Full.wav");
+    expect(exportProjectMix(song, file, 32).wasOk(), "Could not render automated mix");
+    auto reader = AudioFilePlayer::openReader(file);
+    juce::AudioBuffer<float> full(2, 24000);
+    expect(reader && reader->read(&full, 0, 24000, 0, true, true), "Could not read automated mix");
+    auto envelope = song.tracks[1].automation;
+    const auto prior = envelope;
+    const ProjectTouch touch { 1, ProjectTouch::Control::level };
+    const std::array<std::pair<std::int64_t, float>, 2> gesture { { { 6000, 0.5f }, { 9000, 1.0f } } };
+    expect(envelope.writeGesture(touch, gesture, rate).wasOk() && envelope.at(6000).gainDb == -24.0f
+        && envelope.at(9000).gainDb == 12.0f && envelope.at(9480).gainDb == prior.at(9480).gainDb
+        && envelope.at(8000).balance == prior.at(8000).balance && envelope.at(8000).send == prior.at(8000).send,
+           "Touch lost its return ramp or changed another control");
+    auto settings = song.mixSettings();
+    settings.touch = touch;
+    ProjectRouting touched, baseline;
+    touched.prepare(rate, settings);
+    baseline.prepare(rate, song.mixSettings());
+    touched.begin(1024);
+    baseline.begin(1024);
+    touched.setTouch(0.5f);
+    for (int i = 0; i < 1024; ++i)
+    {
+        if (i == 512)
+            touched.setTouch(-1);
+        const auto live = touched.route(1, 6000 + i, i, { 1, 1 });
+        const auto expected = baseline.route(1, 6000 + i, i, { 1, 1 });
+        if (i == 511)
+            expect(std::abs(live[0] + juce::Decibels::decibelsToGain(-24.0f)) < 1e-6f, "Touch did not reach its gain");
+        if (i == 1023)
+            expect(live == expected, "Touch did not return to Read");
+    }
+    ProjectPlayback transport;
+    cueTracks(transport, song, 0);
+    expect(transport.start(ProjectPlayback::Mode::audition), "Cannot start automated mix");
+    juce::AudioBuffer<float> live(2, 24000);
+    live.clear();
+    for (int i = 0; i < 24000; i += 511)
+        expect(transport.mix(live, i, std::min(511, 24000 - i), ProjectPlayback::Mode::audition) == ProjectPlayback::Mix::rendered,
+               "Automation interrupted playback");
+    for (int ch = 0; ch < 2; ++ch)
+        for (int i = 0; i < 24000; ++i)
+            expect(std::abs(full.getSample(ch, i) - live.getSample(ch, i)) < 1e-6f, "Automation playback and export diverged");
+    const auto meters = transport.readMeters();
+    expect(meters.tracks[0].hallPeak == 0.0f && meters.tracks[1].hallPeak > 0.0f
+        && meters.tracks[2].hallPeak > 0.0f
+        && std::abs(meters.tracks[2].hallPeak - 0.3f * meters.tracks[2].peak[1]) < 1e-6f,
+           "Hall meters lost send gain or included another track");
+    cueTracks(transport, song, range.start);
+    expect(transport.start(ProjectPlayback::Mode::audition), "Seek into boost failed");
+    live.clear();
+    expect(transport.mix(live, 0, 4096, ProjectPlayback::Mode::audition) == ProjectPlayback::Mix::rendered,
+           "Seek into boost interrupted");
+    for (int ch = 0; ch < 2; ++ch)
+        for (int i = 0; i < 4096; ++i)
+            expect(std::abs(full.getSample(ch, i + 7000) - live.getSample(ch, i)) < 1e-6f, "Seek lost Hall or automation history");
+    transport.prepareInputMonitor(rate, 512);
+    ProjectInputMonitorMix mono;
+    mono.mono = true;
+    transport.setInputMonitor(mono);
+    transport.stageInputMonitor(live, 2, false);
+    transport.applyMonitorWidth(live);
+    for (int i = 480; i < 4096; ++i)
+        expect(live.getSample(0, i) == live.getSample(1, i)
+            && std::abs(live.getSample(0, i) - 0.5f * (full.getSample(0, 7000 + i) + full.getSample(1, 7000 + i))) < 1e-6f,
+            "Monitor-only fold-down changed the mid signal");
+    const auto solo = song.folder.getChildFile("Solo.wav");
+    expect(exportProjectMix(song, solo, 32, {}, range).wasOk()
+        && exportProjectStems(song, song.folder, {}, range, { true, {}, true }).wasOk(), "Automated stem export failed");
+    const auto stems = song.folder.getChildFile("Automation Stems");
+    constexpr int frames = 15000;
+    juce::AudioBuffer<float> buffer(2, frames), sum(2, frames);
+    sum.clear();
+    for (const auto* name : { "Group 1.wav", "02 Lead.wav", "Hall Return.wav" })
+    {
+        auto stem = AudioFilePlayer::openReader(stems.getChildFile(name));
+        expect(stem && stem->lengthInSamples == frames && stem->read(&buffer, 0, frames, 0, true, true)
+            && buffer.getMagnitude(0, frames) > 0.0001f, "Missing or silent stem");
+        for (int ch = 0; ch < 2; ++ch)
+            sum.addFrom(ch, 0, buffer, ch, 0, frames);
+    }
+    const auto manifest = juce::JSON::parse(stems.getChildFile("manifest.json"));
+    auto cropped = AudioFilePlayer::openReader(solo);
+    expect(manifest["tempoChanges"].size() == 2 && int(manifest["origin"]) == range.start && cropped && cropped->read(&buffer, 0, frames, 0, true, true),
+           "Missing stem origin or region");
+    expect(sum.getSample(0, 0) - sum.getSample(0, 1) > 0.2f
+        && sum.getSample(0, frames - 1) - sum.getSample(0, frames - 2) < -0.2f, "Transfer shifted the edge transients");
+    float residual = 0;
+    for (int ch = 0; ch < 2; ++ch)
+        for (int i = 0; i < frames; ++i)
+        {
+            expect(buffer.getSample(ch, i) == full.getSample(ch, i + 7000), "Region lost Hall history");
+            residual = std::max(residual, std::abs(buffer.getSample(ch, i) - sum.getSample(ch, i)));
+        }
+    std::cout << "Stem peak residual: " << residual << " (limit 1e-6)\n";
+    expect(residual < 1e-6f, "Stem sum differs from the linear pre-master mix");
+
+    using Source = ProjectDelivery::Source;
+    const auto master = song.folder.getChildFile("Batch Master.flac");
+    const auto wet = song.folder.getChildFile("Batch Hall.wav");
+    const auto group = song.folder.getChildFile("Batch Groups");
+    std::array rows { ProjectDelivery { Source::master, master, range, 24, 100 },
+                      ProjectDelivery { Source::hall, wet, range, 32, 100 },
+                      ProjectDelivery { Source::groups, group, range, 24, 100 } };
+    const auto batch = exportProjectBatch(song, rows);
+    expect(batch.wasOk(), batch.getErrorMessage());
+    for (const auto& file : { master, wet, group.getChildFile("Hall Return.wav"), group.getChildFile("Group 1.wav") })
+    {
+        auto check = AudioFilePlayer::openReader(file);
+        expect(check && check->lengthInSamples == frames + 4800, "Wrong aligned batch length");
+    }
+    ProjectMixExportOptions withTail;
+    withTail.tailMilliseconds = 1800;
+    const auto decayFile = song.folder.getChildFile("With decay.wav");
+    expect(exportProjectMix(song, decayFile, 32, {}, {}, withTail).wasOk(), "Cannot render reference decay");
+    auto decayReader = AudioFilePlayer::openReader(decayFile);
+    const auto first = song.end() - 139;
+    const int count = 139 + 86400;
+    juce::AudioBuffer<float> expectedDecay(2, count), actualDecay(2, count);
+    expect(decayReader && decayReader->read(&expectedDecay, 0, count, first, true, true)
+        && expectedDecay.getMagnitude(139, 4800) > 1e-5f, "Reference Hall tail is missing");
+    cueTracks(transport, song, first);
+    expect(transport.start(ProjectPlayback::Mode::audition), "Cannot audition decay");
+    actualDecay.clear();
+    for (int i = 0; i < count; i += 511)
+    {
+        const auto state = transport.mix(actualDecay, i, std::min(511, count - i), ProjectPlayback::Mode::audition);
+        expect(state == (i + 511 >= count ? ProjectPlayback::Mix::exhausted : ProjectPlayback::Mix::rendered)
+            && transport.position() == song.end(), "Tail changed transport timing");
+    }
+    for (int ch = 0; ch < 2; ++ch)
+        for (int i = 0; i < count; ++i)
+            expect(std::abs(actualDecay.getSample(ch, i) - expectedDecay.getSample(ch, i)) < 1e-6f,
+                   "The live return tail differed from export");
+    rows[0].output = song.folder.getChildFile("Unpublished.flac");
+    expect(exportProjectBatch(song, rows).failed() && !rows[0].output.exists(), "Late collision partially published a batch");
+}
+
+/// Promote three phrases from four passes and verify source offsets against a single continuous mono render.
+void phraseAssembly(const juce::File& root)
+{
+    RecordingProject song;
+    song.folder = root.getChildFile("Composite");
+    song.name = "Composite";
+    ProjectTrack guitar;
+    guitar.name = "Lead";
+    guitar.role = ProjectTrackRole::guitar;
+    song.tracks.push_back(guitar);
+    // Avoid an integer number of fixture cycles so the four performances have distinct samples.
+    constexpr int period = 12003;
+    Recorder::Take take { song.folder.getChildFile("takes/Lead"), 4 * period, rate };
+    expect(take.folder.createDirectory().wasOk(), "Could not create phrase folder");
+    fixture(take.dryFile(), rate, 1, 4 * period);
+    fixture(take.wetFile(), rate, 2, 4 * period);
+    ProjectRecording session;
+    session.projectId = song.id;
+    session.sampleRate = rate;
+    session.primaryTrack = guitar.id;
+    session.dual = true;
+    session.loopFrames = period;
+    session.start = 500;
+    expect(placeProjectRecording(song, session, take).wasOk(), "Could not place four passes");
+    const auto original = song;
+    constexpr int phrase = period / 3;
+    const auto partners = song.editGroup({ { 0, 3 } });
+    expect(partners.size() == 2 && partners[1].first == 1, "Linked group did not find the active DI partner");
+    std::vector<RecordingProject> undo, redo;
+    for (int i = 0; i < 3; ++i)
+    {
+        undo.push_back(song);
+        expect(song.promotePhrase(session.id, std::array { 2, 4, 1 }[i], { 500 + i * phrase, 500 + (i + 1) * phrase }).wasOk(),
+               "Could not promote linked phrase");
+    }
+    const auto complete = song;
+    const auto previous = undo.back();
+    expect(song.restoreEdit(undo, redo).wasOk() && song.tracks[0].clips == previous.tracks[0].clips
+        && song.tracks[1].clips == previous.tracks[1].clips, "Comp undo left inconsistent edits");
+    expect(song.restoreEdit(redo, undo).wasOk() && song.tracks[0].clips == complete.tracks[0].clips
+        && song.tracks[1].clips == complete.tracks[1].clips, "Comp redo lost a linked edit");
+    expect(song.save().wasOk() && RecordingProject::load(song.folder.getChildFile("project.json"), song).wasOk()
+        && song.tracks[1].mute, "Could not reopen composite");
+    for (const auto& track : song.tracks)
+    {
+        int length = 0;
+        for (const auto& clip : track.clips)
+            if (song.isActive(clip))
+            {
+                const auto relative = clip.start - 500;
+                expect(clip.length == phrase && clip.pass == std::array { 2, 4, 1 }[relative / phrase]
+                    && clip.offset == (clip.pass - 1) * period + relative, "Composite choice or offset changed");
+                length += static_cast<int>(clip.length);
+            }
+        expect(length == period, "Composite has gaps or doubled sources");
+    }
+    ProjectClip rendered;
+    const auto file = song.folder.getChildFile("Composite DI.wav");
+    auto status = writeCompositeDI(song, 1, file, rendered);
+    expect(status.wasOk() && rendered.start == 500 && rendered.length == period, status.getErrorMessage());
+    juce::AudioBuffer<float> raw(1, 4 * period), assembled(1, period);
+    auto dry = AudioFilePlayer::openReader(take.dryFile());
+    auto result = AudioFilePlayer::openReader(file);
+    expect(dry && result && dry->read(&raw, 0, 4 * period, 0, true, false)
+        && result->read(&assembled, 0, period, 0, true, false), "Unreadable composite");
+    for (int i = 0; i < period; ++i)
+        expect(assembled.getSample(0, i) == raw.getSample(0, i + std::array { 1, 3, 0 }[i / phrase] * period),
+               "DI comp disagrees with the wet edit");
+
+    auto blended = song;
+    auto retry = song;
+    retry.loop = { 500, 500 + period };
+    expect(retry.reviewPass(session.id, 4, ProjectClip::Review::favorite) && retry.prepareRetry(0).wasOk()
+        && retry.save().wasOk() && RecordingProject::load(song.folder.getChildFile("project.json"), retry).wasOk(),
+           "Cannot reopen rated loop retry");
+    for (const auto& track : retry.tracks)
+        for (const auto& clip : track.clips)
+            expect(clip.mute && (clip.review == ProjectClip::Review::favorite) == (clip.pass == 4),
+                   "Retry lost a pass or a linked favorite");
+    expect(!song.tracks.front().clips.front().mute, "Preparing retry changed the saved source selection");
+    blended.phraseFadeMs = 5;
+    const auto manifest = song.folder.getChildFile("project.json");
+    expect(blended.save().wasOk() && RecordingProject::load(manifest, blended).wasOk() && blended.phraseFadeMs == 5
+        && blended.tracks[0].clips == song.tracks[0].clips && song.save().wasOk(), "Crossfade recall changed an edit");
+    auto blendedReader = openProjectTracks(blended, status);
+    juce::AudioBuffer<float> transitions(6, period);
+    expect(blendedReader && blendedReader->read(transitions.getArrayOfWritePointers(), 6, 500, period), "Cannot read crossfades");
+    auto wet = AudioFilePlayer::openReader(take.wetFile());
+    juce::AudioBuffer<float> processed(2, 4 * period);
+    expect(wet && wet->read(&processed, 0, 4 * period, 0, true, true), "Cannot read original wet source");
+    for (int i = 0; i < period; ++i)
+    {
+        const auto section = i / phrase;
+        const auto index = [&](int part) { return std::array { 1, 3, 0 }[part] * period + i; };
+        const auto expected = [&](const juce::AudioBuffer<float>& source)
+        {
+            const auto current = source.getSample(0, index(section));
+            if (section == 0 || i % phrase >= 240)
+                return current;
+            return std::lerp(source.getSample(0, index(section - 1)), current, (i % phrase) / 239.0f);
+        };
+        expect(std::abs(transitions.getSample(3, i) - expected(raw)) < 1e-6f
+            && std::abs(transitions.getSample(1, i) - expected(processed)) < 1e-6f, "Linked phrase fade diverged");
+    }
+    expect(exportProjectStems(song, song.folder, {}, {}, { false, {}, false, 100, true }).wasOk(),
+           "Cannot export muted DI stems");
+    auto stem = AudioFilePlayer::openReader(song.folder.getChildFile("Composite DI Stems/02 Lead DI.wav"));
+    juce::AudioBuffer<float> delivery(1, period + 500 + 4800);
+    expect(stem && stem->usesFloatingPointData && stem->numChannels == 1 && stem->lengthInSamples == delivery.getNumSamples()
+        && stem->read(&delivery, 0, delivery.getNumSamples(), 0, true, false), "DI export changed format or origin");
+    for (int i = 0; i < delivery.getNumSamples(); ++i)
+        expect(delivery.getSample(0, i) == (i >= 500 && i < period + 500 ? assembled.getSample(0, i - 500) : 0.0f),
+               "DI export lost unity gain or padding");
+
+    // Build an independent reference directly from the three source ranges and process it in one pass.
+    juce::AudioBuffer<float> reference(1, period);
+    for (int i = 0; i < 3; ++i)
+        reference.copyFrom(0, i * phrase, raw, 0, std::array { 1, 3, 0 }[i] * period + i * phrase, phrase);
+    const auto referenceFile = song.folder.getChildFile("Reference.wav");
+    juce::WavAudioFormat wav;
+    const auto options = juce::AudioFormatWriterOptions{}.withSampleRate(rate).withNumChannels(1).withBitsPerSample(24);
+    expect(writeAudioFile(referenceFile, wav, options, [&](auto& writer)
+    {
+        return writer.writeFromAudioSampleBuffer(reference, 0, period) ? juce::Result::ok() : juce::Result::fail("Reference failed");
+    }).wasOk(), "Cannot write independent reference");
+    Processor processor;
+    juce::MemoryBlock archived;
+    processor.getStateInformation(archived);
+    const auto rig = processor.decodeReampRig(archived);
+    expect(rig.has_value(), "Cannot decode continuous reamp rig");
+    const Recorder::Take flat { song.folder, period, rate };
+    const auto actual = reampProjectInput(flat, file, song.folder, *rig, false);
+    const auto expected = reampProjectInput(flat, referenceFile, song.folder, *rig, false);
+    expect(actual.status.wasOk() && expected.status.wasOk(), actual.status.getErrorMessage() + expected.status.getErrorMessage());
+    expect(actual.folder.getChildFile("Reamped.wav").hasIdenticalContentTo(expected.folder.getChildFile("Reamped.wav")),
+           "Continuous composite reamp differed from one uninterrupted render");
+    song.decodeRig = [&](const juce::MemoryBlock& data) -> std::shared_ptr<ReampRig>
+    {
+        if (auto snapshot = processor.decodeReampRig(data))
+            return std::make_shared<ReampRig>(std::move(*snapshot));
+        return {};
+    };
+    constexpr int wah = static_cast<int>(Param::wahPosition);
+    const std::array movements { TakeAutomationEvent { 10, wah, 0.1f, false },
+        TakeAutomationEvent { period - 11, wah, 0.2f, false }, TakeAutomationEvent { period + 17, wah, 0.3f, false },
+        TakeAutomationEvent { 3 * period, wah, 0.4f, false } };
+    expect(take.rigFileForSave().replaceWithData(archived.getData(), archived.getSize())
+        && writeTakeAutomation(take.automationFile(), movements).wasOk(), "Cannot stage recorded pedals");
+    const auto replayed = reampCompositeExpression(song, 1, rendered, file, song.folder, *rig);
+    std::vector<TakeAutomationEvent> rebased;
+    expect(replayed.status.wasOk() && readTakeAutomation(Recorder::Take { replayed.folder }.automationFile(), period, rebased).wasOk(),
+           "Cannot replay the pedal timeline: " + replayed.status.getErrorMessage());
+    std::erase_if(rebased, [](const auto& event) { return event.parameter != wah || event.duplicate; });
+    expect(rebased.size() == 5 && rebased[0].frame == 0 && rebased[0].value == 0.2f && rebased[1].frame == 17
+        && rebased[2].frame == phrase && rebased[2].value == 0.4f && rebased[3].frame == 2 * phrase && rebased[3].value == 0.1f
+        && rebased[4].frame == period - 11, "Pedal changes did not follow the 2, 4, 1 phrase order");
+    auto missing = original;
+    missing.tracks[1].clips[0].asset = "audio/missing.wav";
+    expect(missing.promotePhrase(session.id, 1, { 500, 4500 }).failed() && missing.tracks[0].clips == original.tracks[0].clips,
+           "Missing linked audio partially changed the comp");
+    auto locked = original;
+    locked.tracks[0].clips[0].locked = true;
+    expect(!song.preservesLocks(locked), "Comp edit bypassed a lock");
 }
 
 /// Simulate an abrupt shutdown after checkpointed WAV headers were written but before the project was saved.
@@ -1923,6 +3498,14 @@ void projectRecovery(const juce::File& root)
     const auto interruptedTakes = findProjectRecoveries(reopened);
     expect(interruptedTakes.size() == 1 && interruptedTakes.front().recording.id == placement.id, "The journal was not discovered");
     juce::String warning;
+    auto copy = reopened;
+    const auto copyResult = recoverProjectCopy(copy, interruptedTakes.front(), warning);
+    expect(warning.contains("299 common frames") && warning.contains("Dry DI retained only in the original from frame 299 through 330")
+           && warning.contains("Processed retained only in the original from frame 299 through 312"),
+           "Recovery did not identify longer checkpoint tails: " + warning);
+    expect(copyResult.wasOk() && copy.folder != reopened.folder && copy.id != reopened.id && copy.tracks.size() == 3
+        && copy.resolveAsset(copy.tracks[2].clips.front().asset).existsAsFile() && originalDry.getSize() == oldSize
+        && findProjectRecoveries(reopened).size() == 1, "Could not reopen an isolated recovered copy: " + copyResult.getErrorMessage());
     auto wrongProject = reopened;
     wrongProject.id = juce::Uuid().toString();
     expect(recoverProjectRecording(wrongProject, interruptedTakes.front(), warning).failed(), "A journal was accepted by another project");
@@ -1938,6 +3521,67 @@ void projectRecovery(const juce::File& root)
     expect(reopened.save().wasOk() && findProjectRecoveries(reopened).empty(), "Recovered take was offered again");
     expect(recoverProjectRecording(reopened, interruptedTakes.front(), warning).wasOk() && reopened.tracks[0].clips.size() == 1,
            "Repeating recovery duplicated the arrangement clips");
+}
+
+/// Recovery must use the journal's input list and clock even when the first file is
+/// damaged or belongs to another rate. Unrequested files cannot shorten the other lanes.
+void isolatedRecovery(const juce::File& root)
+{
+    for (const auto& scenario : { "Wrong rate", "Second rig", "Vocal only", "Unrelated", "Stale checkpoint" })
+    {
+        RecordingProject project;
+        project.name = scenario;
+        project.folder = root.getChildFile("Recovery " + project.name);
+        ProjectTrack lead, extra;
+        lead.name = "Lead";
+        lead.role = ProjectTrackRole::guitar;
+        extra.name = "Extra";
+        const bool secondRig = project.name == "Second rig";
+        extra.role = secondRig ? ProjectTrackRole::bass : ProjectTrackRole::inputTwo;
+        project.tracks = { lead, extra };
+        ProjectRecording journal;
+        journal.primaryTrack = lead.id;
+        journal.projectId = project.id;
+        journal.dual = true;
+        journal.sampleRate = rate;
+        if (secondRig)
+        {
+            journal.secondRigStem = 0;
+            journal.additionalTracks.push_back(extra.id);
+        }
+        else
+            journal.secondaryTrack = extra.id;
+
+        const Recorder::Take take { project.folder.getChildFile("takes/Aborted") };
+        expect(take.folder.createDirectory().wasOk() && project.save().wasOk()
+               && take.projectJournalFile().replaceWithText(journal.serialize()), "Cannot create recovery source");
+        if (project.name == "Wrong rate")
+            fixture(take.folder.getChildFile("Dry DI.partial.wav"), 44100, 1, 850);
+        if (secondRig)
+            fixture(take.secondRigFile(true), rate, 2, 1024);
+        else if (project.name == "Stale checkpoint")
+        {
+            fixture(take.microphoneFile(), rate, 1, 1024);
+            fixture(take.folder.getChildFile("Microphone.partial.wav"), 44100, 1, 300);
+        }
+        else
+            fixture(take.folder.getChildFile("Microphone.partial.wav"), rate, 1, 1024);
+        if (project.name == "Unrelated")
+        {
+            fixture(take.folder.getChildFile("Processed.partial.wav"), rate, 2, 1024);
+            fixture(take.folder.getChildFile("Practice Mix.partial.wav"), rate, 2, 4);
+            fixture(take.secondRigFile(true), rate, 2, 7);
+        }
+
+        const auto found = findProjectRecoveries(project);
+        expect(found.size() == 1, "Cannot find surviving " + project.name);
+        juce::String warning;
+        const auto result = recoverProjectCopy(project, found.front(), warning);
+        expect(result.wasOk() && project.tracks[1].clips.size() == 1 && project.tracks[1].clips.front().length == 1024
+               && warning.contains("Dry DI unavailable from frame 0"), "Recovery failed for " + project.name + " " + result.getErrorMessage());
+        expect(project.tracks.size() == 2 && (project.tracks.front().clips.empty() == (juce::String(scenario) != "Unrelated")),
+               "An unavailable primary stream was placed");
+    }
 }
 
 /// Verify callback mixing against offline rendering and exercise changes made after read-ahead is already buffered.
@@ -2273,7 +3917,8 @@ void portableProject(const RecordingProject& fixtureProject)
 
     RecordingProject loaded;
     expect(RecordingProject::load(moved.getChildFile("project.json"), loaded).wasOk()
-           && loaded.id == project.id && loaded.tracks.front().clips.front().asset == clip.asset
+           && loaded.id == project.id && loaded.createdAtMs == project.createdAtMs && loaded.modifiedAtMs >= project.modifiedAtMs
+           && loaded.tracks.front().clips.front().asset == clip.asset
            && loaded.resolveAsset("takes/Portable take/Dry DI.wav").existsAsFile(),
            "The relocated manifest or original DI counterpart was lost");
     const auto reopened = mix(loaded);
@@ -2400,10 +4045,8 @@ void longRecording(const juce::File& folder, std::chrono::seconds finalizationTi
         expect(preview.frames >= written, "Long capture ended at frame " + juce::String(preview.frames) + ". " + recorder.notice());
     }
     expect(recorder.beginBlock(audio).projectFrames == 0, "Recorder accepted audio beyond the 30-minute limit");
-    const auto finalizationStarted = std::chrono::steady_clock::now();
     std::cout << "All audio captured. Waiting for durable WAV publication." << std::endl;
-    waitFor([&] { return !Recorder::busy(recorder.state()); }, "Recorder did not finalize the long capture", finalizationTimeout);
-    const auto finalizationSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - finalizationStarted).count();
+    const auto finalizationSeconds = waitForSave(recorder, finalizationTimeout) / 1000.0;
     std::cout << "Durable WAV publication took " << finalizationSeconds << " seconds\n";
     expect(recorder.state() == Recorder::State::saved, recorder.notice());
     const auto take = recorder.latestTake().value();
@@ -2446,6 +4089,235 @@ void longRecording(const juce::File& folder, std::chrono::seconds finalizationTi
                return track.clips.size() == 1 && track.clips.front().start == 0 && track.clips.front().length == frames;
            }), "Reopening the project lost the aligned 30-minute clips");
     std::cout << "30-minute project capture passed at 96 kHz with " << frames << " verified frames per stem\n";
+}
+
+#if JUCE_LINUX
+/// Simulate exhausted storage with a temporary process-local file size ceiling, leaving the volume untouched.
+void writerFailure(const juce::File& root)
+{
+    RecordingProject project;
+    project.name = "Last complete revision";
+    project.folder = root.getChildFile("File quota");
+    project.tracks.push_back({});
+    project.tracks.front().name = "Lead";
+    project.tracks.front().role = ProjectTrackRole::guitar;
+    const auto takes = project.folder.getChildFile("takes");
+    expect(takes.createDirectory().wasOk() && project.save().wasOk(), "Cannot prepare quota fixture");
+    struct rlimit previous {};
+    expect(getrlimit(RLIMIT_FSIZE, &previous) == 0, "Cannot read file limit");
+    const auto handler = std::signal(SIGXFSZ, SIG_IGN);
+    const auto restore = juce::ScopeGuard { [&]
+    {
+        setrlimit(RLIMIT_FSIZE, &previous);
+        std::signal(SIGXFSZ, handler);
+    } };
+    const struct rlimit quota { 32768, previous.rlim_max };
+    expect(handler != SIG_ERR && setrlimit(RLIMIT_FSIZE, &quota) == 0, "Cannot set fixture quota");
+    auto draft = project;
+    draft.name = "Interrupted revision";
+    for (int i = 0; i < 512; ++i)
+        draft.tracks.front().automation.points.push_back({ i, 0, 0, 0 });
+    expect(draft.save().failed(), "Published a truncated manifest");
+    RecordingProject loaded;
+    expect(RecordingProject::load(project.folder.getChildFile("project.json"), loaded).wasOk() && loaded.name == project.name,
+           "A metadata write failure lost the previous project");
+    ProjectRecording placement;
+    placement.projectId = project.id;
+    placement.primaryTrack = project.tracks.front().id;
+    placement.dual = true;
+    placement.sampleRate = rate;
+    Recorder recorder;
+    recorder.prepare(rate, 1, 2);
+    Recorder::StartOptions options;
+    options.projectJournal = placement.serialize();
+    options.projectOverdub = true;
+    expect(recorder.start(takes, options), "Cannot start quota fixture");
+    waitFor([&] { return recorder.state() == Recorder::State::recording; }, "Cannot open quota streams");
+    juce::AudioBuffer<float> block(2, 4096);
+    block.clear();
+    for (int i = 0; i < 2; ++i)
+    {
+        recorder.beginBlock(block);
+        recorder.endBlock(block);
+        recorder.endProjectBlock(true);
+    }
+    recorder.stop();
+    waitFor([&] { return !Recorder::busy(recorder.state()); }, "Writer did not stop on a short write");
+    expect(recorder.state() == Recorder::State::failed && !recorder.latestTake() && recorder.notice().contains("Processed.partial.wav"),
+           "Partial pair was published or unnamed: " + recorder.notice());
+    const auto recovered = findProjectRecoveries(project);
+    expect(recovered.size() == 1 && recovered.front().recording.id == placement.id, "No recoverable DI after write failure");
+    expect(setrlimit(RLIMIT_FSIZE, &previous) == 0, "Cannot restore fixture quota");
+    juce::String warning;
+    const auto status = recoverProjectCopy(loaded, recovered.front(), warning);
+    expect(status.wasOk() && warning.contains("Processed unavailable from frame 0") && loaded.folder != project.folder
+        && loaded.tracks.size() == 2 && loaded.tracks[1].mute && !loaded.tracks[1].clips.empty(),
+        "Cannot reopen surviving DI in a separate muted lane: " + status.getErrorMessage());
+}
+#endif
+
+/// Pace the real standalone processor from a test clock while a separate worker bounces a
+/// snapshot. Sample the disk queue and copy writer peaks between calls, outside the timed DSP.
+/// The wall-clock deadline count describes this process only. No device or editor is opened.
+/// @param sustained Stream a minute of independent WAVs and repeat the bounce during capture.
+void overdubLoad(const juce::File& root, int count, bool sustained = false)
+{
+    using Clock = std::chrono::steady_clock;
+    constexpr int period = 128;
+    const int frames = (sustained ? 60 : 2) * rate, blocks = frames / period;
+    const auto budget = 1.0e6 * period / rate;
+    juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Standalone);
+    Processor processor;
+    juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Undefined);
+    expect(processor.selectFactoryPreset(0), "Cannot prepare the monitoring rig");
+    processor.setMonitorMuted(false);
+    processor.prepareToPlay(rate, period);
+    auto& playback = *processor.standaloneProjectPlayback();
+    auto& recorder = *processor.standaloneRecorder();
+
+    RecordingProject song;
+    song.name = juce::String(count) + " playback tracks";
+    song.folder = root.getChildFile(song.name);
+    song.trackLimit = RecordingProject::maximumTrackLimit;
+    const auto takes = song.folder.getChildFile("takes");
+    expect(takes.createDirectory().wasOk() && song.folder.getChildFile("audio").createDirectory().wasOk(),
+           "Cannot create overdub load fixture");
+    for (int i = 0; i < count; ++i)
+    {
+        auto& lane = song.tracks.emplace_back();
+        lane.name = "Playback " + juce::String(i + 1);
+        lane.gainDb = -30;
+        auto& clip = lane.clips.emplace_back();
+        clip.asset = "audio/" + lane.name + ".wav";
+        clip.length = frames;
+        fixture(song.folder.getChildFile(clip.asset), rate, 2, frames);
+    }
+    auto& guitar = song.tracks.emplace_back();
+    guitar.name = "Overdub";
+    guitar.role = ProjectTrackRole::guitar;
+    ProjectRecording placement;
+    placement.projectId = song.id;
+    placement.primaryTrack = guitar.id;
+    placement.sampleRate = rate;
+    placement.dual = true;
+    Recorder::StartOptions options;
+    options.projectInput = guitar.inputRange();
+    options.projectOverdub = options.alignProcessed = true;
+    options.bitsPerSample = song.captureBits = 32;
+    options.projectFrameLimit = frames;
+    options.projectJournal = placement.serialize();
+    processor.getStateInformation(options.rigState);
+    expect(song.save().wasOk(), "Cannot save load fixture");
+    const auto openStart = Clock::now();
+    expect(RecordingProject::load(song.folder.getChildFile("project.json"), song).wasOk(), "Cannot reopen load fixture");
+    cueTracks(playback, song, 0);
+    const auto readyMs = std::chrono::duration<double, std::milli>(Clock::now() - openStart).count();
+    playback.setInputMonitor(song.inputMonitorMix(std::array { count }));
+    juce::AudioBuffer<float> block(2, period);
+    juce::MidiBuffer midi;
+    block.clear();
+    checkedBlock(processor, block, midi);
+    expect(playback.start(ProjectPlayback::Mode::overdub) && recorder.start(takes, options), "Cannot start load capture");
+    waitFor([&] { return recorder.state() == Recorder::State::recording; }, "Capture failed to open");
+
+    const auto output = song.folder.getChildFile("Concurrent.wav");
+    std::atomic<int> progress { 0 };
+    int completedExports = 0;
+    auto bounce = std::async(std::launch::async, [snapshot = song, output, &progress, &recorder, &completedExports, sustained]
+    {
+        const ExportControl control { {}, [&](float) { ++progress; } };
+        if (const auto result = exportProjectMix(snapshot, output, 32, control); result.failed())
+            return result;
+        ++completedExports;
+        // Keep only the reference and one candidate on disk. Cap cumulative output
+        // at 64 stereo float renders, even if the test stops advancing callbacks.
+        while (sustained && completedExports < 64 && recorder.state() == Recorder::State::recording)
+        {
+            const juce::TemporaryFile candidate(output);
+            if (const auto result = exportProjectMix(snapshot, candidate.getFile(), 32, control); result.failed())
+                return result;
+            if (!output.hasIdenticalContentTo(candidate.getFile()))
+                return juce::Result::fail("Repeated export changed during capture");
+            ++completedExports;
+        }
+        return juce::Result::ok();
+    });
+    RecordingWaveform::Preview preview;
+    std::vector<double> timings(static_cast<std::size_t>(blocks));
+    int backlog = 0, updates = 0, exportBlocks = 0;
+    const auto input = [](int frame)
+    {
+        return static_cast<float>(0.08 * std::sin(juce::MathConstants<double>::twoPi * 110.0 * frame / rate));
+    };
+    const auto start = Clock::now();
+    for (int index = 0; index < blocks; ++index)
+    {
+        std::this_thread::sleep_until(start + std::chrono::nanoseconds(1000000000LL * period * index / rate));
+        block.clear();
+        for (int i = 0; i < period; ++i)
+            block.setSample(0, i, input(index * period + i));
+        const auto before = Clock::now();
+        checkedBlock(processor, block, midi);
+        timings[static_cast<std::size_t>(index)] = std::chrono::duration<double, std::micro>(Clock::now() - before).count();
+        backlog = std::max(backlog, recorder.queuedWriteFrames());
+        if (progress.load() > 0 && bounce.wait_for(0s) != std::future_status::ready)
+            ++exportBlocks;
+        if (index % 12 == 0)
+        {
+            const auto previous = preview.frames;
+            recorder.copyWaveformTo(preview);
+            updates += preview.frames > previous;
+        }
+    }
+    const auto latency = processor.getLatencySamples();
+    for (int i = 0; i < latency; i += period)
+    {
+        block.clear();
+        checkedBlock(processor, block, midi);
+    }
+    const auto drainMs = waitForSave(recorder, 4s);
+    playback.stop();
+    const auto exported = bounce.get();
+    expect(exported.wasOk(), exported.getErrorMessage());
+    expect(recorder.state() == Recorder::State::saved && !playback.failed(), recorder.notice());
+    const auto take = recorder.latestTake();
+    if (!take || take->frames != frames || updates == 0 || exportBlocks == 0)
+    {
+        std::cerr << "Capture incomplete. " << recorder.notice() << ". Recorded " << (take ? take->frames : 0)
+                  << "/" << frames << " frames, playback " << playback.position() << ", peak sampled queue " << backlog
+                  << ", preview updates " << updates << ", export overlap " << exportBlocks << " blocks" << std::endl;
+        throw std::runtime_error("Missing waveform, export overlap or captured frames");
+    }
+    expect(!sustained || completedExports >= 2, "Sustained workload did not repeat the export");
+    for (const auto& file : { take->dryFile(), take->wetFile(), output })
+    {
+        auto reader = AudioFilePlayer::openReader(file);
+        juce::AudioBuffer<float> audio(2, frames);
+        expect(reader && reader->lengthInSamples == frames && reader->read(&audio, 0, frames, 0, true, true)
+               && audio.getMagnitude(0, frames) > 0.001f, "Short or silent load-test WAV");
+        if (file == take->dryFile())
+            for (int i = 0; i < frames; ++i)
+                expect(audio.getSample(0, i) == input(i), "Backing leaked into the dry recording");
+        if (file == output)
+        {
+            juce::AudioBuffer<float> reference(2, frames);
+            expect(mix(song)->read(&reference, 0, frames, 0, true, true), "Cannot read the original backing snapshot");
+            for (int channel = 0; channel < 2; ++channel)
+                for (int i = 0; i < frames; ++i)
+                    expect(std::abs(reference.getSample(channel, i) - audio.getSample(channel, i)) < 1.0e-6f,
+                           "Concurrent export differed from the pre-recording mix");
+        }
+    }
+    expect(placeProjectRecording(song, placement, *take).wasOk() && song.save().wasOk()
+           && RecordingProject::load(song.folder.getChildFile("project.json"), song).wasOk()
+           && song.tracks.back().mute, "Could not reopen the recorded pair with muted DI");
+    std::ranges::sort(timings);
+    std::cout << count << " tracks, ready " << readyMs << " ms, latency " << latency << " frames, DSP p99 "
+              << timings[(blocks * 99 - 1) / 100] << " us, max " << timings.back() << " us, over budget "
+              << std::ranges::count_if(timings, [budget](double us) { return us > budget; })
+              << "/" << blocks << ", sampled queued frames " << backlog << ", preview updates " << updates
+              << ", blocks with export worker active " << exportBlocks << ", completed exports " << completedExports << ", finalization " << drainMs << " ms" << '\n';
+    processor.releaseResources();
 }
 
 /// Time a representative offline float mix with multiple independent tracks.
@@ -2495,17 +4367,26 @@ void benchmark(RecordingProject project)
 
 /** Run the project suite, retain a fixture at a given path, or exercise the 30-minute capture limit.
     The opt-in long capture accepts a finalization timeout in whole seconds after --long-capture.
+    --overdub-load profiles simultaneous monitored capture, playback, waveform updates and export.
+    --sustained-overdub runs 16 playback lanes for one minute with repeated export comparison.
+    --rig-seek accepts a NAM, a cabinet WAV and an optional phrase duration in seconds.
 */
 int main(int argc, char** argv)
 {
     const juce::ScopedJuceInitialiser_GUI juce;
     const auto longCapture = argc >= 2 && std::string_view(argv[1]) == "--long-capture";
-    const auto temporary = argc < 2 || longCapture;
+    const auto rigSeek = argc >= 2 && std::string_view(argv[1]) == "--rig-seek";
+    const auto load = argc >= 2 && std::string_view(argv[1]) == "--overdub-load";
+    const auto sustained = argc >= 2 && std::string_view(argv[1]) == "--sustained-overdub";
+    const auto temporary = argc < 2 || longCapture || rigSeek || load || sustained;
     const auto folder = temporary ? juce::File::getSpecialLocation(juce::File::tempDirectory)
                                         .getChildFile("cyfrin-project-" + juce::Uuid().toString())
                                   : juce::File::getCurrentWorkingDirectory().getChildFile(juce::String(argv[1]));
     try
     {
+       #if defined(CYFRIN_CALLBACK_HEAP_PROBE)
+        verifyHeapProbe();
+       #endif
         auto finalizationTimeout = 30s;
         if (longCapture && argc > 2)
         {
@@ -2518,34 +4399,70 @@ int main(int argc, char** argv)
             finalizationTimeout = std::chrono::seconds(seconds);
         }
         expect(!folder.exists() && folder.createDirectory().wasOk(), "Choose an unused test directory");
+        if (load || sustained)
+        {
+            if (sustained)
+                overdubLoad(folder, 16, true);
+            else
+                for (const int count : { 4, 8, 16 })
+                    overdubLoad(folder, count);
+            folder.deleteRecursively();
+            return 0;
+        }
+        if (rigSeek)
+        {
+            const auto seconds = argc == 5 ? juce::String(argv[4]).getIntValue() : 20;
+            expect((argc == 4 || argc == 5) && seconds >= 1 && seconds <= 300, "Usage: --rig-seek model.nam cabinet.wav [1..300]");
+            const auto cwd = juce::File::getCurrentWorkingDirectory();
+            liveRigSeek(folder, cwd.getChildFile(argv[2]), cwd.getChildFile(argv[3]), seconds);
+            folder.deleteRecursively();
+            return 0;
+        }
         if (longCapture)
         {
             longRecording(folder, finalizationTimeout);
             folder.deleteRecursively();
             return 0;
         }
+        recordingCapacity();
+        projectDates(folder);
         const auto project = arrangement(folder);
         exportRegionAndCancellation(project);
         arrangementCrossfade(project);
         timelineSnapping(project);
         arrangementTrackRemoval(project);
+        regionAudition(project);
         loopPlayback(project);
         underrun();
         longBackingPlayback(folder);
         overdub(project);
         wideInputOverdub(project);
+        headphoneCue(folder);
         quickSession(folder);
         inputMonitoring(project);
         dualRigRecording(folder);
+        reversibleFreeze(folder);
         liveReampAudition(folder);
+        lastIdea(folder);
         alignedInputClock(folder);
+        arrangementBoundary(folder);
+        punchReplacement(project, 128);
+        punchReplacement(project, 511);
         interruptedAlignedOverdub(folder);
         deviceLossDuringDrain(folder);
+        interruptedPunch(folder);
         processedTonePlayback(folder);
         recorderMidi(project);
         projectMetronome(project);
         repeatedOverdub(folder);
+        phraseAssembly(folder);
+        automatedMix(project);
+        performanceSession(folder);
         projectRecovery(folder);
+        isolatedRecovery(folder);
+       #if JUCE_LINUX
+        writerFailure(folder);
+       #endif
         projectInputReamp(folder);
         const auto mixerFolder = folder.getChildFile("Mixer Session");
         expect(project.folder.copyDirectoryTo(mixerFolder), "Could not create a mixer fixture");

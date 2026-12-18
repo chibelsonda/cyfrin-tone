@@ -963,7 +963,8 @@ void Processor::prepareToPlay(double sampleRate, int blockSize)
         microphoneMonitor.setSize(1, std::max(0, blockSize));
         projectPlayback->stop();
         projectPlayback->prepareInputMonitor(sampleRate, blockSize);
-        recorder->prepare(sampleRate, getTotalNumInputChannels(), getTotalNumOutputChannels());
+        projectPlayback->setCueAvailable(getMainBusNumOutputChannels() == 4);
+        recorder->prepare(sampleRate, getTotalNumInputChannels(), std::min(2, getMainBusNumOutputChannels()));
         takePlayback->prepare(blockSize, sampleRate);
         diPlayback->prepare(blockSize, sampleRate);
         practice->prepare(blockSize, sampleRate);
@@ -980,6 +981,7 @@ void Processor::releaseResources()
     if (recorder)
     {
         recorder->deviceStopped();
+        projectPlayback->setCueAvailable(false);
         projectPlayback->stop();
         takePlayback->release();
         diPlayback->release();
@@ -1014,7 +1016,8 @@ bool Processor::isBusesLayoutSupported(const BusesLayout& layout) const
             return false;
     }
     if (wrapperType == wrapperType_Standalone)
-        return input.size() <= maximumRecorderInputs && (output == mono || output == stereo);
+        // Three outputs can occur while selecting the second pair. Its unpaired leg stays silent.
+        return input.size() <= maximumRecorderInputs && (output == mono || output == stereo || output.size() == 3 || output.size() == 4);
     return (input == mono && (output == mono || output == stereo)) || (input == stereo && output == stereo);
 }
 
@@ -1060,8 +1063,9 @@ void Processor::process(juce::AudioBuffer<float>& channels, juce::MidiBuffer& mi
     bpm = std::clamp(bpm, minimumTempo, maximumTempo);
 
     const auto inputs = getMainBusNumInputChannels();
-    // Wide device buffers contain input-only lanes after the stereo output. Preserve those lanes for the raw taps.
-    const auto workingChannels = recorder ? std::min(channels.getNumChannels(), getMainBusNumOutputChannels()) : channels.getNumChannels();
+    // Wide device buffers may alias raw inputs with the headphone outputs. Keep rig and recording taps stereo.
+    const auto outputs = std::min(channels.getNumChannels(), getMainBusNumOutputChannels());
+    const auto workingChannels = recorder ? std::min(2, outputs) : channels.getNumChannels();
     juce::AudioBuffer<float> buffer(channels.getArrayOfWritePointers(), workingChannels, channels.getNumSamples());
     const auto stereo = getMainBusNumOutputChannels() > 1 && buffer.getNumChannels() > 1;
     const auto* keyBus = getBus(true, 1);
@@ -1074,13 +1078,15 @@ void Processor::process(juce::AudioBuffer<float>& channels, juce::MidiBuffer& mi
     const auto auditioningProject = projectMode == ProjectPlayback::Mode::audition;
     const auto auditioningDI = diPlayback && diPlayback->isPlaying() && projectMode == ProjectPlayback::Mode::stopped
         && !Recorder::busy(recorder->state());
+    if (recorder && projectMode == ProjectPlayback::Mode::stopped && !auditioningDI && !Recorder::busy(recorder->state()))
+        recorder->retainIdea(channels);
     const auto capturesMonitor = recording.capturesPracticeMix || recording.capturesBackingTrack;
     const auto projectInput = projectPlayback ? projectPlayback->stageInputMonitor(channels, inputs, capturesMonitor || auditioningDI)
                                              : ProjectPlayback::InputMonitorBlock {};
     const juce::AudioBuffer<float>* secondRig = nullptr;
     if (recording.secondRigInput >= 0)
         secondRig = recorder->renderSecondRig(channels, recording);
-    else if (projectPlayback && !auditioningProject && projectInput.secondRigInput < inputs)
+    else if (projectPlayback && projectInput.secondRigInput >= 0 && projectInput.secondRigInput < inputs)
         secondRig = projectPlayback->renderIdleSecondary(channels, projectInput.secondRigInput);
     const auto assignedRigInput = recording.projectRigInput >= 0 ? recording.projectRigInput : projectInput.rigInput;
     const auto rigInput = assignedRigInput < inputs ? assignedRigInput : -1;
@@ -1139,9 +1145,20 @@ void Processor::process(juce::AudioBuffer<float>& channels, juce::MidiBuffer& mi
                        static_cast<std::size_t>(buffer.getNumSamples()), primary, duplicates,
                        playback, bpm, bypassRig, recorder ? recorder->inputGainTap() : RigInputTap {}, stereoGuitarInput, key);
     bool monitorChanged = false;
+    juce::AudioBuffer<float> headphones;
+    juce::AudioBuffer<float>* cue = nullptr;
     if (recorder)
     {
         recorder->endBlock(buffer);
+        // The raw taps, both rigs and input monitor staging have now consumed all device inputs.
+        // Keep unassigned outputs silent even if the host supplied raw audio on the same channels.
+        for (int ch = 2; ch < outputs; ++ch)
+            channels.clear(ch, 0, channels.getNumSamples());
+        if (outputs == 4 && projectPlayback->cueEnabled())
+        {
+            headphones.setDataToReferTo(channels.getArrayOfWritePointers() + 2, 2, channels.getNumSamples());
+            cue = &headphones;
+        }
         const auto arrangementActive = projectMode != ProjectPlayback::Mode::stopped;
         const auto wasAuditioning = !arrangementActive && !auditioningDI && takePlayback->isPlaying() && !capturesMonitor;
         auto auditioning = wasAuditioning;
@@ -1149,7 +1166,7 @@ void Processor::process(juce::AudioBuffer<float>& channels, juce::MidiBuffer& mi
         if (wasAuditioning && !auditioning)
             takePlayback->pause();
         // Apply project monitor faders after the Recorder and Looper taps, before the global monitor mute.
-        bool mixed = !auditioning && !loopMixed && projectPlayback->mixInputMonitor(buffer, stereo, secondRig);
+        bool mixed = !auditioning && !loopMixed && projectPlayback->mixInputMonitor(buffer, stereo, secondRig, recording.countInFrames, cue);
         if (auditioning)
         {
             practice->backingTrack().pause();
@@ -1197,8 +1214,8 @@ void Processor::process(juce::AudioBuffer<float>& channels, juce::MidiBuffer& mi
 
     if (!bypassed && !isNonRealtime())
     {
-        auto mainOutput = getBusBuffer(buffer, false, 0);
-        monitorChanged = comparisonPlayback.render(mainOutput) || monitorChanged;
+        auto mainOutput = getBusBuffer(channels, false, 0);
+        monitorChanged = comparisonPlayback.render(recorder ? buffer : mainOutput) || monitorChanged;
     }
 
     const auto frames = buffer.getNumSamples();
@@ -1209,9 +1226,14 @@ void Processor::process(juce::AudioBuffer<float>& channels, juce::MidiBuffer& mi
         const auto fading = monitorGain.isSmoothing();
         // Apply the monitor mute after the recorder and looper have consumed the rig audio.
         if (fading)
-            monitorGain.applyGain(buffer, frames);
-        // Project playback starts with an empty output bus so the armed input cannot colour the saved mix.
-        if (auditioningProject || (muted && !fading))
+        {
+            juce::AudioBuffer<float> monitors(channels.getArrayOfWritePointers(), outputs, frames);
+            monitorGain.applyGain(monitors, frames);
+        }
+        if (cue && muted && !fading)
+            cue->clear();
+        // During playback only an explicit armed monitor route may accompany the arrangement.
+        if ((auditioningProject && !projectInput.routed) || (muted && !fading))
             buffer.clear();
 
         // The input mute controls live monitoring. Arrangement playback remains audible with the input muted.
@@ -1225,17 +1247,28 @@ void Processor::process(juce::AudioBuffer<float>& channels, juce::MidiBuffer& mi
                 auto& metronome = practice->metronome();
                 if (recording.startsCountIn)
                     metronome.restart();
-                juce::AudioBuffer<float> leadIn(buffer.getArrayOfWritePointers(), buffer.getNumChannels(), recording.countInFrames);
+                auto& destination = cue ? *cue : buffer;
+                juce::AudioBuffer<float> leadIn(destination.getArrayOfWritePointers(), destination.getNumChannels(), recording.countInFrames);
                 monitorChanged = metronome.mix(leadIn, recording.countInTempo, true, recording.countInMeter) || monitorChanged;
             }
             // Keep the lead-in and recorded range in one render when the punch starts inside this buffer.
             const auto result = projectPlayback->mix(buffer, overdub ? recording.countInFrames : 0,
-                overdub ? projectSpan : frames, projectMode, &practice->metronome());
+                overdub ? projectSpan : frames, projectMode, &practice->metronome(), cue);
             renderedOverdub = overdub && result == ProjectPlayback::Mix::rendered && (recording.secondRigInput < 0 || secondRig != nullptr);
             monitorChanged = monitorChanged || result != ProjectPlayback::Mix::inactive;
         }
         if (projectSpan > 0 || recording.drainsProject)
             recorder->endProjectBlock(renderedOverdub);
+        if (stereo && (projectMode != ProjectPlayback::Mode::stopped || projectInput.routed))
+            projectPlayback->applyMonitorWidth(buffer);
+        // Independent sends bypass the master limiter. Bound the final headphone sum at full scale.
+        if (cue)
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                auto* samples = cue->getWritePointer(ch);
+                for (int i = 0; i < frames; ++i)
+                    samples[i] = std::isfinite(samples[i]) ? std::clamp(samples[i], -1.0f, 1.0f) : 0.0f;
+            }
         monitorChanged = monitorChanged || auditioningProject || muted || fading;
     }
     if (monitorChanged)
@@ -1532,6 +1565,7 @@ static void attachReampAssets(ReampRig& rig, std::array<TakeAssetEvent, rigAsset
         {
             source.sourceBytes = source.source.getSize();
             source.sourceModified = source.source.getLastModificationTime();
+            rig.dependencies.push_back(source.source);
         }
     rig.assetsUnchanged = [sources] { return std::ranges::all_of(sources, &TakeAssetEvent::sourceMatches); };
     rig.prepareAssets = [sources = std::move(sources), mode = rig.convolution](int sampleRate)

@@ -110,9 +110,9 @@ bool Metronome::mix(juce::AudioBuffer<float>& output, double bpm, bool countIn, 
     return mixed;
 }
 void Metronome::mixTimeline(juce::AudioBuffer<float>& output, int offset, int frames, std::int64_t start, double bpm,
-                            MusicalMeter meter) noexcept
+                            MusicalMeter meter, bool countIn) noexcept
 {
-    if (!isEnabled() || !isPrepared() || frames <= 0 || output.getNumChannels() == 0 || !std::isfinite(bpm) || bpm <= 0.0
+    if ((!isEnabled() && !countIn) || !isPrepared() || frames <= 0 || output.getNumChannels() == 0 || !std::isfinite(bpm) || bpm <= 0.0
         || !meter.valid())
         return;
 

@@ -1,5 +1,9 @@
 # Development
 
+## Recorder development
+
+Use an independent Release build tree when another checkout supplied the cached JUCE or NAM path. Build the standalone app and the recorder test targets after changes to capture, playback, editing or export. On Linux include [project-crash](TESTING.md#interrupted-capture-and-metadata-replacement) for journal, checkpoint and manifest changes. Its rename interception is confined to the test executable. Run the [V2 regression](TESTING.md#multitrack-v2-regression) and use fresh output folders for retained fixtures. The Linux quota test temporarily changes the test process file size limit. Leave the full-volume and process-interruption exercises on disposable storage.
+
 ## Toolchain
 
 Use CMake 3.22+, a C++20 compiler and Ninja. Install Eigen 3.4+ and nlohmann/json 3.11+ for the NAM backend. The first Linux build used Ubuntu 24.04, GCC 13.3, CMake 3.28 and Ninja 1.11.

@@ -6,9 +6,12 @@
 
 namespace cyfrin
 {
-// Validate the header and check that the last declared frame fits in the file.
-/// Open a supported audio stem for bounded random access.
+/// Open a supported WAV on a file worker after checking that its last declared frame fits.
 std::unique_ptr<juce::MemoryMappedAudioFormatReader> openTakeStem(const juce::File& file);
+
+/// Prefer a validated final WAV over its checkpoint. Reject redirects and mismatched rates
+/// during recovery. Pass zero Hz only when a standalone take has no known clock yet.
+std::unique_ptr<juce::MemoryMappedAudioFormatReader> openRecoveryStem(const juce::File& finished, double rate);
 
 // Scan immediate child folders in most recently saved order. Call off the audio and message threads.
 /// Discover usable saved takes in the selected recording folder on a worker.

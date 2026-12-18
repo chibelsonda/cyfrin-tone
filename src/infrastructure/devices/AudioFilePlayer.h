@@ -57,6 +57,12 @@ public:
     juce::Result setLoop(std::optional<LoopRegion> region);
     /// Apply playback settings and rebuild the source chain when speed or pitch handling changes.
     juce::Result setPlaybackSettings(PlaybackSettings settings);
+    /// Set optional manual A/B practice pauses (0–10 s) and a five-point speed increase every 1–16 passes.
+    /// Zero passes disables progression. Reconfigure while stopped on the control thread.
+    bool setRehearsal(int restSeconds, int passes);
+    /// The practice controller schedules a source rebuild off the audio thread at this boundary.
+    bool wantsFasterLoop() const noexcept { return speedDue.load(); }
+    bool resting() const noexcept { return inRest.load(); }
     /// Start manual playback when a prepared source is available.
     bool play();
     /// Cue the backing source for Recorder-controlled playback and wait for read-ahead readiness.
@@ -87,7 +93,12 @@ private:
     /// Seek while the caller holds the transport control mutex.
     void seekLocked(double seconds);
 
+    /// Restart the rehearsal clock after a seek or source rebuild while holding the control mutex.
+    void resetRehearsal(double position) noexcept;
     std::mutex control;
+    int restSeconds = 0, stepEvery = 0, completed = 0, restFrames = 0;
+    double loopFrames = 0, untilBoundary = 0; // Fractional device frames carry across repeats.
+    std::atomic<bool> speedDue { false }, inRest { false };
     std::atomic<Playback> playback { Playback::stopped };
     std::atomic<bool> prepared { false };
     std::atomic<float> playbackSeconds { 0.0f }, durationSeconds { 0.0f };

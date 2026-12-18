@@ -41,7 +41,8 @@ public:
         firstExpression = firstAby + abyModes.size(),
         livePrevious = firstExpression + expressionControls.size(), liveNext, firstLiveScene,
         recorderRecord = firstLiveScene + LiveScenes::capacity, recorderPlay, recorderPause, recorderStop,
-        recorderLoop, recorderArm, recorderPreviousTake, recorderNextTake, recorderMetronome, recorderTapTempo, none
+        recorderLoop, recorderArm, recorderPreviousTake, recorderNextTake, recorderMetronome, recorderTapTempo,
+        recorderKeep, recorderFavorite, recorderRetry, recorderMarker, none
     };
     /// Type of MIDI message used for a binding.
     enum class Kind { none, controller, note };
@@ -133,6 +134,7 @@ public:
     /// Enable Recorder assignments for its visible workspace and discard stale presses when it closes.
     void setRecorderEnabled(bool enabled) noexcept;
     /// Consume a Recorder command in MIDI arrival order on the message thread.
+    /// Review switches reject repeat edges within 100 ms per control and workspace visit.
     std::optional<RecorderAction> takeRecorderAction() noexcept;
 
     /// Match one audio-thread MIDI event, publishing deferred expression and Live actions or returning a rack switch.
@@ -201,6 +203,7 @@ private:
     std::array<std::atomic<unsigned>, expressionControls.size()> pendingExpression {};
     std::atomic<unsigned> pendingAby { 0 };
     ActionQueue liveActions, recorderActions;
+    std::array<ActionQueue::Press, 4> lastReviewPress {}; // Message thread only.
     // Upper bits identify the armed target. Lower bits carry the first captured press.
     std::atomic<unsigned> learnRequest { 0 };
     std::atomic<bool> loopEnabled { false }, hasToggles { false };

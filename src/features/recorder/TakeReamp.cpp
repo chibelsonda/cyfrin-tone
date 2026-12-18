@@ -1,4 +1,6 @@
 #include "features/recorder/TakeReamp.h"
+#include "features/recorder/PortableRigAssets.h"
+#include "features/recorder/RecordingProject.h"
 #include "infrastructure/devices/AudioFilePlayer.h"
 
 #include <algorithm>
@@ -40,7 +42,8 @@ const juce::AudioBuffer<float>* PreparedRecordingRig::render(const juce::AudioBu
 }
 
 ToneComparison makeReampComparison(const juce::File& dry, const juce::File& wet, std::int64_t dryStart,
-                                  std::int64_t wetStart, std::int64_t frames, const ReampRig& rig)
+                                  std::int64_t wetStart, std::int64_t frames, const ReampRig& rig,
+                                  const ReampRig* alternate)
 {
     const auto input = AudioFilePlayer::openReader(dry);
     const auto original = AudioFilePlayer::openReader(wet);
@@ -55,7 +58,6 @@ ToneComparison makeReampComparison(const juce::File& dry, const juce::File& wet,
         throw std::runtime_error("Select at least 100 ms of overlapping recorded audio.");
 
     const juce::ScopedNoDenormals noDenormals;
-    auto prepared = std::make_unique<PreparedRecordingRig>(rig, rate);
     constexpr int blockSize = 512;
     juce::AudioBuffer<float> block(1, blockSize), before(2, static_cast<int>(length));
     if (!original->read(&before, 0, static_cast<int>(length), wetStart, true, original->numChannels == 2))
@@ -69,26 +71,33 @@ ToneComparison makeReampComparison(const juce::File& dry, const juce::File& wet,
                                               std::vector<float>(static_cast<std::size_t>(length)) };
     // Feed up to one second of earlier DI into the rig to prime state before the selected phrase.
     const auto first = std::max<std::int64_t>(0, dryStart - rate);
-    const auto end = dryStart + length + prepared->latency();
-    for (auto begin = first; begin < end; begin += blockSize)
+    const auto render = [&](const ReampRig& snapshot, Wave& target)
     {
-        if (audioFileJobCancelled())
-            throw std::runtime_error("Reamp comparison canceled.");
-        const auto count = static_cast<int>(std::min<std::int64_t>(blockSize, end - begin));
-        block.setSize(1, count, false, false, true);
-        block.clear();
-        const auto fromFile = static_cast<int>(std::clamp<std::int64_t>(input->lengthInSamples - begin, 0, count));
-        if (fromFile > 0 && !input->read(&block, 0, fromFile, begin, true, false))
-            throw std::runtime_error("Could not read the comparison DI clip.");
-        const auto* rendered = prepared->render(block, 0);
-        const auto position = begin - dryStart - prepared->latency();
-        const auto skip = std::clamp<std::int64_t>(-position, 0, count);
-        if (skip < count)
+        auto prepared = std::make_unique<PreparedRecordingRig>(snapshot, rate);
+        const auto end = dryStart + length + prepared->latency();
+        for (auto begin = first; begin < end; begin += blockSize)
         {
-            std::copy_n(rendered->getReadPointer(0, static_cast<int>(skip)), count - skip, pair.after.left.begin() + position + skip);
-            std::copy_n(rendered->getReadPointer(1, static_cast<int>(skip)), count - skip, pair.after.right.begin() + position + skip);
+            if (audioFileJobCancelled())
+                throw std::runtime_error("Reamp comparison canceled.");
+            const auto count = static_cast<int>(std::min<std::int64_t>(blockSize, end - begin));
+            block.setSize(1, count, false, false, true);
+            block.clear();
+            const auto fromFile = static_cast<int>(std::clamp<std::int64_t>(input->lengthInSamples - begin, 0, count));
+            if (fromFile > 0 && !input->read(&block, 0, fromFile, begin, true, false))
+                throw std::runtime_error("Could not read the comparison DI clip.");
+            const auto* rendered = prepared->render(block, 0);
+            const auto position = begin - dryStart - prepared->latency();
+            const auto skip = std::clamp<std::int64_t>(-position, 0, count);
+            if (skip < count)
+            {
+                std::copy_n(rendered->getReadPointer(0, static_cast<int>(skip)), count - skip, target.left.begin() + position + skip);
+                std::copy_n(rendered->getReadPointer(1, static_cast<int>(skip)), count - skip, target.right.begin() + position + skip);
+            }
         }
-    }
+    };
+    if (alternate)
+        render(*alternate, pair.before);
+    render(rig, pair.after);
     pair.levels = matchToneComparisonLevel(pair.before, pair.after, static_cast<std::size_t>(length));
     return pair;
 }
@@ -209,12 +218,12 @@ private:
 
 /// Shared worker renderer for the original DI and arrangement input stems.
 static TakeFileResult renderReamp(const Recorder::Take& take, const juce::File& source, const juce::File& destination,
-                                  const ReampRig& rig, bool replayAutomation, bool registerVersion, const ExportControl& control)
+                                  const ReampRig& rig, bool replayAutomation, bool registerVersion, const ExportControl& control,
+                                  std::vector<TakeAutomationEvent> events = {})
 {
     const auto canceled = [&] { return audioFileJobCancelled() || (control.canceled && control.canceled()); };
     if (canceled())
         return { juce::Result::fail("Reamp canceled."), {} };
-    std::vector<TakeAutomationEvent> events;
     std::vector<TakeRoutingEvent> routingEvents;
     std::vector<TakeAssetEvent> assetEvents;
     if (replayAutomation)
@@ -407,6 +416,73 @@ TakeFileResult reampTake(const Recorder::Take& take, const juce::File& destinati
                          bool replayAutomation, bool registerVersion, const ExportControl& control)
 {
     return renderReamp(take, take.dryFile(), destination, rig, replayAutomation, registerVersion, control);
+}
+
+TakeFileResult reampCompositeExpression(const RecordingProject& project, int lane, const ProjectClip& position,
+                                        const juce::File& source, const juce::File& destination, const ReampRig& rig,
+                                        const ExportControl& control)
+{
+    if (lane < 0 || static_cast<std::size_t>(lane) >= project.tracks.size() || !project.decodeRig)
+        return { juce::Result::fail("Select a recorded DI lane in the current session."), {} };
+    std::vector<const ProjectClip*> phrases;
+    for (const auto& clip : project.tracks[static_cast<std::size_t>(lane)].clips)
+        if (!clip.mute && project.isActive(clip))
+            phrases.push_back(&clip);
+    std::ranges::sort(phrases, {}, &ProjectClip::start);
+    constexpr std::array pedals { Param::wahPosition, Param::volumePosition, Param::expressionPitchPosition };
+    std::vector<TakeAutomationEvent> events, original;
+    juce::String previous;
+    std::shared_ptr<ReampRig> starting;
+    auto end = position.start;
+    for (const auto* clip : phrases)
+    {
+        if (audioFileJobCancelled() || (control.canceled && control.canceled()))
+            return { juce::Result::fail("Reamp canceled."), {} };
+        if (clip->start < end || clip->start + clip->length > position.start + position.length)
+            return { juce::Result::fail("Select a continuous DI performance without overlapping clips."), {} };
+        end = clip->start + clip->length;
+        if (clip->asset != previous)
+        {
+            const auto file = project.resolveAsset(clip->asset);
+            const auto input = AudioFilePlayer::openReader(file);
+            const Recorder::Take take { file.getParentDirectory() };
+            juce::MemoryBlock state;
+            if (!input || file != take.dryFile() || take.automationFile().isSymbolicLink() || take.rigFile().isSymbolicLink()
+                || readRigSnapshot(take.rigFile(), state).failed() || !(starting = project.decodeRig(state))
+                || readTakeAutomation(take.automationFile(), input->lengthInSamples, original).failed())
+                return { juce::Result::fail("No usable recorded gestures for " + clip->asset + ". Render without gestures."), {} };
+            std::erase_if(original, [&](const auto& event)
+            {
+                return std::ranges::find(pedals, static_cast<Param>(event.parameter)) == pedals.end();
+            });
+            if (original.empty())
+                return { juce::Result::fail("No pedal movements were recorded for " + clip->asset), {} };
+            previous = clip->asset;
+        }
+        // Restore both banks at the cut, including values last changed before the selected source interval.
+        auto primary = starting->primary;
+        auto duplicate = starting->duplicates;
+        auto it = original.begin();
+        for (; it != original.end() && it->frame <= clip->offset; ++it)
+            (it->duplicate ? duplicate : primary)[static_cast<std::size_t>(it->parameter)] = it->value;
+        const int first = static_cast<int>(clip->start - position.start);
+        for (const auto pedal : pedals)
+            for (bool second : { false, true })
+                events.push_back({ first, static_cast<int>(pedal), (second ? duplicate : primary)[index(pedal)], second });
+        for (; it != original.end() && it->frame < clip->offset + clip->length; ++it)
+        {
+            auto event = *it;
+            event.frame = first + static_cast<int>(event.frame - clip->offset);
+            events.push_back(event);
+        }
+        if (events.size() > maximumTakeAutomationEvents)
+            return { juce::Result::fail("The composite exceeds the recorded gesture limit."), {} };
+    }
+    const Recorder::Take take { source.getParentDirectory(), position.length, project.sampleRate };
+    auto output = renderReamp(take, source, destination, rig, false, false, control, events);
+    if (output.status.wasOk() && writeTakeAutomation(Recorder::Take { output.folder }.automationFile(), events).failed())
+        output.warning += " The rendered pedal timeline could not be saved.";
+    return output;
 }
 
 TakeFileResult reampProjectInput(const Recorder::Take& take, const juce::File& source, const juce::File& destination,

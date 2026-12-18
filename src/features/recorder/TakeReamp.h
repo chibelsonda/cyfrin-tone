@@ -21,6 +21,7 @@ struct ReampRig
     bool primaryCabinetCustom = false;
     CabinetVoicing primaryCabinet;
     std::array<unsigned, slotCount> assetRevisions {};
+    std::vector<juce::File> dependencies; // Referenced rig files for worker-side freeze invalidation.
     // Owns the asset selections so the worker never needs the live processor.
     std::function<Engine::RigAssets(int sampleRate)> prepareAssets;
     std::function<void(Engine& engine, const TakeAssetEvent& event, int sampleRate)> applyAsset;
@@ -79,15 +80,27 @@ private:
 TakeFileResult reampTake(const Recorder::Take& take, const juce::File& destination, const ReampRig& rig,
                          bool replayAutomation = false, bool registerVersion = true, const ExportControl& control = {});
 
+struct RecordingProject;
+struct ProjectClip;
+
+/// Rebase recorded wah, volume and pitch pedal positions onto an assembled mono DI on the file worker.
+/// The incoming phrase owns controls at each edit. Overlapping regions have ambiguous control order and fail.
+/// @param position Placement returned by writeCompositeDI. The source must be the corresponding mono render.
+TakeFileResult reampCompositeExpression(const RecordingProject& project, int lane, const ProjectClip& position,
+                                        const juce::File& source, const juce::File& destination, const ReampRig& rig,
+                                        const ExportControl& control = {});
+
 /// Render an arrangement's selected dry stem through an independent rig without changing the take library.
 /// @param source WAV stem in the take folder. Recorded automation belongs only to the original guitar DI.
 TakeFileResult reampProjectInput(const Recorder::Take& take, const juce::File& source, const juce::File& destination,
                                  const ReampRig& rig, bool replayAutomation = false, const ExportControl& control = {});
 
 /// Build a level-matched A/B phrase from a mono DI and its aligned original processed take on the file worker.
+/// @param alternate Optional pinned A rig. Render both snapshots from the same DI before matching.
 /// @param dryStart Original DI offset in source frames.
 /// @param wetStart Corresponding processed offset including any legacy source advance.
 /// @param frames Maximum source frames to audition, capped to 15 seconds for bounded memory and render time.
 ToneComparison makeReampComparison(const juce::File& dry, const juce::File& wet, std::int64_t dryStart,
-                                  std::int64_t wetStart, std::int64_t frames, const ReampRig& rig);
+                                  std::int64_t wetStart, std::int64_t frames, const ReampRig& rig,
+                                  const ReampRig* alternate = nullptr);
 } // namespace cyfrin

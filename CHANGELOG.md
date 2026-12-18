@@ -2,6 +2,30 @@
 
 ## 0.1.0 development milestone
 
+- Reuse unused input capacity for a longer [project recording queue](PERFORMANCE.md#project-writer-queue-under-storage-pressure) on narrower sessions. The live monitor remains independent.
+- Stop ordinary overdubs at the exact project boundary, accounting for the recording offset. Prevent recording a punch that falls entirely outside its selection.
+- Show recording save progress and refresh linked WAV headers before waiting on disk synchronization. [Boundary and recovery checks](TESTING.md#arrangement-boundary-and-save-progress)
+- Show estimated recording time for armed tracks before capture. The calculation includes linked DI, both rig outputs and additional inputs.
+- Synchronize [recorded WAV files](TESTING.md#writer-stall-and-device-clock) after the final header rewrite and report a failed sync before publishing linked stems.
+- Added [punch crossfades](docs/RECORDING_PROJECTS.md#punch-recording) and single auditions of named song regions. Each punch edge fits the original and replacement audio available there.
+- Saved UTC creation and modification dates in new and migrated projects. Independent copies receive their own history.
+
+- Made short takes recoverable sooner and protected the last saved project when a metadata rename fails. [Crash recovery checks](TESTING.md#interrupted-capture-and-metadata-replacement) cover abrupt exits and failed saves.
+- Restored surviving microphone and second-rig recordings even when the primary stream is missing or has the wrong sample rate. Unrelated audio no longer shortens a recovered take.
+
+- Protected the end of an existing punch when a device stops before rig processing finishes. [Recovery](docs/RECORDING_PROJECTS.md#project-files-and-recovery) now excludes padded audio from each rig independently.
+- Fixed an intermittent Linux [UMC204HD rate-change failure](TESTING.md#silent-umc204hd-duplex-check) during ALSA device setup.
+
+- Added [independent headphone sends](docs/RECORDING_PROJECTS.md#independent-headphone-mix) and project click routing on standalone outputs 3 and 4.
+- Reduced repeated [live rig loop](PERFORMANCE.md#live-rig-loop-timing) preparation and cleaned up incomplete renders when a freeze is canceled.
+
+- Fixed the processed end of a take when a sustained disk stall fills the capture queue. The recorder now collects delayed output in the same callback that stops accepting new input. [Writer stall regression](TESTING.md#writer-stall-and-device-clock)
+
+- Added punch replacement with hidden handles, three monitoring modes, disarmed session templates and recovery into a separate project. The writer checks completed WAVs before publication.
+- Added a live stereo reamp lane from one mono DI phrase and reversible freeze with dependency checks. Portable copies reopen on the editable source.
+- Added optional stopped-input idea capture, take review switches and A/B rehearsal pauses with speed progression. The idea buffer is disabled by default.
+- Added linked phrase swipes, linked crossfades, one-pass composite DI reamping with optional recorded pedal movements, solo and in-mix pinned rig comparisons, aligned timing edits and region exports. Gain, balance and Hall send envelopes share the project clock. WAV deliveries include a manifest, separate return audio and optional mono DI sets. [V2 progress](IMPLEMENTATION_STATUS.md#multitrack-v2-checkpoints)
+
 - Added a multitrack timeline under the shared Recorder transport with disk-streamed overdubbing, linked loop takes, interrupted-take recovery, reamping, offline mixdown, and aligned WAV stems.
 - Added live Recorder mixer strips with track faders, pan, mute, solo, master mute, stereo meters, clipping indicators, and autosave.
 - Integrated the multitrack arrangement into the existing Recorder with one transport, direct project creation and loading, and inline saved takes, backing playback, and performance video. The Files menu can copy a selected take stem into the open project. Project exports support loop regions, progress, and cancellation. The timeline saves its seconds or 4/4 musical grid and snapping to the grid, markers, or clip edges. Armed project tracks include software input monitoring in the timeline and mixer. The project master offers an optional peak limiter for playback and stereo mixdown. Portable project export packages arrangement audio, saved rigs, and take automation for relocation. Recorder MIDI Learn adds footswitches for transport, arming, loop, take navigation, and tempo.
