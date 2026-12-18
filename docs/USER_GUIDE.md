@@ -98,6 +98,12 @@ Use the **List** icon at the top of Gear for previews alongside the device descr
 
 Select a result to use it in your rig. Click **Clear** to browse the current tab again.
 
+## Build a parallel rig
+
+Save the current preset before loading a template. In Studio choose **Split → Load rig template → Wet-Dry-Wet lead**. The center carries your amp and cabinet. The other two paths return wet effects. Click a lane label to adjust its level or right-click for recording, editing and MIDI. **Route → Workspace** changes the board size. To start with your own gear, select a tile and use **Split → Split at selection**. [Signal routing guide](SIGNAL_ROUTING.md)
+
+For four independent rigs, load **Four amplifier rig**. Right-click C or D to load a NAM capture, choose a cabinet or IR, or position the microphones. Drop effects on either side of the amp or cabinet. To remix a take later, [record the paths on separate tracks](RECORDING_PROJECTS.md#record-parallel-paths).
+
 ## Record a guitar take
 
 Open **Recorder** in the standalone toolbar and click **Takes & Video**. The setup view opens with Record, camera, and backing controls. The take timeline appears when recording starts or you select a saved take. Open **Recorder settings → Capture settings → Choose recording folder** to change the destination. The default is **Cyfrin Tone/Recordings** under Music, with Documents as the fallback. Recorder remembers your chosen folder, WAV format, stem choices, and count-in settings between launches.
@@ -965,13 +971,13 @@ Place Centerline after a stereo effect or a parallel join to adjust the resultin
 
 ### Run two branches in parallel
 
-Select an effect and click **Split**. The selected effect starts in branch A and branch B carries dry signal from the split. Drag a tile into the other branch, including onto its **Dry** tile, or use the tile's **Move to** menu. Effects before the split and after the join process the common signal.
+Select an effect and choose **Split → Quick A/B split**. The selected effect starts in branch A and branch B carries dry signal from the split. Drag a tile into the other branch, including onto its **Dry** tile, or use the tile's **Move to** menu. Effects before the split and after the join process the common signal.
 
-Use **Blend** to mix the branches. **0% B** plays branch A, **50% B** blends them equally, and **100% B** plays branch B. The plug-in exposes this control to DAW automation as **Parallel branch B**. Click **Join** to turn both branches into a single chain in A-then-B order. Routing edits support **Undo** and **Redo**. Presets and DAW sessions save the branches and blend.
+Use **Blend** to mix the branches. **0% B** plays branch A, **50% B** blends them equally, and **100% B** plays branch B. The plug-in exposes this control to DAW automation as **Parallel branch B**. Choose **Route → Join all paths in series** to turn both branches into a single chain in A-then-B order. Routing edits support **Undo** and **Redo**. Presets and DAW sessions save the branches and blend.
 
 ### Mix the parallel branches
 
-With a split active, click **Mixer** in the signal chain. Each branch has its own **Level**, **Pan**, and **Mute**. These controls act after the branch effects and before **Blend**. Use Level to match two rigs, Pan to place them in stereo, and Mute to silence a branch while retaining its settings. **Blend** still determines how much of each branch reaches the join.
+With Quick A/B active, click **Mixer** in the signal chain. Each branch has its own **Level**, **Pan**, and **Mute**. These controls act after the branch effects and before **Blend**. Use Level to match two rigs, Pan to place them in stereo, and Mute to silence a branch while retaining its settings. **Blend** still determines how much of each branch reaches the join.
 
 At 0 dB, centered Pan, and with Mute off, the mixer preserves the existing blend. Pan applies to stereo output. The branch settings stay in the preset or DAW session and take effect when the chain is split.
 

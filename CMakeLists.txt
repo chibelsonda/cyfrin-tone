@@ -150,6 +150,7 @@ add_library(cyfrin_core STATIC
     src/features/effects/reverb/ReverseReverb.cpp
     src/features/effects/reverb/ConvolutionReverb.cpp
     src/core/audio/Engine.cpp
+    src/core/audio/EnginePaths.cpp
     src/core/audio/EngineConvolution.cpp
     src/core/audio/EngineSpillover.cpp
     src/core/audio/TimeEffects.cpp
@@ -178,6 +179,8 @@ add_library(cyfrin_core STATIC
     src/features/presets/MelodicLeadPreset.cpp
     src/features/presets/NoiseControlPresets.cpp
     src/core/graph/SignalRouting.cpp
+    src/core/graph/PathGraph.cpp
+    src/core/graph/RoutingTemplates.cpp
     src/core/serialization/Wave.cpp)
 target_include_directories(cyfrin_core PUBLIC src)
 target_include_directories(cyfrin_core SYSTEM PRIVATE third-party/signalsmith-linear/include)
@@ -310,6 +313,11 @@ if(BUILD_TESTING)
     target_include_directories(cyfrin-dsp-tests PRIVATE tests/dsp)
     target_link_libraries(cyfrin-dsp-tests PRIVATE cyfrin_core Threads::Threads)
     add_test(NAME dsp COMMAND cyfrin-dsp-tests)
+    add_executable(cyfrin-path-tests tests/dsp/core/PathGraphTests.cpp)
+    target_link_libraries(cyfrin-path-tests PRIVATE cyfrin_core)
+    add_test(NAME routing-paths COMMAND cyfrin-path-tests)
+    add_executable(cyfrin-routing-benchmark EXCLUDE_FROM_ALL tests/dsp/core/RoutingBenchmark.cpp)
+    target_link_libraries(cyfrin-routing-benchmark PRIVATE cyfrin_core)
     add_executable(cyfrin-amp-response-tests tests/dsp/AmpResponseTests.cpp)
     target_link_libraries(cyfrin-amp-response-tests PRIVATE cyfrin_core)
     add_test(NAME amp-playing-response COMMAND cyfrin-amp-response-tests)
@@ -418,26 +426,29 @@ if(CYFRIN_BUILD_DESKTOP)
         third-party/lucide/settings.svg third-party/lucide/video.svg
         third-party/lucide/video_off.svg third-party/lucide/folder_open.svg)
     set_target_properties(CyfrinIcons PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    # Generated transparent layers are split by function. Only the current Studio
+    # collection is embedded, excluding the superseded photographic pedal panels.
+    file(GLOB studio_layers CONFIGURE_DEPENDS assets/hardware/studio/layers/*.png)
     juce_add_binary_data(CyfrinHardware SOURCES
-        assets/hardware/amp.png assets/hardware/amp_panel.png
-        assets/hardware/harbor_amp_power_strip.png assets/hardware/harbor_amp_panel_power_strip.png
-        assets/hardware/sterling_amp.png assets/hardware/sterling_amp_panel.png
-        assets/hardware/fieldnote_amp.png assets/hardware/fieldnote_amp_panel.png
-        assets/hardware/ironwake_amp.png assets/hardware/ironwake_amp_panel.png
-        assets/hardware/redvale_amp.png assets/hardware/redvale_amp_panel.png assets/hardware/redvale_cabinet.png
-        assets/hardware/crownline_amp.png assets/hardware/crownline_amp_panel.png
-        assets/hardware/rookwell_amp.png assets/hardware/rookwell_amp_panel.png
-        assets/hardware/northwick_amp.png assets/hardware/northwick_amp_panel.png
-        assets/hardware/northwick_amp_panel_lit.png assets/hardware/studio_stage.png assets/hardware/knob_brass.png
-        assets/hardware/loxley_amp.png assets/hardware/loxley_amp_panel.png assets/hardware/loxley_amp_panel_lit.png
-        assets/hardware/juniper_amp.png assets/hardware/juniper_amp_panel.png
-        assets/hardware/orison_amp.png assets/hardware/orison_amp_panel.png
-        assets/hardware/strata_amp.png assets/hardware/strata_amp_panel.png
-        assets/hardware/marlow_amp.png assets/hardware/marlow_amp_panel.png
-        assets/hardware/alder_preamp.png assets/hardware/alder_preamp_panel.png
-        assets/hardware/trestle_amp.png assets/hardware/trestle_amp_panel.png
+        assets/hardware/amp_panel.png
+        assets/hardware/harbor_amp_panel_power_strip.png
+        assets/hardware/sterling_amp_panel.png
+        assets/hardware/fieldnote_amp_panel.png
+        assets/hardware/ironwake_amp_panel.png
+        assets/hardware/redvale_amp_panel.png assets/hardware/redvale_cabinet.png
+        assets/hardware/crownline_amp_panel.png
+        assets/hardware/rookwell_amp_panel.png
+        assets/hardware/northwick_amp_panel.png
+        assets/hardware/northwick_amp_panel_lit.png assets/hardware/amp_rack.png
+        assets/hardware/loxley_amp_panel.png assets/hardware/loxley_amp_panel_lit.png
+        assets/hardware/juniper_amp_panel.png
+        assets/hardware/orison_amp_panel.png
+        assets/hardware/strata_amp_panel.png
+        assets/hardware/marlow_amp_panel.png
+        assets/hardware/alder_preamp_panel.png
+        assets/hardware/trestle_amp_panel.png
         assets/hardware/amp_toggle_on.png assets/hardware/amp_toggle_off.png
-        assets/hardware/cabinet.png
+        assets/hardware/cabinet.png assets/hardware/cabinet_floor.png
         assets/hardware/bedrock_cabinet.png
         assets/hardware/bramble_cabinet.png
         assets/hardware/anvil_cabinet.png
@@ -452,27 +463,11 @@ if(CYFRIN_BUILD_DESKTOP)
         assets/hardware/weft_r1_crossbeam.png
         assets/hardware/folio_c1_crossbeam.png
         assets/hardware/room_41_crossbeam.png
-        assets/hardware/drive.png assets/hardware/drive_panel.png
-        assets/hardware/graphic_eq_panel.png
-        assets/hardware/ten_band_eq_panel.png
-        assets/hardware/wah_panel.png assets/hardware/wah_treadle.png
         assets/hardware/knob.png assets/hardware/manifest.json
-        assets/hardware/volume_pedal_panel.png
-        assets/hardware/volume_pedal_treadle.png
-        assets/hardware/expression_pitch_panel.png assets/hardware/expression_pitch_treadle.png
-        assets/hardware/pedal_chassis_narrow.png
-        assets/hardware/pedal_chassis_standard.png
-        assets/hardware/pedal_chassis_wide.png
-        assets/hardware/limiter.png assets/hardware/limiter_panel.png
-        assets/hardware/standard_gate_panel.png
-        assets/hardware/hard_gate_panel.png
-        assets/hardware/soft_gate_panel.png
-        assets/hardware/adaptive_gate_panel.png
-        assets/hardware/studio_gate_panel.png
-        assets/hardware/keyed_gate_panel.png
-        assets/hardware/spectral_suppressor_panel.png
-        assets/hardware/redvale_input_cable.png assets/hardware/redvale_knob.png
-        assets/hardware/redvale_toggle_collar.png)
+        ${studio_layers}
+        assets/hardware/redvale_input_cable.png
+        assets/hardware/redvale_toggle_collar.png
+        assets/hardware/studio/masters/walnut.png)
     set_target_properties(CyfrinHardware PROPERTIES POSITION_INDEPENDENT_CODE ON)
     target_sources(CyfrinTone PRIVATE
         apps/plugin/Processor.cpp
@@ -568,6 +563,7 @@ if(CYFRIN_BUILD_DESKTOP)
         src/ui/components/presets/PresetFilters.cpp
         src/ui/components/presets/PresetRow.cpp
         src/ui/components/signal-chain/SignalChain.cpp
+        src/ui/components/signal-chain/SignalChainPaths.cpp
         src/ui/components/signal-chain/BranchMixerView.cpp
         src/ui/components/analyzer/SignalAnalysisView.cpp
         src/ui/components/analyzer/SpectrumView.cpp
@@ -666,6 +662,15 @@ if(CYFRIN_BUILD_DESKTOP)
         target_compile_definitions(cyfrin-recorder-tests PRIVATE JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1)
         target_link_libraries(cyfrin-recorder-tests PRIVATE CyfrinTone)
         add_test(NAME recorder COMMAND cyfrin-recorder-tests)
+        add_executable(cyfrin-routing-review tests/ui/RoutingReview.cpp)
+        target_include_directories(cyfrin-routing-review PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" src
+            $<TARGET_PROPERTY:juce::juce_audio_utils,INTERFACE_INCLUDE_DIRECTORIES>)
+        target_compile_definitions(cyfrin-routing-review PRIVATE JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1)
+        target_link_libraries(cyfrin-routing-review PRIVATE CyfrinTone)
+        add_test(NAME routing-state-stems COMMAND cyfrin-routing-review)
+        if(CYFRIN_ENABLE_NAM AND EXISTS "${CYFRIN_NAM_SOURCE}/example_models/lstm.nam")
+            add_test(NAME routing-four-nam COMMAND cyfrin-routing-review --nam "${CYFRIN_NAM_SOURCE}/example_models/lstm.nam")
+        endif()
         add_executable(cyfrin-recording-project-tests tests/recorder/RecordingProjectTests.cpp)
         target_include_directories(cyfrin-recording-project-tests PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}" src
@@ -673,6 +678,13 @@ if(CYFRIN_BUILD_DESKTOP)
         target_compile_definitions(cyfrin-recording-project-tests PRIVATE JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1)
         target_link_libraries(cyfrin-recording-project-tests PRIVATE CyfrinTone)
         add_test(NAME recording-project COMMAND cyfrin-recording-project-tests)
+
+        # Opt-in visual audit of real Studio components. Never opens an audio device.
+        add_executable(cyfrin-hardware-review EXCLUDE_FROM_ALL tests/ui/HardwareReview.cpp)
+        target_include_directories(cyfrin-hardware-review PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" src
+            $<TARGET_PROPERTY:juce::juce_audio_utils,INTERFACE_INCLUDE_DIRECTORIES>)
+        target_compile_definitions(cyfrin-hardware-review PRIVATE JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1)
+        target_link_libraries(cyfrin-hardware-review PRIVATE CyfrinTone)
         if(CYFRIN_ENABLE_NAM AND EXISTS "${CYFRIN_NAM_SOURCE}/example_models/lstm.nam")
             add_test(NAME live-rig-seek COMMAND cyfrin-recording-project-tests --rig-seek
                 "${CYFRIN_NAM_SOURCE}/example_models/lstm.nam"
@@ -687,12 +699,15 @@ if(CYFRIN_BUILD_DESKTOP)
             target_compile_definitions(cyfrin-duplex-check PRIVATE JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1)
             target_link_libraries(cyfrin-duplex-check PRIVATE CyfrinTone)
 
-            # Count directly linked allocator calls only in the project test binary (64-bit Linux ABI).
+            # Count directly linked allocator calls in the routing and project tests (64-bit Linux ABI).
             if(CMAKE_SIZEOF_VOID_P EQUAL 8)
+                target_sources(cyfrin-path-tests PRIVATE tests/recorder/CallbackHeapProbe.cpp)
+                target_compile_definitions(cyfrin-path-tests PRIVATE CYFRIN_CALLBACK_HEAP_PROBE=1)
                 target_sources(cyfrin-recording-project-tests PRIVATE tests/recorder/CallbackHeapProbe.cpp)
                 target_compile_definitions(cyfrin-recording-project-tests PRIVATE CYFRIN_CALLBACK_HEAP_PROBE=1)
                 foreach(symbol malloc calloc realloc free _Znwm _Znam _ZnwmRKSt9nothrow_t _ZnamRKSt9nothrow_t
                                _ZdlPv _ZdaPv _ZdlPvm _ZdaPvm)
+                    target_link_options(cyfrin-path-tests PRIVATE "LINKER:--wrap=${symbol}")
                     target_link_options(cyfrin-recording-project-tests PRIVATE "LINKER:--wrap=${symbol}")
                 endforeach()
             endif()

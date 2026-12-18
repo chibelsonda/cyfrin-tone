@@ -1,4 +1,5 @@
 #include "ui/theme/StudioTheme.h"
+#include "ui/hardware/PedalHardwareDetails.h"
 
 #include <BinaryData.h>
 #include <CyfrinIconData.h>
@@ -179,12 +180,35 @@ void drawHardwareBackdrop(Graphics& graphics, Rectangle<float> bounds)
 {
     graphics.setColour(stageBackdrop);
     graphics.fillRect(bounds);
-    static const auto backdrop = hardwareImage("studio_stage_png");
+    static const auto backdrop = hardwareImage("cabinet_floor_png");
     if (!backdrop.isValid())
         return;
     const Graphics::ScopedSaveState saved(graphics);
-    graphics.setOpacity(0.76f);
-    graphics.drawImage(backdrop, bounds, juce::RectanglePlacement::stretchToFit);
+    graphics.reduceClipRegion(bounds.toNearestInt());
+    graphics.drawImage(backdrop, bounds, juce::RectanglePlacement::centred | juce::RectanglePlacement::fillDestination);
+}
+
+/// Project the soft shadow away from the left-hand light, with short, denser
+/// contact shadows at the feet. Flatten the gradients in the plane of the floor.
+void drawHardwareShadow(Graphics& g, Rectangle<float> art, HardwareFootprint footprint)
+{
+    const auto base = art.getY() + art.getHeight() * footprint.base;
+    const auto shade = [&](float x, float y, float width, float depth, float opacity)
+    {
+        const Graphics::ScopedSaveState state(g);
+        g.addTransform(juce::AffineTransform::scale(width, depth).translated(art.getX() + x * art.getWidth(), base + y));
+        juce::ColourGradient gradient(juce::Colours::black.withAlpha(opacity), 0.0f, 0.0f,
+                                      juce::Colours::transparentBlack, 1.0f, 0.0f, true);
+        gradient.addColour(0.56, juce::Colours::black.withAlpha(opacity * 0.82f));
+        g.setGradientFill(gradient);
+        g.fillRect(-1.0f, -1.0f, 2.0f, 2.0f);
+    };
+    const auto width = art.getWidth();
+    const auto height = art.getHeight();
+    shade(0.59f, -height * 0.062f, width * 0.66f, height * 0.115f, 0.57f);
+    shade(0.50f, -height * 0.014f, width * 0.56f, height * 0.049f, 0.85f);
+    for (const auto x : { footprint.leftFoot, footprint.rightFoot })
+        shade(x, 0.0f, width * 0.093f, height * 0.017f, 0.95f);
 }
 
 void drawHardwareFocus(Graphics& graphics, Rectangle<float> bounds)
@@ -404,15 +428,9 @@ void StudioLook::drawLinearSlider(Graphics& graphics, int x, int y, int width, i
     const auto capWidth = static_cast<float>(width) * 0.78f;
     const auto capHeight = static_cast<float>(2 * panelFaderHalfHeight(static_cast<float>(width)));
     const auto cap = Rectangle<float>(capWidth, capHeight).withCentre({ static_cast<float>(x) + static_cast<float>(width) * 0.5f, position });
-    graphics.setColour(juce::Colours::black.withAlpha(0.45f));
-    graphics.fillRoundedRectangle(cap.translated(0.0f, 1.0f), 2.0f);
-    graphics.setGradientFill(juce::ColourGradient(Colour(0xff69676a), cap.getTopLeft(), Colour(0xff222124),
-                                                  cap.getBottomLeft(), false));
-    graphics.fillRoundedRectangle(cap, 2.0f);
-    graphics.setColour(slider.hasKeyboardFocus(true) ? juce::Colours::white.withAlpha(0.68f) : Colour(0xff807b77));
-    graphics.drawRoundedRectangle(cap.reduced(0.35f), 1.7f, 0.7f);
-    graphics.setColour(foreground.withAlpha(0.82f));
-    graphics.fillRect(cap.withSizeKeepingCentre(capWidth * 0.66f, std::max(1.0f, capHeight * 0.12f)));
+    drawPedalFader(graphics, cap);
+    if (slider.hasKeyboardFocus(true))
+        drawHardwareFocus(graphics, cap);
 }
 
 void StudioLook::drawRotarySlider(Graphics& graphics, int x, int y, int width, int height, float position,
@@ -444,35 +462,49 @@ void StudioLook::drawRotarySlider(Graphics& graphics, int x, int y, int width, i
         return;
     }
     const auto mounted = static_cast<bool>(slider.getProperties()["mounted"]);
-    const auto hardwareDial = mounted || static_cast<bool>(slider.getProperties()["hardwareDial"]);
-    const auto radius = std::max(3.0f, juce::jmin(static_cast<float>(width), static_cast<float>(height))
-                                              * (mounted ? 0.49f : 0.46f));
+    const auto flat = static_cast<bool>(slider.getProperties()["flatDial"]);
+    const auto scale = mounted ? 0.49f : flat ? 0.40f : 0.46f;
+    const auto radius = std::max(3.0f, static_cast<float>(juce::jmin(width, height)) * scale);
     const auto angle = juce::jmap(position, startAngle, endAngle);
     const auto colour = slider.isEnabled() ? accent : muted;
     const auto alpha = slider.isEnabled() ? 1.0f : 0.5f;
 
-    if (!hardwareDial)
+    if (mounted)
+    {
+        const auto size = radius * 2.0f;
+        const auto key = slider.getProperties()["panelKnob"].toString();
+        drawMountedDial(graphics, Rectangle<float>(size, size).withCentre(centre), key, angle, position);
+        if (slider.hasKeyboardFocus(true))
+            drawHardwareFocus(graphics, area);
+        return;
+    }
     {
         juce::Path track;
         track.addCentredArc(centre.x, centre.y, radius, radius, 0.0f, startAngle, endAngle, true);
         const juce::PathStrokeType stroke(2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
-        graphics.setColour(border);
+        graphics.setColour(flat && slider.hasKeyboardFocus(true) ? secondary : border);
         graphics.strokePath(track, stroke);
         juce::Path value;
-        value.addCentredArc(centre.x, centre.y, radius, radius, 0.0f, startAngle, angle, true);
+        // Pan and mic delay read outwards from neutral. Use the parameter's
+        // mapping so zero stays aligned even if the range is asymmetric.
+        const auto bipolar = flat && slider.getMinimum() < 0.0 && slider.getMaximum() > 0.0;
+        const auto origin = bipolar ? juce::jmap(static_cast<float>(slider.valueToProportionOfLength(0.0)),
+                                                  startAngle, endAngle) : startAngle;
+        value.addCentredArc(centre.x, centre.y, radius, radius, 0.0f, origin, angle, true);
         graphics.setColour(colour);
         graphics.strokePath(value, stroke);
     }
 
-    const auto scale = mounted ? 1.99f : 1.64f;
-    const auto knobBounds = Rectangle<float>(radius * scale, radius * scale).withCentre(centre);
-    const auto knobAsset = mounted ? slider.getProperties()["panelKnob"].toString() : String {};
-    const auto panelCap = knobAsset.isNotEmpty() ? hardwareImage(knobAsset.toRawUTF8()) : juce::Image {};
-    const auto& cap = panelCap.isValid() ? panelCap : knob;
-    if (cap.isValid())
+    const auto knobBounds = Rectangle<float>(radius * 1.64f, radius * 1.64f).withCentre(centre);
+    if (flat)
+    {
+        graphics.setColour(slider.isMouseOverOrDragging() && slider.isEnabled() ? border : raised);
+        graphics.fillEllipse(knobBounds);
+    }
+    else if (knob.isValid())
     {
         graphics.setOpacity(alpha);
-        graphics.drawImage(cap, knobBounds);
+        graphics.drawImage(knob, knobBounds);
         graphics.setOpacity(1);
     }
     else
@@ -487,7 +519,5 @@ void StudioLook::drawRotarySlider(Graphics& graphics, int x, int y, int width, i
     pointer.addRoundedRectangle(-0.9f, -radius * 0.64f, 1.8f, radius * 0.30f, 0.9f);
     graphics.setColour(foreground.withAlpha(alpha));
     graphics.fillPath(pointer, juce::AffineTransform::rotation(angle).translated(centre.x, centre.y));
-    if (hardwareDial && slider.hasKeyboardFocus(true))
-        drawHardwareFocus(graphics, area);
 }
 } // namespace cyfrin::ui

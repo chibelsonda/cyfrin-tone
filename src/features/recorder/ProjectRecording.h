@@ -22,6 +22,8 @@ struct ProjectRecording
 
     int punchFadeMs = 0; // Snapshot at arm time for recovery independent of later project edits.
 
+    unsigned routeStems = 0; // Armed ports at take start, independent of later Studio edits.
+
     /** Compute the callback stop boundary in source frames for a new, input-aligned take.
         @param project Validated session supplying the punch rolls and timeline length.
         @param passes Number of loop passes that fit in the remaining project clip slots.

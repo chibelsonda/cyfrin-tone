@@ -24,6 +24,7 @@ void drawEndpoint(Graphics& graphics, Rectangle<int> bounds, const char* name)
 }
 } // namespace
 
+/// Wire Studio actions and create reusable tiles, including drop targets for two additional amp and cabinet pairs.
 SignalChain::SignalChain(Processor& owner) : processor(owner), aby(owner),
     blendAttachment(owner.automation(), parameters[index(Param::branchBlend)].id, blend)
 {
@@ -46,6 +47,14 @@ SignalChain::SignalChain(Processor& owner) : processor(owner), aby(owner),
         tile->onMenu = [this, component] { showActions(*component); };
         laneContent.addChildComponent(*tile);
     }
+    for (unsigned i = 0; i < circuitTiles.size(); ++i)
+    {
+        auto& tile = circuitTiles[i];
+        tile = std::make_unique<GearTile>(i % 2 ? Slot::cabinet : Slot::amp, GearTile::Style::chain);
+        tile->setInterceptsMouseClicks(false, false);
+        tile->setWantsKeyboardFocus(false);
+        laneContent.addChildComponent(*tile);
+    }
     add.setTitle("Add an effect to the end of the signal chain");
     add.onClick = [this]
     {
@@ -55,21 +64,9 @@ SignalChain::SignalChain(Processor& owner) : processor(owner), aby(owner),
         menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&add).withDeletionCheck(*this));
     };
     addAndMakeVisible(add);
-    parallel.onClick = [this]
-    {
-        if (activeChain.parallel.active())
-            processor.joinRouting();
-        else
-        {
-            const auto selected = std::find_if(orderedTiles.begin(), orderedTiles.end(),
-                                               [](const GearTile* tile) { return tile->getToggleState(); });
-            if (!orderedTiles.empty())
-                processor.splitRoutingBefore((selected == orderedTiles.end() ? orderedTiles.front() : *selected)->slot());
-        }
-        refresh();
-    };
+    parallel.onClick = [this] { routingMenu(); };
     addAndMakeVisible(parallel);
-    parallel.setTitle("Split before the selected effect");
+    parallel.setTitle("Routing, split and merge options");
     mixer.setTitle("Open the parallel branch mixer");
     mixer.setTooltip("Adjust level, pan, and mute for each branch");
     mixer.onClick = [this] { showMixer(); };
@@ -103,19 +100,24 @@ void SignalChain::refresh()
     undo.setEnabled(canUndo);
     redo.setEnabled(canRedo);
     add.setEnabled((chain.included & primarySlotMask) != primarySlotMask);
-    parallel.setEnabled(chain.included != 0);
+    parallel.setEnabled(true);
     if (activeChain != chain)
     {
-        const auto changedLayout = activeChain.parallel.active() != chain.parallel.active();
+        const auto changedLayout = activeChain.parallel.active() != chain.parallel.active()
+            || activeChain.graph.active() != chain.graph.active();
         highlight(nullptr);
         activeChain = chain;
         const auto split = activeChain.parallel.active();
-        parallel.setButtonText(split ? "Join" : "Split");
-        parallel.setTitle(split ? "Return to a serial chain" : "Split before the selected effect");
-        blend.setVisible(split);
-        mixer.setVisible(split);
-        aby.setVisible(split);
-        if (!split && mixerPopup != nullptr)
+        const auto& graph = chain.graph;
+        const auto advanced = graph.active();
+        if (!advanced)
+            expanded = false;
+        const auto hasBlend = graph.hasBlend();
+        parallel.setButtonText(split || advanced ? "Route" : "Split");
+        blend.setVisible(split || hasBlend);
+        mixer.setVisible(split || advanced);
+        aby.setVisible(split || hasBlend);
+        if (changedLayout && mixerPopup != nullptr)
             mixerPopup->dismiss();
         if (changedLayout && onLayoutChange)
             onLayoutChange();
@@ -123,10 +125,41 @@ void SignalChain::refresh()
             resized();
         repaint();
     }
+
+    // Asset workers can publish a different model or IR without changing the graph.
+    const auto& graph = chain.graph;
+    for (unsigned i = 0; i < graph.size; ++i)
+    {
+        const auto [kind, id] = graph.nodes[i];
+        if (kind != PathGraph::Kind::path || !graph.strips[id].rig || graph.strips[id].collapsed)
+            continue;
+        const auto& strip = graph.strips[id];
+        const auto voice = strip.rig - 1;
+        const auto enabled = [&](Param param)
+        {
+            const auto& params = PathGraph::rigParams;
+            const auto pos = std::ranges::find(params, param) - params.begin();
+            return !strip.bypass && graph.rigControls[voice][pos] >= 0.5f;
+        };
+        const auto bank = bankCount + voice;
+        auto& amp = *circuitTiles[2 * voice];
+        auto& cabinet = *circuitTiles[2 * voice + 1];
+        const auto slot = rigCabSlots[bank];
+        const auto cab = processor.assetStatus(slot);
+        amp.setAmpModel(AmpModel(strip.model), processor.assetStatus(rigAmpSlots[bank]).custom);
+        cabinet.setCabinetModel(cab.cabinet, cab.custom);
+        amp.setActive(enabled(Param::ampOn));
+        cabinet.setActive(enabled(Param::cabOn) && !processor.cabinetAutoBypassed(slot));
+    }
 }
 
 void SignalChain::showMixer()
 {
+    if (activeChain.graph.active())
+    {
+        pathMixer(selectedPort);
+        return;
+    }
     auto* parent = getParentComponent();
     if (parent == nullptr || !activeChain.parallel.active() || (mixerPopup && mixerPopup->isVisible()))
         return;
@@ -146,6 +179,8 @@ void SignalChain::visibilityChanged()
 
 int SignalChain::preferredHeight(int workspaceHeight) const noexcept
 {
+    if (activeChain.graph.active())
+        return expanded ? workspaceHeight : std::min(workspaceHeight / 2, std::max(175, workspaceHeight * panelPercent / 100));
     return activeChain.parallel.active() ? std::clamp(workspaceHeight * 31 / 100, 188, 334)
                                          : std::clamp(workspaceHeight * 23 / 100, 132, 258);
 }
@@ -153,7 +188,7 @@ int SignalChain::preferredHeight(int workspaceHeight) const noexcept
 bool SignalChain::isInterestedInDragSource(const SourceDetails& details)
 {
     const auto* source = dynamic_cast<GearTile*>(details.sourceComponent.get());
-    return source != nullptr && source->getParentComponent() == &laneContent;
+    return source && (source->getParentComponent() == &laneContent || details.description == "gear-browser");
 }
 
 void SignalChain::highlight(GearTile* tile, std::optional<ChainSection> section)
@@ -168,16 +203,19 @@ void SignalChain::highlight(GearTile* tile, std::optional<ChainSection> section)
 
 GearTile* SignalChain::tileAt(juce::Point<int> point) const
 {
-    if (orderedTiles.empty() || !lane.contains(point))
+    if ((!activeChain.graph.active() && orderedTiles.empty()) || !lane.contains(point))
         return nullptr;
     const auto position = laneContent.getLocalPoint(this, point);
     if (!laneContent.getLocalBounds().contains(position))
         return nullptr;
-    if (activeChain.parallel.active())
+    if (activeChain.parallel.active() || activeChain.graph.active())
     {
+        for (const auto& tile : circuitTiles)
+            if (tile->isVisible() && tile->getBounds().contains(position))
+                return tile.get();
         const auto target = std::find_if(orderedTiles.begin(), orderedTiles.end(), [position](const GearTile* tile)
         {
-            return tile->getBounds().contains(position);
+            return tile->isVisible() && tile->getBounds().contains(position);
         });
         return target != orderedTiles.end() ? *target : nullptr;
     }
@@ -204,11 +242,15 @@ void SignalChain::itemDragMove(const SourceDetails& details)
     if (lane.contains(details.localPosition))
         scroller.autoScroll(position.x, position.y, 24, 12);
     auto* target = tileAt(details.localPosition);
+    dropPort = target ? -1 : portAt(details.localPosition);
+    repaint();
     highlight(target == details.sourceComponent.get() ? nullptr : target, emptyBranchAt(details.localPosition));
 }
 
 void SignalChain::itemDragExit(const SourceDetails&)
 {
+    dropPort = -1;
+    repaint();
     highlight(nullptr);
 }
 
@@ -216,9 +258,16 @@ void SignalChain::itemDropped(const SourceDetails& details)
 {
     highlight(nullptr);
     const auto* source = dynamic_cast<GearTile*>(details.sourceComponent.get());
-    const auto* target = tileAt(details.localPosition);
+    auto* target = tileAt(details.localPosition);
+    dropPort = -1;
+    repaint();
     if (source == nullptr)
         return;
+    if (activeChain.graph.active() || details.description == "gear-browser" || juce::ModifierKeys::currentModifiers.isAltDown())
+    {
+        dropGear(details, *source, target);
+        return;
+    }
     if (target != nullptr && source != target)
         move(source->slot(), target->slot());
     else if (const auto section = emptyBranchAt(details.localPosition))
@@ -391,6 +440,29 @@ void SignalChain::showActions(GearTile& tile)
         addSection("After join", ChainSection::after);
         menu.addSubMenu("Move to", sections);
     }
+    else if (activeChain.graph.active())
+    {
+        juce::PopupMenu paths;
+        const auto& graph = activeChain.graph;
+        for (unsigned i = 0; i < graph.size; ++i)
+        {
+            const auto node = graph.nodes[i];
+            if (node.kind != PathGraph::Kind::path)
+                continue;
+            paths.addItem(graph.label(node.id), [safe, effect, port = node.id]
+            {
+                if (!safe)
+                    return;
+                auto edited = safe->activeChain.graph;
+                const auto from = edited.find(PathGraph::Kind::effect, unsigned(effect));
+                edited.erase(from, from + 1);
+                const auto path = edited.find(PathGraph::Kind::path, port);
+                if (path < edited.size && edited.insert(edited.endOfPath(path), PathGraph::Kind::effect, unsigned(effect)))
+                    safe->apply(edited);
+            });
+        }
+        menu.addSubMenu("Move to path", paths);
+    }
     else
         menu.addItem("Split before this effect", [safe, effect]
         {
@@ -455,6 +527,7 @@ void SignalChain::paint(Graphics& graphics)
     if (activeChain.parallel.active() && blend.getX() - aby.getRight() >= 44)
         drawText(graphics, "Blend", blend.getBounds().translated(-42, 0).withWidth(40), 11.0f, secondary);
     const auto visibleLeft = scroller.getViewPositionX();
+    graphics.reduceClipRegion(getLocalBounds().withTrimmedTop(27));
     if (visibleLeft == 0)
         drawEndpoint(graphics, input, "Input");
     if (visibleLeft + scroller.getViewWidth() >= laneContent.getWidth())
@@ -463,6 +536,11 @@ void SignalChain::paint(Graphics& graphics)
 
 void SignalChain::paintLane(Graphics& graphics)
 {
+    if (activeChain.graph.active())
+    {
+        paintPaths(graphics);
+        return;
+    }
     const auto width = static_cast<float>(laneContent.getWidth());
     const auto height = static_cast<float>(laneContent.getHeight());
     constexpr auto offset = GearTile::chainArtworkCentreOffset;
@@ -523,6 +601,11 @@ juce::Rectangle<int> SignalChain::emptyBranchBounds(ChainSection section) const
 /// Mark the drop target above the hardware without obscuring the route or adjacent docks.
 void SignalChain::paintOverChildren(Graphics& graphics)
 {
+    if (dropPort >= 0)
+    {
+        graphics.reduceClipRegion(lane);
+        drawOutline(graphics, getLocalArea(&laneContent, pathBounds[unsigned(dropPort)].bounds).toFloat(), 4, accent, 2);
+    }
     if (dropTarget == nullptr && !dropBranch)
         return;
     graphics.reduceClipRegion(lane);
@@ -545,7 +628,7 @@ void SignalChain::resized()
     parallel.setBounds(header.removeFromRight(50));
     header.removeFromRight(7);
     mixer.setBounds(header.removeFromRight(54));
-    if (auto* parent = getParentComponent(); parent != nullptr && mixerPopup && mixerPopup->isVisible())
+    if (auto* parent = getParentComponent(); parent != nullptr && !activeChain.graph.active() && mixerPopup && mixerPopup->isVisible())
         mixerPopup->updatePosition(parent->getLocalArea(&mixer, mixer.getLocalBounds()), parent->getLocalBounds());
     header.removeFromRight(6);
     blend.setBounds(header.removeFromRight(lane.getWidth() < 590 ? 110 : 135));
@@ -568,6 +651,15 @@ void SignalChain::resized()
     }
 
     const auto& split = activeChain.parallel;
+    for (auto& tile : circuitTiles)
+        tile->setVisible(false);
+    scroller.setScrollBarsShown(activeChain.graph.active(), true);
+    if (activeChain.graph.active())
+    {
+        layoutPaths();
+        laneContent.repaint();
+        return;
+    }
     const auto columns = orderedTiles.size() - std::min(split.branchA, split.branchB);
     const auto tileHeight = split.active() ? lane.getHeight() / 2 : lane.getHeight();
     const auto columnWidth = std::clamp(tileHeight * 3 / 4, 80, 136);
@@ -651,12 +743,20 @@ void SignalChain::revealSelection()
     if (selected == orderedTiles.end())
         return;
     const auto bounds = (*selected)->getBounds();
+    if (activeChain.graph.active())
+    {
+        const auto port = portAt(getLocalPoint(&laneContent, bounds.getCentre()));
+        if (port >= 0)
+            selectedPort = unsigned(port);
+        if (bounds.getY() < scroller.getViewPositionY() || bounds.getBottom() > scroller.getViewPositionY() + scroller.getViewHeight())
+            scroller.setViewPosition(scroller.getViewPositionX(), bounds.getCentreY() - scroller.getViewHeight() / 2);
+    }
     const auto left = scroller.getViewPositionX();
     const auto width = scroller.getViewWidth();
     if (bounds.getX() < left)
-        scroller.setViewPosition(bounds.getX(), 0);
+        scroller.setViewPosition(bounds.getX(), scroller.getViewPositionY());
     else if (bounds.getRight() > left + width)
-        scroller.setViewPosition(bounds.getRight() - width, 0);
+        scroller.setViewPosition(bounds.getRight() - width, scroller.getViewPositionY());
 }
 
 void SignalChain::setSelected(Slot slot)

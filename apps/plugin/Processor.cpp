@@ -117,7 +117,8 @@ constexpr int redvaleDriveVersion = 117;
 constexpr int redvaleChorusVersion = 118;
 constexpr int pingPongDottedQuarterVersion = 119;
 constexpr int redvaleChorusWideVersion = 120;
-constexpr int stateVersion = redvaleChorusWideVersion;
+constexpr int pathGraphVersion = 121;
+constexpr int stateVersion = pathGraphVersion;
 
 constexpr std::array recentRackAdditions {
     std::pair { Effect::transparentOverdrive, transparentOverdriveVersion },
@@ -236,40 +237,40 @@ constexpr int multiwordRackVersion = 30;
 
 constexpr const char* a2SizeAttribute(Slot slot) noexcept
 {
-    return slot == Slot::amp2 ? "modelSize2" : "modelSize";
+    return std::array { "modelSize", "modelSize2", "modelSize3", "modelSize4" }[assetBank(slot)];
 }
 
 constexpr const char* cabinetModelAttribute(Slot slot) noexcept
 {
-    return slot == Slot::cabinet2 ? "cabinetModel2" : "cabinetModel";
+    return std::array { "cabinetModel", "cabinetModel2", "cabinetModel3", "cabinetModel4" }[assetBank(slot)];
 }
 
 constexpr const char* cabinetMicrophoneAttribute(Slot slot) noexcept
 {
-    return slot == Slot::cabinet2 ? "cabinetMic2" : "cabinetMic";
+    return std::array { "cabinetMic", "cabinetMic2", "cabinetMic3", "cabinetMic4" }[assetBank(slot)];
 }
 
 constexpr const char* cabinetBlendMicrophoneAttribute(Slot slot) noexcept
 {
-    return slot == Slot::cabinet2 ? "cabinetBlendMic2" : "cabinetBlendMic";
+    return std::array { "cabinetBlendMic", "cabinetBlendMic2", "cabinetBlendMic3", "cabinetBlendMic4" }[assetBank(slot)];
 }
 
 /// Return the rig attribute for one cabinet's fine microphone offsets.
 constexpr const char* cabinetMicAdjustmentAttribute(Slot slot, CabinetMic target) noexcept
 {
     if (target == CabinetMic::second)
-        return slot == Slot::cabinet2 ? "cabinetBlendMicPosition2" : "cabinetBlendMicPosition";
-    return slot == Slot::cabinet2 ? "cabinetMicPosition2" : "cabinetMicPosition";
+        return std::array { "cabinetBlendMicPosition", "cabinetBlendMicPosition2", "cabinetBlendMicPosition3", "cabinetBlendMicPosition4" }[assetBank(slot)];
+    return std::array { "cabinetMicPosition", "cabinetMicPosition2", "cabinetMicPosition3", "cabinetMicPosition4" }[assetBank(slot)];
 }
 
 constexpr const char* cabinetOverrideAttribute(Slot slot) noexcept
 {
-    return slot == Slot::cabinet2 ? "cabinetKeepWithNam2" : "cabinetKeepWithNam";
+    return std::array { "cabinetKeepWithNam", "cabinetKeepWithNam2", "cabinetKeepWithNam3", "cabinetKeepWithNam4" }[assetBank(slot)];
 }
 
 std::size_t assetGroup(Slot slot) noexcept
 {
-    switch (effectOf(slot))
+    switch (assetEffect(slot))
     {
         case Effect::cabinet: return 0;
         case Effect::amp: return 1;
@@ -284,7 +285,7 @@ bool supportsAsset(Effect effect) noexcept
 
 juce::String preparingAssetTitle(Slot slot)
 {
-    switch (effectOf(slot))
+    switch (assetEffect(slot))
     {
         case Effect::cabinet: return juce::String::fromUTF8("Preparing cabinet IR…");
         case Effect::convolutionReverb: return juce::String::fromUTF8("Preparing reverb IR…");
@@ -450,6 +451,7 @@ StateLayout layoutForVersion(int version) noexcept
         case redvaleDriveVersion: return { preRedvaleChorusSlotCount, index(Param::redvaleChorusOn) };
         case redvaleChorusVersion: return { slotCount, index(Param::pingPongDottedQuarter) };
         case pingPongDottedQuarterVersion: return { slotCount, index(Param::redvaleChorusWide) };
+        case redvaleChorusWideVersion: return { slotCount, index(Param::routeMacroA) };
         default: return { slotCount, parameterCount };
     }
 }
@@ -507,7 +509,16 @@ std::optional<RackChain> readRouting(const juce::XmlElement& document, int versi
             return std::nullopt;
         parallel = ParallelSection::decode(static_cast<std::size_t>(shape.getIntValue()), width);
     }
-    const RackChain chain { order, members, parallel };
+    RackChain chain { order, members, parallel };
+    if (version >= pathGraphVersion)
+    {
+        const auto graph = PathGraph::decode(document.getStringAttribute("pathGraph").toStdString());
+        if (!graph)
+            return {};
+        chain.graph = *graph;
+    }
+    else if (document.hasAttribute("pathGraph"))
+        return {};
     return chain.valid() ? std::optional { chain } : std::nullopt;
 }
 } // namespace
@@ -578,8 +589,12 @@ void Processor::timerCallback()
         if (toggles[static_cast<unsigned>(MidiSwitches::rackTarget(slot))])
             triggerEffectFootswitch(slot);
 
-    if (const auto mode = midiSwitches->takeAbySelection(); mode && routing.state().chain.parallel.active())
-        setParameterValue(Param::abyMode, static_cast<float>(*mode));
+    if (const auto mode = midiSwitches->takeAbySelection())
+    {
+        const auto chain = routing.state().chain;
+        if (chain.parallel.active() || chain.graph.hasBlend())
+            setParameterValue(Param::abyMode, static_cast<float>(*mode));
+    }
 
     const auto positions = midiSwitches->takeExpressionPositions();
     if (std::ranges::any_of(positions, [](int value) { return value >= 0; }))
@@ -588,7 +603,7 @@ void Processor::timerCallback()
         for (std::size_t i = 0; i < positions.size(); ++i)
         {
             const auto& control = MidiSwitches::expressionControls[i];
-            if (positions[i] >= 0 && chain.contains(control.slot))
+            if (positions[i] >= 0 && (control.slot == Slot::count || chain.contains(control.slot)))
                 setParameterValue(control.parameter, static_cast<float>(positions[i]) * (100.0f / 127.0f),
                                   isDuplicate(control.slot));
         }
@@ -908,6 +923,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameters(
     const auto& wide = parameters[index(Param::redvaleChorusWide)];
     add(Param::redvaleChorusWide, juce::ParameterID(wide.id, redvaleChorusWideVersion), "Redvale Chorus Wide");
     addCopy(Effect::redvaleChorus, Param::redvaleChorusWide, redvaleChorusWideVersion);
+    for (auto i = index(Param::routeMacroA); i < parameterCount; ++i)
+        add(Param(i), juce::ParameterID(parameters[i].id, pathGraphVersion), parameters[i].name);
     return layout;
 }
 
@@ -1141,9 +1158,17 @@ void Processor::process(juce::AudioBuffer<float>& channels, juce::MidiBuffer& mi
         diPlayback->render(buffer, buffer.getNumSamples());
     }
     const auto stereoGuitarInput = auditioningDI ? stereo : inputs > 1 && !micEnabled && rigInput < 0;
+    auto tap = recorder ? recorder->inputGainTap() : RigInputTap {};
+    const bool fourOutputs = recorder && outputs == 4;
+    const bool useCue = fourOutputs && projectPlayback->cueEnabled();
+    // Input staging is complete. The project cue always owns the second pair while enabled.
+    const bool pathMonitor = fourOutputs && !useCue && !auditioningProject && !auditioningDI;
+    if (pathMonitor)
+        tap.auxiliary = { channels.getWritePointer(2), channels.getWritePointer(3),
+                          static_cast<std::size_t>(buffer.getNumSamples()) };
     engine.processRack(buffer.getWritePointer(0), stereo ? buffer.getWritePointer(1) : nullptr,
                        static_cast<std::size_t>(buffer.getNumSamples()), primary, duplicates,
-                       playback, bpm, bypassRig, recorder ? recorder->inputGainTap() : RigInputTap {}, stereoGuitarInput, key);
+                       playback, bpm, bypassRig, tap, stereoGuitarInput, key);
     bool monitorChanged = false;
     juce::AudioBuffer<float> headphones;
     juce::AudioBuffer<float>* cue = nullptr;
@@ -1152,9 +1177,10 @@ void Processor::process(juce::AudioBuffer<float>& channels, juce::MidiBuffer& mi
         recorder->endBlock(buffer);
         // The raw taps, both rigs and input monitor staging have now consumed all device inputs.
         // Keep unassigned outputs silent even if the host supplied raw audio on the same channels.
-        for (int ch = 2; ch < outputs; ++ch)
-            channels.clear(ch, 0, channels.getNumSamples());
-        if (outputs == 4 && projectPlayback->cueEnabled())
+        if (!pathMonitor)
+            for (int ch = 2; ch < outputs; ++ch)
+                channels.clear(ch, 0, channels.getNumSamples());
+        if (useCue)
         {
             headphones.setDataToReferTo(channels.getArrayOfWritePointers() + 2, 2, channels.getNumSamples());
             cue = &headphones;
@@ -1230,8 +1256,11 @@ void Processor::process(juce::AudioBuffer<float>& channels, juce::MidiBuffer& mi
             juce::AudioBuffer<float> monitors(channels.getArrayOfWritePointers(), outputs, frames);
             monitorGain.applyGain(monitors, frames);
         }
-        if (cue && muted && !fading)
-            cue->clear();
+        if (fourOutputs && muted && !fading)
+        {
+            channels.clear(2, 0, frames);
+            channels.clear(3, 0, frames);
+        }
         // During playback only an explicit armed monitor route may accompany the arrangement.
         if ((auditioningProject && !projectInput.routed) || (muted && !fading))
             buffer.clear();
@@ -1364,6 +1393,37 @@ void Processor::resetRouting(const RackChain& chain, SlotMask resetTails, TailRe
         routingChanged();
 }
 
+void Processor::applyRoutingTemplate(RoutingTemplate choice)
+{
+    const auto rig = routingTemplate(choice);
+    const auto before = routing.state().chain;
+    if (!routing.editGraph(before, rig.chain.editableGraph()) && routing.state().chain != rig.chain)
+        return;
+    for (auto bank = bankCount; bank < rigBankCount; ++bank)
+    {
+        requestAsset(rigAmpSlots[bank], {});
+        selectCabinetModel(rigCabSlots[bank], CabinetModel::foundry, true);
+        setKeepCabinetWithCapture(rigCabSlots[bank], false);
+    }
+    setValues(rig.first);
+    setDuplicateValues(rig.second);
+    for (auto slot : { Slot::amp, Slot::amp2 })
+        if (rig.chain.contains(slot))
+            selectAmpModel(slot, ampModelFor((isDuplicate(slot) ? rig.second : rig.first)[index(Param::ampModel)]));
+    for (auto slot : { Slot::cabinet, Slot::cabinet2 })
+        if (rig.chain.contains(slot))
+            selectCabinetModel(slot, slot == Slot::cabinet2 ? CabinetModel::anvil : CabinetModel::foundry, true);
+    routingChanged();
+}
+
+bool Processor::editGraph(const RackChain& expected, const PathGraph& edited)
+{
+    if (!routing.editGraph(expected, edited))
+        return false;
+    routingChanged();
+    return true;
+}
+
 void Processor::moveEffect(Slot source, Slot target)
 {
     if (routing.move(source, target))
@@ -1423,13 +1483,24 @@ bool Processor::duplicateEffect(Slot source)
     const auto current = routing.state().chain;
     if (destination == Slot::count || !current.contains(source) || current.contains(destination))
         return false;
+    if (!routing.insert(destination, source))
+        return false;
+    copySlotSettings(source);
+    routingChanged();
+    return true;
+}
+
+void Processor::copySlotSettings(Slot source)
+{
+    const auto effect = effectOf(source);
+    const auto destination = duplicateSlot(effect);
+    if (source != primarySlot(effect) || destination == Slot::count)
+        return;
     const auto controls = values();
     for (const auto param : effectPresetParameters(effect))
         setParameterValue(param, controls[index(param)], true);
     const auto enabled = effectSwitches[static_cast<std::size_t>(effect)];
     setParameterValue(enabled, controls[index(enabled)], true);
-    if (!routing.insert(destination, source))
-        return false;
     if (effect == Effect::cabinet)
         engine.keepCabinetWithCapture(destination, keepsCabinetWithCapture(source));
     if (supportsAsset(effect))
@@ -1446,8 +1517,6 @@ bool Processor::duplicateEffect(Slot source)
         }
         loadAsset(destination, std::move(file), true, cabinet, size);
     }
-    routingChanged();
-    return true;
 }
 
 void Processor::removeEffect(Slot effect)
@@ -1608,8 +1677,9 @@ ReampRig Processor::snapshotReampRig(bool includeInactiveAssets) const
         {
             const auto slot = rigAssetKeys[i].slot;
             const auto& controls = isDuplicate(slot) ? rig.duplicates : rig.primary;
-            const auto effect = static_cast<std::size_t>(effectOf(slot));
-            if (!includeInactiveAssets && (!rig.playback.chain.contains(slot) || controls[index(effectSwitches[effect])] <= 0.5f))
+            const auto effect = static_cast<std::size_t>(assetEffect(slot));
+            const bool disabled = assetBank(slot) < bankCount && controls[index(effectSwitches[effect])] <= 0.5f;
+            if (!includeInactiveAssets && (!rig.playback.chain.usesAsset(slot) || disabled))
                 continue;
             const auto& asset = assetFor(slot);
             if (asset.loading)
@@ -1646,7 +1716,7 @@ bool Processor::rigAssetsPreparing() const
     const auto chain = routing.state().chain;
     const std::scoped_lock lock(assets);
     return (cabinetMode.selected != cabinetMode.active && (chain.contains(Slot::cabinet) || chain.contains(Slot::cabinet2)))
-        || std::ranges::any_of(rigAssetKeys, [&](const auto& key) { return chain.contains(key.slot) && assetFor(key.slot).loading; });
+        || std::ranges::any_of(rigAssetKeys, [&](const auto& key) { return chain.usesAsset(key.slot) && assetFor(key.slot).loading; });
 }
 
 bool Processor::applyRankedToneRig(const ReampRig& measured, const ToneRigCandidate& candidate)
@@ -1825,16 +1895,18 @@ void Processor::getStateInformation(juce::MemoryBlock& destination)
         scenes.write(root);
         for (const auto& key : rigAssetKeys)
         {
+            if (assetBank(key.slot) >= bankCount && !chain.graph.active())
+                continue;
             const auto& asset = assetFor(key.slot);
             root.setAttribute(key.attribute, asset.file.getFullPathName());
-            if (effectOf(key.slot) == Effect::amp && asset.a2Size == NamA2Size::nano)
+            if (assetEffect(key.slot) == Effect::amp && asset.a2Size == NamA2Size::nano)
             {
                 version = std::max(version, a2SizeVersion);
                 root.setAttribute(a2SizeAttribute(key.slot), "nano");
             }
-            if (effectOf(key.slot) != Effect::cabinet)
+            if (assetEffect(key.slot) != Effect::cabinet)
                 continue;
-            if ((overrides & (1u << bankOf(key.slot))) != 0)
+            if ((overrides & (1u << assetBank(key.slot))) != 0)
             {
                 version = std::max(version, cabinetOverrideVersion);
                 root.setAttribute(cabinetOverrideAttribute(key.slot), 1);
@@ -1928,6 +2000,11 @@ void Processor::getStateInformation(juce::MemoryBlock& destination)
         version = std::max(version, pingPongDottedQuarterVersion);
     if (hasEditedValue(Param::redvaleChorusWide))
         version = std::max(version, redvaleChorusWideVersion);
+    if (chain.graph.active())
+    {
+        version = pathGraphVersion;
+        root.setAttribute("pathGraph", juce::String::fromUTF8(chain.graph.encode().c_str()));
+    }
     root.setAttribute("version", version);
     root.setAttribute("parallel", static_cast<int>(chain.parallel.encode(parallelFieldBits(version))));
     const auto [encodedSlots, parameterLimit] = layoutForVersion(version);
@@ -2049,18 +2126,20 @@ bool Processor::readState(const void* data, int bytes, StateUse use, std::option
     for (std::size_t i = 0; i < rigAssetKeys.size(); ++i)
     {
         const auto& key = rigAssetKeys[i];
+        if (assetBank(key.slot) >= bankCount && version < key.firstVersion)
+            continue;
         const auto path = version < key.firstVersion ? juce::String {} : document->getStringAttribute(key.attribute);
         if (path.length() > 4096 || (path.isNotEmpty() && !juce::File::isAbsolutePath(path)))
             return false;
         if (path.isNotEmpty())
             assetFiles[i] = juce::File(path);
-        if (effectOf(key.slot) == Effect::amp && document->hasAttribute(a2SizeAttribute(key.slot)))
+        if (assetEffect(key.slot) == Effect::amp && document->hasAttribute(a2SizeAttribute(key.slot)))
         {
             if (version < a2SizeVersion || path.isEmpty() || document->getStringAttribute(a2SizeAttribute(key.slot)) != "nano")
                 return false;
             assetSizes[i] = NamA2Size::nano;
         }
-        if (effectOf(key.slot) != Effect::cabinet)
+        if (assetEffect(key.slot) != Effect::cabinet)
             continue;
         if (const auto attribute = cabinetOverrideAttribute(key.slot); document->hasAttribute(attribute))
         {
@@ -2068,7 +2147,7 @@ bool Processor::readState(const void* data, int bytes, StateUse use, std::option
             if (version < cabinetOverrideVersion || (value != "0" && value != "1"))
                 return false;
             if (value == "1")
-                cabinetOverrides |= 1u << bankOf(key.slot);
+                cabinetOverrides |= 1u << assetBank(key.slot);
         }
         auto& cabinet = assetCabinets[i];
         if (version >= cabinetModelVersion && document->hasAttribute(cabinetModelAttribute(key.slot)))
@@ -2136,7 +2215,7 @@ bool Processor::readState(const void* data, int bytes, StateUse use, std::option
             for (std::size_t i = 0; i < rigAssetKeys.size(); ++i)
             {
                 const auto slot = rigAssetKeys[i].slot;
-                if (!decode->replayAutomation && !chain->contains(slot))
+                if (!decode->replayAutomation && !chain->usesAsset(slot))
                     continue;
                 if (slot == Slot::amp)
                     rig.primaryAmpCaptured = assetFiles[i] != juce::File {};
@@ -2155,7 +2234,7 @@ bool Processor::readState(const void* data, int bytes, StateUse use, std::option
             for (std::size_t i = 0; i < rigAssetKeys.size(); ++i)
             {
                 const auto slot = rigAssetKeys[i].slot;
-                if (chain->contains(slot) && (assetFiles[i] != juce::File() || effectOf(slot) == Effect::cabinet))
+                if (chain->usesAsset(slot) && (assetFiles[i] != juce::File() || assetEffect(slot) == Effect::cabinet))
                     plan->sources.push_back({ slot, std::move(assetFiles[i]), assetCabinets[i], assetSizes[i] });
             }
         }
@@ -2192,7 +2271,7 @@ bool Processor::readState(const void* data, int bytes, StateUse use, std::option
         {
             const auto slot = rigAssetKeys[i].slot;
             // Reloading a matching IR would replace the processor that is receiving the outgoing branch return.
-            if (!tails.keepReverbAssets.test(index(slot)))
+            if (index(slot) >= slotCount || !tails.keepReverbAssets.test(index(slot)))
                 loadAssetLocked(slot, std::move(assetFiles[i]), true, assetCabinets[i], assetSizes[i]);
         }
     }
@@ -2205,23 +2284,23 @@ void Processor::setStateInformation(const void* data, int bytes) { (void) import
 
 Processor::AssetState& Processor::assetFor(Slot slot) noexcept
 {
-    return slotAssets[assetGroup(slot)][bankOf(slot)];
+    return slotAssets[assetGroup(slot)][assetBank(slot)];
 }
 
 const Processor::AssetState& Processor::assetFor(Slot slot) const noexcept
 {
-    return slotAssets[assetGroup(slot)][bankOf(slot)];
+    return slotAssets[assetGroup(slot)][assetBank(slot)];
 }
 
 void Processor::requestAsset(Slot slot, juce::File chosen)
 {
-    if (supportsAsset(effectOf(slot)))
+    if (supportsAsset(assetEffect(slot)))
         loadAsset(slot, std::move(chosen), false);
 }
 
 void Processor::selectA2Size(Slot slot, NamA2Size size)
 {
-    if (effectOf(slot) != Effect::amp)
+    if (assetEffect(slot) != Effect::amp)
         return;
     const std::scoped_lock lock(assets);
     const auto& asset = assetFor(slot);
@@ -2231,7 +2310,7 @@ void Processor::selectA2Size(Slot slot, NamA2Size size)
 
 void Processor::selectCabinetModel(Slot slot, CabinetModel model, bool resetMicrophone)
 {
-    if (effectOf(slot) != Effect::cabinet || index(model) >= cabinetModels.size())
+    if (assetEffect(slot) != Effect::cabinet || index(model) >= cabinetModels.size())
         return;
     const std::scoped_lock lock(assets);
     const auto& cabinet = assetFor(slot).cabinet;
@@ -2240,7 +2319,7 @@ void Processor::selectCabinetModel(Slot slot, CabinetModel model, bool resetMicr
 
 void Processor::selectCabinetMicrophone(Slot slot, CabinetMicrophone microphone)
 {
-    if (effectOf(slot) != Effect::cabinet)
+    if (assetEffect(slot) != Effect::cabinet)
         return;
     const std::scoped_lock lock(assets);
     const auto& asset = assetFor(slot);
@@ -2255,7 +2334,7 @@ void Processor::selectCabinetMicrophone(Slot slot, CabinetMicrophone microphone)
 
 void Processor::selectCabinetBlendMicrophone(Slot slot, std::optional<CabinetMicrophone> microphone)
 {
-    if (effectOf(slot) != Effect::cabinet)
+    if (assetEffect(slot) != Effect::cabinet)
         return;
     const std::scoped_lock lock(assets);
     const auto& asset = assetFor(slot);
@@ -2272,7 +2351,7 @@ void Processor::selectCabinetBlendMicrophone(Slot slot, std::optional<CabinetMic
 void Processor::selectCabinetMicAdjustment(Slot slot, CabinetMic target, CabinetModel model, CabinetMicrophone microphone,
                                            CabinetMicAdjustment adjustment)
 {
-    if (effectOf(slot) != Effect::cabinet || microphone == CabinetMicrophone::factory
+    if (assetEffect(slot) != Effect::cabinet || microphone == CabinetMicrophone::factory
         || !validCabinetMicAdjustment(model, microphone, adjustment))
         return;
     const std::scoped_lock lock(assets);
@@ -2307,7 +2386,7 @@ void Processor::loadAsset(Slot slot, juce::File file, bool restoring, CabinetVoi
 
 void Processor::loadAssetLocked(Slot slot, juce::File file, bool restoring, CabinetVoicing cabinet, NamA2Size size)
 {
-    const auto factoryCabinet = effectOf(slot) == Effect::cabinet && file == juce::File();
+    const auto factoryCabinet = assetEffect(slot) == Effect::cabinet && file == juce::File();
     auto& asset = assetFor(slot);
     if (file == juce::File() && file == asset.file && cabinet == asset.cabinet && !asset.active && !asset.loading
         && asset.message == factoryAssetTitle(slot, cabinet.model))
@@ -2357,13 +2436,13 @@ void Processor::updateAsset(Slot slot, const juce::File& source, unsigned reques
             {
                 // Lock in callback-then-assets order when an amp swap can change routing latency.
                 std::optional<juce::ScopedLock> callbackLock;
-                if (effectOf(slot) == Effect::amp)
+                if (assetEffect(slot) == Effect::amp)
                     callbackLock.emplace(getCallbackLock());
                 {
                     const std::scoped_lock lock(assets);
                     if (request != asset.request)
                         return;
-                    if (rate != currentRate || (effectOf(slot) == Effect::cabinet && mode != cabinetMode.active))
+                    if (rate != currentRate || (assetEffect(slot) == Effect::cabinet && mode != cabinetMode.active))
                         continue;
                     asset.calibration = prepared.calibration();
                     asset.canSelectA2Size = prepared.canSelectA2Size();
@@ -2390,9 +2469,9 @@ void Processor::updateAsset(Slot slot, const juce::File& source, unsigned reques
     }
     catch (const std::exception& error)
     {
-        const auto useFallback = restoring || (effectOf(slot) == Effect::cabinet && source == juce::File());
+        const auto useFallback = restoring || (assetEffect(slot) == Effect::cabinet && source == juce::File());
         std::optional<juce::ScopedLock> callbackLock;
-        if (useFallback && effectOf(slot) == Effect::amp)
+        if (useFallback && assetEffect(slot) == Effect::amp)
             callbackLock.emplace(getCallbackLock());
         {
             const std::scoped_lock lock(assets);
@@ -2429,12 +2508,12 @@ Processor::CabinetModeStatus Processor::cabinetModeStatus() const
 
 bool Processor::keepsCabinetWithCapture(Slot slot) const noexcept
 {
-    return effectOf(slot) == Effect::cabinet && (engine.cabinetOverrides() & (1u << bankOf(slot))) != 0;
+    return assetEffect(slot) == Effect::cabinet && (engine.cabinetOverrides() & (1u << assetBank(slot))) != 0;
 }
 
 void Processor::setKeepCabinetWithCapture(Slot slot, bool keep)
 {
-    if (effectOf(slot) != Effect::cabinet || keep == keepsCabinetWithCapture(slot))
+    if (assetEffect(slot) != Effect::cabinet || keep == keepsCabinetWithCapture(slot))
         return;
     engine.keepCabinetWithCapture(slot, keep);
     updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));
@@ -2460,7 +2539,7 @@ void Processor::updateCabinetConvolution(CabinetConvolution mode)
     for (;;)
     {
         double sampleRate;
-        std::array<AssetState, bankCount> sources;
+        std::array<AssetState, rigBankCount> sources;
         {
             const std::scoped_lock lock(assets);
             if (cabinetMode.selected != mode || cabinetMode.active == mode)
@@ -2475,7 +2554,7 @@ void Processor::updateCabinetConvolution(CabinetConvolution mode)
         {
             if (sampleRate > 0)
                 for (std::size_t i = 0; i < replacement.size(); ++i)
-                    replacement[i] = prepareAsset(i == 0 ? Slot::cabinet : Slot::cabinet2, sources[i].file,
+                    replacement[i] = prepareAsset(rigCabSlots[i], sources[i].file,
                                                   sampleRate, sources[i].cabinet, mode).cabinet;
         }
         catch (const std::exception& failure)
@@ -2483,7 +2562,7 @@ void Processor::updateCabinetConvolution(CabinetConvolution mode)
             error = juce::String::fromUTF8(failure.what());
         }
 
-        // A partition change also changes alignment. Swap both prepared cabinets
+        // A partition change also changes alignment. Swap all prepared cabinets
         // together while callbacks are excluded, then report the new latency.
         const juce::ScopedLock callbackLock(getCallbackLock());
         {
@@ -2524,7 +2603,7 @@ void Processor::reportLatency()
 {
     const juce::ScopedLock callbackLock(getCallbackLock());
     const auto key = index(Param::studioGateLookahead);
-    const auto samples = static_cast<int>(engine.configuredLatency(routing.state().chain.included,
+    const auto samples = static_cast<int>(engine.configuredLatency(routing.state().chain,
         rawParameters[key]->load(std::memory_order_relaxed) >= 0.5f,
         duplicateParameters[key]->load(std::memory_order_relaxed) >= 0.5f));
     displayedLatency.store(samples, std::memory_order_relaxed);

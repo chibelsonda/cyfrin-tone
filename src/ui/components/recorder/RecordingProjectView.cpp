@@ -4764,9 +4764,11 @@ void RecordingProjectView::cue(Start action, const juce::String& auditionClip, s
             report("Wait for the Studio rig's audio assets to finish loading.");
             return;
         }
+        if (isProjectRigTrack(track.role))
+            newLanes += std::popcount(processor.routingState().chain.graph.recordingMask);
         if (project.tracks.size() + static_cast<std::size_t>(newLanes) > static_cast<std::size_t>(project.trackLimit))
         {
-            report("Leave room for the linked DI track or raise the project track limit.");
+            report("Leave room for the linked DI and armed path tracks or raise the project track limit.");
             return;
         }
         if (cursor >= std::int64_t(project.sampleRate) * RecordingProject::maximumSeconds)
@@ -4802,6 +4804,8 @@ void RecordingProjectView::cue(Start action, const juce::String& auditionClip, s
             return;
         }
         std::size_t incoming = armedTracks.size();
+        if (isProjectRigTrack(project.tracks[static_cast<std::size_t>(primaryArmedTrack())].role))
+            incoming += static_cast<std::size_t>(std::popcount(processor.routingState().chain.graph.recordingMask));
         for (const auto index : armedTracks)
         {
             const auto& track = project.tracks[static_cast<std::size_t>(index)];
@@ -4980,7 +4984,9 @@ void RecordingProjectView::beginTake(Start action)
     }
     const auto secondDry = second >= 0 && project.tracks[static_cast<std::size_t>(second)].capturesDry(project.captureRigDI);
     const auto rigDIStems = static_cast<int>(placement.dual && placement.saveDry) + static_cast<int>(secondDry);
-    const auto stems = static_cast<std::int64_t>(armedTracks.size()) + rigDIStems;
+    if (placement.dual)
+        placement.routeStems = processor.routingState().chain.graph.recordingMask;
+    const auto stems = static_cast<std::int64_t>(armedTracks.size()) + rigDIStems + std::popcount(placement.routeStems);
     if (sources.size() + stems > RecordingProject::maximumSources)
     {
         playback.stop();
@@ -4998,6 +5004,7 @@ void RecordingProjectView::beginTake(Start action)
     Recorder::StartOptions options;
     options.alignProcessed = true;
     options.saveProcessed = placement.dual;
+    options.routeStems = placement.routeStems;
     options.saveDry = placement.saveDry;
     options.bitsPerSample = project.captureBits;
     options.projectInput = track.inputRange();

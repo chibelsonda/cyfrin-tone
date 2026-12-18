@@ -31,7 +31,12 @@ public:
         ExpressionControl { Slot::volumePedal, Param::volumePosition, "volume-position" },
         ExpressionControl { Slot::volumePedal2, Param::volumePosition, "volume-position-2" },
         ExpressionControl { Slot::expressionPitch, Param::expressionPitchPosition, "pitch-position" },
-        ExpressionControl { Slot::expressionPitch2, Param::expressionPitchPosition, "pitch-position-2" }
+        ExpressionControl { Slot::expressionPitch2, Param::expressionPitchPosition, "pitch-position-2" },
+        ExpressionControl { Slot::count, Param::branchBlend, "path-blend" },
+        ExpressionControl { Slot::count, Param::routeMacroA, "route-macro-a" },
+        ExpressionControl { Slot::count, Param::routeMacroB, "route-macro-b" },
+        ExpressionControl { Slot::count, Param::routeMacroC, "route-macro-c" },
+        ExpressionControl { Slot::count, Param::routeMacroD, "route-macro-d" }
     };
     /// Actions and continuous controls available to the MIDI mapping system.
     enum class Target : unsigned
@@ -67,7 +72,16 @@ public:
     static constexpr Target expressionTarget(Slot slot) noexcept
     {
         for (std::size_t i = 0; i < expressionControls.size(); ++i)
-            if (expressionControls[i].slot == slot)
+            if (slot != Slot::count && expressionControls[i].slot == slot)
+                return static_cast<Target>(switchCount + i);
+        return Target::none;
+    }
+
+    /// Resolve a global rack control without assigning it to the rig bypass footswitch.
+    static constexpr Target routingExpression(Param parameter) noexcept
+    {
+        for (std::size_t i = 0; i < expressionControls.size(); ++i)
+            if (expressionControls[i].slot == Slot::count && expressionControls[i].parameter == parameter)
                 return static_cast<Target>(switchCount + i);
         return Target::none;
     }

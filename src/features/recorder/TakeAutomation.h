@@ -38,7 +38,8 @@ struct TakeRoutingEvent
 };
 
 inline constexpr std::array takeAssetSlots { Slot::amp, Slot::cabinet, Slot::convolutionReverb,
-                                             Slot::amp2, Slot::cabinet2, Slot::convolutionReverb2 };
+                                             Slot::amp2, Slot::cabinet2, Slot::convolutionReverb2,
+                                             Slot::amp3, Slot::cabinet3, Slot::amp4, Slot::cabinet4 };
 /// Recorded external asset change on the take's sample timeline.
 struct TakeAssetEvent
 {

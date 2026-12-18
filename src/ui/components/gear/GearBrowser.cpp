@@ -65,6 +65,11 @@ GearBrowser::GearBrowser()
 
     const auto registerCard = [this](GearTile& tile)
     {
+        tile.onDrag = [this, card = &tile](const juce::MouseEvent& event)
+        {
+            if (!isDragAndDropActive())
+                startDragging("gear-browser", card, juce::ScaledImage(), false, nullptr, &event.source);
+        };
         cards.addChildComponent(tile);
         tilesByCategory[index(studioDevice(tile.slot()).category)].push_back(&tile);
     };
@@ -99,6 +104,7 @@ GearBrowser::GearBrowser()
         const auto model = static_cast<AmpModel>(i);
         auto tile = std::make_unique<GearTile>(Slot::amp, GearTile::Style::browserList);
         tile->setCatalogTile();
+        tile->getProperties().set("catalogModel", static_cast<int>(model));
         tile->setAmpModel(model);
         tile->onClick = [this, model] { if (onAmpSelect) onAmpSelect(model); };
         registerCard(*tile);
@@ -108,6 +114,7 @@ GearBrowser::GearBrowser()
     {
         auto tile = std::make_unique<GearTile>(Slot::cabinet, GearTile::Style::browserList);
         tile->setCatalogTile();
+        tile->getProperties().set("catalogModel", static_cast<int>(info.model));
         tile->setCabinetModel(info.model);
         tile->onClick = [this, model = info.model] { if (onCabinetSelect) onCabinetSelect(model); };
         registerCard(*tile);

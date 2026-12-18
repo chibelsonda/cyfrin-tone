@@ -35,8 +35,16 @@ void drawOutline(Graphics& graphics, Rectangle<float> bounds, float radius, Colo
                  float thickness = dividerThickness);
 /// Paint an edge-to-edge toolbar or dock with a divider on the edge facing the workspace.
 void drawChrome(Graphics& graphics, Rectangle<int> bounds, bool dividerAtTop);
-/// Paint the photographic stage within the device's rectangular artwork region.
+/// Foot centres and support height in fractions of the complete transparent source image.
+struct HardwareFootprint
+{
+    float leftFoot, rightFoot, base;
+};
+
+/// Paint the walnut floor behind the amp rack and cabinets, preserving the photograph's aspect ratio.
 void drawHardwareBackdrop(Graphics& graphics, Rectangle<float> bounds);
+/// Paint the ambient shadow and both points of contact underneath a fitted piece of equipment.
+void drawHardwareShadow(Graphics&, Rectangle<float> art, HardwareFootprint footprint);
 void drawHardwareFocus(Graphics& graphics, Rectangle<float> bounds);
 const juce::Image& appIcon();
 juce::Image hardwareImage(const char* id);
@@ -152,9 +160,10 @@ public:
     juce::Font getComboBoxFont(juce::ComboBox&) override;
     juce::Font getPopupMenuFont() override;
     juce::Label* createSliderTextBox(juce::Slider&) override;
-    /// Draw the selected panel cap and its live position marker, or the default precision dial.
+    /// Paint mounted hardware, flat settings dials or the default precision dial.
     void drawRotarySlider(Graphics& graphics, int x, int y, int width, int height, float position,
                           float startAngle, float endAngle, juce::Slider& slider) override;
+    /// Fit the machined EQ cap to the current slider position, retaining the native travel and focus ring.
     void drawLinearSlider(Graphics& graphics, int x, int y, int width, int height, float position,
                           float minimum, float maximum, juce::Slider::SliderStyle style, juce::Slider& slider) override;
     int getSliderThumbRadius(juce::Slider& slider) override;

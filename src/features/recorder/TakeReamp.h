@@ -20,7 +20,7 @@ struct ReampRig
     bool primaryAmpCaptured = false;
     bool primaryCabinetCustom = false;
     CabinetVoicing primaryCabinet;
-    std::array<unsigned, slotCount> assetRevisions {};
+    std::array<unsigned, index(Slot::cabinet4) + 1> assetRevisions {};
     std::vector<juce::File> dependencies; // Referenced rig files for worker-side freeze invalidation.
     // Owns the asset selections so the worker never needs the live processor.
     std::function<Engine::RigAssets(int sampleRate)> prepareAssets;

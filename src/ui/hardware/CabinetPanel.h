@@ -21,7 +21,8 @@ class CabinetMicPositionEditor;
 class CabinetPanel final : public juce::Component
 {
 public:
-    /// Create the cabinet editor and bind its controls on the message thread.
+    /// Bind the cabinet editor on the message thread. Its settings use flat UI dials
+    /// separate from the cabinet and microphone artwork.
     explicit CabinetPanel(Processor& owner);
     ~CabinetPanel() override;
     /// Bind the panel to the cabinet effect and select the current microphone controls.
@@ -30,6 +31,7 @@ public:
     void setSelected(bool shouldHighlight);
     /// Read the selected cabinet's response and refresh the visible microphone controls.
     void refresh();
+    /// Draw the floor and grounded cabinet in the preview, behind the microphone overlays.
     void paint(juce::Graphics& graphics) override;
     void resized() override;
     /// Close the placement callout when Studio hides the cabinet panel.
@@ -57,9 +59,8 @@ private:
 
     std::optional<CabinetMicrophone> shownPosition(Mic target) const noexcept;
     CabinetMicAdjustment shownAdjustment(Mic target) const noexcept;
-    juce::Rectangle<float> previewDestination() const;
+    /// Fit the complete source image to its foot line. Drawing and microphone hit tests share this transform.
     juce::Rectangle<float> cabinetArtBounds() const;
-    /// Project a microphone image using the nominal hardware anchors and its fine lateral offset.
     /// Project a positioned microphone onto the active cabinet artwork using the reference capsule scale.
     juce::Rectangle<float> microphoneArtBounds(CabinetMicrophone position, CabinetMicAdjustment adjustment) const;
     /// Return the hit bounds for a microphone capsule in panel coordinates.

@@ -37,7 +37,9 @@ enum class Slot : unsigned
     phaseInverter, phaseInverter2, stereoBalance, stereoBalance2,
     standardGate, standardGate2, hardGate, hardGate2, softGate, softGate2, adaptiveGate, adaptiveGate2,
     studioGate, studioGate2, keyedGate, keyedGate2, spectralSuppressor, spectralSuppressor2,
-    redvaleDriveOne, redvaleDriveOne2, redvaleDriveTwo, redvaleDriveTwo2, redvaleChorus, redvaleChorus2, count
+    redvaleDriveOne, redvaleDriveOne2, redvaleDriveTwo, redvaleDriveTwo2, redvaleChorus, redvaleChorus2, count,
+    // Asset addresses only. Keep these outside the rack permutation and legacy automation masks.
+    amp3, cabinet3, amp4, cabinet4
 };
 
 constexpr auto slotCount = static_cast<std::size_t>(Slot::count);
@@ -316,6 +318,29 @@ constexpr std::size_t bankOf(Slot slot) noexcept { return isDuplicate(slot) ? 1u
 constexpr Effect effectOf(Slot slot) noexcept
 {
     return index(slot) < slotCount ? effectsBySlot[index(slot)] : Effect::count;
+}
+
+/// Additional amps and cabinets have asset identities outside the two pedal banks.
+inline constexpr std::array rigAmpSlots { Slot::amp, Slot::amp2, Slot::amp3, Slot::amp4 };
+inline constexpr std::array rigCabSlots { Slot::cabinet, Slot::cabinet2, Slot::cabinet3, Slot::cabinet4 };
+constexpr auto rigBankCount = rigAmpSlots.size();
+
+/// Resolve the asset owner without treating the extra two rigs as duplicate pedal slots.
+constexpr std::size_t assetBank(Slot slot) noexcept
+{
+    if (slot == Slot::amp3 || slot == Slot::cabinet3)
+        return 2;
+    if (slot == Slot::amp4 || slot == Slot::cabinet4)
+        return 3;
+    return bankOf(slot);
+}
+
+constexpr Effect assetEffect(Slot slot) noexcept
+{
+    const auto bank = assetBank(slot);
+    if (bank < bankCount)
+        return effectOf(slot);
+    return slot == rigAmpSlots[bank] ? Effect::amp : Effect::cabinet;
 }
 
 /// Expand the legacy effect order into a full stable slot permutation.

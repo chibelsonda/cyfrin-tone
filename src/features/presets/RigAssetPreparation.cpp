@@ -37,7 +37,7 @@ Wave readReverbImpulse(const juce::File& file, double rate)
 
 juce::String factoryAssetTitle(Slot slot, CabinetModel model)
 {
-    switch (effectOf(slot))
+    switch (assetEffect(slot))
     {
         case Effect::cabinet: return juce::String::fromUTF8(cabinetModels[index(model)].name)
                                   + juce::String::fromUTF8(" · Modeled IR");
@@ -48,7 +48,7 @@ juce::String factoryAssetTitle(Slot slot, CabinetModel model)
 
 void PreparedAsset::storeIn(Engine::RigAssets& rig, Slot slot)
 {
-    const auto bank = bankOf(slot);
+    const auto bank = assetBank(slot);
     if (cabinet != nullptr)
         rig.cabinets[bank] = std::move(cabinet);
     else if (reverb != nullptr)
@@ -72,7 +72,7 @@ PreparedAsset prepareAsset(Slot slot, const juce::File& source, double rate, Cab
 {
     PreparedAsset result;
     result.title = source == juce::File() ? factoryAssetTitle(slot, cabinet.model) : source.getFileName();
-    if (effectOf(slot) == Effect::cabinet)
+    if (assetEffect(slot) == Effect::cabinet)
     {
         const auto impulse = source == juce::File() ? std::vector<float> {}
             : prepareLimitedImpulse(readWave(localPath(source), maximumCabinetImpulseSamples, 1024 * 1024),
@@ -81,7 +81,7 @@ PreparedAsset prepareAsset(Slot slot, const juce::File& source, double rate, Cab
         if (source != juce::File())
             result.title = juce::String::fromUTF8("Custom IR · ") + result.title;
     }
-    else if (effectOf(slot) == Effect::convolutionReverb)
+    else if (assetEffect(slot) == Effect::convolutionReverb)
         result.reverb = Engine::prepareReverb(rate, readReverbImpulse(source, rate));
     else
     {

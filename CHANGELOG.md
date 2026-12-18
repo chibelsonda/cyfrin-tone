@@ -2,6 +2,9 @@
 
 ## 0.1.0 development milestone
 
+- Added [multi-path Studio routing](docs/SIGNAL_ROUTING.md), ten editable templates, compensated merges, post-amp loops, four assignable host macros and aligned path and merge WAVs. Rig version 121 retains the earlier serial and quick A/B formats.
+- Enabled independent NAM captures, cabinet IRs and microphone settings on all four paths. Added spillover for eligible delays and reverbs at nested returns. Project recordings place selected paths and merges on muted tracks linked to the take.
+
 - Reuse unused input capacity for a longer [project recording queue](PERFORMANCE.md#project-writer-queue-under-storage-pressure) on narrower sessions. The live monitor remains independent.
 - Stop ordinary overdubs at the exact project boundary, accounting for the recording offset. Prevent recording a punch that falls entirely outside its selection.
 - Show recording save progress and refresh linked WAV headers before waiting on disk synchronization. [Boundary and recovery checks](TESTING.md#arrangement-boundary-and-save-progress)

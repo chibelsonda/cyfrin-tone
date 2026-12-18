@@ -64,7 +64,54 @@ ParallelSection RackChain::renderSection() const noexcept
 
 bool RackChain::valid() const noexcept
 {
-    return isValid(order) && (included & ~allSlots) == 0 && parallel.valid(included.count());
+    return isValid(order) && (included & ~allSlots) == 0 && parallel.valid(included.count())
+        && (!graph.active() || (!parallel.active() && graph.valid(order, included)));
+}
+
+PathGraph RackChain::editableGraph() const noexcept
+{
+    if (graph.active())
+        return graph;
+    PathGraph result;
+    for (const auto slot : order)
+        if (contains(slot))
+            result.insert(result.size, PathGraph::Kind::effect, unsigned(slot));
+    if (parallel.active())
+    {
+        result.split(unsigned(parallel.before), unsigned(parallel.join()), 2, PathGraph::Mode::blend);
+        const auto second = result.find(PathGraph::Kind::path, 1);
+        std::rotate(result.nodes.begin() + parallel.before + 2 + parallel.branchA,
+                    result.nodes.begin() + second, result.nodes.begin() + second + 1);
+    }
+    return result;
+}
+
+bool RackChain::setGraph(const PathGraph& edited) noexcept
+{
+    if (edited.size > edited.nodes.size())
+        return false;
+    RackChain result;
+    result.included = {};
+    unsigned next = 0;
+    for (unsigned i = 0; i < edited.size; ++i)
+    {
+        const auto [kind, id] = edited.nodes[i];
+        if (kind != PathGraph::Kind::effect)
+            continue;
+        if (id >= slotCount || result.contains(Slot(id)))
+            return false;
+        result.order[next++] = Slot(id);
+        result.included |= slotBit(Slot(id));
+    }
+    for (auto slot : order)
+        if (!result.contains(slot))
+            result.order[next++] = slot;
+    if (edited.size != result.included.count())
+        result.graph = edited;
+    if (!result.valid())
+        return false;
+    *this = result;
+    return true;
 }
 
 Values RackChain::renderValues(Values values, bool duplicates) const noexcept
@@ -217,6 +264,16 @@ void SignalRouting::restore(const RackChain& chain, SlotMask resetTails, TailRec
     publish(chain, resetTails, recall, spilloverEq);
 }
 
+bool SignalRouting::editGraph(const RackChain& expected, const PathGraph& edited)
+{
+    const std::scoped_lock lock(mutex);
+    auto next = history[cursor];
+    if (next != expected || !next.setGraph(edited) || next == expected)
+        return false;
+    commit(next);
+    return true;
+}
+
 bool SignalRouting::move(Slot source, Slot target)
 {
     if (source == target)
@@ -224,6 +281,19 @@ bool SignalRouting::move(Slot source, Slot target)
 
     const std::scoped_lock lock(mutex);
     auto revised = history[cursor];
+    if (revised.graph.active())
+    {
+        auto graph = revised.graph;
+        const auto from = graph.find(PathGraph::Kind::effect, unsigned(source));
+        const auto to = graph.find(PathGraph::Kind::effect, unsigned(target));
+        if (from == graph.size || to == graph.size)
+            return false;
+        graph.erase(from, from + 1);
+        if (!graph.insert(to, PathGraph::Kind::effect, unsigned(source)) || !revised.setGraph(graph))
+            return false;
+        commit(revised);
+        return true;
+    }
     const auto isEditable = [&revised](Slot effect) { return revised.contains(effect); };
     RackOrder visible {};
     const auto end = std::copy_if(revised.order.begin(), revised.order.end(), visible.begin(), isEditable);
@@ -246,6 +316,22 @@ bool SignalRouting::insert(Slot effect, Slot anchor, Placement placement)
     if (slotBit(effect) == 0 || revised.contains(effect))
         return false;
 
+    if (revised.graph.active())
+    {
+        auto graph = revised.graph;
+        unsigned at = graph.size;
+        if (anchor != Slot::count)
+        {
+            at = graph.find(PathGraph::Kind::effect, unsigned(anchor));
+            if (at == graph.size)
+                return false;
+            at += placement == Placement::after;
+        }
+        if (!graph.insert(at, PathGraph::Kind::effect, unsigned(effect)) || !revised.setGraph(graph))
+            return false;
+        commit(revised);
+        return true;
+    }
     auto& order = revised.order;
     auto section = ChainSection::after;
     if (anchor != Slot::count && revised.contains(anchor))
@@ -282,6 +368,11 @@ bool SignalRouting::remove(Slot effect)
     auto revised = history[cursor];
     if (!revised.contains(effect))
         return false;
+    if (revised.graph.active())
+    {
+        const auto at = revised.graph.find(PathGraph::Kind::effect, unsigned(effect));
+        revised.graph.erase(at, at + 1);
+    }
     revised.parallel.remove(revised.parallel.at(revised.visiblePosition(effect)));
     if (!revised.parallel.active())
         revised.parallel = {};
@@ -297,6 +388,8 @@ bool SignalRouting::replace(Slot source, Slot target)
     if (!revised.contains(source) || slotBit(target) == 0 || revised.contains(target))
         return false;
     auto& order = revised.order;
+    if (revised.graph.active())
+        revised.graph.nodes[revised.graph.find(PathGraph::Kind::effect, unsigned(source))].id = static_cast<unsigned char>(target);
     std::iter_swap(std::find(order.begin(), order.end(), source), std::find(order.begin(), order.end(), target));
     revised.included = (revised.included & ~slotBit(source)) | slotBit(target);
     commit(revised);
@@ -307,7 +400,7 @@ bool SignalRouting::splitBefore(Slot slot)
 {
     const std::scoped_lock lock(mutex);
     auto revised = history[cursor];
-    if (revised.parallel.active() || !revised.contains(slot))
+    if (revised.graph.active() || revised.parallel.active() || !revised.contains(slot))
         return false;
     revised.parallel = { revised.visiblePosition(slot), 1, 0 };
     commit(revised);
@@ -318,8 +411,9 @@ bool SignalRouting::makeSerial()
 {
     const std::scoped_lock lock(mutex);
     auto revised = history[cursor];
-    if (!revised.parallel.active())
+    if (!revised.parallel.active() && !revised.graph.active())
         return false;
+    revised.graph = {};
     revised.parallel = {};
     commit(revised);
     return true;

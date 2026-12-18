@@ -278,3 +278,51 @@ The Recorder expansion rerun averaged 5.4, 10.7, 19.1, and 39.3 µs per prebuffe
 ## Independent rig callback budget
 
 `build/desktop/cyfrin-render --bench strata-rhythm 64 4` times four independent Strata Rhythm DSP instances on one callback thread. On the Ryzen 9 9900X Linux Release build, p99 was 169 µs for one rig, 301 µs for two rigs, and 604 µs for four rigs at 48 kHz with 64-frame blocks. None of those 12,000-block runs missed the 1,333 µs block budget. At 32 frames, four rigs missed the 667 µs budget twice. The fixture uses generated audio and the factory amp and cabinet. Recorder now supports two live rigs. A separate two-rig run at 32 and 64 frames stayed inside both block budgets for all 12,000 blocks at each size. These runs exclude hardware scheduling, disk writes, and custom NAM or long-IR workloads. Physical interface benchmarks remain open. [Benchmark command](tools/audio-analysis/Render.cpp)
+
+## Studio hardware rendering
+
+The Linux x64 Release [hardware review](TESTING.md#studio-hardware-review) times 2,000 successive paints of the Hush rotary on a JUCE software surface after one warmup paint. The indicator sweeps 201 normalized positions. The table reports mean paint time and the peak resident set of the complete capture process from GNU time.
+
+| Capture | 54 px | 108 px | Peak RSS |
+| --- | ---: | ---: | ---: |
+| Original panels, 107 devices and 642 snapshots | 20.22 µs | 70.39 µs | 492,608 KiB |
+| Portrait panels, 116 devices and 787 snapshots | 26.97 µs | 76.41 µs | 505,444 KiB |
+
+The redesigned dial cost about 6–7 µs more per paint in these runs. The process includes the processor, decoded images, UI components and PNG encoding. The second pass includes nine cabinets and 91 bypass snapshots, and part of that run overlapped compilation. Use these observations as a local reference only. They cannot isolate memory per pedal, predict host frame rates or establish audio latency.
+
+The UI caches fixed dial artwork at 64, 128 and 256 pixels. Rotation updates the marker over the fixed lighting. Selecting a different device releases the previous pedal's composed stage image while keeping its parameter attachments alive. The Gear browser and chain use smaller, cable-free sources.
+
+A separate muted standalone run on Xvfb at 2880 × 1760 and 200% UI scale reported 275,032 KiB resident in Linux `/proc/<pid>/status` with Ember selected and the Gear grid visible. This is a single point in a fresh session.
+
+The complete overhead collection uses one source faceplate per amp for the live controls and reduced Gear image. The build no longer embeds the 16 redundant amp assemblies. The inventory cleanup removed 28 old PNGs totalling 52,610,371 bytes from the source tree. The isolated Linux run against `f1839c1` measured 25.11 µs and 82.52 µs per Hush dial at 54 and 108 pixels, with peak capture-process RSS of 394,100 KiB. Compilation overlapped the run. The separate muted 200% Ember standalone check reported 275,732 KiB resident.
+
+## Multi-path routing
+
+Linux Release on AMD Ryzen 9 9900X, GCC 13.3, `-O2`, JUCE 8.0.12 and NAM Core 0.5.4. On December 18, 2026 each rig ran at 44.1, 48, 88.2 and 96 kHz with 32, 64, 128, 256, 512, 1,024 and 2,048 frame blocks. Each cell measures 32,768 frames. The budget is elapsed producer time divided by the nominal audio duration. The table gives the largest **mean** budget fraction across the 28 cells per rig. See the [308 render rows](docs/routing/render.csv) and [28 recording rows](docs/routing/recording.csv) for block maxima in microseconds and per-cell results.
+
+| Rig | Highest mean budget | Reported samples, maximum |
+| --- | ---: | ---: |
+| Serial amp and cabinet | 6.31% | 280 |
+| Two circuit rigs | 12.02% | 134 |
+| Three circuit rigs | 17.89% | 134 |
+| Four circuit rigs | 23.41% | 134 |
+| Four rigs with five memory taps | 23.83% | 134 |
+| Wet-Dry-Wet | 9.62% | 134 |
+| Nested pair | 12.76% | 134 |
+| Post-amp loop | 6.98% | 134 |
+| Two example LSTM instances | 15.08% | 234 |
+| Four example LSTM instances | 29.41% | 234 |
+| 24 processors across 16 successive ports | 44.47% | 6,662 |
+| Four rigs with seven WAVs | 24.06% | 134 |
+
+[Render harness](tests/dsp/core/RoutingBenchmark.cpp) times processRack after four warm-up blocks. The longest measured block took 9.92 ms at the processor limit. The highest process RSS was 86,368 KiB across the run. The first one-frame render of a prepared graph took up to 109.04 µs. This includes initial activation and excludes graph editing, asset preparation and live fade duration. The stress rig includes two banks of pitch, spectral, delay and convolution processing. Its algorithmic delay alone can make live monitoring impractical. The [earlier unrestricted test](docs/routing/unrestricted.csv) with the whole slot registry consumed 120.78–123.98% at 48 kHz. That result motivated the advanced graph cap of 24 stages. Cost varies with models and settings.
+
+The [recording harness](tests/ui/RoutingReview.cpp) runs the producer faster than real time with the WAV worker active. It measures beginBlock, rack processing and endBlock. CPU time for the process during production reached 24.56% of nominal audio duration. Observed queue depth peaked at 2,048 frames. All 28 takes finalized at 32,768 frames with DI, processed, four paths and the merge armed. Final draining is outside the timer.
+
+No timed blocks exceeded their nominal period in the final bounded runs. An earlier four-rig memory-tap pass at 96 kHz and 32 frames reached 364.76 µs against a 333.33 µs period. Short offline runs cannot establish device underrun rates, long-session stability or safe settings on another machine. The NAM cases use independent instances of the same Core example LSTM. Other models can require substantially more time.
+
+```sh
+cmake --build build/routing --target cyfrin-routing-benchmark cyfrin-routing-review
+build/routing/cyfrin-routing-benchmark build/dependencies/NeuralAmpModelerCore-0.5.4/example_models/lstm.nam
+HOME="$(mktemp -d)" build/routing/cyfrin-routing-review --benchmark
+```

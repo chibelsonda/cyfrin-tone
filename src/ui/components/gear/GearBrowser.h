@@ -13,7 +13,7 @@
 namespace cyfrin::ui
 {
 /// Filters catalog and installed gear. Selection requests go through Studio to the processor.
-class GearBrowser final : public juce::Component
+class GearBrowser final : public juce::Component, public juce::DragAndDropContainer
 {
 public:
     /// Available list and tile presentations of the catalog.

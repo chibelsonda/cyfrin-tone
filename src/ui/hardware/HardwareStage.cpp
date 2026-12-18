@@ -1,5 +1,6 @@
 #include "ui/hardware/HardwareStage.h"
 #include "ui/hardware/PedalArtwork.h"
+#include "ui/hardware/PedalHardwareDetails.h"
 
 #include "apps/plugin/Processor.h"
 #include "features/effects/pitch/DiatonicHarmony.h"
@@ -21,6 +22,192 @@ namespace
 {
 constexpr int harmonyKeyWidth = 92;
 constexpr int freezeStateWidth = 120;
+
+/// Opaque chassis edges, handle top and foot contacts as fractions of the full
+/// source image. Cables and transparent margins are outside the measured case.
+struct AmpMount
+{
+    float left, right, top;
+    HardwareFootprint feet;
+};
+
+// In AmpModel order. Use the straight sidewalls above the jacks to avoid
+// counting cables and protruding plugs as part of the chassis width.
+constexpr std::array ampMounts {
+    AmpMount { .036f, .964f, .043f, { .105f, .895f, .913f } }, // Vesper
+    AmpMount { .049f, .953f, .001f, { .178f, .820f, .982f } }, // Harbor
+    AmpMount { .049f, .953f, .083f, { .121f, .876f, .903f } }, // Sterling
+    AmpMount { .036f, .963f, .131f, { .118f, .878f, .858f } }, // Fieldnote
+    AmpMount { .048f, .952f, .073f, { .102f, .898f, .879f } }, // Ironwake
+    AmpMount { .042f, .956f, .071f, { .123f, .876f, .898f } }, // Crownline
+    AmpMount { .042f, .957f, .071f, { .106f, .888f, .900f } }, // Rookwell
+    AmpMount { .045f, .955f, .064f, { .125f, .875f, .899f } }, // Northwick
+    AmpMount { .039f, .959f, .097f, { .125f, .876f, .884f } }, // Loxley
+    AmpMount { .042f, .957f, .089f, { .139f, .860f, .890f } }, // Juniper
+    AmpMount { .043f, .957f, .074f, { .125f, .876f, .897f } }, // Orison
+    AmpMount { .025f, .975f, .147f, { .146f, .853f, .899f } }, // Strata
+    AmpMount { .043f, .957f, .086f, { .135f, .865f, .897f } }, // Marlow
+    AmpMount { .069f, .931f, .287f, { .186f, .814f, .889f } }, // Alder
+    AmpMount { .042f, .958f, .076f, { .136f, .863f, .899f } }, // Trestle
+    AmpMount { .010f, .992f, .001f, { .092f, .909f, .992f } }  // Redvale
+};
+static_assert(ampMounts.size() == ampDevices.size());
+
+/// Rack and panel rectangles share a scale in the 2060 × 763 frame photograph.
+/// Only the length of the perforated rails adapts to the model's height.
+struct AmpRack
+{
+    static constexpr float width = 2060.0f, height = 763.0f, shelf = 614.0f;
+    static constexpr float innerLeft = 107.0f, innerRight = 1954.0f;
+    Rectangle<float> frame, panel;
+
+    /// Centre the visible chassis with 2.5% of the opening clear on either side.
+    /// Keep the full source rectangle for the original control and cable anchors.
+    static AmpRack fit(Rectangle<float> stage, float aspect, const AmpMount& mount)
+    {
+        constexpr float opening = innerRight - innerLeft;
+        constexpr float gap = opening * .025f;
+        constexpr float handleTop = 85.0f + 26.0f;
+        const auto panelWidth = (opening - 2.0f * gap) / (mount.right - mount.left);
+        const auto panelHeight = panelWidth / aspect;
+        const auto rackHeight = handleTop + panelHeight * (mount.feet.base - mount.top) + height - shelf;
+        const auto scale = std::min(stage.getWidth() / width, stage.getHeight() / rackHeight);
+        const auto left = stage.getCentreX() - width * scale * .5f;
+        const auto bottom = stage.getBottom();
+        const auto seat = bottom - (height - shelf) * scale;
+        const auto panelX = left + (innerLeft + gap - mount.left * panelWidth) * scale;
+        return { { left, bottom - rackHeight * scale, width * scale, rackHeight * scale },
+                 { panelX, seat - mount.feet.base * panelHeight * scale, panelWidth * scale, panelHeight * scale } };
+    }
+
+    /// Repeat a complete mounting hole at its original aspect ratio. Adjust the
+    /// spacing by trimming plain metal on either side of the hole, never the aperture.
+    void paintPosts(Graphics& g, const juce::Image& rack, float top, float bottom) const
+    {
+        if (bottom <= top)
+            return;
+        const auto scale = frame.getWidth() / width;
+        constexpr float pitch = 42.0f;
+        const auto count = std::max(1, juce::roundToInt((bottom - top) / (pitch * scale)));
+        const auto spacing = (bottom - top) / count;
+        const auto half = juce::roundToInt(spacing * .5f / scale);
+        // Row 172 centres a complete pair, clear of the partly punched hole near the shelf screw.
+        const auto pair = rack.getClippedImage({ 0, 172 - half, rack.getWidth(), 2 * half });
+        for (int i = 0; i < count; ++i)
+        {
+            const auto y = std::round(top + spacing * i);
+            const auto next = std::round(top + spacing * (i + 1));
+            g.drawImage(pair, { frame.getX(), y, frame.getWidth(), next - y }, juce::RectanglePlacement::stretchToFit);
+        }
+    }
+
+    /// Darken the recessed sides of the bay and the space behind its through-holes.
+    /// The top lip casts a short shadow inside the opening, clear of the handle.
+    void paintRecess(Graphics& g, float scale) const
+    {
+        const auto top = frame.getY() + 80.0f * scale;
+        const auto bottom = frame.getBottom() - (height - shelf) * scale;
+        const auto x = frame.getX() + innerLeft * scale;
+        const auto right = frame.getX() + innerRight * scale;
+        const auto dark = juce::Colours::black.withAlpha(.76f);
+        const auto clear = juce::Colours::transparentBlack;
+        for (const auto edge : { x, right })
+        {
+            const auto direction = edge == x ? 1.0f : -1.0f;
+            const auto depth = 44.0f * scale;
+            g.setGradientFill(juce::ColourGradient(dark, edge, top, clear, edge + direction * depth, top, false));
+            g.fillRect(edge - depth, top, 2.0f * depth, bottom - top);
+        }
+        g.setGradientFill(juce::ColourGradient(dark, x, top, clear, x, top + 36.0f * scale, false));
+        g.fillRect(x, top, right - x, 36.0f * scale);
+    }
+
+    /// Seat the amp on the shelf and keep the upper, middle and lower fasteners
+    /// at the same scale. Shared strip boundaries prevent seams at fractional zoom.
+    void paint(Graphics& g, const AmpMount& mount) const
+    {
+        static const auto rack = hardwareImage("amp_rack_png");
+        const auto scale = frame.getWidth() / width;
+        drawHardwareShadow(g, frame, { .055f, .945f, 1.0f - 34.0f * scale / frame.getHeight() });
+        paintRecess(g, scale);
+        const auto strip = [&](int start, int end, float y)
+        {
+            const auto part = rack.getClippedImage({ 0, start, rack.getWidth(), end - start });
+            const auto next = std::round(y + (end - start) * scale);
+            g.drawImage(part, { frame.getX(), y, frame.getWidth(), next - y }, juce::RectanglePlacement::stretchToFit);
+            return next;
+        };
+        const auto upper = strip(0, 110, frame.getY());
+        const auto lower = std::round(frame.getBottom() - (height - 584.0f) * scale);
+        const auto centre = std::round((upper + lower) * .5f - 24.0f * scale);
+        const auto middle = strip(312, 360, centre);
+        strip(584, 763, lower);
+        paintPosts(g, rack, upper, centre);
+        paintPosts(g, rack, middle, lower);
+        drawHardwareShadow(g, panel, mount.feet);
+    }
+};
+
+/// One lead leaving the lower edge of a panel or the separate input photo.
+/// Only the crop and exit tangent are retained so bypass uses the dimmed texture.
+struct AmpLead
+{
+    Rectangle<int> section;
+    float slope = 0.0f;
+
+    /// Measure the cable centre on two nearby scan lines once on the message thread.
+    /// Each half of the asset contains at most one cable reaching the bottom edge.
+    static AmpLead measure(const juce::Image& source, bool right)
+    {
+        constexpr int distance = 11;
+        if (source.getHeight() <= distance)
+            return {};
+        const juce::Image::BitmapData pixels(source, juce::Image::BitmapData::readOnly);
+        const auto mid = pixels.width / 2;
+        const auto span = [&](int row)
+        {
+            int first = right ? mid : 0, end = right ? pixels.width : mid;
+            while (first < end && pixels.getPixelColour(first, row).getAlpha() < 128)
+                ++first;
+            while (end > first && pixels.getPixelColour(end - 1, row).getAlpha() < 128)
+                --end;
+            return Rectangle<int>(first, row, end - first, 1);
+        };
+        const auto tip = span(pixels.height - 1);
+        const auto previous = span(pixels.height - 1 - distance);
+        if (tip.isEmpty() || previous.isEmpty())
+            return {};
+        const auto tangent = (tip.toFloat().getCentreX() - previous.toFloat().getCentreX()) / distance;
+        return { tip.expanded(3, 0).getIntersection(source.getBounds()), tangent };
+    }
+
+    /// Continue the photographed cross-section down to the stage edge. The
+    /// quadratic starts tangent to the lead and ends vertical under gravity.
+    void paint(Graphics& g, const juce::Image& source, Rectangle<float> bounds, float bottom) const
+    {
+        const auto y = bounds.getBottom() - .5f;
+        if (section.isEmpty() || y >= bottom)
+            return;
+        const auto strip = source.getClippedImage(section);
+        const auto scale = bounds.getWidth() / source.getWidth();
+        const auto length = bottom - y;
+        const auto x = bounds.getX() + section.getX() * scale;
+        // Use short affine spans along the curve. Overlap by half a pixel to
+        // cover antialiased joins at fractional editor scales.
+        const auto count = std::clamp(static_cast<int>(std::ceil(std::abs(slope) * length / 5.0f)), 1, 12);
+        const auto step = length / count;
+        for (int i = 0; i < count; ++i)
+        {
+            const auto d = step * i;
+            const auto offset = slope * d * (1.0f - .5f * d / length);
+            const auto tangent = slope * (1.0f - (i + .5f) / count);
+            const Graphics::ScopedSaveState state(g);
+            g.addTransform(juce::AffineTransform::shear(tangent, 0.0f).translated(x + offset, y + d));
+            g.drawImage(strip, { 0.0f, 0.0f, section.getWidth() * scale, step + .5f },
+                        juce::RectanglePlacement::stretchToFit);
+        }
+    }
+};
 
 /// Finish of a fitted toggle lever. Shared switches use their existing sprites.
 enum class LeverTip { shared, black, nickel };
@@ -62,6 +249,7 @@ struct PanelLayout
     juce::Image poweredPanel;
     juce::Image toggleCollar;
     juce::Image inputConnection;
+    std::array<AmpLead, 2> leads;
     juce::Point<float> plugCentre;
     float connectionWidth = 0.0f;
     bool mounted = false;
@@ -194,16 +382,23 @@ void paintNumberedDial(Graphics& graphics, juce::Slider& slider)
     }
 }
 
-juce::Image panelArtwork(const StudioDevice& device, const PanelLayout& layout)
+/// Load a panel on the message thread and register cable ends against their actual source layer.
+juce::Image panelArtwork(const StudioDevice& device, PanelLayout& layout)
 {
     if (auto image = renderPedalArtwork(device, PedalArtwork::panel); image.isValid())
         return image;
     const auto asset = layout.panelAsset.isNotEmpty() ? layout.panelAsset : String(device.assetId) + "_panel_png";
-    return hardwareImage(asset.toRawUTF8());
+    auto panel = hardwareImage(asset.toRawUTF8());
+    if (device.effect == Effect::amp)
+    {
+        const auto& source = layout.inputConnection.isValid() ? layout.inputConnection : panel;
+        layout.leads = { AmpLead::measure(source, false), AmpLead::measure(source, true) };
+    }
+    return panel;
 }
 
 /// Interactive stage switch whose fitted artwork follows the bound button state.
-class PhysicalSwitch final : public juce::Button
+class PhysicalSwitch final : public juce::Button, private juce::Timer
 {
 public:
     /// Set up an accessible toggle and load the shared lever artwork when needed.
@@ -223,9 +418,11 @@ public:
     }
 
     /// Fit the switch to the panel while maintaining a hit target outside the visible hardware.
-    void positionOnPanel(Rectangle<float> mount, const juce::Image& panelCollar, LeverTip tip)
+    void positionOnPanel(Rectangle<float> mount, const juce::Image& panelCollar, LeverTip tip, bool onPedal)
     {
-        const auto hitBounds = mount.toNearestInt().expanded(4);
+        pedal = onPedal;
+        const auto padding = static_cast<int>(hardwareManifest()["studio"]["switch_hit_padding"]);
+        const auto hitBounds = mount.toNearestInt().expanded(padding);
         leverBounds = mount - hitBounds.getPosition().toFloat();
         collar = panelCollar;
         leverTip = tip;
@@ -237,14 +434,18 @@ public:
     void paintButton(Graphics& graphics, bool, bool down) override
     {
         const auto area = getLocalBounds().toFloat().reduced(1.5f);
-        if (lever && leverTip != LeverTip::shared && collar.isValid())
+        if (pedal && !lever)
+            drawPedalFootswitch(graphics, leverBounds, travel);
+        else if (pedal)
+            drawPedalLever(graphics, leverBounds, getToggleState());
+        else if (lever && leverTip != LeverTip::shared && collar.isValid())
             drawFittedLever(graphics);
         else if (lever)
         {
             drawBallPivot(graphics, leverBounds);
             graphics.drawImage(getToggleState() ? on : off, leverBounds, juce::RectanglePlacement::stretchToFit);
         }
-        if (down)
+        if (down && !pedal)
         {
             graphics.setColour(juce::Colours::black.withAlpha(0.18f));
             graphics.fillEllipse(area);
@@ -297,6 +498,32 @@ private:
         graphics.fillRoundedRectangle(cap, cap.getHeight() * 0.42f);
     }
 
+    /// Depress the spring while held. Only user gestures move the momentary plunger.
+    void buttonStateChanged() override
+    {
+        if (!pedal || lever)
+            return;
+        if (isDown())
+        {
+            stopTimer();
+            travel = 1.0f;
+            repaint();
+        }
+        else if (travel > 0.0f && !isTimerRunning())
+            startTimerHz(60);
+    }
+
+    /// Animate the return on the message thread, independently of the latched parameter.
+    void timerCallback() override
+    {
+        travel = std::max(0.0f, travel - 0.2f);
+        if (travel == 0.0f)
+            stopTimer();
+        repaint();
+    }
+
+    float travel = 0.0f;
+    bool pedal = false;
     bool lever;
     LeverTip leverTip = LeverTip::shared;
     juce::Image off, on, collar;
@@ -491,7 +718,6 @@ public:
     DeviceView(HardwareStage& parent, Slot slot)
         : processor(parent.processor), artwork(parent.artwork), deviceSlot(slot), name(slotTitle(slot)), description(studioDevice(slot).stageDescription),
           layout(readLayout(studioDevice(slot).assetId)),
-          assembled(assembledHardwareImage(studioDevice(slot).assetId)),
           panelArt(panelArtwork(studioDevice(slot), layout))
     {
         setTitle(name + " " + description);
@@ -730,6 +956,21 @@ public:
         refresh();
     }
 
+    /// Keep attachments alive across selections without retaining two full-size surfaces per visited pedal.
+    void setPanelLoaded(bool loaded)
+    {
+        const auto& device = studioDevice(deviceSlot);
+        if (!isPedalCategory(device.category))
+            return;
+        if (!loaded)
+        {
+            panelArt = {};
+            artwork = {};
+        }
+        else if (!panelArt.isValid())
+            panelArt = panelArtwork(device, layout);
+    }
+
     void setPrecision(bool showValues)
     {
         parametersButton.setToggleState(showValues, juce::dontSendNotification);
@@ -753,7 +994,6 @@ public:
                     name = slotTitle(deviceSlot, model);
                     setTitle(name + " " + device.stageDescription);
                     layout = readLayout(device.assetId);
-                    assembled = assembledHardwareImage(device.assetId);
                     panelArt = panelArtwork(device, layout);
                     resized();
                     repaint();
@@ -839,7 +1079,19 @@ public:
         }
     }
 
-    /// Paint the panel, fitted input connection, engraved scales and pilot light over the Studio backdrop.
+    /// Crop the walnut surface to the stage without stretching the grain or painting across the toolbar.
+    void paintBackdrop(Graphics& graphics) const
+    {
+        if (!isPedalCategory(studioDevice(deviceSlot).category))
+            return drawHardwareBackdrop(graphics, stage.toFloat());
+        static const auto walnut = hardwareImage("walnut_png");
+        const juce::Graphics::ScopedSaveState clip(graphics);
+        graphics.reduceClipRegion(stage);
+        graphics.drawImage(walnut, stage.toFloat(), juce::RectanglePlacement::centred
+                                                       | juce::RectanglePlacement::fillDestination);
+    }
+
+    /// Paint the panel, fitted input connection, engraved scales and pilot light over the selected surface.
     void paint(Graphics& graphics) override
     {
         drawPanel(graphics, getLocalBounds());
@@ -854,11 +1106,19 @@ public:
         }
         drawText(graphics, name, titleBounds, 19.0f, foreground, juce::Justification::centredLeft, true);
 
-        const auto stageBounds = stage.toFloat();
-        drawHardwareBackdrop(graphics, stageBounds);
+        paintBackdrop(graphics);
         const auto art = artwork.forDisplay(displayedArt(), active);
         if (art.isValid())
         {
+            const Graphics::ScopedSaveState stageClip(graphics);
+            graphics.reduceClipRegion(stage);
+            if (!rack.frame.isEmpty())
+            {
+                rack.paint(graphics, ampMounts[index(shownAmp)]);
+                if (!layout.inputConnection.isValid())
+                    for (const auto& lead : layout.leads)
+                        lead.paint(graphics, art, imageBounds, stage.getBottom());
+            }
             graphics.drawImage(art, imageBounds, juce::RectanglePlacement::stretchToFit);
             if (physical() && layout.inputConnection.isValid())
             {
@@ -868,9 +1128,10 @@ public:
                 const auto height = width / layout.inputConnection.getBounds().toFloat().getAspectRatio();
                 const auto bounds = Rectangle<float>(plug.x - layout.plugCentre.x * width,
                                                      plug.y - layout.plugCentre.y * height, width, height);
-                const juce::Graphics::ScopedSaveState clip(graphics);
-                graphics.reduceClipRegion(stage);
-                graphics.drawImage(inputArtwork.forDisplay(layout.inputConnection, active), bounds);
+                const auto cable = inputArtwork.forDisplay(layout.inputConnection, active);
+                for (const auto& lead : layout.leads)
+                    lead.paint(graphics, cable, bounds, stage.getBottom());
+                graphics.drawImage(cable, bounds);
             }
             if (layout.drawLegends && physical())
                 paintPanelLegends(graphics, layout, imageBounds);
@@ -879,7 +1140,10 @@ public:
                     if (control != nullptr && control->slider.isVisible()
                         && control->slider.getSliderStyle() == juce::Slider::RotaryHorizontalVerticalDrag)
                         paintNumberedDial(graphics, control->slider);
-            if (active && layout.indicator.valid() && (!freezeStatus.isVisible() || holdingFreeze))
+            const auto lit = active && (!freezeStatus.isVisible() || holdingFreeze);
+            if (layout.indicator.valid() && isPedalCategory(studioDevice(deviceSlot).category))
+                drawPedalLens(graphics, layout.indicator.bounds(imageBounds), lit);
+            else if (lit && layout.indicator.valid())
             {
                 const auto light = layout.indicator.bounds(imageBounds);
                 graphics.setGradientFill(juce::ColourGradient(Colour(0xffff943b).withAlpha(0.44f), light.getCentre(),
@@ -973,7 +1237,13 @@ public:
         const auto insetX = static_cast<float>(std::clamp(stage.getWidth() / 80, 3, 16));
         const auto insetY = static_cast<float>(std::clamp(stage.getHeight() / 65, 2, 8));
         imageBounds = hardwareBounds.toFloat().reduced(insetX, 0.0f).withTrimmedTop(insetY);
-        if (art.isValid())
+        rack = {};
+        if (art.isValid() && effectOf(deviceSlot) == Effect::amp && !stage.isEmpty())
+        {
+            rack = AmpRack::fit(stage.toFloat(), art.getBounds().toFloat().getAspectRatio(), ampMounts[index(shownAmp)]);
+            imageBounds = rack.panel;
+        }
+        else if (art.isValid())
         {
             const auto dimensions = art.getBounds().toFloat();
             const juce::RectanglePlacement fit(juce::RectanglePlacement::xMid | juce::RectanglePlacement::yBottom);
@@ -984,7 +1254,8 @@ public:
         {
             control.setVisible(visible && anchor.valid());
             if (control.isVisible())
-                control.positionOnPanel(anchor.bounds(imageBounds), layout.toggleCollar, anchor.leverTip);
+                control.positionOnPanel(anchor.bounds(imageBounds), layout.toggleCollar, anchor.leverTip,
+                                        isPedalCategory(studioDevice(deviceSlot).category));
         };
         placeSwitch(footswitch, layout.footswitch, physical());
         placeSwitch(ampPower, layout.controls[index(Param::ampOn)], panelArt.isValid());
@@ -1081,11 +1352,12 @@ private:
     bool isCompact() const noexcept { return getHeight() < 300; }
     int headerHeight() const noexcept { return isCompact() ? 34 : 38; }
     bool physical() const noexcept { return !usingCapture && layout.mounted && panelArt.isValid(); }
+    /// The stage and preview share one faceplate. Only powered valves supply a second exposure.
     const juce::Image& displayedArt() const noexcept
     {
         if (active && layout.poweredPanel.isValid())
             return layout.poweredPanel;
-        return panelArt.isValid() && (physical() || effectOf(deviceSlot) == Effect::amp) ? panelArt : assembled;
+        return panelArt;
     }
 
     Processor& processor;
@@ -1095,7 +1367,7 @@ private:
     AmpModel shownAmp = AmpModel::vesper;
     String name, description;
     PanelLayout layout;
-    juce::Image assembled, panelArt;
+    juce::Image panelArt;
     juce::TextButton enable { "Enabled" };
     juce::TextButton parametersButton { "Parameters" };
     juce::TextButton assetButton;
@@ -1144,6 +1416,7 @@ private:
     std::unique_ptr<ButtonAttachment> enableLink, powerLink;
     Rectangle<int> titleBounds, stage, dynamicsTrack;
     Rectangle<float> imageBounds;
+    AmpRack rack;
     const char* dynamicsUnit = " dB GR";
     float dynamicsDb = 0.0f;
     int controlCount = 0;
@@ -1160,7 +1433,11 @@ HardwareStage::~HardwareStage() = default;
 void HardwareStage::show(Slot slot)
 {
     if (selected != nullptr)
+    {
         selected->setVisible(false);
+        if (index(slot) >= devices.size() || devices[index(slot)].get() != selected)
+            selected->setPanelLoaded(false);
+    }
     selected = nullptr;
     const auto position = index(slot);
     if (position < devices.size() && effectOf(slot) != Effect::cabinet)
@@ -1172,6 +1449,7 @@ void HardwareStage::show(Slot slot)
             addChildComponent(*device);
         }
         selected = device.get();
+        selected->setPanelLoaded(true);
         selected->setPrecision(precision);
         selected->refresh();
         selected->setBounds(getLocalBounds());

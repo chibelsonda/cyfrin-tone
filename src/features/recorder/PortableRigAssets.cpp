@@ -40,7 +40,7 @@ std::unique_ptr<juce::XmlElement> readRigXml(const juce::File& file, juce::Memor
 /// Model files belong to the amp slots. Cabinet and reverb assets are WAV files.
 bool supportedAsset(Slot slot, const juce::File& file)
 {
-    const auto effect = effectOf(slot);
+    const auto effect = assetEffect(slot);
     if (effect == Effect::amp)
         return file.hasFileExtension("nam");
     return (effect == Effect::cabinet || effect == Effect::convolutionReverb) && file.hasFileExtension("wav;wave");
@@ -49,7 +49,7 @@ bool supportedAsset(Slot slot, const juce::File& file)
 /// Validate the content before writing it into the portable project.
 bool validAssetData(Slot slot, const juce::MemoryBlock& data)
 {
-    if (effectOf(slot) != Effect::amp)
+    if (assetEffect(slot) != Effect::amp)
     {
         juce::WavAudioFormat wav;
         const std::unique_ptr<juce::AudioFormatReader> reader(
@@ -114,7 +114,7 @@ juce::Result packageRigAsset(const juce::File& source, const juce::File& takeFol
         return juce::Result::fail("The rig assets folder is redirected.");
     if (const auto created = directory.createDirectory(); created.failed())
         return created;
-    const auto output = directory.getChildFile(hash + (effectOf(slot) == Effect::amp ? ".nam" : ".wav"));
+    const auto output = directory.getChildFile(hash + (assetEffect(slot) == Effect::amp ? ".nam" : ".wav"));
     if (output.isSymbolicLink() || (output.exists() ? !matchesPackagedRigAsset(output)
                                                    : !output.replaceWithData(bytes.getData(), bytes.getSize())))
         return juce::Result::fail("Could not write the portable rig asset.");

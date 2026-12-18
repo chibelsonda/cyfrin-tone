@@ -50,7 +50,7 @@ constexpr auto latencyPedalMask = []
     return mask;
 }();
 
-constexpr unsigned bankBit(Slot slot) noexcept { return 1u << bankOf(slot); }
+constexpr unsigned bankBit(Slot slot) noexcept { return 1u << assetBank(slot); }
 
 constexpr auto tailSlotMask = []
 {
@@ -125,14 +125,15 @@ std::size_t Engine::latencyFor(CabinetConvolution mode, SlotMask members, double
                                           supportedRate(sampleRate));
 }
 
-std::size_t Engine::configuredLatency(SlotMask members, bool studioLookahead, bool duplicateStudioLookahead) const noexcept
+std::size_t Engine::configuredLatency(SlotMask members, bool lookahead, bool duplicateStudioLookahead) const noexcept
 {
-    return baseRigLatency + pedalLatency(activeLatencyPedals(members, studioLookahead, duplicateStudioLookahead), sampleRate);
+    return baseRigLatency + pedalLatency(activeLatencyPedals(members, lookahead, duplicateStudioLookahead), sampleRate);
 }
 
 std::size_t Engine::maximumRackLatency() const noexcept
 {
-    return latency + bankCount * NamRateConverter::maximumLatency + pedalLatency(latencyPedalMask, sampleRate);
+    return latency + 2 * (OversampledWaveshaper::latency + Convolver::partitionSize)
+        + rigBankCount * NamRateConverter::maximumLatency + pedalLatency(latencyPedalMask, sampleRate);
 }
 
 template<class Resource, std::size_t Latency>
@@ -196,17 +197,66 @@ std::unique_ptr<ConvolutionReverb> Engine::prepareReverb(double rate, const Wave
     return reverb;
 }
 
+Engine::RigVoice& Engine::rigVoice(std::size_t bank) noexcept
+{
+    if (bank < bankCount)
+        return banks[bank];
+    return paths->extra[bank - bankCount];
+}
+
+void Engine::configureExtra(const PathGraph::Strip& strip, bool immediate) noexcept
+{
+    auto& voice = paths->extra[strip.rig - 1];
+    auto controls = defaults();
+    const auto& settings = activeRoute.graph.rigControls[strip.rig - 1];
+    for (unsigned i = 0; i < settings.size(); ++i)
+        controls[index(PathGraph::rigParams[i])] = settings[i];
+    controls[index(Param::ampModel)] = static_cast<float>(strip.model);
+    controls[index(Param::ampGain)] = strip.drive;
+    controls[index(Param::ampMaster)] = strip.master;
+    controls[index(Param::cabLevel)] = strip.cabLevel;
+    update(voice.ampPower, controls[index(Param::ampOn)], immediate);
+    update(voice.cabPower, controls[index(Param::cabOn)], immediate);
+    voice.amp.configure(controls, immediate);
+    const auto cab = [&](Cabinet& cabinet, bool reset) { cabinet.configure(controls, reset); };
+    const auto nam = [&](NamModel& model, bool reset) { model.configure(controls, sampleRate, reset); };
+    cab(voice.cabinet.resource.current(), immediate);
+    nam(voice.model.resource.current(), immediate || voice.configureModelImmediately);
+    voice.configureModelImmediately = false;
+    voice.cabinet.begin(cab);
+    voice.model.begin(nam);
+}
+
+Stereo Engine::renderExtraAmp(unsigned rig, Stereo input) noexcept
+{
+    auto& voice = paths->extra[rig - 1];
+    const auto latencySamples = OversampledWaveshaper::latency + voice.conversionLatency;
+    const auto circuit = voice.amp.process(input);
+    const auto amp = voice.model.process([&](NamModel& model)
+    {
+        return model.loaded() ? model.process(input) : circuit;
+    }, latencySamples);
+    return blend(voice.model.dry.tick(input, latencySamples), amp, voice.ampPower.next());
+}
+
+Stereo Engine::renderExtraCabinet(unsigned rig, Stereo signal, bool stereo) noexcept
+{
+    auto& voice = paths->extra[rig - 1];
+    const auto cabinet = voice.cabinet.process([&](Cabinet& cab) { return cab.process(signal, stereo); }, cabinetPartition);
+    return blend(voice.cabinet.dry.tick(signal, cabinetPartition), cabinet, voice.cabinetGuard.next() * voice.cabPower.next());
+}
+
 void Engine::publishCabinet(std::unique_ptr<Cabinet> replacement, Slot slot) noexcept
 {
-    if (effectOf(slot) == Effect::cabinet)
-        banks[bankOf(slot)].cabinet.resource.publish(std::move(replacement));
+    if (assetEffect(slot) == Effect::cabinet)
+        rigVoice(assetBank(slot)).cabinet.resource.publish(std::move(replacement));
 }
 
 void Engine::replaceModel(std::unique_ptr<NamModel> replacement, Slot slot) noexcept
 {
-    if (effectOf(slot) != Effect::amp || replacement == nullptr)
+    if (assetEffect(slot) != Effect::amp || replacement == nullptr)
         return;
-    auto& bank = banks[bankOf(slot)];
+    auto& bank = rigVoice(assetBank(slot));
     const auto delay = replacement->conversionLatency();
     if (bank.conversionLatency == delay)
     {
@@ -215,7 +265,8 @@ void Engine::replaceModel(std::unique_ptr<NamModel> replacement, Slot slot) noex
     }
 
     // Only aligned voices can crossfade. Commit a different delay with its routing in one swap.
-    baseRigLatency = baseRigLatency - bank.conversionLatency + delay;
+    if (assetBank(slot) < bankCount)
+        baseRigLatency = baseRigLatency - bank.conversionLatency + delay;
     bank.conversionLatency = delay;
     bank.model.reset(std::move(replacement));
     bank.configureModelImmediately = true;
@@ -228,7 +279,7 @@ void Engine::replaceModel(std::unique_ptr<NamModel> replacement, Slot slot) noex
 
 void Engine::keepCabinetWithCapture(Slot slot, bool keep) noexcept
 {
-    if (effectOf(slot) != Effect::cabinet)
+    if (assetEffect(slot) != Effect::cabinet)
         return;
     const auto mask = bankBit(slot);
     if (keep)
@@ -239,7 +290,7 @@ void Engine::keepCabinetWithCapture(Slot slot, bool keep) noexcept
 
 bool Engine::cabinetAutoBypassed(Slot slot) const noexcept
 {
-    return effectOf(slot) == Effect::cabinet && (autoBypassedCabinets.load(std::memory_order_relaxed) & bankBit(slot)) != 0;
+    return assetEffect(slot) == Effect::cabinet && (autoBypassedCabinets.load(std::memory_order_relaxed) & bankBit(slot)) != 0;
 }
 
 void Engine::publishReverb(std::unique_ptr<ConvolutionReverb> replacement, Slot slot)
@@ -270,6 +321,18 @@ void Engine::prepareRig(double rate, RigAssets assets, CabinetConvolution mode, 
     baseRigLatency = rigLatency = previousRigLatency = latencyFor(mode);
     dryLatencyFade = 0;
     const auto maximumLatency = maximumRackLatency();
+    preparePaths(maximumLatency);
+    for (auto i = bankCount; i < rigBankCount; ++i)
+    {
+        auto& voice = rigVoice(i);
+        auto& cabinet = assets.cabinets[i];
+        auto& model = assets.models[i];
+        voice.cabinet.reset(cabinet ? std::move(cabinet) : prepareCabinet(sampleRate, {}, {}, mode));
+        voice.conversionLatency = model ? model->conversionLatency() : 0;
+        voice.model.reset(model ? std::move(model) : std::make_unique<NamModel>());
+        for (auto* smoother : { &voice.cabinetGuard, &voice.ampPower, &voice.cabPower })
+            smoother->coefficient = timeCoefficient(8, sampleRate);
+    }
     dryAlignment.prepare(maximumLatency);
     for (auto& path : spilloverAlignment)
         for (auto& stage : path)
@@ -428,8 +491,8 @@ void Engine::setTargets(const std::array<Values, bankCount>& settings, double bp
     set(wet, hostBypass || values[index(Param::bypass)] > 0.5f ? 0.0f : values[index(Param::mix)] * 0.01f);
     set(protection, values[index(Param::protection)]);
     set(branchBlend, values[index(Param::branchBlend)] * 0.01f);
-    branchMixer.configure(values, immediate || !activeRoute.split.active());
-    abyRouter.configure(abyModeFor(param(values, Param::abyMode)), immediate || !activeRoute.split.active());
+    branchMixer.configure(values, immediate || (!activeRoute.split.active() && !activeRoute.graph.active()));
+    abyRouter.configure(abyModeFor(param(values, Param::abyMode)), immediate || (!activeRoute.split.active() && !activeRoute.graph.active()));
     for (std::size_t i = 0; i < enabled.size(); ++i)
     {
         if (heldTails.test(i))
@@ -563,6 +626,15 @@ void Engine::applyRoute(const Route& route) noexcept
     }
     activeRoute = route;
     rebuildRenderOrder();
+    if (route.graph.active())
+    {
+        paths->timing = graphTiming(route.graph, route.latencyMembers);
+        studioKey = paths->timing.studio;
+        keyedKey = paths->timing.keyed;
+        rigLatency = paths->timing.total;
+        configurePaths(route.graph, true);
+        return;
+    }
     rigLatency = baseRigLatency + pedalLatency(route.latencyMembers, sampleRate);
     const auto& split = route.split;
     const auto track = [&](std::size_t begin, std::size_t end, std::array<unsigned, 2> sources)
@@ -580,20 +652,20 @@ void Engine::applyRoute(const Route& route) noexcept
     };
     // Measure upstream latency before adding each stage. A gate listens at the
     // same sample time as the signal entering its gain stage.
-    const auto trackKeys = [&](std::size_t start, std::size_t end, std::size_t latency,
+    const auto trackKeys = [&](std::size_t start, std::size_t end, std::size_t age,
                                std::optional<std::size_t> splitInput = {})
     {
         for (auto i = start; i < end; ++i)
         {
             const auto slot = route.order[i];
-            const GateKeyPosition position { latency, latency - splitInput.value_or(latency), splitInput.has_value() };
+            const GateKeyPosition position { age, age - splitInput.value_or(age), splitInput.has_value() };
             if (effectOf(slot) == Effect::studioGate)
                 studioKey[bankOf(slot)] = position;
             else if (effectOf(slot) == Effect::keyedGate)
                 keyedKey[bankOf(slot)] = position;
-            latency += rackStageLatency(slot, route.latencyMembers);
+            age += rackStageLatency(slot, route.latencyMembers);
         }
-        return latency;
+        return age;
     };
     if (!split.active())
     {
@@ -639,8 +711,17 @@ void Engine::updateCabinetBypass(bool immediate) noexcept
     for (std::size_t i = 0; i < banks.size(); ++i)
     {
         const auto bit = 1u << i;
-        const auto& paths = cabinetSources[i];
-        const auto bypass = (kept & bit) == 0 && (paths.front() & combined) != 0 && (paths.back() & combined) != 0;
+        const auto& upstream = cabinetSources[i];
+        auto covered = (upstream.front() & combined) != 0 && (upstream.back() & combined) != 0;
+        if (activeRoute.graph.active())
+        {
+            const auto sources = this->paths->timing.sources[i];
+            covered = sources != 0;
+            for (unsigned mask = 0; mask < (1u << bankCount); ++mask)
+                if ((sources & (1u << mask)) && !(mask & combined))
+                    covered = false;
+        }
+        const auto bypass = (kept & bit) == 0 && covered;
         auto& guard = banks[i].cabinetGuard;
         guard.target = bypass ? 0.0f : 1.0f;
         if (immediate)
@@ -648,6 +729,18 @@ void Engine::updateCabinetBypass(bool immediate) noexcept
         if (bypass)
             bypassed |= bit;
     }
+    if (activeRoute.graph.active())
+        for (auto i = bankCount; i < rigBankCount; ++i)
+        {
+            auto& voice = rigVoice(i);
+            const auto& models = voice.model.resource;
+            const auto* next = models.replacement();
+            const auto bypass = voice.ampPower.target >= 0.5f && !(kept & (1u << i))
+                && (models.current().includesCabinet() || (next && next->includesCabinet()));
+            update(voice.cabinetGuard, bypass ? 0.0f : 1.0f, immediate);
+            if (bypass)
+                bypassed |= 1u << i;
+        }
     autoBypassedCabinets.store(bypassed, std::memory_order_relaxed);
 }
 
@@ -658,7 +751,7 @@ void Engine::replaceCabinets(RigAssets::Cabinets cabinets, CabinetConvolution mo
     if (cabinetPartition == partition)
     {
         for (std::size_t i = 0; i < cabinets.size(); ++i)
-            banks[i].cabinet.resource.publish(std::move(cabinets[i]));
+            rigVoice(i).cabinet.resource.publish(std::move(cabinets[i]));
         return;
     }
 
@@ -667,8 +760,9 @@ void Engine::replaceCabinets(RigAssets::Cabinets cabinets, CabinetConvolution mo
     resetRoutingAlignment();
     for (std::size_t i = 0; i < cabinets.size(); ++i)
     {
-        cabinets[i]->configure(controls[i], true);
-        banks[i].cabinet.reset(std::move(cabinets[i]));
+        if (i < bankCount)
+            cabinets[i]->configure(controls[i], true);
+        rigVoice(i).cabinet.reset(std::move(cabinets[i]));
     }
     applyRoute(activeRoute);
 }
@@ -749,6 +843,8 @@ Stereo Engine::processRoute(Stereo signal, bool stereoOutput, std::size_t shared
         return processRange(input, begin, slotCount, stereoOutput);
     };
     const auto amount = branchBlend.next();
+    if (activeRoute.graph.active())
+        return processPaths(signal, stereoOutput, abyRouter.position(amount));
     const auto& split = activeRoute.split;
     if (!split.active())
         return processOutput(signal, 0);
@@ -773,7 +869,8 @@ float Engine::transitionGain(const Route& requested, unsigned recallRevision,
         return 1.0f;
     if (orderFade == orderFadeLength && activeRoute != requested)
     {
-        const auto warmup = activeRoute.split.active() || requested.split.active()
+        const auto warmup = activeRoute.graph.active() || requested.graph.active()
+            || activeRoute.split.active() || requested.split.active()
             || activeRoute.latencyMembers != 0 || requested.latencyMembers != 0;
         previousRigLatency = rigLatency;
         startSpillover(incoming, bpm);
@@ -801,8 +898,15 @@ float Engine::transitionGain(const Route& requested, unsigned recallRevision,
 
 GateKeys Engine::gateKeys(const GateKeyPosition& position) const noexcept
 {
-    return { gateKeyHistory.tap(currentGateKey, position.upstream),
-             position.afterSplit ? splitKeyHistory.tap(currentSplitKey, position.fromSplit) : Stereo {},
+    Stereo split {};
+    if (position.group < PathGraph::maxGroups)
+    {
+        const auto& group = paths->junctions[position.group];
+        split = group.key.tap(group.input, position.fromSplit);
+    }
+    else if (position.afterSplit)
+        split = splitKeyHistory.tap(currentSplitKey, position.fromSplit);
+    return { gateKeyHistory.tap(currentGateKey, position.upstream), split,
              externalKeyAvailable ? externalKeyHistory.tap(currentExternalKey, position.upstream) : Stereo {},
              position.afterSplit, externalKeyAvailable };
 }
@@ -993,6 +1097,9 @@ void Engine::processRack(float* left, float* right, std::size_t frames, const Va
                                             param(duplicates, Param::studioGateLookahead) >= 0.5f);
     Route requested { chain.order, chain.renderSection(), chain.included & tailSlotMask, latent };
     requested.installed = chain.included;
+    requested.graph = chain.graph;
+    if (requested.graph.active())
+        requested.graph.automate(primary);
     for (std::size_t stage = 0; stage < slotCount; ++stage)
         if (tailSlotMask.test(stage))
             requested.tailRemovals[stage] = playback.removalRevisions[stage];
@@ -1024,15 +1131,32 @@ void Engine::renderRack(float* left, float* right, std::size_t frames, const Val
         rebuildRenderOrder();
     if (requested == activeRoute)
     {
+        if (requested.graph.active() && activeRoute.graph != requested.graph)
+        {
+            activeRoute.graph = requested.graph;
+            configurePaths(requested.graph, false);
+        }
         activeRoute.installed = requested.installed;
         activeRoute.eqRemovals = requested.eqRemovals;
         appliedTailRecall = recallRevision;
     }
     else if (orderFade == 0)
         orderFade = orderFadeLength * 2;
+    // A worker can publish new assets even when the routing and controls did not change.
+    if (activeRoute.graph.active() && !initial)
+        for (unsigned i = 0; i < activeRoute.graph.size; ++i)
+        {
+            const auto [kind, id] = activeRoute.graph.nodes[i];
+            if (kind == PathGraph::Kind::path && activeRoute.graph.strips[id].rig)
+                configureExtra(activeRoute.graph.strips[id], false);
+        }
     updateCabinetBypass(initial);
     initial = false;
 
+    const bool measurePaths = activeRoute.graph.active() || requested.graph.active();
+    if (measurePaths)
+        for (auto& lane : paths->lanes)
+            lane.peaks = {};
     externalKeyAvailable = key.left != nullptr;
     std::array<BlockLevel, 2> inputLevels {}, outputLevels {};
     for (std::size_t i = 0; i < frames; ++i)
@@ -1069,6 +1193,21 @@ void Engine::renderRack(float* left, float* right, std::size_t frames, const Val
         const auto sharedInput = retiringTail.sharedInput;
         const auto returnSignal = sharedInput != slotCount ? processSpillover() : Stereo {};
         signal = processRoute(signal, right != nullptr, sharedInput, returnSignal);
+        const auto capture = [i, this](auto spans, const auto& sources)
+        {
+            for (std::size_t id = 0; id < std::min(spans.size(), sources.size()); ++id)
+            {
+                const auto& dest = spans[id];
+                if (!dest.left || i >= dest.frames)
+                    continue;
+                const Stereo sample = activeRoute.graph.active() ? sources[id].captured : Stereo {};
+                dest.left[i] = sample[0];
+                if (dest.right)
+                    dest.right[i] = sample[1];
+            }
+        };
+        capture(tap.paths, paths->lanes);
+        capture(tap.merges, paths->junctions);
         gateKeyHistory.tick(currentGateKey, 0);
         externalKeyHistory.tick(currentExternalKey, 0);
 
@@ -1076,6 +1215,13 @@ void Engine::renderRack(float* left, float* right, std::size_t frames, const Val
         const auto protectionAmount = protection.next();
         const auto mix = wet.next();
         const auto wetMix = transition * mix;
+        if (tap.auxiliary.left && tap.auxiliary.right && i < tap.auxiliary.frames)
+        {
+            // Monitor selected returns on the same input clock as the main processed output.
+            const auto aux = activeRoute.graph.active() ? paths->auxiliary : Stereo {};
+            tap.auxiliary.left[i] = std::clamp(sanitized(aux[0] * gainOut * wetMix), -1.0f, 1.0f);
+            tap.auxiliary.right[i] = std::clamp(sanitized(aux[1] * gainOut * wetMix), -1.0f, 1.0f);
+        }
         const auto tail = retiringTail.members != 0 && sharedInput == slotCount ? processSpillover() : Stereo {};
         Stereo output;
         for (std::size_t channel = 0; channel < signal.size(); ++channel)
@@ -1097,6 +1243,10 @@ void Engine::renderRack(float* left, float* right, std::size_t frames, const Val
         outputLevels[0].add(output[0]);
         outputLevels[1].add(output[1]);
     }
+    if (measurePaths)
+        for (unsigned id = 0; id < PathGraph::maxPaths; ++id)
+            for (unsigned i = 0; i < 2; ++i)
+                pathMeters[id][i].store(paths->lanes[id].peaks[i], std::memory_order_relaxed);
     const auto count = static_cast<double>(frames);
     inputMeters[0].store(inputLevels[0].read(count));
     inputMeters[1].store(right != nullptr && meterStereoInput ? inputLevels[1].read(count) : MeterReading::Channel {});

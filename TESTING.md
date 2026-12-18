@@ -872,6 +872,8 @@ Live playback used REAPER's Dummy Audio device at 48 kHz and 256 samples. Spectr
 
 ### Photographic hardware verification
 
+These earlier checks refer to the artwork and model counts available at the time. See the [Studio hardware review](#studio-hardware-review) for current portrait panels and dial families.
+
 Redvale 100 was rendered offscreen on macOS at 1120 × 400 and 760 × 270, with the smaller view also checked in bypass. The right-angle plug seats over the input socket and the cable leaves the stage at its lower edge. All nine mounted controls select the brushed-brass cap, and the Normal Gain control updates the processor parameter. The macOS Standalone and VST3 targets rebuilt successfully. [Stage rendering](src/ui/hardware/HardwareStage.cpp) · [Redvale artwork](docs/HARDWARE_ART_PROMPTS.md#studio-input-cable-and-knob-cap)
 
 The macOS stage renders also covered Redvale's five fitted switch collars. The Channel, Bright, and Crunch levers use black tips, and Standby and Power use nickel tips. All five buttons reflected the preset, updated the corresponding processor parameters, and rendered both lever positions around the fixed collar. Switching from Redvale to Sterling restored the shared switch artwork. [Toggle anchors](assets/hardware/manifest.json) · [Switch collar](docs/HARDWARE_ART_PROMPTS.md#studio-switch-collar)
@@ -880,9 +882,9 @@ Redvale's nine mounted knobs show 0–10 numerals and one tick per number. macOS
 
 The Gear regression renders bypassed pedal, amp, and cabinet tiles against contrasting colors in the signal chain and both Gear layouts. The casing stays opaque while transparent edges retain their alpha. Linux offscreen captures of Cinder, Sterling 65, and Foundry 4×12 show the routing line outside their silhouettes. The Sterling face darkens while the room backdrop retains its original color. [Shared artwork rendering](src/ui/theme/StudioTheme.cpp)
 
-Harbor 40's revised panel places the plugged cable over the original socket. The native controls use the measured shaft, switch collar, and pilot light centers. In a 1728 × 960 Linux window, all eight knobs changed the expected parameters and the power switch turned off and on at its collar. The exported rigs confirmed the changes. The corrected hardware was also inspected at 1920 × 1080 with the window maximized. [Aligned panel](assets/hardware/harbor_amp_panel_aligned.png)
+Harbor 40's revised panel places the plugged cable over the original socket. The native controls use the measured shaft, switch collar, and pilot light centers. In a 1728 × 960 Linux window, all eight knobs changed the expected parameters and the power switch turned off and on at its collar. The exported rigs confirmed the changes. The corrected hardware was also inspected at 1920 × 1080 with the window maximized.
 
-Harbor 40's lower input strip centers the INPUT and POWER lettering, the toggle mount, and the pilot light in Studio and the cable-free Gear preview. The toggle lever pivots about the aligned mount. Linux captures at 1728 × 960 and 1920 × 1080 confirmed the alignment. Preset exports confirmed that the former switch position leaves power on and that the lower toggle switches it off and back on. [Stage panel](assets/hardware/harbor_amp_panel_power_strip.png) · [Gear preview](assets/hardware/harbor_amp_power_strip.png)
+Harbor 40's lower input strip centers the INPUT and POWER lettering, the toggle mount, and the pilot light in Studio and the cable-free Gear preview. The toggle lever pivots about the aligned mount. Linux captures at 1728 × 960 and 1920 × 1080 confirmed the alignment. Preset exports confirmed that the former switch position leaves power on and that the lower toggle switches it off and back on. [Stage panel](assets/hardware/harbor_amp_panel_power_strip.png)
 
 The rebuilt Linux standalone showed Harbor 40's standard-size lever seated in a metal ball joint centered in its Sterling-style hex collar. Windowed and fullscreen captures covered the pivot alignment, and preset exports confirmed that the switch turns off and back on. [Toggle rendering](src/ui/hardware/HardwareStage.cpp#L141) · [Power switch anchor](assets/hardware/manifest.json)
 
@@ -1705,3 +1707,89 @@ A separate fixture feeds a recorded DI in place of the hardware input at the Stu
 On December 16, a Linux ALSA test opened the motherboard USB audio device at 48 kHz and 256 samples with two inputs and two outputs. The real callback supplied generated samples to the Recorder and cleared device output. Closing the device mid-session preserved 96,000 frames in each independent 32-bit float Processed WAV. After reopening, a second take saved 48,000 frames in each stem. ALSA reported zero driver overruns or underruns across both runs. Physical USB removal, analog overdub alignment, and extended sessions on other hardware remain open. [Project capture](src/features/recorder/ProjectRecording.cpp)
 
 A second check used 44.1 kHz with 512-sample callbacks and 96 kHz with 256-sample callbacks on the same ALSA device. The original queue filled after 1.68 seconds during one 96 kHz capture. Recorder now reserves at least two seconds in the file writer queue before starting each take. With the larger queue, the device-close check saved 88,576 frames per stem at 44.1 kHz and 192,256 at 96 kHz. After reopening, both one-second takes reached their project boundary. Both configurations reported zero driver overruns or underruns. Like the 48 kHz check, this used generated audio and silent hardware outputs. The Recorder regression also verifies that a 1.5-second backlog at 96 kHz survives a deliberately oversized block. [Recorder FIFO](src/features/recorder/Recorder.cpp) · [Overrun regression](tests/recorder/RecorderTests.cpp)
+
+## Studio hardware review
+
+Use a desktop build with tests enabled. The validator is a standalone Python script. The contact sheets require Pillow. Run from the repository root on Linux.
+
+```sh
+python3 tools/blender/validate_assets.py
+cmake --build build/verified --target cyfrin-hardware-review CyfrinTone_Standalone
+/usr/bin/time -v build/verified/cyfrin-hardware-review build/hardware-review/studio
+python3 tools/hardware/review.py build/hardware-review/studio
+```
+
+The [review executable](tests/ui/HardwareReview.cpp) instantiates the processor and real Studio components on the JUCE message thread without opening an audio device. Append a manifest ID such as `ten_band_eq` to capture one model into a separate directory. Run the [sheet generator](tools/hardware/review.py) on a complete capture directory. It checks portrait proportions, edge transparency and solid interiors for both sizes of each enclosure. An optional sibling directory named `before` with baseline stage images enables an eight-model comparison.
+
+The complete set contains 787 PNGs across 91 pedals, 16 amp and preamp models and nine cabinets. Each has a 1× stage at 900 × 484 and a 2× compact view at 608 × 314 logical pixels, or 900 × 238 and 720 × 170 for cabinets. Gear (204 × 148) and chain (144 × 100) are captured at both scales. Pedals also have a bypass view. Inspect the sheets for clipped labels, cable placement, scale, matching finishes and control alignment, then use full-size snapshots to review details.
+
+For each pedal and amp slider the harness changes its host parameter, checks that one visible slider moves, restores the parameter and checks the visible values. Each pedal footswitch must change the expected parameter, including hold for Freeze. These checks do not exercise every toggle, physical pointer gesture, MIDI controller or DAW. See [rendering measurements](PERFORMANCE.md#studio-hardware-rendering).
+
+### Hardware source cleanup
+
+The production sheets retain 20 pedal finishes. The cleanup removed 38 unused enclosure candidates and seven superseded parts, kept the washer crop, and retained the cable pairs from 16 legacy panels. The hardware PNG inventory fell from 201 files (153,533,639 bytes) to 193 (113,589,244 bytes). These savings apply to the source tree. The app already excluded the original sheets.
+
+The [packer](tools/hardware/pack.py) rebuilt all 129 layers into an empty temporary directory from the 23 current inputs. Their SHA-256 hashes matched the pre-cleanup files. A separate [registration](tools/hardware/register.py) run on a copy of the manifest produced identical bytes. The read-only inventory check also covered 41 direct CMake resources. The [asset validator](tools/blender/validate_assets.py) passed and the existing Linux `CyfrinHardware` target was up to date. The 787 final review captures passed PNG integrity checks after cleanup.
+
+### Portrait collection results
+
+On Linux, the full run captured all 116 devices, checked the pedal and amp slider attachments and all 91 pedal switch bindings, and passed the 76 silhouette checks. The [pedal contact sheet](docs/hardware/pedals-stage.jpg) includes the existing frequency response views. The [comparison](docs/hardware/before-after.jpg) shows the original on the left and the portrait collection on the right. The [standalone screenshot](docs/hardware/studio.jpg) shows Ember in the stage, browser and chain.
+
+The standalone app ran on Xvfb with a disposable configuration, input muted and ALSA routed to a null device. At 100% UI scale, the 1440 × 880 check covered the Ember gain drag, bypass LED, re-enable and Gear grid, followed by a resize to 1150 × 736. At 200%, the 2880 × 1760 check covered selecting Ember and comparing the stage and both thumbnails. Small secondary legends on dense noise gates remain difficult to read at compact sizes. Use Parameters to inspect exact values. Native Windows, macOS and DAW-specific scaling remain open.
+
+The Linux Release build produced standalone, VST3 and LV2 binaries. All 51 CTest cases passed with `ctest --test-dir build/verified -j1 --output-on-failure` in 155.20 seconds. A prior concurrent run timed out in project-crash and failed the looper test. Both passed separately and in the final serial run. No physical playback or listening test was performed.
+
+### Overhead controls and unframed lettering
+
+The [initial comparison](docs/hardware/overhead-comparison.jpg) shows the previous view above and the approved direction below. The [full pedal collection](docs/hardware/pedals-stage.jpg) uses the same overhead projection, walnut and unframed lettering. The [standalone view](docs/hardware/overhead-studio.jpg) shows Seaglass in the browser, stage and chain. A muted Linux Xvfb run also covered Ember, Aureole, Relay, Ridgeline, Switchyard and Silverline, including 200% scaling on Ember.
+
+The [review harness](tests/ui/HardwareReview.cpp) renders each pedal dial at five evenly spaced positions on a 128-pixel surface. It checks the direction of the moving indicator against the printed arc with a two-pixel tolerance at the measured radius. For chicken-head controls it measures the bright tip separately from the shadow and counterweight. All 2,100 positions on 420 pedal dials passed. During the pedal rollout, images changed for the 88 remaining pedals. The 21 captures for the three approved models and all 150 amp and cabinet captures matched the previous set byte for byte. The [packer](tools/hardware/pack.py) supports a read-only inventory check via `python3 tools/hardware/pack.py --check`.
+
+This run used the hardware changes with the audio and routing sources from `f1839c1` in an isolated Release build. The isolated standalone, VST3 and LV2 builds succeeded. All 51 tests passed across runs. The recorder, recording-project and project-crash tests failed while the shared build was compiling, then passed in a separate serial rerun. A subsequent shared Linux Release build of `CyfrinTone_Standalone` linked successfully. The executable under `build/verified` opened a visible 1248 × 824 window and received focus. This was a startup check only.
+
+### Amp and cabinet knob alignment
+
+The [control examples](docs/hardware/control-styles.jpg) show Crownline, Foundry, Phosphor and Adaptive Silence. The [Vesper and Redvale preview](docs/hardware/front-controls.jpg) and [full collection](docs/hardware/rigs-stage.jpg) distinguish mounted amp controls from flat cabinet settings. The [hardware review](tests/ui/HardwareReview.cpp) checks five indicator positions per knob using the same two-pixel tolerance as the pedal review. All 3,055 positions passed across 420 pedal knobs, 128 amp and preamp knobs and 63 cabinet knobs. The seven controls per cabinet include blend and delay for the optional second microphone. The harness renders these two controls directly even when hidden.
+
+The [manifest validator](tools/blender/validate_assets.py) checks for one diameter and finish per pedal and a maximum diameter of 28% of the enclosure width. The native test compares the JUCE drawing areas on each pedal after resizing. The final run was interrupted after 79 complete devices. Repeating the remaining 37 by exact asset ID completed the checks for all 116 devices. All 787 PNG files passed integrity checks and the sheet generator verified 76 silhouettes. The previous layout had 14 pedals with mixed sizes. The current layout uses one diameter per pedal on all 86 models with rotary controls. Five models have no rotary controls. A manifest comparison confirmed unchanged control centres, parameters and switch assignments.
+
+For cabinet sliders, the harness checks the flat centre colour and measures the pointer independently of the amber arc. The optional mic controls are checked without opening a physical device. The [theme](src/ui/theme/StudioTheme.cpp) uses the parameter mapping to locate zero for pan, level and mic delay.
+
+The Linux Release build in `build/verified` produced standalone, VST3 and LV2 binaries. The muted standalone ran in Xvfb at 100% and 200% UI scale with a null ALSA device. The five focused CTest cases passed with `ctest --test-dir build/verified -R '^(amp-playing-response|gear-browser|cabinet-room|cabinet-mic-position|noise-control-recall)$' --output-on-failure`. This pass did not cover DAW scaling, physical audio devices or listening.
+
+### Cabinet floor preview
+
+The Linux Release build produced standalone, VST3 and LV2 binaries. The [Foundry preview](docs/hardware/cabinet-floor.jpg) comes from the muted standalone at 200% UI scale. The standalone also ran at 100% with null audio. The gear browser, cabinet room, cabinet microphone position and noise control recall tests passed.
+
+The [hardware review](tests/ui/HardwareReview.cpp) captured all nine cabinets at 900 × 238 (1×) and 720 × 170 (2×). For each foot, the pixel immediately below the projected base was darker than the foreground six percent of the preview height farther down. Pixel comparisons with the preceding run showed that all 18 panel changes stayed inside the preview. The 36 cabinet thumbnails and 13 Vesper and Phosphor captures were unchanged. The [asset audit](tools/hardware/pack.py) now covers 42 direct resources including the cabinet floor.
+
+### Amplifier rack review
+
+[Rookwell 45](docs/hardware/rookwell-rack.jpg), [Harbor 40](docs/hardware/amp-rack.jpg) and the [full collection](docs/hardware/rigs-stage.jpg) show the fitted rack in the Studio editor. On December 18, 2026, a geometry check compared the [mount table](src/ui/hardware/HardwareStage.cpp) with all 16 panel alpha masks. Using the longest opaque span at 45% of each image’s height, the calculated side gaps ranged from 2.45% to 2.56% of the opening. The minimum clearance above the handle or enclosure was 25.6 pixels in the original rack coordinates. All 32 foot anchors were within 1.3 source pixels of the contact edge.
+
+The [native review](tests/ui/HardwareReview.cpp) captured all 16 amplifier and preamp models, nine cabinets, Phosphor and Adaptive Silence. It exercised the mounted slider bindings and five pointer positions on each of the 128 amp knobs. All 32 amp stage and compact captures changed below their toolbars. The other 132 images matched the previous rack layout pixel for pixel, including amp thumbnails, all cabinet captures and the two pedals.
+
+The Linux Release build linked standalone, VST3 and LV2. Amp playing response, Gear browser, cabinet room, cabinet mic position and noise control recall passed. The standalone displayed Vesper in the rack at 100% and 200% UI scale on a private display with muted input and null audio. External DAW and other operating system display checks remain open.
+
+## Multi-path routing
+
+On December 18, 2026 the Linux Release build in `build/routing` compiled standalone, VST3 and LV2 with GCC 13.3, JUCE 8.0.12 and NAM Core 0.5.4. The final serial run passed all 54 tests in 154.07 seconds, including the separate amp and cabinet stages and post-amp insert. Earlier concurrent runs missed the recorder microphone save timeout and the video preview update threshold. The original assertions remain in place. Run in a disposable home and use a fresh directory for screenshots.
+
+```sh
+review=$(mktemp -d)
+mkdir -p "$review/home"
+export HOME="$review/home"
+cmake --build build/routing --parallel 8
+ctest --test-dir build/routing --output-on-failure -j1
+build/routing/cyfrin-routing-review "$review/shots"
+```
+
+- [Core fixtures](tests/dsp/core/PathGraphTests.cpp) check nested and successive merges, width and processor limits, malformed graphs, undo/redo, template round trips, coherent gain, mono and stereo, pan, mute, solo, inversion and bypass. A 42,667 Hz fixture aligns 0, 64 and 128 samples at frame 128. A wet impulse returns after 960 + 7 intentional samples. Two independent loop effects return at 20 and 30 ms. A fourth-amp insert returns at sample 1,094 (960 musical plus 134 algorithmic). The codec migrates implicit pairs and rejects missing, reversed and foreign amp stages at rack validation. A nested recall fixture compares cleared and retained echoes with balance and merge compensation. The 500 Hz LR4 pair reconstructs amplitude at 50, 500 and 5,000 Hz and nulls against an in-phase input at the crossover.
+- The 64-bit Linux linked allocator probe observed zero calls in the exercised 60 blocks of four-amp playback, crossover switching and pan adjustment. Its scope excludes unwrapped libraries and other processors. The Debug core routing tests passed AddressSanitizer, UndefinedBehaviorSanitizer and LeakSanitizer with NAM disabled. The [time-effect registry](src/core/audio/TimeEffects.cpp) tracks registration explicitly so GCC can check the table at compile time even when callbacks are instrumented. Leak detection ran outside the tracing sandbox.
+- [Native JUCE checks](tests/ui/RoutingReview.cpp) exercise version 121 state recall and malformed input, automation file round trips, simulated browser and cross-path drops including before the third amp and before its cabinet, undo/redo, and a four-channel standalone bus with cue priority. A simulated MIDI CC learns Routing A and mutes its mapped return while preserving the other path. The WAV check reads all 768 left-channel samples of DI, processed, two paths and a merge and verifies impulses at 3 and 707. Offline reamping preserves both positions. In a disposable project, three extra muted tracks share the processed take ID and the adjusted start at frame 190. The test exports and reopens a portable project and recovers a simulated interrupted WAV rename.
+- The four-NAM fixture checks latency with only the fourth capture loaded, then recalls four captures, an imported IR and a dual-mic factory cabinet. At 96 kHz, both live channels match the independent offline render over 4,096 frames to within 0.00001 per sample.
+- Inspected the actual 1440 × 900 Studio component renders for [four amps](docs/routing/four-amps.png) and [Wet-Dry-Wet](docs/routing/wet-dry-wet.png). These use the native processor editor without opening a device. [Benchmarks](PERFORMANCE.md#multi-path-routing) report separate DSP and recording runs.
+
+An earlier opt-in ALSA playback run used the [silent output fixture](tests/ui/RoutingReview.cpp) on USB 0db0:422d at 48 kHz, 256 frames and four output channels. It opened no inputs and zeroed all physical output buffers. Over 961 callbacks the longest internal render took 1,291.72 µs and the device reported zero xruns. Internal channel peaks were 0.050699, 0.103761, 0 and 0.0535048 with the auxiliary send panned right. This measured scheduling and digital routing before the final change to separate amp and cabinet nodes.
+
+Advanced DAW automation and recall are deferred. Analog routing, hardware MIDI, live input, extended recording, listening and native Windows and macOS validation remain open.

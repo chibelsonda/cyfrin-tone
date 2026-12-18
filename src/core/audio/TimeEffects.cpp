@@ -23,7 +23,8 @@ constexpr TimeEffects::Operations TimeEffects::forProcessor() noexcept
         },
         [](TimeEffects& bank, Stereo signal, float send) noexcept { return (bank.*Member).process(signal, send); },
         [](TimeEffects& bank) noexcept { (bank.*Member).reset(); },
-        [](TimeEffects& bank, TimeEffects& spare) noexcept { std::swap(bank.*Member, spare.*Member); }
+        [](TimeEffects& bank, TimeEffects& spare) noexcept { std::swap(bank.*Member, spare.*Member); },
+        true
     };
 }
 
@@ -56,7 +57,7 @@ const std::array<TimeEffects::Operations, effectCount>& TimeEffects::operations(
     static_assert([&]
     {
         for (std::size_t i = 0; i < table.size(); ++i)
-            if ((table[i].prepare != nullptr) != algorithmicSpilloverSlots.test(index(primarySlot(static_cast<Effect>(i)))))
+            if (table[i].registered != algorithmicSpilloverSlots.test(index(primarySlot(static_cast<Effect>(i)))))
                 return false;
         return true;
     }());
@@ -66,7 +67,7 @@ const std::array<TimeEffects::Operations, effectCount>& TimeEffects::operations(
 void TimeEffects::prepare(double rate)
 {
     for (const auto& operation : operations())
-        if (operation.prepare != nullptr)
+        if (operation.registered)
             operation.prepare(*this, rate);
 }
 
@@ -75,7 +76,7 @@ void TimeEffects::configure(const Values& values, double bpm, bool immediate, Sl
     const auto& table = operations();
     for (std::size_t i = 0; i < table.size(); ++i)
     {
-        if (table[i].configure == nullptr)
+        if (!table[i].registered)
             continue;
         const auto effect = static_cast<Effect>(i);
         const auto slot = duplicate ? duplicateSlot(effect) : primarySlot(effect);

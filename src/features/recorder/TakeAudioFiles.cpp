@@ -48,6 +48,8 @@ juce::Result writeTakeAutomation(const juce::File& file, std::span<const TakeAut
             if (event.spilloverEq != 0)
                 entry.add(juce::String(SignalRouting::encodeMembership(event.spilloverEq)));
         }
+        if (event.chain.graph.active())
+            entry.add(juce::String::fromUTF8(event.chain.graph.encode().c_str()));
         routingEntries.add(std::move(entry));
     }
     root->setProperty("routing", routingEntries);
@@ -77,7 +79,7 @@ juce::Result writeTakeAutomation(const juce::File& file, std::span<const TakeAut
         const auto& cabinet = event.cabinet;
         if (cabinet.primaryAdjustment != CabinetMicAdjustment {} || cabinet.secondaryAdjustment != CabinetMicAdjustment {})
         {
-            if (effectOf(event.slot) != Effect::cabinet || event.source != juce::File()
+            if (assetEffect(event.slot) != Effect::cabinet || event.source != juce::File()
                 || !validCabinetMicAdjustment(cabinet.model, cabinet.microphone, cabinet.primaryAdjustment)
                 || !validCabinetMicAdjustment(cabinet.model, cabinet.blendMicrophone.value_or(CabinetMicrophone::factory),
                                               cabinet.secondaryAdjustment))
@@ -152,7 +154,16 @@ juce::Result readTakeAutomation(const juce::File& file, std::int64_t frames, std
         int lastFrame = -1;
         for (const auto& change : *changes)
         {
-            const auto* items = change.getArray();
+            auto* items = change.getArray();
+            std::optional<PathGraph> graph;
+            if (items && (items->size() == 9 || items->size() == 12 || items->size() == 13)
+                && items->getLast().isString() && items->getLast().toString().containsChar(' '))
+            {
+                graph = PathGraph::decode(items->getLast().toString().toStdString());
+                if (!graph)
+                    return invalid;
+                items->removeLast();
+            }
             if (items == nullptr || (items->size() != 8 && items->size() != 11 && items->size() != 12))
                 return invalid;
             const auto& values = *items;
@@ -196,7 +207,9 @@ juce::Result readTakeAutomation(const juce::File& file, std::int64_t frames, std
                     return invalid;
                 equalizers = *decoded;
             }
-            const RackChain chain { *order, *included, ParallelSection::decode(static_cast<std::size_t>(split)) };
+            RackChain chain { *order, *included, ParallelSection::decode(static_cast<std::size_t>(split)) };
+            if (graph)
+                chain.graph = *graph;
             if (!chain.valid())
                 return invalid;
             loadedRouting.push_back({ frame, chain, *removals, tempo, static_cast<bool>(values[7]), presetRecall,
@@ -234,13 +247,13 @@ juce::Result readTakeAutomation(const juce::File& file, std::int64_t frames, std
                 return invalid;
             const auto target = takeAssetSlots[static_cast<std::size_t>(slot)];
             const auto hasSize = values.size() == 9;
-            if (hasSize && (effectOf(target) != Effect::amp || path.isEmpty() || !values[8].isString()
+            if (hasSize && (assetEffect(target) != Effect::amp || path.isEmpty() || !values[8].isString()
                             || values[8].toString() != "nano"))
                 return invalid;
             CabinetVoicing cabinet { *model, *mic, blend };
             if (values.size() == 10)
             {
-                if (effectOf(target) != Effect::cabinet || path.isNotEmpty() || !values[8].isString() || !values[9].isString())
+                if (assetEffect(target) != Effect::cabinet || path.isNotEmpty() || !values[8].isString() || !values[9].isString())
                     return invalid;
                 const auto primary = decodeCabinetMicAdjustment(values[8].toString().toStdString(), *model, *mic);
                 const auto secondary = decodeCabinetMicAdjustment(values[9].toString().toStdString(), *model,
@@ -499,6 +512,8 @@ TakeFileResult recoverTakeAudio(const juce::File& sourceFolder, const juce::File
     for (const auto* name : { "Dry DI", "Processed", "Second Processed", "Practice Mix", "Backing Track", "Microphone", "Input Gain DI" })
         stems.push_back({ name, {} });
     const Recorder::Take sourceTake { sourceFolder };
+    for (unsigned port = 0; port < Recorder::routeStemCount; ++port)
+        stems.push_back({ sourceTake.routeFile(port).getFileNameWithoutExtension(), {} });
     for (int i = 0; i < arrangementInputs; ++i)
         stems.push_back({ sourceTake.additionalInputFile(i).getFileNameWithoutExtension(), {} });
     juce::WavAudioFormat wav;

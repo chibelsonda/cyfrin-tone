@@ -208,6 +208,7 @@ enum class Param : unsigned
     redvaleDriveTwoOn, redvaleDriveTwoGain, redvaleDriveTwoTone, redvaleDriveTwoLevel, redvaleDriveTwoPeak,
     redvaleChorusOn, redvaleChorusRate, redvaleChorusDepth, redvaleChorusDelay, redvaleChorusMix,
     pingPongDottedQuarter, redvaleChorusWide,
+    routeMacroA, routeMacroB, routeMacroC, routeMacroD,
     count
 };
 constexpr auto parameterCount = static_cast<std::size_t>(Param::count);

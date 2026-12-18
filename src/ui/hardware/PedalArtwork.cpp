@@ -5,290 +5,325 @@
 #include "ui/theme/StudioTheme.h"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
-#include <utility>
 
 namespace cyfrin::ui
 {
 namespace
 {
-struct JackLabels
-{
-    const char* image;
-    float left, right, axis, maxWidth = 0.043f, leftSocket = 0.0f;
-};
+using Bounds = Rectangle<float>;
+using Point = juce::Point<float>;
 
-// Normalized ink edges and jack centerline measured in each photograph.
-constexpr std::array jackLabels {
-    JackLabels { "pedal_chassis_narrow.png",   0.287f, 0.713f, 0.304f },
-    JackLabels { "pedal_chassis_standard.png", 0.253f, 0.747f, 0.302f },
-    JackLabels { "pedal_chassis_wide.png",     0.222f, 0.778f, 0.304f },
-    JackLabels { "drive_panel.png",           0.284f, 0.716f, 0.305f },
-    JackLabels { "drive.png",                 0.153f, 0.847f, 0.280f },
-    JackLabels { "graphic_eq_panel.png",      0.240f, 0.760f, 0.304f },
-    JackLabels { "ten_band_eq_panel.png",     0.171f, 0.829f, 0.305f },
-    JackLabels { "wah_panel.png",             0.278f, 0.720f, 0.284f, 0.029f },
-    JackLabels { "volume_pedal_panel.png",    0.265f, 0.735f, 0.282f, 0.030f },
-    JackLabels { "limiter_panel.png",         0.158f, 0.844f, 0.383f },
-    JackLabels { "limiter.png",               0.158f, 0.844f, 0.383f },
-    JackLabels { "expression_pitch_panel.png", 0.282f, 0.717f, 0.240f, 0.035f, 0.240f }
-};
-
+/// Read a normalized manifest coordinate. Optional dimensions default to zero.
 float coordinate(const juce::var& entry, const char* key)
 {
     return static_cast<float>(entry.getProperty(key, 0.0f));
 }
 
-juce::Path lettering(String text, float height, float maxWidth)
+/// Map the projected centre to the full plate, even when only its cable-free crop is visible.
+Bounds mount(Bounds art, const juce::var& anchor)
 {
+    const auto width = art.getWidth() * coordinate(anchor, "diameter");
+    const auto height = art.getHeight() * coordinate(anchor, "height");
+    return Bounds(width, height > 0 ? height : width)
+        .withCentre(art.getRelativePoint(coordinate(anchor, "x"), coordinate(anchor, "y")));
+}
+
+/// Align actual ink instead of font metrics. Long names condense within their print area.
+void print(Graphics& g, const String& label, Point centre, float height, float width, Colour colour, float tracking = 0.0f,
+           bool italic = false, float rotate = 0.0f)
+{
+    if (label.isEmpty())
+        return;
+    auto type = font(height, true).boldened().withExtraKerningFactor(tracking);
+    if (italic)
+        type = type.italicised();
     juce::GlyphArrangement glyphs;
-    glyphs.addLineOfText(font(height, true), std::move(text), 0.0f, 0.0f);
-    juce::Path path;
-    glyphs.createPath(path);
-    const auto width = path.getBounds().getWidth();
-    if (width > maxWidth)
-        path.applyTransform(juce::AffineTransform::scale(maxWidth / width));
-    return path;
+    glyphs.addLineOfText(type, label, 0, 0);
+    juce::Path text;
+    glyphs.createPath(text);
+    const auto ink = text.getBounds();
+    if (ink.isEmpty())
+        return;
+    g.setColour(colour);
+    g.fillPath(text, juce::AffineTransform::translation(-ink.getCentreX(), -ink.getCentreY())
+                         .scaled(std::min(1.0f, width / ink.getWidth()), 1.0f)
+                         .rotated(rotate)
+                         .translated(centre.x, centre.y));
 }
 
-void paintJackLabels(Graphics& graphics, Rectangle<float> art, const JackLabels& positions)
+/// Screen printing follows the fitted photographic plate so catalog crops keep the same registration.
+struct Face
 {
-    const auto fontHeight = 0.024f * art.getHeight();
-    const auto width = positions.maxWidth * art.getWidth();
-    const auto out = lettering("OUT", fontHeight, width);
-    const auto in = lettering("IN", fontHeight, width);
-    const auto outBounds = out.getBounds();
-    const auto inBounds = in.getBounds();
-    const auto y = art.getY() + positions.axis * art.getHeight();
-    graphics.setColour(foreground.withAlpha(0.92f));
-    graphics.fillPath(out, juce::AffineTransform::translation(
-        art.getX() + positions.left * art.getWidth() - outBounds.getX(), y - outBounds.getCentreY()));
-    graphics.fillPath(in, juce::AffineTransform::translation(
-        art.getX() + positions.right * art.getWidth() - inBounds.getRight(), y - inBounds.getCentreY()));
-}
+    Graphics& g;
+    Bounds art;
+    const juce::var& entry;
+    const float h = art.getHeight(), w = art.getWidth() * coordinate(entry, "face_width");
+    const Colour ink = static_cast<bool>(entry["dark_ink"]) ? Colour(0xff161923) : Colour(0xfffff6e6);
+    const Colour spot = Colour::fromString("ff" + entry["accent"].toString());
+    Point at(float x, float y) const { return {art.getCentreX() + x * w, art.getY() + y * h}; }
 
-void paintNameplate(Graphics& graphics, const StudioDevice& device, Rectangle<float> art, const juce::var& layout)
-{
-    const auto width = art.getWidth();
-    const auto height = art.getHeight();
-    const auto centre = art.getCentreX();
-    const auto y = [&](const char* key, float fallback)
+    /// Print the model and wordmark directly on the finish. Dense panels reserve a
+    /// header for the model and place the wordmark beside the plunger and pilot light.
+    void identity(const StudioDevice& device) const
     {
-        return art.getY() + static_cast<float>(layout.getProperty(key, fallback)) * height;
-    };
-    const auto paint = [&](const juce::Path& text, float top)
-    {
-        const auto bounds = text.getBounds();
-        graphics.fillPath(text, juce::AffineTransform::translation(centre - bounds.getCentreX(), top - bounds.getY()));
-    };
-    graphics.setColour(foreground.withAlpha(0.92f));
-    const auto brand = lettering("CYFRIN", 0.026f * height, 0.20f * width);
-    paint(brand, y("brand", 0.117f) - brand.getBounds().getHeight() * 0.5f);
-    const auto title = lettering(String::fromUTF8(device.title).toUpperCase(), 0.058f * height, 0.41f * width);
-    const auto subtitle = lettering(String::fromUTF8(device.gearDescription).toUpperCase(),
-                                    0.019f * height, 0.40f * width);
-    const auto gap = 0.012f * height;
-    const auto titleHeight = title.getBounds().getHeight();
-    const auto top = y("title", 0.194f) - (titleHeight + gap + subtitle.getBounds().getHeight()) * 0.5f;
-    paint(title, top);
-    paint(subtitle, top + titleHeight + gap);
-    graphics.setColour(accent.withAlpha(0.64f));
-    graphics.fillRect(Rectangle<float>(width * 0.40f, height * 0.0015f).withCentre({ centre, y("divider", 0.253f) }));
-
-    const auto bypass = Rectangle<float>(width * 0.09f, height * 0.024f).withCentre({ centre, y("bypass", 0.883f) });
-    const auto switchLabel = device.effect == Effect::freeze ? "HOLD" : "BYPASS";
-    drawText(graphics, switchLabel, bypass.toNearestInt(), height * 0.018f, foreground.withAlpha(0.88f),
-             juce::Justification::centred, true);
-}
-
-void paintAlignedLegend(Graphics& graphics, const juce::var& control, const juce::Array<juce::var>& controls,
-                        Rectangle<float> art, juce::Point<float> centre, float diameter)
-{
-    const auto x = coordinate(control, "x");
-    const auto y = coordinate(control, "y");
-    auto width = 0.16f;
-    for (const auto& neighbour : controls)
-    {
-        const auto gap = std::abs(x - coordinate(neighbour, "x"));
-        if (gap > 0.0f && coordinate(neighbour, "y") == y)
-            width = std::min(width, gap * 0.88f);
+        const auto y = coordinate(entry, "title_y");
+        const auto low = y > .5f;
+        const auto single = low && y < .6f;
+        const auto vintage = device.category == DeviceCategory::distortion || device.category == DeviceCategory::modulation;
+        const auto spatial = device.category == DeviceCategory::delay || device.category == DeviceCategory::reverb;
+        const auto width = w * .722f;
+        const auto title = String::fromUTF8(device.title).toUpperCase();
+        const auto centre = at(0, y);
+        if (spatial)
+        {
+            // The two crossing waveforms stop at the edge of the name's clear space.
+            g.setColour(spot);
+            for (float side : {-1.0f, 1.0f})
+            {
+                for (float phase : {-1.0f, 1.0f})
+                {
+                    juce::Path wave;
+                    wave.startNewSubPath(at(side * .265f, y));
+                    wave.cubicTo(at(side * .31f, y - .046f * phase), at(side * .34f, y + .043f * phase), at(side * .38f, y));
+                    g.strokePath(wave, juce::PathStrokeType(.0034f * h));
+                }
+            }
+        }
+        print(g, title, centre, (low ? .074f : .057f) * h, spatial ? w * .5f : width * .93f, ink, vintage ? -.018f : .045f,
+              vintage || spatial);
+        const auto description = String::fromUTF8(device.gearDescription).toUpperCase();
+        if (!single)
+            print(g, description, at(0, y + (low ? .062f : .049f)), .027f * h, width, ink, .08f);
+        else
+            print(g, description, at(0, .881f), .029f * h, width * .81f, ink, .065f);
+        const auto wordmark = at(single ? 0 : -.228f, single ? .483f : coordinate(entry["switch"], "y"));
+        print(g, "CYFRIN", wordmark, .033f * h, w * (single ? .288f : .179f), ink, .043f, true);
+        if (device.effect == Effect::freeze)
+            print(g, "HOLD", at(.23f, .81f), .029f * h, .18f * w, ink, .105f);
     }
 
-    const auto text = lettering(control.getProperty("label", {}).toString(), art.getHeight() * 0.029f,
-                                 art.getWidth() * width);
-    const auto ink = text.getBounds();
-    const auto bottom = centre.y - 0.555f * diameter - art.getHeight() * 0.009f;
-    graphics.setColour(foreground);
-    graphics.fillPath(text, juce::AffineTransform::translation(centre.x - ink.getCentreX(), bottom - ink.getBottom()));
-}
-
-void paintControls(Graphics& graphics, const juce::var& entry, Rectangle<float> art, Effect effect, bool labels, bool preview)
-{
-    const auto alignedLegends = isNoiseControl(effect);
-    const auto controls = entry.getProperty("controls", {});
-    if (const auto* items = controls.getArray())
+    /// Match JUCE's default 1.2π–2.8π rotary travel. Retain discrete choice names and step counts.
+    void legends(const juce::var& control, Bounds bounds, float space) const
     {
-        for (const auto& control : *items)
+        const auto centre = bounds.getCentre();
+        const float d = bounds.getWidth();
+        const auto type = control["type"].toString();
+        if (type == "vertical_fader")
         {
-            const auto x = art.getX() + coordinate(control, "x") * art.getWidth();
-            const auto y = art.getY() + coordinate(control, "y") * art.getHeight();
-            const auto diameter = coordinate(control, "diameter") * art.getWidth();
-            const juce::Point<float> centre { x, y };
-            const auto style = control.getProperty("type", {}).toString();
-            const auto labelHeight = (style == "toggle" ? 0.030f : 0.023f) * art.getHeight();
-            if (labels && (style == "rotary" || style == "toggle"))
+            const auto travel = h * coordinate(control, "travel");
+            static const auto slot = hardwareImage("mount_track_png");
+            g.drawImage(slot, Bounds(d * .27f, travel + d * .38f).withCentre(centre), juce::RectanglePlacement::stretchToFit);
+            for (int i = -6; i <= 6; ++i)
             {
-                if (alignedLegends)
-                    paintAlignedLegend(graphics, control, *items, art, centre, diameter);
-                else
-                {
-                    const auto label = Rectangle<float>(diameter * 1.46f, labelHeight)
-                        .withCentre({ x, y - 0.67f * diameter - labelHeight * 0.56f });
-                    drawText(graphics, control.getProperty("label", {}).toString(), label.toNearestInt(),
-                             labelHeight, foreground.withAlpha(0.88f), juce::Justification::centred, true);
-                }
+                const auto major = i % 3 == 0;
+                g.setColour(i == 0 ? spot : ink.withAlpha(.72f));
+                for (const float side : {-1.0f, 1.0f})
+                    g.fillRect(Bounds(d * (major ? .22f : .10f), h * (major ? .003f : .0015f))
+                                   .withCentre(centre.translated(side * d * .315f, i * travel / 12)));
             }
-            if (labels && style == "rotary")
-            {
-                graphics.setColour(foreground.withAlpha(0.78f));
-                const auto choices = control.getProperty("options", {});
-                const auto* options = choices.getArray();
-                const auto steps = options != nullptr ? options->size() : 9;
-                for (int tick = 0; tick < steps; ++tick)
-                {
-                    const auto fraction = static_cast<float>(tick) / static_cast<float>(steps - 1);
-                    const auto angle = juce::jmap(fraction, -2.24f, 2.24f);
-                    graphics.drawLine(juce::Line<float>(centre.getPointOnCircumference(diameter * 0.515f, angle),
-                                                        centre.getPointOnCircumference(diameter * 0.555f, angle)),
-                                      art.getHeight() * 0.00145f);
-                    if (options != nullptr && !alignedLegends)
-                    {
-                        const auto choiceWidth = (1.46f * diameter) / static_cast<float>(steps);
-                        const auto choiceX = x + choiceWidth * (static_cast<float>(tick) + 0.5f) - 0.73f * diameter;
-                        const auto choice = Rectangle<float>(choiceWidth, labelHeight * 0.68f)
-                            .withCentre({ choiceX, y + diameter * 0.57f });
-                        drawText(graphics, (*options)[tick].toString(), choice.toNearestInt(), labelHeight * 0.68f,
-                                 foreground.withAlpha(0.78f), juce::Justification::centred);
-                    }
-                }
-            }
-            if (preview && (style == "rotary" || style == "treadle"))
-            {
-                const auto sprite = control.getProperty("sprite", {}).toString().replaceCharacter('.', '_');
-                const auto image = hardwareImage(sprite.toRawUTF8());
-                const auto height = style == "treadle" ? coordinate(control, "height") * art.getHeight() : diameter;
-                graphics.drawImage(image, Rectangle<float>(diameter, height).withCentre(centre),
-                                   juce::RectanglePlacement::stretchToFit);
-            }
-            if (preview && style == "vertical_fader")
-            {
-                const auto cap = Rectangle<float>(diameter * 0.65f, diameter * 0.26f).withCentre(centre);
-                graphics.setColour(Colour(0xff97928e));
-                graphics.fillRoundedRectangle(cap, 1.0f);
-                graphics.setColour(recessed);
-                graphics.fillRect(cap.withSizeKeepingCentre(cap.getWidth() * 0.75f, 1.0f));
-            }
-            if (style == "toggle")
-            {
-                const auto lever = Rectangle<float>(diameter, diameter).withCentre(centre);
-                if (labels)
-                    drawPedalToggleCollar(graphics, lever.reduced(diameter * 0.28f));
-                if (preview)
-                    graphics.drawImage(hardwareImage("amp_toggle_off_png"), lever, juce::RectanglePlacement::stretchToFit);
-            }
+            print(g, control["label"].toString(), centre.translated(0, travel * .698f), .034f * h, d * .96f, ink);
+            return;
+        }
+        if (type == "treadle")
+            return;
+        const bool compact = coordinate(entry, "title_y") > .5f;
+        const auto offset = d * .493f + h * .024f;
+        print(g, control["label"].toString(), centre.translated(0, compact ? offset : -offset), h * (compact ? .036f : .032f),
+              space, ink, .012f);
+        if (type != "rotary")
+            return;
+        const auto* options = control["options"].getArray();
+        const auto ticks = options ? options->size() : compact ? 5 : 11;
+        for (int i = 0; i < ticks; ++i)
+        {
+            const auto angle = (.8f * (2.0f * i / (ticks - 1) - 1.0f)) * juce::MathConstants<float>::pi;
+            const auto major = options != nullptr || i % (compact ? 2 : 5) == 0;
+            g.setColour(major ? ink : ink.withAlpha(.83f));
+            g.drawLine(juce::Line<float>(centre.getPointOnCircumference(d * .452f, angle),
+                                         centre.getPointOnCircumference(d * (major ? .496f : .476f), angle)),
+                       h * (major ? .003f : .0018f));
+        }
+        if (options)
+        {
+            juce::StringArray labels;
+            for (const auto& option : *options)
+                labels.add(option.toString());
+            print(g, labels.joinIntoString(" / "), centre.translated(0, compact ? -d * .496f - h * .013f : d * .542f),
+                  h * .019f, space, ink);
+        }
+    }
+};
+
+/// Follow the original stage photograph vertically. Seat each plug under the
+/// new sidewall, accounting for rounded edges and raised guards at the jack.
+void drawConnections(Graphics& graphics, Bounds art, const juce::var& entry, const juce::Image& shell)
+{
+    const auto* sockets = entry["jacks"].getArray();
+    if (sockets == nullptr)
+        return;
+    for (const auto& jack : *sockets)
+    {
+        const auto name = jack["sprite"].toString().replaceCharacter('.', '_');
+        const auto cable = hardwareImage(name.toRawUTF8());
+        if (!cable.isValid())
+            continue;
+        const auto x = coordinate(jack, "x");
+        const auto y = coordinate(jack, "y");
+        const auto left = x < .5f;
+        const auto row = juce::roundToInt(y * shell.getHeight());
+        const auto step = left ? 1 : -1;
+        int pixel = juce::roundToInt(x * shell.getWidth());
+        // Scan from just outside the nominal face up to a fully opaque side pixel.
+        while (pixel >= 0 && pixel < shell.getWidth() && shell.getPixelAt(pixel, row).getAlpha() < 245)
+            pixel += step;
+        if (pixel < 0 || pixel >= shell.getWidth())
+            continue;
+        const auto edge = art.getRelativePoint(static_cast<float>(pixel) / shell.getWidth(), y);
+        const auto height = art.getHeight();
+        const auto width = height * cable.getBounds().toFloat().getAspectRatio() * coordinate(jack, "scale");
+        const auto seat = edge.x + step * height * .006f;
+        const auto sourceY = static_cast<float>(jack.getProperty("source_y", y));
+        const auto top = art.getY() + (y - sourceY) * height;
+        // The shadow follows the actual alpha of the elbow, strain relief and wire.
+        // It is cached with the static panel and never regenerated by a knob turn.
+        const Bounds lead(left ? seat - width : seat, top, width, height);
+        const auto scaled =
+            cable.rescaled(juce::roundToInt(width), juce::roundToInt(height), juce::Graphics::highResamplingQuality);
+        {
+            const juce::Graphics::ScopedSaveState state(graphics);
+            graphics.setOrigin(lead.getPosition().roundToInt());
+            juce::DropShadow(juce::Colours::black.withAlpha(.65f), 9, {5, 9}).drawForImage(graphics, scaled);
+            graphics.drawImageAt(scaled, 0, 0);
+        }
+        // Cover only the barrel at the shell seam. Mirror the washer onto the opposite jack,
+        // retaining the original left and right cable photographs and their vertical axes.
+        {
+            static const auto washer = hardwareImage("washer_jack_png");
+            const juce::Graphics::ScopedSaveState state(graphics);
+            if (!left)
+                graphics.addTransform(juce::AffineTransform::scale(-1, 1).translated(edge.x * 2, 0));
+            const auto diameter = height * .070f * coordinate(jack, "scale");
+            graphics.drawImage(washer, Bounds(edge.x - diameter * .565f, edge.y - diameter * .5f, diameter * .66f, diameter),
+                               juce::RectanglePlacement::stretchToFit);
+        }
+        if (top < art.getY())
+        {
+            const auto end = cable.getClippedImage(cable.getBounds().withTop(cable.getHeight() - 12));
+            const auto cut = top + height - 1;
+            graphics.drawImage(end, Bounds(left ? seat - width : seat, cut, width, art.getBottom() - cut),
+                               juce::RectanglePlacement::stretchToFit);
         }
     }
 }
+
+/// Use the live control renderer on thumbnails, keeping neutral positions independent of presets.
+void previewControl(Graphics& g, Bounds bounds, const juce::var& control)
+{
+    const auto type = control["type"].toString();
+    const auto key = control["sprite"].toString().replaceCharacter('.', '_');
+    if (type == "rotary")
+        drawMountedDial(g, bounds, key, juce::MathConstants<float>::twoPi, .5f);
+    else if (type == "toggle")
+        drawPedalLever(g, bounds, false);
+    else if (type == "treadle")
+        g.drawImage(hardwareImage(key.toRawUTF8()), bounds, juce::RectanglePlacement::stretchToFit);
+    else if (type == "vertical_fader")
+        drawPedalFader(g, bounds.withSizeKeepingCentre(bounds.getWidth() * .78f, bounds.getWidth() * .32f));
+}
 } // namespace
+
+juce::Image renderAmpPreview(const char* assetId)
+{
+    const auto entry = hardwareManifestEntry(assetId);
+    const auto* controls = entry["controls"].getArray();
+    const auto panel = hardwareImage(entry["panel"].toString().replaceCharacter('.', '_').toRawUTF8());
+    if (!panel.isValid() || controls == nullptr)
+        return {};
+    const auto height = juce::roundToInt(360.0f / panel.getBounds().toFloat().getAspectRatio());
+    auto preview = panel.rescaled(360, height, juce::Graphics::highResamplingQuality);
+    Graphics g(preview);
+    for (const auto& control : *controls)
+    {
+        const auto bounds = mount(preview.getBounds().toFloat(), control);
+        if (control["type"].toString() == "toggle")
+            g.drawImage(hardwareImage("amp_toggle_on_png"), bounds);
+        else
+            previewControl(g, bounds, control);
+    }
+    return preview;
+}
 
 juce::Image renderPedalArtwork(const StudioDevice& device, PedalArtwork kind, int previewHeight)
 {
     if (!isPedalCategory(device.category) || device.assetId == nullptr)
         return {};
     const auto entry = hardwareManifestEntry(device.assetId);
-    const auto shell = entry.getProperty("photo_shell", {}).toString();
-    const auto preview = kind == PedalArtwork::preview;
-    const auto crop = entry.getProperty("photo_crop", {});
-    const auto* edges = crop.getArray();
-    const auto cropPreview = preview && edges != nullptr && edges->size() == 4;
-    const auto file = shell.isEmpty() ? entry.getProperty(preview && !cropPreview ? "image" : "panel", {}).toString()
-                                      : shell;
-    const auto labels = std::ranges::find_if(jackLabels, [&file](const auto& layout) { return file == layout.image; });
-    if (shell.isEmpty() && !cropPreview && labels == jackLabels.end())
-        return {};
-
+    const bool preview = kind == PedalArtwork::preview;
+    const auto file = entry[preview ? "thumbnail" : "panel"].toString();
     const auto source = hardwareImage(file.replaceCharacter('.', '_').toRawUTF8());
-    if (!source.isValid())
+    const auto* crop = entry["photo_crop"].getArray();
+    const auto* controls = entry["controls"].getArray();
+    if (!source.isValid() || !controls || !crop || crop->size() != 4)
         return {};
-    auto art = source.getBounds().toFloat();
-    auto size = art.toNearestInt();
-    if (cropPreview)
+    const auto resolution = static_cast<int>(hardwareManifest()["studio"]["editor_height"]);
+    juce::Rectangle<int> size(
+        juce::roundToInt(static_cast<float>(resolution) * source.getBounds().toFloat().getAspectRatio()), resolution);
+    auto art = size.toFloat();
+    if (preview)
     {
-        const auto edge = [&](int index) { return static_cast<float>((*edges)[index]); };
-        const Rectangle<float> clip(edge(0), edge(1), edge(2) - edge(0), edge(3) - edge(1));
-        if (clip.isEmpty())
-            return {};
-        const auto visible = clip * juce::Point<float>(art.getWidth(), art.getHeight());
-        const auto height = static_cast<float>(previewHeight);
-        const auto scale = height / visible.getHeight();
-        size = Rectangle<float>(visible.getWidth() * scale, height).toNearestInt();
-        art = art.translated(-visible.getX(), -visible.getY()) * scale;
-    }
-    else if (preview)
-    {
-        const auto scale = static_cast<float>(previewHeight) / art.getHeight();
-        art *= scale;
-        size = art.toNearestInt();
+        const auto left = static_cast<float>((*crop)[0]);
+        const auto top = static_cast<float>((*crop)[1]);
+        const auto height = previewHeight / (static_cast<float>((*crop)[3]) - top);
+        const auto width = height * static_cast<float>(entry["width"]) / static_cast<float>(entry["height"]);
+        size = {0, 0, juce::roundToInt(width * (static_cast<float>((*crop)[2]) - left)), previewHeight};
+        art = {-left * width, -top * height, width, height};
     }
     juce::Image composed(juce::Image::ARGB, size.getWidth(), size.getHeight(), true);
-    Graphics graphics(composed);
-    if (preview)
-        graphics.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
-    graphics.drawImage(source, art, juce::RectanglePlacement::stretchToFit);
-    if (shell.isNotEmpty())
+    Graphics g(composed);
+    g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+    if (!preview)
     {
-        paintNameplate(graphics, device, art, entry.getProperty("nameplate", {}));
-        const auto accentHex = entry.getProperty("face_accent", {}).toString();
-        if (accentHex.isNotEmpty())
+        // Bake a soft bench shadow once around the true silhouette, before seating the jacks.
+        juce::DropShadow(juce::Colours::black.withAlpha(.85f), 17, {7, 14})
+            .drawForImage(g, source.rescaled(size.getWidth(), size.getHeight(), juce::Graphics::highResamplingQuality));
+        drawConnections(g, art, entry, source);
+    }
+    g.drawImage(source, art, juce::RectanglePlacement::stretchToFit);
+    if (!preview)
+    {
+        for (const auto& control : *controls)
+            if (control["type"].toString() == "rotary")
+            {
+                const auto bounds = mount(art, control);
+                const auto d = bounds.getWidth();
+                juce::Path base;
+                base.addEllipse(bounds.reduced(.105f * d));
+                juce::DropShadow(juce::Colours::black.withAlpha(.88f), juce::roundToInt(.125f * d),
+                                 {juce::roundToInt(.07f * d), juce::roundToInt(.117f * d)})
+                    .drawForPath(g, base);
+            }
+    }
+    const Face plate{g, art, entry};
+    plate.identity(device);
+    for (const auto& control : *controls)
+    {
+        const auto bounds = mount(art, control);
+        auto width = bounds.getWidth() * 1.23f;
+        for (const auto& other : *controls)
         {
-            const auto finish = juce::Colour::fromString("ff" + accentHex);
-            const auto stripe = Rectangle<float>(art.getWidth() * 0.39f, art.getHeight() * 0.007f)
-                .withCentre({ art.getCentreX(), art.getY() + art.getHeight() * 0.252f });
-            graphics.setColour(finish.withAlpha(0.85f));
-            graphics.fillRoundedRectangle(stripe, stripe.getHeight() * 0.4f);
-
-            const auto indicator = entry.getProperty("indicator", {});
-            const auto diameter = coordinate(indicator, "diameter") * art.getWidth();
-            const auto lamp = Rectangle<float>(diameter, diameter).withCentre({
-                art.getX() + coordinate(indicator, "x") * art.getWidth(),
-                art.getY() + coordinate(indicator, "y") * art.getHeight() });
-            graphics.setGradientFill(juce::ColourGradient(juce::Colour(0xffd2c4b4), lamp.getTopLeft(),
-                                                          juce::Colour(0xff48443d), lamp.getBottomRight(), false));
-            graphics.fillEllipse(lamp);
-            graphics.setColour(juce::Colour(0xff492b25));
-            graphics.fillEllipse(lamp.reduced(diameter * 0.18f));
+            const auto gap = std::abs(coordinate(control, "x") - coordinate(other, "x"));
+            if (gap > 0 && coordinate(control, "y") == coordinate(other, "y"))
+                width = std::min(width, art.getWidth() * gap * .865f);
         }
+        plate.legends(control, bounds, width);
+        if (preview)
+            previewControl(g, bounds, control);
     }
-    paintControls(graphics, entry, art, device.effect, shell.isNotEmpty(), cropPreview);
-    if (labels != jackLabels.end())
+    if (preview)
     {
-        if (!preview && labels->leftSocket > 0.0f)
-            drawPedalConnections(graphics, art, labels->leftSocket, labels->axis);
-        paintJackLabels(graphics, art, *labels);
-    }
-    else if (const auto inset = coordinate(entry, "jack_inset"); inset > 0.0f)
-        paintJackLabels(graphics, art, JackLabels { nullptr, inset, 1.0f - inset, 0.303f });
-    if (static_cast<bool>(entry.getProperty("draw_hardware", false)))
-    {
-        const auto bounds = [&](const char* key)
-        {
-            const auto anchor = entry.getProperty(key, {});
-            const auto diameter = coordinate(anchor, "diameter") * art.getWidth();
-            return Rectangle<float>(diameter, diameter).withCentre({
-                art.getX() + coordinate(anchor, "x") * art.getWidth(), art.getY() + coordinate(anchor, "y") * art.getHeight() });
-        };
-        drawPedalFootswitch(graphics, bounds("switch"), bounds("indicator"));
+        drawPedalFootswitch(g, mount(art, entry["switch"]), 0);
+        drawPedalLens(g, mount(art, entry["indicator"]), false);
     }
     return composed;
 }

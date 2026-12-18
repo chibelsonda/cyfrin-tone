@@ -3,6 +3,7 @@
 #include "features/recorder/RecorderInputs.h"
 
 #include "core/audio/Tempo.h"
+#include "core/audio/RigInputTap.h"
 #include "features/recorder/PerformanceVideo.h"
 #include "features/recorder/RecordingWaveform.h"
 #include "features/recorder/TakeAutomation.h"
@@ -19,7 +20,6 @@
 
 namespace cyfrin
 {
-struct RigInputTap;
 class PreparedRecordingRig;
 /**
  * @brief Captures aligned stems and the starting rig for standalone takes.
@@ -33,6 +33,7 @@ class Recorder final
 public:
     /// Maximum capture duration per take, independent of the project timeline.
     static constexpr int maximumMinutes = 30;
+    static constexpr unsigned routeStemCount = PathGraph::maxPaths + PathGraph::maxGroups;
 
     /// Recorder transport and file writer states, including recoverable stop reasons.
     enum class State { idle, opening, countingIn, preRolling, recording, paused, stopping, limit, punchComplete, overrun, playbackInterrupted, lowStorage, deviceChanged,
@@ -70,6 +71,7 @@ public:
         int projectFrameLimit = 0; // Zero uses the normal Recorder duration limit.
         int projectPreRollFrames = 0; // Device frames to play before a bounded overdub, in place of a count-in.
         MusicalMeter countInMeter; // Denominator beats used by the count-in clock.
+        unsigned routeStems = 0; // PathGraph recording mask for an aligned processed take.
         juce::String projectJournal; // Placement metadata written before opening the project WAVs.
     };
 
@@ -114,6 +116,9 @@ public:
             std::int64_t primary = 0, secondary = 0;
         };
         std::optional<RigFrames> rigFrames {};
+        unsigned routeStems = 0; // Successfully published or recovered stereo taps.
+        /// Stable names are shared by the writer, project journal, recovery and portable export.
+        juce::File routeFile(unsigned port, bool checkpoint = false) const;
 
         /// Return the project placement journal beside the original checkpoint WAVs.
         juce::File projectJournalFile() const { return folder.getChildFile("Project Recording.json"); }
@@ -328,6 +333,11 @@ private:
     std::vector<std::int64_t> inputTimes;
     std::vector<int> outputDelays;
     WetCursor primaryWet, secondaryWet;
+    // Fixed tap indices map sparse graph ports to dense stereo pairs in the existing take FIFO.
+    std::array<RigInputTap::Span, routeStemCount> routeTaps {};
+    std::vector<unsigned> armedPorts;
+    juce::AudioBuffer<float> routeScratch;
+    int firstRouteChannel = 0;
     RecordingWaveform waveform;
     std::thread writer;
     std::atomic<State> status { State::idle };

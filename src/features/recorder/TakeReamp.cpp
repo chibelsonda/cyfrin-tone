@@ -19,7 +19,7 @@ PreparedRecordingRig::PreparedRecordingRig(const ReampRig& rig, int sampleRate)
     engine.setCabinetOverrides(rig.cabinetOverrides);
     if (!assetsUnchanged())
         throw std::runtime_error("The saved rig assets changed during preparation.");
-    delay = static_cast<int>(engine.configuredLatency(playback.chain.included,
+    delay = static_cast<int>(engine.configuredLatency(playback.chain,
         param(primary, Param::studioGateLookahead) >= 0.5f, param(duplicates, Param::studioGateLookahead) >= 0.5f));
 }
 
@@ -274,12 +274,12 @@ static TakeFileResult renderReamp(const Recorder::Take& take, const juce::File& 
     }
 
     juce::WavAudioFormat wav;
-    const auto latencyFor = [&](SlotMask members, const Values& values, const Values& duplicates)
+    const auto latencyFor = [&](const RackChain& members, const Values& values, const Values& duplicates)
     {
         return static_cast<juce::int64>(engine->configuredLatency(members,
             param(values, Param::studioGateLookahead) >= 0.5f, param(duplicates, Param::studioGateLookahead) >= 0.5f));
     };
-    const auto latency = latencyFor(rig.playback.chain.included, rig.primary, rig.duplicates);
+    const auto latency = latencyFor(rig.playback.chain, rig.primary, rig.duplicates);
     const auto delayBound = events.empty() && routingEvents.empty() && assetEvents.empty()
         ? latency : static_cast<juce::int64>(engine->maximumRackLatency());
     constexpr int blockSize = 512;
@@ -361,7 +361,7 @@ static TakeFileResult renderReamp(const Recorder::Take& take, const juce::File& 
                     span = std::min(span, routing->frame - position);
                 if (asset != assetEvents.end())
                     span = std::min(span, asset->frame - position);
-                const auto wantedLatency = latencyFor(playback.chain.included, values, duplicates);
+                const auto wantedLatency = latencyFor(playback.chain, values, duplicates);
                 // Routing swaps partway through the engine's fade. Observe that sample exactly
                 // while the active delay differs from the upcoming route's delay.
                 if (!firstBlock && static_cast<juce::int64>(engine->activeRackLatency()) != wantedLatency)

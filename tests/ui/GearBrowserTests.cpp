@@ -72,7 +72,8 @@ void verifyBypassTiles()
         {
             tile.setStyle(style);
             tile.setActive(true);
-            const auto enabled = render(juce::Colours::black).getPixelAt(body.x, body.y);
+            const auto lit = render(juce::Colours::black);
+            const auto enabled = lit.getPixelAt(body.x, body.y);
             const auto enabledOnBright = render(juce::Colours::magenta).getPixelAt(body.x, body.y);
             tile.setActive(false);
             const auto dark = render(juce::Colours::black);
@@ -85,7 +86,17 @@ void verifyBypassTiles()
             expect(std::abs(redChange - (enabledOnBright.getRed() - enabled.getRed())) <= 2
                        && std::abs(blueChange - (enabledOnBright.getBlue() - enabled.getBlue())) <= 2,
                    "Bypass increased the amount of background showing through the hardware body");
-            expect(darkBody.getBrightness() < enabled.getBrightness(), "The bypassed tile should remain visibly dimmed");
+            // A groove in the black tread can round to the same peak channel after fitting.
+            // Check a patch of the casing so an isolated black pixel cannot mask the dimming.
+            const auto brightness = [body](const juce::Image& image)
+            {
+                float total = 0.0f;
+                for (int y = body.y - 4; y <= body.y + 4; ++y)
+                    for (int x = body.x - 4; x <= body.x + 4; ++x)
+                        total += image.getPixelAt(x, y).getBrightness();
+                return total;
+            };
+            expect(brightness(dark) < 0.8f * brightness(lit), "The bypassed tile should remain visibly dimmed");
             expect(dark.getPixelAt(0, 0) != bright.getPixelAt(0, 0), "Bypass should leave the space around the hardware visible");
         }
     }

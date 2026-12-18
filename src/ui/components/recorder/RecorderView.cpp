@@ -948,6 +948,8 @@ void RecorderView::startTake()
     options.saveDry = saveDry;
     options.alignProcessed = true;
     options.saveProcessed = saveProcessed;
+    if (options.saveProcessed)
+        options.routeStems = processor.routingState().chain.graph.recordingMask;
     options.saveInputGainDI = saveInputGainDI;
     processor.getStateInformation(options.rigState);
     options.video = videoOptions;

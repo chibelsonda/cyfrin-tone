@@ -42,6 +42,7 @@ public:
     void paintOverChildren(juce::Graphics& graphics) override;
     void resized() override;
     void visibilityChanged() override;
+    /// Reserve board height for the chosen workspace mode and available editor space.
     int preferredHeight(int workspaceHeight) const noexcept;
 
     std::function<void(Slot)> onSelect;
@@ -54,6 +55,8 @@ private:
     public:
         explicit LaneContent(SignalChain& parent) : chain(parent) {}
         void paint(juce::Graphics& graphics) override { chain.paintLane(graphics); }
+        /// Lane labels open the corresponding mixer and branch actions.
+        void mouseDown(const juce::MouseEvent& event) override;
 
     private:
         SignalChain& chain;
@@ -63,10 +66,17 @@ private:
     {
     public:
         explicit ChainViewport(SignalChain& parent) : chain(parent) {}
+        /// Keep the fixed jacks aligned with the scrolling graph midline.
         void visibleAreaChanged(const juce::Rectangle<int>&) override
         {
-            chain.repaint(chain.input);
-            chain.repaint(chain.output);
+            if (chain.activeChain.graph.active())
+            {
+                const auto y = chain.lane.getY() + chain.laneContent.getHeight() / 2
+                             + juce::roundToInt(GearTile::chainArtworkCentreOffset) - getViewPositionY();
+                chain.input.setCentre(chain.input.getCentreX(), y);
+                chain.output.setCentre(chain.output.getCentreX(), y);
+            }
+            chain.repaint();
         }
 
     private:
@@ -96,6 +106,41 @@ private:
     void layoutTiles(int width, int height);
     juce::Rectangle<int> emptyBranchBounds(ChainSection section) const;
 
+    /// Cached lane connections in content coordinates, also used for drag hit testing.
+    struct PathBounds
+    {
+        juce::Rectangle<int> bounds, label;
+        int startY = 0, rowY = 0;
+        unsigned group = 0;
+    };
+    /// Lay out nested lanes in two passes so siblings share a merge coordinate.
+    void layoutPaths();
+    /// Draw cables from the validated playback order and current lane bounds.
+    void paintPaths(juce::Graphics& graphics);
+    /// Present insert, template and workspace actions for the selected slot.
+    void routingMenu();
+    /// Present structural and mixer actions for a stable path ID.
+    void pathMenu(unsigned port);
+    /// Build asset choices for an additional amp and cabinet pair on the JUCE message thread.
+    void rigMenu(juce::PopupMenu& menu, unsigned rig);
+    /// Keep the platform picker alive until its async completion or editor destruction.
+    std::unique_ptr<juce::FileChooser> rigPicker;
+    /// Open continuous gain, pan, send, return and group controls for one path.
+    void pathMixer(unsigned port);
+    /// Resolve a screen point to the innermost expanded destination.
+    int portAt(juce::Point<int> point) const;
+    /// Commit a control-side graph change and report a rejected connection.
+    bool apply(const PathGraph& graph);
+    /// Move or copy installed equipment or place a browser model at a cable destination.
+    void dropGear(const SourceDetails& details, const GearTile& source, GearTile* target);
+    /// One horizontal span, with the owning path ID selecting its highlight colour.
+    struct Cable { int x1, x2, y; unsigned port; };
+    std::vector<Cable> cables;
+    std::array<std::unique_ptr<GearTile>, 4> circuitTiles;
+    std::array<PathBounds, PathGraph::maxPaths> pathBounds {};
+    int dropPort = -1, zoom = 100, panelPercent = 36;
+    bool fit = true, expanded = false;
+    unsigned selectedPort = 0;
     Processor& processor;
     std::array<std::unique_ptr<GearTile>, slotCount> tiles;
     std::vector<GearTile*> orderedTiles;
@@ -105,6 +150,7 @@ private:
     juce::TextButton parallel { "Split" };
     juce::TextButton mixer { "Mixer" };
     std::unique_ptr<BranchMixerView> mixerPanel;
+    std::unique_ptr<juce::Component> pathPanel;
     std::unique_ptr<juce::CallOutBox> mixerPopup;
     juce::TextButton undo { "Undo" }, redo { "Redo" };
     AbyControls aby;

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/graph/Rack.h"
+#include "core/graph/PathGraph.h"
 #include "core/graph/ParallelSection.h"
 #include "core/realtime/RealtimeSnapshot.h"
 
@@ -16,7 +16,7 @@ inline constexpr SlotMask legacyEffectMask = slotMaskFor(legacyEffectCount);
 inline constexpr SlotMask studioEffects = slotBit(Slot::drive) | slotBit(Slot::amp) | slotBit(Slot::cabinet);
 
 /**
- * @brief Stores the stable slot permutation, visible membership, and parallel split.
+ * @brief Stores the stable slot permutation, visible membership, and either quick A/B or a validated path graph.
  *
  * Bypassing a member changes its enable parameter. Removing it changes
  * membership while preserving its slot identity and saved settings.
@@ -26,6 +26,12 @@ struct RackChain
     RackOrder order = defaultRackOrder;
     SlotMask included = studioEffects;
     ParallelSection parallel;
+    PathGraph graph;
+
+    /// Expand serial or legacy two-branch routing for editing on the control thread.
+    PathGraph editableGraph() const noexcept;
+    /// Reconcile the visible slot permutation and membership with an edited cable sequence.
+    bool setGraph(const PathGraph& edited) noexcept;
 
     RackChain() = default;
     RackChain(const RackOrder& routing, SlotMask members, ParallelSection section = {}) noexcept
@@ -34,6 +40,17 @@ struct RackChain
 
     bool contains(Slot slot) const noexcept { return included.test(index(slot)); }
     bool contains(Effect effect) const noexcept { return contains(primarySlot(effect)); }
+    /// Include the amp and cabinet assets of an additional pair only while its path exists.
+    bool usesAsset(Slot slot) const noexcept
+    {
+        const auto bank = assetBank(slot);
+        if (bank < bankCount)
+            return contains(slot);
+        for (unsigned i = 0; i < graph.size; ++i)
+            if (graph.nodes[i].kind == PathGraph::Kind::path && graph.strips[graph.nodes[i].id].rig == bank - bankCount + 1)
+                return true;
+        return false;
+    }
     /// Return the position among installed slots, excluding hidden entries in the stable permutation.
     std::size_t visiblePosition(Slot slot) const noexcept;
     /// Translate the visible split into the section boundaries used by the renderer.
@@ -92,6 +109,8 @@ public:
     /// Replace route and history, optionally resetting tails or sharing matching EQ for a preset recall.
     void restore(const RackChain& chain, SlotMask resetTails = {}, TailRecall recall = TailRecall::none,
                  SlotMask spilloverEq = {});
+    /// Commit a complete validated edit as one undo step. Reject stale menu actions.
+    bool editGraph(const RackChain& expected, const PathGraph& edited);
     /// Reorder an installed slot at a target position. Return whether a valid route was committed.
     bool move(Slot source, Slot target);
     /// Install an available slot before or after an anchor. The sentinel anchor selects default placement.

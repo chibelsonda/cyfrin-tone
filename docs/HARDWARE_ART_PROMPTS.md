@@ -6,7 +6,7 @@ The built-in image generator produced the installed body PNGs. The inputs for an
 
 ## Switchyard expression pitch
 
-The built-in image generator created the [Switchyard panel](../assets/hardware/expression_pitch_panel.png) and [treadle](../assets/hardware/expression_pitch_treadle.png). The native editor adds silkscreen, jack plugs, cables, the footswitch, and interactive controls.
+These prompts document the original Switchyard panel and treadle. The current [pedal collection](../tools/hardware/collection.py) uses a portrait case, a shared rubber tread and the photographed wah connections.
 
 ```text
 Product mockup for the Cyfrin Tone native guitar studio. Generate one photorealistic isolated guitar expression pitch pedal chassis on a truly transparent background with alpha. Straight-on view of the playing face, camera exactly perpendicular to face, symmetrical, no side view. Warm directional product lighting, dark crimson powder-coated cast aluminum with a graphite inset deck, steel corner screws and machined fittings. Original design. A wide flat rectangular upper control plate takes the top 28 percent of the metal chassis, with a LARGE completely blank graphite area for three later rotary controls and type. Below it, a blank dark recessed vertical rectangle takes about 50 percent of the height, sized to receive a separate live overlay of a ribbed black treadle. At the bottom keep a flat blank graphite strip for a separate live footswitch and LED. Body centered, its width about 58 percent of the full square frame, height about 86 percent, with generous transparent space to either side for interactive jack and cable overlays. No cables or jacks, no installed treadle, no knobs, no holes in the blank areas, no text, letters or logo, no ground plane, no scenery, no outside shadow. The paint and hardware should look like a real photograph of original boutique equipment.
@@ -143,7 +143,7 @@ Use case: precise-object-edit. Image 1 is a registration-sensitive panel photogr
 
 ### Harbor 40 input plug alignment
 
-The built-in image generation tool edited the [stage panel](../assets/hardware/harbor_amp_panel.png) using the [bare socket](../assets/hardware/harbor_amp.png) as the position reference. The [aligned panel](../assets/hardware/harbor_amp_panel_aligned.png) became the reference for the power strip revision.
+The original stage panel was aligned to a bare socket photograph. That revision served as the reference for the current power strip.
 
 ```text
 Use case: precise-object-edit. Image 1 is the only edit target, the wide interactive panel of the fictional Cyfrin Harbor 40. Image 2 is a reference only to locate the original unobstructed INPUT jack. Make a small local correction at the bottom left of Image 1. Lower the existing large circular silver face of the right-angle cable plug by approximately 15 pixels so the center lines up with the bare jack in Image 2, about image coordinate (270, 683) on the 1937-by-812 transparent canvas. Keep the x coordinate near 270. Adjust just the nearby cable/strain relief to follow the plug naturally and continue the same cable out of the frame. Keep the amp enclosure, framing, labels, palette, alpha, all eight bare brass shaft centers, switch collar, and indicator perfectly registered to Image 1. Preserve the exact Harbor 40 materials and flat frontal view. Never add knob caps, extra sockets, another plug, or a switch lever. Return only the panel on genuine transparent background at the original panoramic composition.
@@ -151,7 +151,7 @@ Use case: precise-object-edit. Image 1 is the only edit target, the wide interac
 
 ### Harbor 40 lower power strip
 
-The built-in image generation tool produced the [interactive panel](../assets/hardware/harbor_amp_panel_power_strip.png) and the [cable-free Gear preview](../assets/hardware/harbor_amp_power_strip.png). Both use the following shared prompt.
+The built-in image generation tool produced the [interactive panel](../assets/hardware/harbor_amp_panel_power_strip.png) and an earlier cable-free preview using this prompt. Gear now assembles its preview from the panel and the live dial family.
 
 ```text
 Use case: precise-object-edit. Edit the supplied original CYFRIN HARBOR 40 guitar amplifier panel. Relocate the original POWER toggle and adjacent amber pilot light from the upper-right blue panel to the charcoal input strip beneath the red grille. Keep them together near the right end of the strip. On the original 1937 × 812 canvas, put the toggle pivot at approximately (870, 688) and the lamp center at (955, 688), sharing the input jack's horizontal centerline. Put the word POWER in its original cream type just left of the toggle on the same strip. Where the controls used to be, restore continuous brushed blue metal, preserving the blue-panel perimeter screws, all eight knob positions, dial ticks, their exact labels, and the CYFRIN mark. Keep the handle, grille, brass trim, case, nameplate text, original framing and true transparent alpha. The result should remain a realistic, exactly straight-on photograph of this same unit.
@@ -662,21 +662,21 @@ Use case: precise-object-edit. Image 1 is the exact production PNG of the origin
 
 The built-in imagegen edit used the existing front-on standard or wide pedal chassis as the geometry reference. The prompt retained the canvas, faceplate boundaries, screw centers, footswitch, top jack, right-angle plugs, vertical cables and transparent background. It asked for a blank face and removed the fixed pilot lamp so JUCE could draw the operating state and display.
 
-| Stage asset | Requested finish |
+| Retained cable pair | Original requested finish |
 | --- | --- |
-| [Silent Core](../assets/hardware/standard_gate_panel.png) | Dark charcoal powder coat and satin-black faceplate |
-| [Iron Gate](../assets/hardware/hard_gate_panel.png) | Oxblood hammered coating and black anodized faceplate |
-| [Velvet Gate](../assets/hardware/soft_gate_panel.png) | Brushed champagne bronze and flush brass trim |
-| [Adaptive Silence](../assets/hardware/adaptive_gate_panel.png) | Dark teal satin edging and graphite faceplate |
-| [Precision Gate](../assets/hardware/studio_gate_panel.png) | Studio rack styling with silver aluminum end guards |
-| [Signal Guardian](../assets/hardware/keyed_gate_panel.png) | Honey-gold powder coat with nickel fittings |
-| [Quiet Spectrum](../assets/hardware/spectral_suppressor_panel.png) | Satin indigo edging and slate faceplate |
+| [Silent Core](../assets/hardware/studio/masters/plugs/standard_gate.png) | Dark charcoal powder coat and satin-black faceplate |
+| [Iron Gate](../assets/hardware/studio/masters/plugs/hard_gate.png) | Oxblood hammered coating and black anodized faceplate |
+| [Velvet Gate](../assets/hardware/studio/masters/plugs/soft_gate.png) | Brushed champagne bronze and flush brass trim |
+| [Adaptive Silence](../assets/hardware/studio/masters/plugs/adaptive_gate.png) | Dark teal satin edging and graphite faceplate |
+| [Precision Gate](../assets/hardware/studio/masters/plugs/studio_gate.png) | Studio rack styling with silver aluminum end guards |
+| [Signal Guardian](../assets/hardware/studio/masters/plugs/keyed_gate.png) | Honey-gold powder coat with nickel fittings |
+| [Quiet Spectrum](../assets/hardware/studio/masters/plugs/spectral_suppressor.png) | Satin indigo edging and slate faceplate |
 
 ## Redvale hardware
 
 The built-in image generator produced the Redvale 100 and Redvale 4×12 artwork. The stage uses the blank valve-head plate with native legends, brushed-brass knobs, and switches mounted at the manifest anchors. The input cable's plug centre is aligned to the socket on the fitted faceplate. Gear uses the assembled amp preview. The cabinet projection follows the four speaker centers behind its grille.
 
-[Stage plate](../assets/hardware/redvale_amp_panel.png) · [Input cable](../assets/hardware/redvale_input_cable.png) · [Knob cap](../assets/hardware/redvale_knob.png) · [Amp preview](../assets/hardware/redvale_amp.png) · [Cabinet](../assets/hardware/redvale_cabinet.png)
+[Stage plate](../assets/hardware/redvale_amp_panel.png) · [Input cable](../assets/hardware/redvale_input_cable.png) · [Knob cap](../assets/hardware/studio/layers/dial_top_knurled.png) · [Cabinet](../assets/hardware/redvale_cabinet.png)
 
 ### Amp enclosure
 

@@ -1,6 +1,7 @@
 #include "features/recorder/PortableProject.h"
 
 #include "features/recorder/PortableRigAssets.h"
+#include "features/recorder/Recorder.h"
 #include "features/recorder/TakeAutomation.h"
 #include "infrastructure/devices/AudioFilePlayer.h"
 #include "infrastructure/devices/AudioFileWriter.h"
@@ -177,13 +178,17 @@ juce::Result exportPortableProject(const RecordingProject& project, const juce::
     }
 
     // Complete the take groups that the arrangement uses, including DI stems without a visible clip.
-    constexpr std::array stemNames { "Dry DI.wav", "Processed.wav", "Second Processed.wav", "Microphone.wav", "Input Gain DI.wav",
+    juce::StringArray stemNames { "Dry DI.wav", "Processed.wav", "Second Processed.wav", "Microphone.wav", "Input Gain DI.wav",
                                      "Backing Track.wav", "Practice Mix.wav", "Camera Microphone.wav" };
+    // Include armed returns even after the corresponding clip has been removed.
+    const Recorder::Take names { project.folder };
+    for (unsigned port = 0; port < Recorder::routeStemCount; ++port)
+        stemNames.add(names.routeFile(port).getFileName());
     for (auto& [path, take] : takes)
     {
         if (canceled(control))
             return juce::Result::fail("Export canceled.");
-        for (const auto* name : stemNames)
+        for (const auto& name : stemNames)
         {
             const auto relative = path + "/" + name;
             const auto file = project.resolveAsset(relative);

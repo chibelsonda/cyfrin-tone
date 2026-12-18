@@ -8,13 +8,13 @@ namespace cyfrin
 {
 namespace
 {
-// Two banks each for cabinet IR, NAM and convolution reverb. Their readers bound frames and input bytes.
-constexpr std::size_t maximumPreparedAssets = 6;
+// Four cabinet IRs, four NAM captures and two convolution reverbs. Their readers bound frames and input bytes.
+constexpr std::size_t maximumPreparedAssets = rigAssetKeys.size();
 
 /// Impulse responses depend on the partition mode. Neural captures and reverb can reuse the same instance across modes.
 bool modeMatches(const RigAssetSource& source, CabinetConvolution prepared, CabinetConvolution requested) noexcept
 {
-    return effectOf(source.slot) != Effect::cabinet || prepared == requested;
+    return assetEffect(source.slot) != Effect::cabinet || prepared == requested;
 }
 } // namespace
 

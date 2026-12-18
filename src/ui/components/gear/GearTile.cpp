@@ -130,11 +130,10 @@ void GearTile::prepareArtwork()
     const auto browser = style != Style::chain;
     if (assetId != nullptr && !image.isValid())
     {
-        image = renderPedalArtwork(studioDevice(deviceSlot), PedalArtwork::preview, 288);
+        image = effectOf(deviceSlot) == Effect::amp ? renderAmpPreview(assetId)
+                                                   : renderPedalArtwork(studioDevice(deviceSlot), PedalArtwork::preview, 288);
         if (!image.isValid())
             image = assembledHardwareImage(assetId);
-        if (browser && !image.isValid())
-            image = hardwareImage((String(assetId) + "_thumb_png").toRawUTF8());
         const auto longestEdge = std::max(image.getWidth(), image.getHeight());
         const auto previewResolution = browser ? 320 : 360;
         if (longestEdge > previewResolution)

@@ -49,6 +49,8 @@ private:
         Stereo (*process)(TimeEffects&, Stereo, float) noexcept = nullptr;
         void (*reset)(TimeEffects&) noexcept = nullptr;
         void (*exchange)(TimeEffects&, TimeEffects&) noexcept = nullptr;
+        // Instrumented callback addresses cannot always be compared in a constant expression.
+        bool registered = false;
     };
     /// Return the compile-time mapping indexed by Effect.
     static const std::array<Operations, effectCount>& operations() noexcept;

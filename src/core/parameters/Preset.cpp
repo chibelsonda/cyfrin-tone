@@ -653,7 +653,11 @@ const std::array<Parameter, parameterCount> parameters {{
     { "redvale_chorus_delay", "Delay", "ms", 4, 25, 10.4f, 0.01f },
     { "redvale_chorus_mix", "Mix", "%", 0, 100, 100, 0.1f },
     { "ping_pong_dotted_quarter", "Dotted quarter", "", 0, 1, 0, 1, true },
-    { "redvale_chorus_wide", "Wide", "", 0, 1, 0, 1, true }
+    { "redvale_chorus_wide", "Wide", "", 0, 1, 0, 1, true },
+    { "route_macro_a", "Routing A", "%", 0, 100, 50, 0.1f },
+    { "route_macro_b", "Routing B", "%", 0, 100, 50, 0.1f },
+    { "route_macro_c", "Routing C", "%", 0, 100, 50, 0.1f },
+    { "route_macro_d", "Routing D", "%", 0, 100, 50, 0.1f }
 }};
 
 const std::array<Param, effectCount> effectSwitches { Param::gateOn, Param::compOn, Param::driveOn, Param::ampOn,

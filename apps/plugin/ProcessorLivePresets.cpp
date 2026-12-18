@@ -129,13 +129,14 @@ Processor::LivePresetTailPlan Processor::planLivePresetTails(const RackChain& in
         {
             return !juce::approximatelyEqual(param(current[bank], id), param(next[bank], id));
         });
-        const auto commonReturn = feedsCommon && common.members.test(index(slot));
+        const auto commonReturn = !outgoing.graph.active() && !incoming.graph.active()
+            && feedsCommon && common.members.test(index(slot));
         const auto power = effectSwitches[static_cast<std::size_t>(effect)];
         // A bypassed common stage would send the branch repeat dry instead of processing it at its old timing.
         const auto wasOn = param(current[bank], power) >= 0.5f;
         const auto willBeOn = param(next[bank], power) >= 0.5f;
         const auto bypassChanged = commonReturn && wasOn != willBeOn;
-        const auto routeChanged = outgoing.parallel != incoming.parallel
+        const auto routeChanged = !outgoing.graph.sameTopology(incoming.graph) || outgoing.parallel != incoming.parallel
             || outgoing.visiblePosition(slot) != incoming.visiblePosition(slot);
         if ((routeChanged && !commonReturn) || controlsChanged || bypassChanged || retimed
             || (commonReturn && changingReverbs.test(index(slot))))

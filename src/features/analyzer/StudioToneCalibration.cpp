@@ -33,7 +33,7 @@ Wave renderStudioRig(const Wave& audio, Values controls, const ReampRig& rig,
     auto engine = std::make_unique<Engine>();
     engine->prepareRig(audio.rate, std::move(assets), rig.convolution);
     engine->setCabinetOverrides(rig.cabinetOverrides);
-    const auto latency = engine->configuredLatency(rig.playback.chain.included,
+    const auto latency = engine->configuredLatency(rig.playback.chain,
         param(controls, Param::studioGateLookahead) >= 0.5f,
         param(rig.duplicates, Param::studioGateLookahead) >= 0.5f);
     const juce::ScopedNoDenormals noDenormals;

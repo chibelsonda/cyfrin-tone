@@ -869,6 +869,8 @@ Never mark an effect as production-ready solely because it compiles or generates
 
 ## 13. Signal chain and routing
 
+For the implemented routing model, follow the [multi-path guide](SIGNAL_ROUTING.md) and [architecture](../ARCHITECTURE.md#advanced-routing). Keep ordinary serial and quick A/B state backward compatible. Validate edits through RackChain before publication and use the same graph for Studio, plug-in playback, recording and offline reamping. The [routing tests](../TESTING.md#multi-path-routing) cover these boundaries.
+
 Implement an intuitive visual signal chain editor.
 
 Users must be able to:

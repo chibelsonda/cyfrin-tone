@@ -16,6 +16,12 @@ To bring in a performance, select a saved take and choose its audio source, then
 
 Use **Go to start** or **Go to end** in the shared transport to stop playback and move the playhead to either boundary. Arrangement uses the project start and the end of its last clip. Takes & Video uses the start and end of the saved edit. The controls are unavailable while recording.
 
+## Record parallel paths
+
+Before recording a Guitar or Bass rig, right-click a Studio path label. Select **Record path before fader** for individual returns and **Record merge output** for the sum of a group. These selections apply to the primary processed rig. Each tap adds one stereo WAV and one audio track per take. Leave room for the selected tracks and any linked DI under the project track limit.
+
+The new tracks start muted so they do not double the processed mix. Mute the processed track and unmute the parts you want to remix. Path clips include the effect chain and manual offset. Pan, solo, mute and return gain affect the merge recording. The [routing guide](SIGNAL_ROUTING.md#recording-taps) shows where each tap sits. Project recovery uses the tap selection saved at record start. Portable export includes the recorded audio.
+
 ## Start from a template
 
 **Project → Session templates** creates a disarmed Solo over backing, Double-tracked rhythm or Guitar plus vocal session with the current Studio rig. Check channel assignments before arming. Record rhythm left and right separately. Use **Save audio-free project copy** to reuse a layout with its rig assets. The ordinary automatic project still starts with Guitar armed.

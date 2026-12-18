@@ -196,7 +196,7 @@ void LiveView::timerCallback()
 void LiveView::rebuildFootswitches(const RackChain& chain)
 {
     displayedChain = chain;
-    aby.setVisible(chain.parallel.active());
+    aby.setVisible(chain.parallel.active() || chain.graph.hasBlend());
     footswitches.clear();
     const auto addSwitch = [this](Slot slot)
     {

@@ -7,7 +7,7 @@ namespace cyfrin
 {
 bool Engine::Route::operator==(const Route& other) const noexcept
 {
-    return order == other.order && split == other.split && tailMembers == other.tailMembers
+    return order == other.order && split == other.split && graph.sameTopology(other.graph) && tailMembers == other.tailMembers
         && latencyMembers == other.latencyMembers && tailRemovals == other.tailRemovals
         && latencyRemovals == other.latencyRemovals;
 }
@@ -61,6 +61,68 @@ Engine::SpilloverHandoff Engine::commonSpilloverHandoff(const Route& requested, 
              static_cast<std::size_t>(input - requested.order.begin()), shared.equalizers };
 }
 
+SlotMask Engine::collectPathTails(const Route& requested, SlotMask removals) noexcept
+{
+    using Kind = PathGraph::Kind;
+    const auto& graph = activeRoute.graph;
+    const auto candidates = activeRoute.installed & removals & ~requested.installed & spilloverSlots;
+    SlotMask held;
+    // Walk from the output back to the first non-tail stage on each path. An earlier
+    // split would require duplicating a live send, so stop at each traversed splitter.
+    const auto collect = [&](auto&& self, unsigned first, unsigned end, unsigned destination) -> void
+    {
+        while (end > first)
+        {
+            const auto node = graph.nodes[--end];
+            if (node.kind == Kind::merge)
+            {
+                const auto group = node.id;
+                const auto& timing = paths->timing;
+                const auto trim = paths->junctions[group].trim.current;
+                for (auto i = graph.find(Kind::split, group) + 1; i < end; i = graph.endOfPath(i))
+                {
+                    const auto port = graph.nodes[i].id;
+                    const auto gain = paths->lanes[port].lastGain;
+                    if (gain == Stereo {} || trim == 0)
+                        continue;
+                    const auto step = pendingReturns.count++;
+                    pendingReturns.steps[step] = { Slot::count, destination, port, { gain[0] * trim, gain[1] * trim }, {},
+                        timing.end[group] - timing.arrival[port] + graph.strips[port].offset };
+                    self(self, i + 1, graph.endOfPath(i), step);
+                    if (pendingReturns.count == step + 1)
+                        --pendingReturns.count;
+                }
+                break;
+            }
+            if (node.kind != Kind::effect || !candidates.test(node.id) || !started[node.id]
+                || requested.tailRemovals[node.id] != activeRoute.tailRemovals[node.id] + 1u)
+                break;
+            held |= slotBit(Slot(node.id));
+            pendingReturns.steps[pendingReturns.count] = { Slot(node.id), destination };
+            destination = pendingReturns.count++;
+        }
+    };
+    collect(collect, 0, graph.size, TailRoute::output);
+    return held;
+}
+
+Stereo Engine::renderPathTails() noexcept
+{
+    auto& graph = retiringTail.graph;
+    Stereo output {};
+    for (auto i = graph.count; i > 0; --i)
+    {
+        auto& step = graph.steps[i - 1];
+        auto& sum = step.destination == TailRoute::output ? output : graph.steps[step.destination].input;
+        const auto signal = step.slot == Slot::count ? paths->lanes[step.port].retired.tick(step.input, step.delay)
+                                                    : processSpilloverEffect(step.slot, step.input);
+        for (unsigned channel = 0; channel < 2; ++channel)
+            sum[channel] += signal[channel] * step.gain[channel];
+        step.input = {};
+    }
+    return output;
+}
+
 void Engine::updateSpillover(const Route& requested, unsigned recallRevision, SlotMask removals, SlotMask equalizers,
                              const std::array<Values, bankCount>& settings, bool stereoOutput) noexcept
 {
@@ -91,7 +153,10 @@ void Engine::updateSpillover(const Route& requested, unsigned recallRevision, Sl
         };
         const auto sharedRouteChanged = retiringTail.sharedInput != slotCount
             && (requested != activeRoute || requested.installed != activeRoute.installed);
-        if (sharedRouteChanged || (retiringTail.equalizers & changedEq) != 0
+        const auto reusesGraph = std::ranges::any_of(
+            std::span(retiringTail.graph.steps).first(retiringTail.graph.count),
+            [&](const auto& step) { return step.slot != Slot::count && reusesHistory(step.slot); });
+        if (reusesGraph || sharedRouteChanged || (retiringTail.equalizers & changedEq) != 0
             || std::ranges::any_of(retiringTail.paths, reusesPath))
             clearSpillover();
         else if (recallRevision != seenTailRecall && retiringTail.releaseRemaining == 0)
@@ -100,7 +165,11 @@ void Engine::updateSpillover(const Route& requested, unsigned recallRevision, Sl
 
     SlotMask eligible;
     pendingTailHandoff = {};
-    if (!initial && recallRevision != appliedTailRecall && removals != 0)
+    pendingReturns.count = 0;
+    const bool carrying = !initial && recallRevision != appliedTailRecall && removals != 0;
+    if (carrying && activeRoute.graph.active())
+        eligible = collectPathTails(requested, removals);
+    else if (carrying)
     {
         const auto candidates = activeRoute.installed & removals & ~requested.installed & spilloverSlots;
         const auto collectSuffix = [&](SpilloverRange range)
@@ -135,7 +204,7 @@ void Engine::updateSpillover(const Route& requested, unsigned recallRevision, Sl
             SlotMask branches;
             for (std::size_t branch = 0; branch < RetiringTail::branchCount; ++branch)
                 branches |= collectSuffix(ranges[branch]);
-            if (!canDrainThroughOutput)
+            if (!canDrainThroughOutput && !requested.graph.active())
             {
                 const auto handoff = commonSpilloverHandoff(requested, output, candidates, recallSpilloverEq);
                 if ((branches | handoff.removed) != 0)
@@ -145,7 +214,7 @@ void Engine::updateSpillover(const Route& requested, unsigned recallRevision, Sl
                 eligible |= branches;
             eligible |= pendingTailHandoff.removed | pendingTailHandoff.forked;
         }
-        else if (candidates != 0)
+        else if (candidates != 0 && !requested.graph.active())
         {
             // A serial return can enter an unchanged suffix or finish through an exchanged upstream voice.
             pendingTailHandoff = commonSpilloverHandoff(requested, output, candidates, recallSpilloverEq);
@@ -167,8 +236,20 @@ void Engine::startSpillover(const std::array<Values, bankCount>& incoming, doubl
     if (pendingSpillover == 0)
         return;
     clearSpillover();
+    if (pendingReturns.count)
+    {
+        retiringTail.graph = pendingReturns;
+        retiringTail.members = pendingSpillover;
+        // Exchange preallocated histories at the zero-wet frame before the new graph resets its taps.
+        for (const auto& step : std::span(pendingReturns.steps).first(pendingReturns.count))
+            if (step.slot == Slot::count)
+            {
+                auto& lane = paths->lanes[step.port];
+                std::swap(lane.align, lane.retired);
+            }
+    }
     const auto ranges = spilloverRanges();
-    for (std::size_t pathIndex = 0; pathIndex < ranges.size(); ++pathIndex)
+    for (std::size_t pathIndex = 0; !pendingReturns.count && pathIndex < ranges.size(); ++pathIndex)
     {
         auto range = ranges[pathIndex];
         auto& path = retiringTail.paths[pathIndex];
@@ -294,6 +375,12 @@ Stereo Engine::processSpillover() noexcept
     const auto& output = retiringTail.paths[outputIndex];
     const auto usesCommonPath = output.count != 0 || output.totalDelay != 0;
     Stereo sum {};
+    if (retiringTail.graph.count)
+    {
+        sum = renderPathTails();
+        for (auto& channel : sum)
+            channel *= fadeIn(0);
+    }
     for (std::size_t branch = 0; branch < RetiringTail::branchCount; ++branch)
     {
         const auto& path = retiringTail.paths[branch];
@@ -326,6 +413,12 @@ Stereo Engine::processSpillover() noexcept
 
 void Engine::clearSpillover() noexcept
 {
+    for (const auto& step : std::span(retiringTail.graph.steps).first(retiringTail.graph.count))
+        if (step.slot != Slot::count)
+        {
+            resetTail(step.slot);
+            started[index(step.slot)] = false;
+        }
     for (const auto& path : retiringTail.paths)
         for (std::size_t i = 0; i < path.count; ++i)
         {

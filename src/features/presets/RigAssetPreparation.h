@@ -17,7 +17,9 @@ struct RigAssetKey
 inline constexpr std::array rigAssetKeys {
     RigAssetKey { Slot::cabinet, "cabinet" }, RigAssetKey { Slot::amp, "model" },
     RigAssetKey { Slot::cabinet2, "cabinet2", 5 }, RigAssetKey { Slot::amp2, "model2", 5 },
-    RigAssetKey { Slot::convolutionReverb, "reverbIR", 31 }, RigAssetKey { Slot::convolutionReverb2, "reverbIR2", 31 }
+    RigAssetKey { Slot::convolutionReverb, "reverbIR", 31 }, RigAssetKey { Slot::convolutionReverb2, "reverbIR2", 31 },
+    RigAssetKey { Slot::cabinet3, "cabinet3", 121 }, RigAssetKey { Slot::amp3, "model3", 121 },
+    RigAssetKey { Slot::cabinet4, "cabinet4", 121 }, RigAssetKey { Slot::amp4, "model4", 121 }
 };
 
 /// Slot and source configuration shared by preset validation and asset loading.

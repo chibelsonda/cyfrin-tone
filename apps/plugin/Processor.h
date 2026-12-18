@@ -10,6 +10,7 @@
 #include "features/analyzer/ToneComparisonPlayback.h"
 #include "features/amplifiers/AmpModel.h"
 #include "core/graph/SignalRouting.h"
+#include "core/graph/RoutingTemplates.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -123,6 +124,11 @@ public:
     GateReadings gateReadings(Slot slot) const noexcept { return engine.gateReadings(slot); }
     const std::atomic<float>& autoWahPosition(Slot slot) const noexcept { return engine.autoWahPosition(slot); }
     const std::atomic<float>& envelopeFilterCutoff(Slot slot) const noexcept { return engine.envelopeFilterCutoff(slot); }
+    /// Publish a validated message-thread routing edit and notify the host.
+    bool editGraph(const RackChain& expected, const PathGraph& edited);
+    /// Load a registered starting rig using normal parameter and asset selection.
+    void applyRoutingTemplate(RoutingTemplate choice);
+    Stereo pathPeaks(unsigned id) const noexcept { return engine.pathPeaks(id); }
     SignalRouting::State routingState() const { return routing.state(); }
     /// Move an installed slot relative to another slot in the rack.
     void moveEffect(Slot source, Slot target);
@@ -139,6 +145,8 @@ public:
     bool replaceEffect(Slot source, Slot target);
     /// Add the second instance and copy the source controls when a duplicate is available.
     bool duplicateEffect(Slot source);
+    /// Copy a primary instance into its installed second slot, preparing independent asset histories.
+    void copySlotSettings(Slot source);
     /// Remove the installed slot from the route and publish the updated membership.
     void removeEffect(Slot effect);
     /// Set the slot's bypass parameter through the host.
@@ -388,7 +396,7 @@ private:
     mutable std::mutex assets;
     double rate = 0;
     CabinetModeStatus cabinetMode { CabinetConvolution::standard, CabinetConvolution::standard, {} };
-    std::array<std::array<AssetState, bankCount>, 3> slotAssets;
+    std::array<std::array<AssetState, rigBankCount>, 3> slotAssets;
     juce::String name { "Vesper Lead" };
     PresetMetadata presetMetadata;
     LiveScenes scenes;

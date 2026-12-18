@@ -77,7 +77,9 @@
 #include "features/effects/reverb/ConvolutionReverb.h"
 #include "features/neural-modeling/NamModel.h"
 #include "core/realtime/RealtimeSlot.h"
-#include "core/graph/Rack.h"
+#include "core/graph/PathGraph.h"
+#include "core/audio/RigInputTap.h"
+#include "core/dsp/ButterworthFilter.h"
 #include "core/graph/ParallelSection.h"
 
 #include <array>
@@ -96,17 +98,8 @@ struct ExternalGateKey
     const float* right = nullptr;
 };
 
-/// Callback-borrowed input gain spans and optional output delay in frames per rendered sample.
-/// The latency trace follows route changes even when they land partway through a callback.
-struct RigInputTap
-{
-    /// Borrowed writable stereo destination and capacity in sample frames for one portion of a recording tap.
-    struct Span { float* left = nullptr; float* right = nullptr; std::size_t frames = 0; };
-    Span first, second;
-    std::size_t offset = 0;
-    std::span<int> latency {};
-};
 struct RackPlayback;
+struct RackChain;
 
 /// Peak and RMS in linear amplitude, measured per channel over the latest processed block.
 struct MeterReading
@@ -158,6 +151,11 @@ public:
     /// Compute current latency in samples with exclusive access or from this engine's processing thread.
     std::size_t configuredLatency(SlotMask members, bool studioLookahead = false,
                                   bool duplicateStudioLookahead = false) const noexcept;
+    /// Include only the longest contributing path at each advanced merge, in samples.
+    std::size_t configuredLatency(const RackChain& chain, bool studioLookahead,
+                                  bool duplicateStudioLookahead) const noexcept;
+    /// Read the latest input and output block peaks in linear amplitude by port ID.
+    Stereo pathPeaks(unsigned id) const noexcept;
     /// Return the active processing delay in samples. Call from the processing thread or with exclusive access.
     std::size_t activeRackLatency() const noexcept { return rigLatency; }
     /// Return the prepared alignment capacity in samples, including all supported latency stages.
@@ -168,9 +166,9 @@ public:
     /// Exclusive ownership bundle for prepared cabinets, neural models, and convolution reverbs.
     struct RigAssets
     {
-        using Cabinets = std::array<std::unique_ptr<Cabinet>, bankCount>;
+        using Cabinets = std::array<std::unique_ptr<Cabinet>, rigBankCount>;
         Cabinets cabinets;
-        std::array<std::unique_ptr<NamModel>, bankCount> models;
+        std::array<std::unique_ptr<NamModel>, rigBankCount> models;
         std::array<std::unique_ptr<ConvolutionReverb>, bankCount> reverbs;
     };
 
@@ -292,6 +290,7 @@ private:
         std::array<unsigned, slotCount> tailRemovals {};
         std::array<unsigned, 3 * bankCount> latencyRemovals {};
         SlotMask installed = allSlots;
+        PathGraph graph {};
         // A skipped EQ removal invalidates a handoff without making ordinary EQ edits reset the whole route.
         std::array<unsigned, bankCount> eqRemovals {};
         /// Compare the fields that require a routing fade. Installed membership also describes the serial tail boundary.
@@ -312,6 +311,22 @@ private:
         SlotMask equalizers {};
     };
 
+    /// Reverse dependency order for discontinued time effects. Return steps preserve the
+    /// exact outgoing stereo gain and alignment. A shared effect receives one sum per sample.
+    struct TailRoute
+    {
+        static constexpr unsigned output = PathGraph::maxProcessors + PathGraph::maxPaths;
+        /// One retired processor or mixer return and the downstream step that consumes its stereo output.
+        struct Step
+        {
+            Slot slot = Slot::count;
+            unsigned destination = output, port = 0;
+            Stereo gain { 1, 1 }, input {};
+            std::size_t delay = 0;
+        };
+        std::array<Step, output> steps {};
+        unsigned count = 0;
+    };
     /// Audio-thread state for detached serial or parallel time effects using the outgoing rack's prepared instances.
     /// Age, remaining duration and fade-out length are measured in samples.
     struct RetiringTail
@@ -332,6 +347,7 @@ private:
             std::size_t count = 0, totalDelay = 0;
         };
         std::array<Path, pathCount> paths;
+        TailRoute graph;
         SlotMask members, forked, equalizers;
         std::size_t sharedInput = slotCount;
         std::size_t age = 0, remaining = 0, fadeOutFrames = 0, releaseRemaining = 0;
@@ -442,6 +458,7 @@ private:
     {
         std::size_t upstream = 0, fromSplit = 0;
         bool afterSplit = false;
+        unsigned group = PathGraph::maxGroups;
     };
     std::array<GateKeyPosition, bankCount> studioKey {}, keyedKey {};
     /// Read the aligned key frames at the supplied route position and report optional key availability.
@@ -450,8 +467,84 @@ private:
     std::array<std::size_t, 3> splitDelay {};
     // Each incoming path records the amp slots upstream of the cabinet.
     std::array<std::array<unsigned, 2>, bankCount> cabinetSources {};
+    /// Sample positions relative to the rig input. A bypassed strip still pays the merge delay.
+    struct GraphTiming
+    {
+        std::array<std::size_t, PathGraph::maxGroups> start {}, end {};
+        std::array<std::size_t, PathGraph::maxPaths> arrival {};
+        std::array<unsigned, PathGraph::maxPaths> parent {};
+        std::array<unsigned, PathGraph::maxGroups> count {};
+        std::array<GateKeyPosition, bankCount> studio {}, keyed {};
+        // Each bit identifies a combination of upstream amp slots on one possible route.
+        std::array<unsigned, bankCount> sources {};
+        std::size_t total = 0;
+    };
+    /// Stereo sample delays with constant-time invalidation during a structural fade.
+    struct PathDelay
+    {
+        std::array<DelayLine, 2> channels;
+        void prepare(std::size_t frames);
+        void reset() noexcept;
+        Stereo tick(Stereo input, std::size_t samples) noexcept;
+    };
+    /// Own the circuit, imported capture, cabinet and aligned dry taps for one rig.
+    struct RigVoice
+    {
+        CircuitAmplifier amp;
+        AssetVoice<Cabinet, Convolver::partitionSize> cabinet;
+        Smoother cabinetGuard, ampPower, cabPower;
+        AssetVoice<NamModel, OversampledWaveshaper::latency + NamRateConverter::maximumLatency> model;
+        std::size_t conversionLatency = 0;
+        bool configureModelImmediately = false;
+    };
+    /// Access prepared assets by rig ID. Additional voices have no associated pedal bank.
+    RigVoice& rigVoice(std::size_t bank) noexcept;
+    /// Refresh a path voice and begin any worker-published IR or capture on a block boundary.
+    void configureExtra(const PathGraph::Strip& strip, bool immediate) noexcept;
+    /// Run one path's circuit or NAM capture with the same delay on its bypass tap.
+    Stereo renderExtraAmp(unsigned rig, Stereo input) noexcept;
+    /// Apply the matching convolution after any inserted processors or post-amp loop.
+    Stereo renderExtraCabinet(unsigned rig, Stereo signal, bool stereo) noexcept;
+    /// Prepared storage for one graph. The rendering thread owns the histories and smoothers.
+    struct GraphState
+    {
+        /// One return, split-input bypass, aligned recorder tap and smoothed mixer strip.
+        struct Lane
+        {
+            PathDelay align, bypass, tap, retired;
+            Stereo lastGain {};
+            Smoother send, gain, pan, dry, auxiliary;
+            Stereo peaks {}, captured {}, source {};
+        };
+        /// Splitter source and sum live until the matching merge instruction.
+        struct Junction
+        {
+            std::array<ButterworthFilter<PassBand::low>, 2> low;
+            std::array<ButterworthFilter<PassBand::high>, 2> high;
+            PathDelay tap;
+            Alignment<0> key;
+            Smoother trim, mix;
+            Stereo input {}, sum {}, captured {};
+            unsigned lane = 0, count = 0;
+        };
+        GraphTiming timing;
+        Stereo auxiliary {};
+        std::array<Lane, PathGraph::maxPaths> lanes;
+        std::array<Junction, PathGraph::maxGroups> junctions;
+        std::array<RigVoice, rigBankCount - bankCount> extra;
+    };
+    std::unique_ptr<GraphState> paths;
+    std::array<std::array<std::atomic<float>, 2>, PathGraph::maxPaths> pathMeters {};
+    /// Prepare all history storage and extra circuit voices outside the audio callback.
+    void preparePaths(std::size_t maximumLatency);
+    /// Propagate reported delays, gate key origins and active amp sources through the ordered ports.
+    GraphTiming graphTiming(const PathGraph& graph, SlotMask latent) const noexcept;
+    /// Update continuous mixer targets or initialize them at the silent point of a structural edit.
+    void configurePaths(const PathGraph& graph, bool immediate) noexcept;
+    /// Render each installed slot once, with independent per-port alignment and stereo summation.
+    Stereo processPaths(Stereo input, bool stereo, float blendPosition) noexcept;
     /// Independent DSP histories for one primary or duplicate set of effect slots.
-    struct ProcessingBank
+    struct ProcessingBank : RigVoice
     {
         Alignment<OversampledWaveshaper::latency> driveAlignment;
         NoiseGate gate;
@@ -525,12 +618,6 @@ private:
         StereoBalance stereoBalance;
         TimeEffects timeEffects;
         ConvolutionVoice convolution;
-        CircuitAmplifier amp;
-        AssetVoice<Cabinet, Convolver::partitionSize> cabinet;
-        Smoother cabinetGuard;
-        AssetVoice<NamModel, OversampledWaveshaper::latency + NamRateConverter::maximumLatency> model;
-        std::size_t conversionLatency = 0;
-        bool configureModelImmediately = false;
     };
     std::array<ProcessingBank, bankCount> banks;
     // Prepared only for Live recall and automation reamp. The callback exchanges voices without copying delay memory.
@@ -549,6 +636,11 @@ private:
     std::array<std::size_t, slotCount + 1> renderOffsets {};
     RetiringTail retiringTail;
     SlotMask pendingSpillover;
+    TailRoute pendingReturns;
+    /// Select removed terminal delays and reverbs without rerunning upstream pedal or amp state.
+    SlotMask collectPathTails(const Route& requested, SlotMask removals) noexcept;
+    /// Drain the previous graph into its own stereo sum using the retired mixer weights.
+    Stereo renderPathTails() noexcept;
     // A control mismatch on any block before the handoff disqualifies that EQ for the rest of the recall.
     SlotMask recallSpilloverEq;
     std::array<std::array<float, 4>, bankCount> lastSpilloverEq {};

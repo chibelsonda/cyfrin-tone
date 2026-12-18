@@ -90,23 +90,27 @@ struct Capsule
     float aspect = 0.0f;
 };
 
+/// Map the physical speaker grid into the full PNG, including its transparent margins.
+/// Foot centres and the contact line are fractions of source width and height respectively.
 struct CabinetProjection
 {
     juce::Point<float> origin;
     float horizontalScale, verticalScale;
+    HardwareFootprint feet;
 };
 
-// Speaker grid origin and normalized image units per metre of speaker spacing.
+// The two scale factors are image units per metre of speaker spacing. The last
+// three values follow the rubber feet on the lowest opaque rows of each image.
 constexpr std::array cabinetProjections {
-    CabinetProjection { { 0.52f, 0.67f }, 1.0f, 1.20f },
-    CabinetProjection { { 0.50f, 0.526f }, 0.755f, 0.427f },
-    CabinetProjection { { 0.50f, 0.584f }, 1.20f, 1.46f },
-    CabinetProjection { { 0.50f, 0.567f }, 1.138f, 1.96f },
-    CabinetProjection { { 0.50f, 0.522f }, 1.448f, 1.123f },
-    CabinetProjection { { 0.50f, 0.607f }, 1.37f, 1.52f },
-    CabinetProjection { { 0.554f, 0.552f }, 1.23f, 1.62f },
-    CabinetProjection { { 0.50f, 0.521f }, 1.1893f, 1.266f },
-    CabinetProjection { { 0.50f, 0.50f }, 1.20f, 1.16f }
+    CabinetProjection { { 0.52f, 0.67f }, 1.0f, 1.20f, { 0.142f, 0.853f, 0.976f } },
+    CabinetProjection { { 0.50f, 0.526f }, 0.755f, 0.427f, { 0.189f, 0.811f, 0.963f } },
+    CabinetProjection { { 0.50f, 0.584f }, 1.20f, 1.46f, { 0.152f, 0.848f, 0.953f } },
+    CabinetProjection { { 0.50f, 0.567f }, 1.138f, 1.96f, { 0.163f, 0.838f, 0.960f } },
+    CabinetProjection { { 0.50f, 0.522f }, 1.448f, 1.123f, { 0.210f, 0.788f, 0.963f } },
+    CabinetProjection { { 0.50f, 0.607f }, 1.37f, 1.52f, { 0.195f, 0.806f, 0.967f } },
+    CabinetProjection { { 0.554f, 0.552f }, 1.23f, 1.62f, { 0.192f, 0.797f, 0.954f } },
+    CabinetProjection { { 0.50f, 0.521f }, 1.1893f, 1.266f, { 0.176f, 0.823f, 0.965f } },
+    CabinetProjection { { 0.50f, 0.50f }, 1.20f, 1.16f, { 0.120f, 0.879f, 0.986f } }
 };
 static_assert(cabinetProjections.size() == cabinetModels.size());
 
@@ -159,7 +163,7 @@ CabinetPanel::CabinetPanel(Processor& owner)
 {
     for (auto* knob : { &lowCut, &highCut, &micBlend, &micDelay, &level, &pan, &roomMix })
     {
-        knob->slider.getProperties().set("hardwareDial", true);
+        knob->slider.getProperties().set("flatDial", true);
         addAndMakeVisible(knob->title);
         addAndMakeVisible(knob->slider);
     }
@@ -509,18 +513,23 @@ void CabinetPanel::visibilityChanged()
         positionPopup->dismiss();
 }
 
-juce::Rectangle<float> CabinetPanel::previewDestination() const
+juce::Rectangle<float> CabinetPanel::cabinetArtBounds() const
 {
+    if (!image.isValid() || preview.isEmpty())
+        return {};
     auto destination = preview.toFloat().reduced(5.0f);
     if (precisePosition.isVisible())
         destination.removeFromLeft(static_cast<float>(positionRailWidth));
-    return destination;
-}
-
-juce::Rectangle<float> CabinetPanel::cabinetArtBounds() const
-{
-    return juce::RectanglePlacement(juce::RectanglePlacement::centred)
-        .appliedTo(image.getBounds().toFloat(), previewDestination());
+    if (destination.isEmpty())
+        return {};
+    // Reserve foreground below the rubber feet even when the available width
+    // limits the size of the cabinet or the mic controls change its centre.
+    const auto floorY = preview.toFloat().getRelativePoint(0.5f, 0.90f).y;
+    const auto base = cabinetProjections[index(shownModel)].feet.base;
+    const auto scale = std::min(destination.getWidth() / image.getWidth(),
+                                (floorY - destination.getY()) / (base * image.getHeight()));
+    const auto width = image.getWidth() * scale, height = image.getHeight() * scale;
+    return { destination.getCentreX() - width * 0.5f, floorY - base * height, width, height };
 }
 
 juce::Rectangle<float> CabinetPanel::microphoneArtBounds(CabinetMicrophone position, CabinetMicAdjustment adjustment) const
@@ -640,12 +649,16 @@ void CabinetPanel::paint(Graphics& graphics)
     drawText(graphics, slotTitle(slot), getLocalBounds().reduced(12, 5).removeFromTop(28).removeFromLeft(89),
              15.0f, foreground, juce::Justification::centredLeft, true);
 
+    const Graphics::ScopedSaveState scoped(graphics);
+    graphics.reduceClipRegion(preview);
     drawHardwareBackdrop(graphics, preview.toFloat());
     if (image.isValid())
     {
-        const Graphics::ScopedSaveState scoped(graphics);
-        graphics.reduceClipRegion(preview);
-        graphics.drawImage(cabinetArtwork.forDisplay(image, active), cabinetArtBounds(), juce::RectanglePlacement::stretchToFit);
+        const auto art = cabinetArtBounds();
+        if (art.isEmpty())
+            return;
+        drawHardwareShadow(graphics, art, cabinetProjections[index(shownModel)].feet);
+        graphics.drawImage(cabinetArtwork.forDisplay(image, active), art, juce::RectanglePlacement::stretchToFit);
         if (!showingCustom)
         {
             auto first = shownPrimaryAdjustment;

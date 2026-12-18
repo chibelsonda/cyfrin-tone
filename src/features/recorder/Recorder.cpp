@@ -1,4 +1,6 @@
 #include "features/recorder/Recorder.h"
+
+#include <bit>
 #include "core/audio/Engine.h"
 #include "infrastructure/devices/AudioFileWriter.h"
 #include "features/presets/PresetFiles.h"
@@ -102,6 +104,15 @@ juce::File Recorder::Take::rigFile() const
     const auto current = rigFileForSave();
     const auto legacy = folder.getChildFile(juce::String("Rig") + legacyRigPresetExtension);
     return !current.existsAsFile() && legacy.existsAsFile() ? legacy : current;
+}
+
+juce::File Recorder::Take::routeFile(unsigned port, bool checkpoint) const
+{
+    if (port >= routeStemCount)
+        return {};
+    const auto name = port < PathGraph::maxPaths ? "Path " + juce::String::charToString('A' + int(port))
+        : "Merge " + juce::String(port - PathGraph::maxPaths + 1);
+    return folder.getChildFile(name + (checkpoint ? ".partial.wav" : ".wav"));
 }
 
 juce::File Recorder::Take::additionalInputFile(int slot, bool checkpoint) const
@@ -292,6 +303,7 @@ bool Recorder::start(const juce::File& parent, StartOptions options)
         || (options.projectPreRollFrames > 0 && (!options.projectOverdub || options.projectFrameLimit <= 0 || options.countInBeats != 0))
         || (options.projectJournal.isNotEmpty() && (!options.projectOverdub || options.projectJournal.getNumBytesAsUTF8() > 4096))
         || options.monoDryInput < -1 || options.monoDryInput >= inputs
+        || (options.routeStems && (!options.alignProcessed || !options.saveProcessed || options.routeStems >> routeStemCount))
         || (!options.saveDry && !options.saveProcessed)
         || (!options.saveProcessed && options.video && options.video->audio == VideoAudio::processed)
         || (options.bitsPerSample != 16 && options.bitsPerSample != 24 && options.bitsPerSample != 32))
@@ -336,9 +348,11 @@ bool Recorder::start(const juce::File& parent, StartOptions options)
     constexpr int fullWidth = secondRigChannel + 2;
     constexpr int timingBytes = sizeof(std::int64_t) + sizeof(int);
     constexpr int fullFrameBytes = fullWidth * static_cast<int>(sizeof(float)) + timingBytes;
-    const int channels = options.secondRig ? fullWidth : additionalInputChannel + inputChannels;
+    firstRouteChannel = options.secondRig ? fullWidth : additionalInputChannel + inputChannels;
+    const int routeChannels = 2 * std::popcount(options.routeStems);
+    const int channels = firstRouteChannel + routeChannels;
     const int frameBytes = channels * static_cast<int>(sizeof(float)) + timingBytes;
-    const int queueSeconds = options.projectOverdub ? 2 * fullFrameBytes / frameBytes : 2;
+    const int queueSeconds = options.projectOverdub && !routeChannels ? 2 * fullFrameBytes / frameBytes : 2;
     // The FIFO reserves one slot to distinguish full from empty.
     const auto queueFrames = std::max(minimumFifoFrames, queueSeconds * rate + 1);
     alignProcessed = options.alignProcessed && options.saveProcessed;
@@ -355,6 +369,19 @@ bool Recorder::start(const juce::File& parent, StartOptions options)
     automationInitialized = automationOverflow = false;
     try
     {
+        armedPorts.clear();
+        routeTaps = {};
+        // One reusable block of scratch per selected tap. Reject larger callbacks before reserving input.
+        constexpr int routeBlockSize = 8192;
+        routeScratch.setSize(routeChannels, routeChannels ? routeBlockSize : 0);
+        routeScratch.clear();
+        for (unsigned port = 0; port < routeStemCount; ++port)
+            if (options.routeStems & (1u << port))
+            {
+                const auto ch = static_cast<int>(armedPorts.size()) * 2;
+                routeTaps[port] = { routeScratch.getWritePointer(ch), routeScratch.getWritePointer(ch + 1), routeBlockSize };
+                armedPorts.push_back(port);
+            }
         samples.setSize(channels, queueFrames, false, false, true);
         // Touch new pages before publishing the buffer to the audio callback.
         samples.setNotClear();
@@ -712,6 +739,13 @@ Recorder::Block Recorder::beginBlock(const juce::AudioBuffer<float>& buffer) noe
 
     Block block;
     callbackFrames = buffer.getNumSamples();
+    if (!armedPorts.empty() && callbackFrames > routeScratch.getNumSamples())
+    {
+        requestStop(State::deviceChanged);
+        drainOpen.store(false);
+        copying.store(false);
+        return {};
+    }
     const auto drainRigs = [&]
     {
         // No new input or transport frames. Keep both rigs on their assigned channels until
@@ -799,6 +833,8 @@ Recorder::Block Recorder::beginBlock(const juce::AudioBuffer<float>& buffer) noe
             const auto position = (firstStart + i) % size;
             inputTimes[static_cast<std::size_t>(position)] = callbackClock + beginCapture + i;
             // Unavailable output after device loss must never contain a previous ring traversal.
+            for (int ch = 0; ch < routeScratch.getNumChannels(); ++ch)
+                samples.setSample(firstRouteChannel + ch, position, 0.0f);
             samples.setSample(processedChannel, position, 0.0f);
             samples.setSample(processedChannel + 1, position, 0.0f);
             if (secondRigStem >= 0)
@@ -880,8 +916,14 @@ RigInputTap Recorder::inputGainTap() noexcept
         return {};
     const auto trace = alignProcessed ? std::span(outputDelays).first(std::min(outputDelays.size(),
         static_cast<std::size_t>(callbackFrames))) : std::span<int> {};
+    RigInputTap tap { {}, {}, 0, trace };
+    if (!armedPorts.empty())
+    {
+        tap.paths = std::span(routeTaps).first(PathGraph::maxPaths);
+        tap.merges = std::span(routeTaps).subspan(PathGraph::maxPaths);
+    }
     if (!recordInputGainDI)
-        return { {}, {}, 0, trace };
+        return tap;
     const auto span = [&](int start, int count) -> RigInputTap::Span
     {
         if (count == 0)
@@ -889,7 +931,10 @@ RigInputTap Recorder::inputGainTap() noexcept
         return { samples.getWritePointer(inputGainChannel, start),
                  rawChannels == 2 ? samples.getWritePointer(inputGainChannel + 1, start) : nullptr, static_cast<std::size_t>(count) };
     };
-    return { span(firstStart, firstCount), span(secondStart, secondCount), static_cast<std::size_t>(captureOffset), trace };
+    tap.first = span(firstStart, firstCount);
+    tap.second = span(secondStart, secondCount);
+    tap.offset = static_cast<std::size_t>(captureOffset);
+    return tap;
 }
 
 void Recorder::copy(const juce::AudioBuffer<float>& buffer, int firstChannel, int channels, int inputChannel) noexcept
@@ -931,6 +976,10 @@ void Recorder::alignWet(const juce::AudioBuffer<float>& output, WetCursor& curso
                 samples.setSample(destination + ch, position, skipped ? samples.getSample(dryChannel, position)
                     : output.getSample(std::min(ch, output.getNumChannels() - 1), i));
             }
+            // Graph taps already share the processed clock. Reuse this position exactly once.
+            if (destination == processedChannel)
+                for (int ch = 0; ch < routeScratch.getNumChannels(); ++ch)
+                    samples.setSample(firstRouteChannel + ch, position, skipped ? 0.0f : routeScratch.getSample(ch, i));
             ++cursor.ready;
         }
     }
@@ -1160,6 +1209,9 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
     auto backingTrack = recordBackingTrack ? openWave(backingPartial, takeRate.load(), backingChannels, bits) : WaveOutput {};
     auto microphone = recordMicrophone ? openWave(microphonePartial, takeRate.load(), 1, bits) : WaveOutput {};
     auto inputGain = recordInputGainDI ? openWave(inputGainPartial, takeRate.load(), rawChannels, bits) : WaveOutput {};
+    std::vector<WaveOutput> routeWaves;
+    for (auto port : armedPorts)
+        routeWaves.push_back(openWave(take.routeFile(port, true), takeRate.load(), 2, bits));
     std::vector<WaveOutput> inputStems;
     inputStems.reserve(additionalInputs.size());
     std::array<RecordingWaveform::Stem, maximumRecorderInputs - 1> previewStems {};
@@ -1181,6 +1233,9 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
     };
     const auto commitInputs = [&](WaveCommit mode)
     {
+        for (auto& wave : routeWaves)
+            if (!checked(wave, wave.commit(mode)))
+                return false;
         if (secondRigStem >= 0 && !checked(secondWet, secondWet.commit(mode)))
             return false;
         for (std::size_t i = 0; i < inputStems.size(); ++i)
@@ -1191,7 +1246,7 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
     // Count physical WAV channels, including independently optional DI partners.
     const auto storageLow = [&]
     {
-        int channels = (recordDry ? rawChannels : 0) + (recordProcessed ? processedChannels : 0)
+        int channels = routeScratch.getNumChannels() + (recordDry ? rawChannels : 0) + (recordProcessed ? processedChannels : 0)
             + (secondRigStem >= 0 ? 2 : 0) + (recordMicrophone ? 1 : 0) + (recordInputGainDI ? rawChannels : 0)
             + (recordPracticeMix ? practiceMixChannels : 0) + (recordBackingTrack ? backingChannels : 0);
         for (const auto& stem : previewStems)
@@ -1210,6 +1265,8 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
         && (secondRigStem < 0 || checked(secondWet, secondWet.writer != nullptr));
     for (std::size_t i = 0; i < inputStems.size(); ++i)
         good = good && (previewStems[i].channels == 0 || checked(inputStems[i], inputStems[i].writer != nullptr));
+    for (const auto& wave : routeWaves)
+        good = good && checked(wave, wave.writer != nullptr);
     std::optional<PerformanceVideo> video;
     auto videoResult = juce::Result::ok();
     if (good && videoOptions && state() == State::opening)
@@ -1323,6 +1380,9 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
                 for (std::size_t i = 0; i < inputStems.size(); ++i)
                     if (previewStems[i].channels > 0 && !checked(inputStems[i], writeStem(inputStems[i], previewStems[i].firstChannel, previewStems[i].channels)))
                         return false;
+                for (std::size_t i = 0; i < routeWaves.size(); ++i)
+                    if (!checked(routeWaves[i], writeStem(routeWaves[i], firstRouteChannel + 2 * static_cast<int>(i), 2)))
+                        return false;
                 waveform.append(samples, start, count, { 0, recordDry ? rawChannels : 0 },
                     { processedChannel, recordProcessed ? processedChannels : 0 }, std::span(previewStems).first(inputStems.size()),
                     { secondRigChannel, secondRigStem >= 0 ? 2 : 0 });
@@ -1378,6 +1438,9 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
         backingPartial.deleteFile();
         microphonePartial.deleteFile();
         inputGainPartial.deleteFile();
+        routeWaves.clear();
+        for (auto port : armedPorts)
+            take.routeFile(port, true).deleteFile();
         inputStems.clear();
         for (std::size_t i = 0; i < additionalInputs.size(); ++i)
             take.additionalInputFile(static_cast<int>(i), true).deleteFile();
@@ -1410,6 +1473,7 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
     microphone.writer.reset();
     inputGain.writer.reset();
     inputStems.clear();
+    routeWaves.clear();
     saving.store(SaveStage::checking, std::memory_order_relaxed);
     // Reopen finalized headers before naming any linked stem as complete. A short write can leave
     // a plausible header with fewer sample frames on disk than the recorder committed.
@@ -1424,6 +1488,8 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
     };
     good = good && (!recordDry || verify(dryPartial, rawChannels)) && (!recordProcessed || verify(wetPartial, processedChannels))
         && (secondRigStem < 0 || verify(take.secondRigFile(true), 2));
+    for (auto port : armedPorts)
+        good = good && verify(take.routeFile(port, true), 2);
     for (std::size_t i = 0; good && i < additionalInputs.size(); ++i)
         if (previewStems[i].channels > 0)
             good = verify(take.additionalInputFile(static_cast<int>(i), true), previewStems[i].channels);
@@ -1455,6 +1521,14 @@ void Recorder::saveTake(juce::File parent, const std::optional<VideoOptions>& vi
         complete(State::failed, "Could not finalize the second processed WAV. Recover it from the project menu.");
         return;
     }
+    for (auto port : armedPorts)
+        if (!take.routeFile(port, true).moveFileTo(take.routeFile(port, false)))
+        {
+            complete(State::failed, "Could not finalize a routing stem in " + folder.getFullPathName());
+            return;
+        }
+    for (auto port : armedPorts)
+        take.routeStems |= 1u << port;
     take.hasSecondRig = secondRigStem >= 0;
     if (recordDry && !dryPartial.moveFileTo(take.dryFile()))
     {
